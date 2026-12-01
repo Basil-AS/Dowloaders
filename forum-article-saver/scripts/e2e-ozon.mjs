@@ -63,6 +63,12 @@ try {
   await waitBadge(2,search);
   await waitBadge(2,first);
   await waitBadge(2,alternate);
+  // The recorder and badge persist, but Ozon controls are never mounted on other sites.
+  const outside = await openPopup(ctx, 'https://habr.com/ru/news/806591/');
+  await outside.pop.getByRole('button',{name:/^(Сохранить как|Save as)/}).waitFor();
+  assert.equal(await outside.pop.locator('section[aria-label="Ozon"]').count(),0);
+  await waitBadge(2,'https://habr.com/ru/news/806591/');
+  await outside.pop.close();
   await pop.bringToFront();
   const dl = pop.waitForEvent('download',{timeout:15000});
   dl.catch(()=>{});
@@ -83,5 +89,8 @@ try {
   await other.goto(popupUrl + '?tabId=' + id);
   await other.getByText('Карточка не распознана или это не товар.').waitFor();
   assert.equal(await other.getByRole('button',{name:'Копировать',exact:true}).count(),0);
-  console.log('✓ Ozon preview, multi-tab capture, lazy enrichment, SKU dedup, non-product skip, stop/export, live action badge and persistence');
+  const after = await openPopup(ctx, 'https://habr.com/ru/news/806591/');
+  await after.pop.getByRole('button',{name:/^(Сохранить как|Save as)/}).waitFor();
+  assert.equal(await after.pop.locator('section[aria-label="Ozon"]').count(),0);
+  console.log('✓ contextual Ozon panel, Ozon preview, multi-tab capture, lazy enrichment, SKU dedup, non-product skip, stop/export, live action badge and persistence');
 } finally { await ctx.close(); cleanup(); }

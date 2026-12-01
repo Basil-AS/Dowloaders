@@ -211,7 +211,7 @@ export function App() {
         {site && <h1 class="page-title">{site.title || site.label}</h1>}
       </header>
 
-      <OzonPanel tabId={tabId} ozonPage={ozonPage} lang={lang} format={s.format === 'json' ? 'json' : 'md'} onFormat={format => patch({ format })} />
+      {ozonPage && <OzonPanel tabId={tabId} lang={lang} format={s.format === 'json' ? 'json' : 'md'} onFormat={format => patch({ format })} />}
 
       {!ozonPage && site === null && (
         <section>
