@@ -140,7 +140,7 @@ export const fourpda: SiteAdapter = {
     let storageProblem = false, rebuilt = false, downloaded = 0;
     if(scope && pageCache){
       try{
-        for(const row of await pageCache.list(scope))persisted.set(row.page,row);
+        for(const row of await pageCache.list(scope))if(!skipped.has(row.page))persisted.set(row.page,row);
         if(!o.partial && [...persisted.keys()].some(p=>p>=totalPages)){
           await pageCache.clear(scope);persisted.clear();cache.deletePrefix(prefix);rebuilt=true;
         }
