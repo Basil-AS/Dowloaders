@@ -68,7 +68,7 @@ export async function resolveResources(doc: ParsedDoc, registry: ReturnType<type
   for (const {ref,source} of registry.sources.values()) {
     if (!used.includes(ref.id)) continue;
     const fallback = ref.url || 'unavailable-resource';
-    if (!download) {refs.push({...ref,status:'reference'});replacements.set(ref.id,fallback);continue;}
+    if (!download) {refs.push({...ref,status:ref.url?'reference':'unavailable'});replacements.set(ref.id,fallback);continue;}
     const ctl = new AbortController(); const timer=setTimeout(()=>ctl.abort(),15000);
     try {
       const u = new URL(source);
@@ -78,7 +78,7 @@ export async function resolveResources(doc: ParsedDoc, registry: ReturnType<type
       // Prevent HTML/login responses, active SVG, and script downloads from being rendered as media.
       if (/html|javascript|svg/i.test(mime) || (ref.kind==='image' && !/^image\/(?:png|jpeg|webp|gif|avif)$/.test(mime))) throw new Error('unexpected content type');
       const data=await boundedRead(res,Math.min(MAX_FILE,MAX_TOTAL-total));
-      const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new Uint8Array(data)))).map(b=>b.toString(16).padStart(2,'0')).join('');
+      const digest=crypto.subtle ? Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new Uint8Array(data)))).map(b=>b.toString(16).padStart(2,'0')).join('') : source;
       let path=hashes.get(digest);
       if (!path) {
         const ext=extensions[mime] ?? (ref.kind==='attachment' ? ref.name.match(/\.([a-z0-9]{1,8})$/i)?.[1] : undefined) ?? 'bin';

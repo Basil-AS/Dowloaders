@@ -40,7 +40,7 @@ export const generic: SiteAdapter = {
       url: url.href,
       meta,
       body: htmlToText(article.content, { mode: o.format === 'md' ? 'md' : 'text', links: o.links, images: o.images, collectResource: o.collectResource, attachments: o.attachments }),
-      ...(o.format === 'html' && {bodyHtml:safeRichHtml(new DOMParser().parseFromString(article.content,'text/html').body, o, url)}),
+      ...(o.format === 'html' && {bodyHtml:safeRichHtml(new DOMParser().parseFromString(article.content,'text/html').body, {links:o.links,images:o.images,attachments:o.attachments,collectResource:o.collectResource}, url)}),
       items: [],
       totalItems: null,
       warnings: [],
