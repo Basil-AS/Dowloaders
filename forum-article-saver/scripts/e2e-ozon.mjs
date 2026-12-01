@@ -55,11 +55,14 @@ try {
   const p3 = await searchTab;
   await p3.waitForLoadState();
   const duplicate = await ctx.newPage();
-  await duplicate.goto(first);
+  const duplicate2 = await ctx.newPage();
+  const alternate = origin + '/product/another-title-5987907020/?at=tracking';
+  await Promise.all([duplicate.goto(alternate), duplicate2.goto(first+'?from=search')]);
   await pop.waitForTimeout(1000);
   await waitCount(2);
   await waitBadge(2,search);
   await waitBadge(2,first);
+  await waitBadge(2,alternate);
   await pop.bringToFront();
   const dl = pop.waitForEvent('download',{timeout:15000});
   dl.catch(()=>{});
@@ -67,6 +70,7 @@ try {
   const download = await dl;
   const data = JSON.parse(fs.readFileSync(await download.path(),'utf8'));
   assert.equal(data.products.length,2);
+  assert.deepEqual(data.products.map(p=>p.sku).sort(), ['1870455768','5987907020']);
   assert.equal(data.products.find(p=>p.sku==='1870455768').composition,'Aqua, glycerin');
   const saved = await pop.evaluate(async () => (await chrome.storage.local.get('ozonSession')).ozonSession);
   assert.equal(saved.active,false);

@@ -15,8 +15,8 @@ const enqueue = (fn: () => Promise<void>): Promise<void> => {
   return job;
 };
 const clearTab = async (tabId: number) => {
-  // null removes the tab override so the global recording badge remains visible.
-  await browser.action.setBadgeText({ tabId, text: null }).catch(() => {});
+  // An omitted text removes the tab override so the global recording badge remains visible.
+  await browser.action.setBadgeText({ tabId, text: undefined }).catch(() => {});
 };
 export function syncRecordingBadge(): Promise<void> {
   return enqueue(async () => {
