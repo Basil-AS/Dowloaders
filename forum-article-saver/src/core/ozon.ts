@@ -1,0 +1,208 @@
+// Read only product-specific public data from the currently loaded Ozon document.
+export const OZON_ORIGINS = ['https://*.ozon.ru/*'];
+export type OzonFormat = 'md' | 'json';
+export interface OzonSeller {
+  name: string | null;
+  url: string | null;
+  rating: number | null;
+  orders: string | null;
+  tenure: string | null;
+}
+export interface OzonProduct {
+  sku: string;
+  title: string;
+  url: string;
+  capturedAt: string;
+  currency: string | null;
+  cardPrice: number | null;
+  cardPriceLabel: string | null;
+  price: number | null;
+  originalPrice: number | null;
+  available: boolean | null;
+  rating: number | null;
+  reviewCount: number | null;
+  brand: string | null;
+  description: string | null;
+  composition: string | null;
+  characteristics: { name: string; values: string[] }[];
+  seller: OzonSeller | null;
+}
+type Dict = Record<string, unknown>;
+const obj = (x: unknown): Dict => x && typeof x === 'object' && !Array.isArray(x) ? x as Dict : {};
+const arr = (x: unknown): unknown[] => Array.isArray(x) ? x : [];
+const str = (x: unknown): string | null => typeof x === 'string' && x.trim() ? x.trim() : null;
+const text = (x: unknown): string | null => str(x) ?? str(obj(x).text) ?? str(obj(x).content);
+const parse = (s: string | null): unknown => { try { return JSON.parse(s ?? ''); } catch { return null; } };
+const compact = (s: string) => s.replace(/\s+/g, ' ').trim();
+const numeric = (v: unknown): number | null => {
+  if (typeof v === 'number') return Number.isFinite(v) && v >= 0 ? v : null;
+  const s = str(v)?.replace(/[\s\u2009\u202f\u00a0₽]/g, '').replace(',', '.');
+  return s && /^\d+(?:\.\d+)?$/.test(s) && Number.isFinite(Number(s)) ? Number(s) : null;
+};
+const rating = (v: unknown): number | null => { const n = numeric(v); return n !== null && n <= 5 ? n : null; };
+const count = (v: unknown): number | null => { const n = numeric(v); return n !== null && Number.isSafeInteger(n) ? n : null; };
+
+export function isOzonUrl(value: string | URL | undefined): boolean {
+  try { const u = new URL(String(value)); return u.protocol === 'https:' && (u.hostname === 'ozon.ru' || u.hostname.endsWith('.ozon.ru')); }
+  catch { return false; }
+}
+export function ozonSku(value: string | URL | undefined): string | null {
+  if (!isOzonUrl(value)) return null;
+  return new URL(String(value)).pathname.match(/^\/product\/(?:[^/]+-)?(\d+)\/?$/)?.[1] ?? null;
+}
+function cleanUrl(value: unknown, base: URL): string | null {
+  try {
+    const s = str(value); if (!s) return null;
+    const u = new URL(s, base);
+    if (!isOzonUrl(u)) return null;
+    u.search = ''; u.hash = ''; return u.href;
+  } catch { return null; }
+}
+function schemaProducts(doc: Document): Dict[] {
+  const out: Dict[] = [];
+  const walk = (x: unknown) => {
+    if (Array.isArray(x)) { x.forEach(walk); return; }
+    const o = obj(x);
+    if (o['@type'] === 'Product' || arr(o['@type']).includes('Product')) out.push(o);
+    arr(o['@graph']).forEach(walk);
+  };
+  doc.querySelectorAll('script[type="application/ld+json"]').forEach(el => walk(parse(el.textContent)));
+  return out;
+}
+function widget(doc: Document, name: string): Dict {
+  for (const el of doc.querySelectorAll('[id^="state-' + name + '-"][data-state]')) {
+    const state = obj(parse(el.getAttribute('data-state')));
+    if (Object.keys(state).length) return state;
+  }
+  return {};
+}
+const rich = (x: unknown): string | null => str(x) ?? str(arr(x).map(v => text(v) ?? '').join(' '));
+function readable(doc: Document, value: unknown): string | null {
+  const s = str(value);
+  if (!s) return null;
+  if (!/<[a-z][\s\S]*>/i.test(s)) return s;
+  const el = doc.createElement('template'); el.innerHTML = s;
+  el.content.querySelectorAll('script,style,iframe').forEach(n => n.remove());
+  el.content.querySelectorAll('br,p,li,div').forEach(n => n.append('\n'));
+  return str(el.content.textContent);
+}
+function headingSection(doc: Document, labels: RegExp): string | null {
+  const roots = doc.querySelectorAll('[id^="section-description"], [data-widget="webDescription"], [data-widget="webProductDescription"], [data-widget="webCharacteristics"], [data-widget="webProductCharacteristics"]');
+  for (const root of roots) {
+    for (const el of root.querySelectorAll('h2,h3,h4,b,strong,div,span')) {
+      if (el.children.length || !labels.test(compact(el.textContent ?? ''))) continue;
+      const sibling = el.nextElementSibling ?? el.parentElement?.nextElementSibling;
+      const val = str(sibling?.textContent);
+      if (val && !labels.test(compact(val))) return val;
+    }
+  }
+  return null;
+}
+
+export function parseOzonProduct(doc: Document, url: URL, now = new Date()): OzonProduct | null {
+  const sku = ozonSku(url);
+  if (!sku) return null;
+  const products = schemaProducts(doc);
+  const schema = products.find(p => String(p.sku ?? '') === sku || ozonSku(str(p.url) ?? undefined) === sku);
+  const main = widget(doc, 'webProductMainWidget'), detail = widget(doc, 'webDetailSKU');
+  const widgetSku = str(main.sku) ?? str(detail.copyText) ?? (typeof main.sku === 'number' ? String(main.sku) : null);
+  // A SPA can expose the new URL before the old card has been replaced.
+  if ((widgetSku && widgetSku !== sku) || (!schema && widgetSku !== sku) || (products.length && !schema)) return null;
+  const p = schema ?? {};
+  const title = str(widget(doc, 'webProductHeading').title) ?? str(p.name) ?? str(doc.querySelector('[data-widget="webProductHeading"] h1')?.textContent);
+  if (!title) return null;
+  const pr = widget(doc, 'webPrice'), offer = obj(Array.isArray(p.offers) ? p.offers[0] : p.offers);
+  const priceRoot = doc.querySelector('[data-widget="webPrice"]');
+  const paymentText = (priceRoot?.textContent ?? '').replace(/\s+/g, ' ');
+  const visibleCard = paymentText.match(/([\d][\d\s.,]*₽)\s*(С банками|С Ozon Картой|С Озон Картой|С картой Ozon)/i);
+  const visibleRegular = priceRoot?.querySelector('.tsHeadline500Medium')?.textContent;
+  const visibleScore = (doc.querySelector('[data-widget="webSingleProductScore"]')?.textContent ?? '').match(/([0-5](?:[.,]\d+)?)\s*[•·]\s*([\d\s\u202f]+)\s*отзыв/i);
+  const score = widget(doc, 'webReviewProductScore'), aggregate = obj(p.aggregateRating);
+  const specs = new Map<string, Set<string>>();
+  const add = (name: unknown, values: unknown) => {
+    const label = str(name); if (!label) return;
+    const vv = (Array.isArray(values) ? values : [values]).map(text).filter((v): v is string => !!v).map(v => compact(v).replace(/,\s*$/, ''));
+    if (!vv.length) return;
+    const set = specs.get(label) ?? new Set<string>(); vv.forEach(v => set.add(v)); specs.set(label, set);
+  };
+  arr(p.additionalProperty).forEach(v => { const o = obj(v); add(o.name, o.value); });
+  for (const name of ['webShortCharacteristics', 'webCharacteristics', 'webProductCharacteristics']) {
+    arr(widget(doc, name).characteristics).forEach(v => {
+      const o = obj(v); add(rich(obj(o.title).textRs) ?? text(o.title) ?? o.name, o.values ?? o.value);
+    });
+  }
+  for (const dl of doc.querySelectorAll('[id^="section-characteristics"] dl, [data-widget="webCharacteristics"] dl, [data-widget="webProductCharacteristics"] dl')) {
+    add(dl.querySelector('dt')?.textContent, Array.from(dl.querySelectorAll('dd')).map(el => el.textContent));
+  }
+  const desc = widget(doc, 'webDescription'), desc2 = widget(doc, 'webProductDescription');
+  const description = headingSection(doc, /^описание$/i) ?? readable(doc, desc.description ?? desc2.description) ?? readable(doc, p.description);
+  const composition = headingSection(doc, /^(состав|ингредиенты|ingredients|composition)$/i)
+    ?? readable(doc, desc.composition ?? desc.ingredients ?? desc2.composition ?? desc2.ingredients)
+    ?? null;
+  const seller = widget(doc, 'webCurrentSeller'), cell = obj(seller.sellerCell);
+  const sellerName = text(obj(cell.centerBlock).title);
+  const factors = arr(seller.trustFactors).map(obj);
+  const tenureFactor = factors.find(f => /на ozon|на озон|на площадке|срок работы/i.test(text(f.title) ?? ''));
+  const tenurePattern = /(?:\b\d{1,4}\s*(?:год[а-я]*|лет|месяц[а-я]*|дн[а-я]*|years?|months?|days?)|\b(?:19|20)\d{2}\b)/i;
+  const tenureCandidate = text(tenureFactor?.badge) ?? text(tenureFactor?.title);
+  const sellerRoot = doc.querySelector('[data-widget="webCurrentSeller"]');
+  const tenureText = sellerRoot?.textContent?.match(/(?:на (?:ozon|озон)|на площадке)\s*[:–—]?\s*[^.\n]{1,60}/i)?.[0] ?? null;
+  const canonical = cleanUrl(p.url, url);
+  const compositionSpec = [...specs.entries()].find(([k]) => /^(состав|ингредиенты|ingredients|composition)$/i.test(k));
+  return {
+    sku, title, url: canonical && ozonSku(canonical) === sku ? canonical : cleanUrl(url.href, url)!, capturedAt: now.toISOString(),
+    currency: str(offer.priceCurrency) ?? (str(pr.cardPrice ?? pr.price)?.includes('₽') || visibleCard ? 'RUB' : null),
+    cardPrice: numeric(pr.cardPrice) ?? numeric(visibleCard?.[1]), cardPriceLabel: str(obj(pr.lexemes).withOzonCard) ?? str(visibleCard?.[2]),
+    price: numeric(pr.price) ?? numeric(visibleRegular) ?? numeric(offer.price), originalPrice: numeric(pr.originalPrice),
+    available: typeof pr.isAvailable === 'boolean' ? pr.isAvailable : str(offer.availability)?.endsWith('/InStock') ? true : str(offer.availability)?.endsWith('/OutOfStock') ? false : null,
+    rating: rating(aggregate.ratingValue) ?? rating(score.totalScore) ?? rating(visibleScore?.[1]),
+    reviewCount: count(aggregate.reviewCount) ?? count(score.reviewsCount) ?? count(visibleScore?.[2]),
+    brand: str(obj(p.brand).name) ?? str(p.brand),
+    description, composition: composition ?? (compositionSpec ? [...compositionSpec[1]].join(', ') : null),
+    characteristics: [...specs].map(([name, values]) => ({ name, values: [...values] })),
+    seller: sellerName ? {
+      name: sellerName, url: cleanUrl(obj(obj(cell.common).action).link, url),
+      rating: rating(text(obj(seller.rating).title)),
+      orders: text(factors.find(f => /^(заказы|orders)$/i.test(text(f.title) ?? ''))?.badge),
+      tenure: tenureCandidate && tenurePattern.test(tenureCandidate) ? tenureCandidate : tenureText && tenurePattern.test(tenureText) ? tenureText : null,
+    } : null,
+  };
+}
+
+export function missingFields(p: OzonProduct): string[] {
+  return [
+    p.cardPrice === null && 'cardPrice', p.price === null && 'price', p.rating === null && 'rating',
+    p.reviewCount === null && 'reviewCount', !p.description && 'description', !p.composition && 'composition',
+    !p.characteristics.length && 'characteristics', !p.seller?.name && 'seller', p.seller?.rating == null && 'seller.rating', !p.seller?.tenure && 'seller.tenure',
+  ].filter((v): v is string => typeof v === 'string');
+}
+
+/** Keep enrichment already read, but update current offer and snapshot time. Never combine different sellers. */
+export function mergeOzonProduct(old: OzonProduct | undefined, next: OzonProduct): OzonProduct {
+  if (!old || old.sku !== next.sku || (old.seller?.name && next.seller?.name && old.seller.name !== next.seller.name)) return next;
+  const specs = new Map(old.characteristics.map(c => [c.name, c]));
+  next.characteristics.forEach(c => specs.set(c.name, c));
+  const seller = next.seller && old.seller?.name === next.seller.name
+    ? { ...next.seller, tenure: next.seller.tenure ?? old.seller.tenure } : next.seller ?? old.seller;
+  return { ...next, description: next.description ?? old.description, composition: next.composition ?? old.composition, characteristics: [...specs.values()], seller };
+}
+
+export function formatOzonProducts(products: OzonProduct[], format: OzonFormat): string {
+  if (format === 'json') return JSON.stringify({ schemaVersion: 1, products: products.map(p => ({ ...p, missingFields: missingFields(p) })) }, null, 2);
+  const money = (v: number | null, currency: string | null) => v === null ? '—' : v.toLocaleString('ru-RU') + (currency === 'RUB' ? ' ₽' : currency ? ' ' + currency : '');
+  const esc = (s: string) => s.replace(/[\r\n]+/g, ' ').replace(/[\\*_\u0060\[\]<>|]/g, '\\$&');
+  return products.map(p => [
+    '## ' + esc(p.title), '', '- Артикул: ' + p.sku, '- URL: ' + p.url, '- Собрано: ' + p.capturedAt,
+    '- Льготная цена (' + esc(p.cardPriceLabel ?? 'условие не указано') + '): ' + money(p.cardPrice, p.currency),
+    '- Обычная цена: ' + money(p.price, p.currency), '- Старая цена: ' + money(p.originalPrice, p.currency),
+    '- Наличие: ' + (p.available === null ? '—' : p.available ? 'да' : 'нет'),
+    '- Оценка: ' + (p.rating ?? '—') + '; отзывов: ' + (p.reviewCount ?? '—'),
+    '- Бренд: ' + esc(p.brand ?? '—'),
+    '- Магазин: ' + esc(p.seller?.name ?? '—'), '- Ссылка магазина: ' + (p.seller?.url ?? '—'),
+    '- Рейтинг магазина: ' + (p.seller?.rating ?? '—'), '- Заказы магазина: ' + esc(p.seller?.orders ?? '—'),
+    '- На Ozon: ' + esc(p.seller?.tenure ?? '—'),
+    '', '### Описание', '', p.description ?? 'Нет данных', '', '### Состав', '', p.composition ?? 'Нет данных',
+    '', '### Характеристики', '', ...p.characteristics.map(c => '- ' + esc(c.name) + ': ' + esc(c.values.join(', '))),
+    '', 'Недоступные поля: ' + (missingFields(p).join(', ') || 'нет'),
+  ].join('\n')).join('\n\n---\n\n') + '\n';
+}

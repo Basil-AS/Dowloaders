@@ -1,5 +1,6 @@
 import { browser } from 'wxt/browser';
-import { runOnTab } from '../core/pipeline';
+import { copyOzonTab, runOnTab } from '../core/pipeline';
+import { installOzonRecording } from '../core/ozon-session';
 import { loadSettings } from '../core/settings';
 import { resolveLang, t } from '../core/i18n';
 import { HostGate } from '../core/gate';
@@ -73,6 +74,7 @@ async function saveTab(tabId: number | undefined) {
 }
 
 export default defineBackground(() => {
+  installOzonRecording();
   const createMenu = async () => {
     const s = await loadSettings();
     if (!browser.contextMenus) return; // Firefox для Android: контекстного меню расширений нет
@@ -87,8 +89,15 @@ export default defineBackground(() => {
   });
 
   browser.commands?.onCommand.addListener(async cmd => {
-    if (cmd !== 'save-page') return;
+    if (cmd !== 'save-page' && cmd !== 'ozon-copy') return;
     const tabId = await resolveActiveWebTabId(filter => browser.tabs.query(filter));
+    if (cmd === 'ozon-copy') {
+      if (tabId == null) return;
+      const s = await loadSettings();
+      const r = await copyOzonTab(tabId, s.format === 'json' ? 'json' : 'md').catch(() => ({ ok: false }));
+      await setBadge(tabId, r.ok ? '✓' : '!', r.ok ? '#2f7d32' : '#b3261e', 4000);
+      return;
+    }
     void saveTab(tabId);
   });
 

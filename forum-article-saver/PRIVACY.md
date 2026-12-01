@@ -1,6 +1,6 @@
 # Privacy Policy — Forum & Article Saver
 
-**Last updated: November 19, 2026**  
+**Last updated: December 1, 2026**  
 **Extension:** Forum & Article Saver  
 **Source:** https://github.com/Basil-AS/Dowloaders/tree/main/forum-article-saver  
 **Support and privacy questions:** https://github.com/Basil-AS/Dowloaders/issues (do not post private information or access tokens in public issues)
@@ -14,6 +14,7 @@ Forum & Article Saver is a browser extension for extracting and exporting user-s
 ### Data processed
 
 - **Webpage content and URLs:** the extension reads the content, title, URL, author information, comments, and other relevant page metadata needed to create an export. It does not continuously record all browsing activity. Only pages requested by the user are processed.
+- **Optional Ozon recording:** only after explicitly starting a recording, the extension reads product cards opened or visited on Ozon, across tabs and windows, until stopped. Product snapshots (public product fields, price, URL, seller information, timestamp) are stored in local extension storage. Search, account, checkout and other non-product pages are not recorded. You can export, replace, or clear this recording. The extension requests Ozon host access for this mode, and clipboard write access for the explicit copy shortcut. It does not record clipboard contents, account information, cookies, or network traffic.
 - **Local save history:** when enabled, the extension stores up to 50 recent saves (for example, page URL, title, date, format, and filename) in browser local extension storage. Users can disable, export, or clear this history in the settings.
 - **Preferences:** format, language, appearance, and extraction settings are stored using browser extension sync storage, which may synchronize them through the user's browser account if browser sync is enabled.
 - **Optional GitHub token:** when supplied, a GitHub personal access token is stored in browser local extension storage, not in sync storage. It is sent in authorization headers only to GitHub endpoints `https://api.github.com` and `https://raw.githubusercontent.com`, when needed to fetch requested GitHub content.
@@ -46,6 +47,7 @@ Forum & Article Saver извлекает и сохраняет по запрос
 ### Обрабатываемые данные
 
 - **Содержимое и адреса страниц:** для экспорта расширение читает текст, заголовок, URL, сведения об авторах, комментарии и относящиеся к материалу метаданные. Постоянного сбора всей истории просмотра нет; обрабатываются страницы, выбранные пользователем.
+- **Необязательная запись товаров Ozon:** только после явного запуска записи расширение читает карточки товаров Ozon, открываемые в разных вкладках и окнах, до остановки записи. Публичные поля товара, цены, URL, данные продавца и время сбора сохраняются локально. Поиск, аккаунт, оформление заказа и другие нетоварные страницы не записываются. Запись можно экспортировать, заменить или очистить. Для записи запрашивается доступ к Ozon, для горячей клавиши — право записи в буфер обмена. Содержимое буфера обмена, данные аккаунта, cookies и сетевой трафик не записываются.
 - **История сохранений:** при включённой функции в локальном хранилище расширения сохраняется до 50 последних операций (URL, заголовок, дата, формат, имя файла и т. п.). Историю можно отключить, экспортировать или очистить.
 - **Настройки:** формат экспорта, язык, тема оформления и параметры обработки хранятся в хранилище синхронизации браузера. Если синхронизация браузера включена, настройки могут синхронизироваться через учётную запись браузера.
 - **Необязательный токен GitHub:** введённый пользователем персональный токен хранится локально в браузере (без синхронизации) и при необходимости передаётся только сервисам GitHub `api.github.com` и `raw.githubusercontent.com` в заголовках авторизации.
