@@ -115,7 +115,7 @@ async function viaDOM({ url, doc }: Ctx, o: ExtractOptions, progress: ProgressFn
         score: Number.isFinite(Number(attr(c, 'score'))) && attr(c, 'score') !== '' ? Number(attr(c, 'score')) : null,
         level: parseInt(attr(c, 'depth'), 10) || 0,
         replyTo: null,
-        text: domToText(txt, { mode, links: o.links, images: o.images }),
+        text: domToText(txt, { mode, links: o.links, images: o.images, collectResource: o.collectResource, attachments: o.attachments }),
       });
     });
   }
@@ -132,7 +132,7 @@ async function viaDOM({ url, doc }: Ctx, o: ExtractOptions, progress: ProgressFn
       [L('m_score'), attr(post, 'score')],
       [L('m_comments'), attr(post, 'comment-count'), true],
     ],
-    body: body ? domToText(body, { mode, links: o.links, images: o.images }) : '',
+    body: body ? domToText(body, { mode, links: o.links, images: o.images, collectResource: o.collectResource, attachments: o.attachments }) : '',
     items,
     totalItems: Number(attr(post, 'comment-count')) || null,
     warnings: [L('w_json_blocked')],

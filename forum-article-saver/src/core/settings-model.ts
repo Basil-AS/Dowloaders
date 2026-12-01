@@ -12,6 +12,7 @@ export const DEFAULT_SETTINGS: Settings = {
   percent: 100,
   links: true,
   images: 'alt',
+  attachments: false,
   code: true,
   quotes: false,
   metaHeader: false,
@@ -28,7 +29,7 @@ export const MAX_HISTORY = 50;
 function imageMode(v: unknown): Settings['images'] {
   if (v === true) return 'url';
   if (v === false) return 'alt';
-  return v === 'none' || v === 'alt' || v === 'url' ? v : DEFAULT_SETTINGS.images;
+  return v === 'none' || v === 'alt' || v === 'url' || v === 'download' ? v : DEFAULT_SETTINGS.images;
 }
 
 function sanitizeGithub(g: Partial<GithubOptions> | undefined): GithubOptions {
@@ -56,12 +57,13 @@ export function sanitizeSettings(s: Partial<Settings>): Settings {
   return {
     ...d,
     ...s,
-    format: (['txt', 'md', 'json'] as const).includes(s.format as never) ? (s.format as Settings['format']) : d.format,
+    format: (['txt', 'md', 'json', 'html'] as const).includes(s.format as never) ? (s.format as Settings['format']) : d.format,
     lang: (['auto', 'ru', 'en'] as const).includes(s.lang as never) ? (s.lang as Settings['lang']) : d.lang,
     theme: (['system', 'light', 'dark'] as const).includes(s.theme as never) ? (s.theme as Settings['theme']) : d.theme,
     generic: s.generic ?? d.generic,
     // раньше было true/false: true → адрес, false → подпись
     images: imageMode(s.images),
+    attachments: s.attachments === true,
     maxDepth: num(s.maxDepth, d.maxDepth, 0, 50),
     minScore: s.minScore == null || (s.minScore as unknown) === '' ? null : num(s.minScore, 0, -100000, 100000),
     percent: num(s.percent, d.percent, 1, 100),
@@ -82,6 +84,7 @@ export function toExtractOptions(s: Settings, over: Partial<ExtractOptions> = {}
     minScore: s.minScore,
     links: s.links,
     images: s.images,
+    attachments: s.attachments,
     code: s.code,
     quotes: s.quotes,
     concurrency: s.concurrency,

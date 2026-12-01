@@ -23,7 +23,7 @@ const SITES: [string, Key][] = [
   ['Discourse', 'p_site_discourse'],
   ['GitHub', 'p_site_github'],
 ];
-const KIND: Record<DocKind, Key> = { article: 'p_kind_article', post: 'p_kind_post', topic: 'p_kind_topic', repo: 'p_kind_repo', list: 'p_kind_list' };
+const KIND: Record<DocKind, Key> = { article: 'p_kind_article', post: 'p_kind_post', topic: 'p_kind_topic', repo: 'p_kind_repo', list: 'p_kind_list', conversation: 'p_kind_conversation' };
 const LIST_MODES = new Set(['issues', 'pulls', 'discussions']);
 
 async function currentTabId(): Promise<number | undefined> {
@@ -245,6 +245,11 @@ export function App() {
               <span class="lbl" id="fmt-l">{tr('p_format')}</span>
               <Radios class="grow" name="format" labelledBy="fmt-l" value={s.format} options={FORMATS} onChange={v => patch({ format: v })} />
             </div>
+            {site.kind === 'conversation' && <>
+              <div class="row"><label for="chat-images">{tr('o_images')}</label><select class="field" id="chat-images" value={s.images} onChange={e=>patch({images:e.currentTarget.value as typeof s.images})}>{(['none','alt','url','download'] as const).map(v=><option value={v}>{tr(('o_img_'+v) as Key)}</option>)}</select></div>
+              <label class="row">{tr('o_attachments')}<input type="checkbox" checked={!!s.attachments} onChange={e=>patch({attachments:e.currentTarget.checked})}/></label>
+              <label class="row">{tr('o_links')}<input type="checkbox" checked={s.links} onChange={e=>patch({links:e.currentTarget.checked})}/></label>
+            </>}
             {site.hasComments && !isDigest && (
               <div class="row">
                 <label for="cm">{tr('p_comments')}</label>

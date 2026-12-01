@@ -150,7 +150,7 @@ export async function scrapeDiscussion(ctx: Ctx, g: GhRef, o: ExtractOptions, pr
       await sleep(1400);
     }
   }
-  const textOpts = { mode: o.format === 'md' ? ('md' as const) : ('text' as const), links: o.links, images: o.images };
+  const textOpts = { mode: o.format === 'md' ? ('md' as const) : ('text' as const), links: o.links, images: o.images, collectResource: o.collectResource, attachments: o.attachments };
   const bodies = [...doc.querySelectorAll('.markdown-body, [data-testid="markdown-body"]')].filter(b => !b.parentElement?.closest('.markdown-body, [data-testid="markdown-body"]'));
   const authorSel = 'a[data-hovercard-type="user"], [data-testid="author-link"], a.author, .author';
   const container = (b: Element): Element => {
