@@ -45,7 +45,7 @@ export function OzonPanel({ tabId, ozonPage, lang, format, onFormat }: Props) {
     saveBlob(formatOzonProducts(s.products, format), 'ozon-products-' + stamp + '.' + format, format);
     setStatus(l('Экспорт запущен; запись сохранена локально', 'Export started; recording retained locally'));
   };
-  const run = async (type: 'fas/ozon-start' | 'fas/ozon-stop' | 'fas/ozon-add', replace = false) => {
+  const run = async (type: 'fas/ozon-start' | 'fas/ozon-stop' | 'fas/ozon-add' | 'fas/ozon-clear', replace = false) => {
     setBusy(true); setStatus('');
     try {
       const r = await browser.runtime.sendMessage({ type, tabId: typeof tabId === 'number' ? tabId : undefined, replace }) as { session?: OzonSession | null; error?: string };
@@ -110,6 +110,7 @@ export function OzonPanel({ tabId, ozonPage, lang, format, onFormat }: Props) {
       <div class="actions"><button class="btn primary" disabled={busy} onClick={() => void run('fas/ozon-stop')}>{l('Стоп и скачать', 'Stop & download')}</button>{product && <button class="btn" disabled={busy} onClick={() => void run('fas/ozon-add')}>{l('Обновить товар', 'Refresh product')}</button>}</div>
     </> : <button class="btn primary" disabled={busy} onClick={() => void start()}>{l('Начать запись', 'Start recording')}</button>}
     {!!session?.products.length && <button class="btn" disabled={busy} onClick={() => exportSession(session)}>{l('Скачать собранное', 'Export collected')}</button>}
+    {!session?.active && !!session?.products.length && <button class="link" disabled={busy} onClick={() => { if (window.confirm(l('Удалить собранные товары из расширения?', 'Delete collected products from the extension?'))) void run('fas/ozon-clear'); }}>{l('Очистить запись', 'Clear recording')}</button>}
     {session?.lastError && <p class="warn small">{session.lastError}</p>}
     {status && <p class="muted small" role="status">{status}</p>}
   </section>;

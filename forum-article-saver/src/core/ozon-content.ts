@@ -38,7 +38,7 @@ export function revealOzonDetails(): boolean {
   if (!ozonSku(location.href)) return false;
   const target = document.querySelector('[id^="section-description"], [data-widget="paginator"]');
   if (!target) return false;
-  target.scrollIntoView({ block: 'center', behavior: 'instant' });
+  target.scrollIntoView({ block: 'center', behavior: 'auto' });
   return true;
 }
 

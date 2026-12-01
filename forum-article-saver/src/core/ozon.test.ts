@@ -54,6 +54,15 @@ describe('Ozon product extraction', () => {
     expect(JSON.parse(formatOzonProducts([after],'json')).products[0].cardPrice).toBe(104245);
     expect(formatOzonProducts([after],'md')).toContain('С банками');
   });
+  it('uses explicit visible payment labels if hydration removed widget state', () => {
+    const {doc,url} = fixture();
+    doc.querySelector('[id^="state-webPrice-"]')?.remove();
+    const el = doc.createElement('div'); el.setAttribute('data-widget','webPrice');
+    el.innerHTML = '<div><span class="tsHeadline600Large">104 245 ₽</span> <span>С банками</span></div><div><span class="tsHeadline500Medium">109 376 ₽</span> <span>С другими банками</span></div>';
+    doc.body.append(el);
+    const p = parseOzonProduct(doc,url)!;
+    expect(p.cardPrice).toBe(104245); expect(p.cardPriceLabel).toBe('С банками'); expect(p.price).toBe(109376);
+  });
   it('does not infer card price from schema.org standard offer', () => {
     const {doc,url} = fixture();
     doc.querySelector('[id^="state-webPrice-"]')?.remove();

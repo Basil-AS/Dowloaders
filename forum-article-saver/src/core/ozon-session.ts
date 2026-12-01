@@ -76,7 +76,7 @@ export function installOzonRecording() {
       void put(m.sessionId, product).then(reply, e => { void fail(m.sessionId!, e).catch(() => {}); reply(false); });
       return true;
     }
-    if (!['fas/ozon-start', 'fas/ozon-stop', 'fas/ozon-add'].includes(m.type ?? '')) return;
+    if (!['fas/ozon-start', 'fas/ozon-stop', 'fas/ozon-add', 'fas/ozon-clear'].includes(m.type ?? '')) return;
     if (!sender.url?.startsWith(browser.runtime.getURL('/'))) { reply({ error: 'Forbidden' }); return; }
     const run = async () => {
       if (m.type === 'fas/ozon-start') {
@@ -88,6 +88,12 @@ export function installOzonRecording() {
           await write({ id: crypto.randomUUID(), active: true, startedAt: new Date().toISOString(), stoppedAt: null, products: [], lastError: null });
         });
         await capture(m.tabId, true);
+      } else if (m.type === 'fas/ozon-clear') {
+        await serialize(async () => {
+          const s = await getOzonSession();
+          if (s?.active) throw new Error('Stop recording before clearing');
+          await browser.storage.local.remove('ozonSession');
+        });
       } else if (m.type === 'fas/ozon-add') {
         await capture(m.tabId, true);
       } else {

@@ -112,6 +112,11 @@ export function parseOzonProduct(doc: Document, url: URL, now = new Date()): Ozo
   const title = str(widget(doc, 'webProductHeading').title) ?? str(p.name) ?? str(doc.querySelector('[data-widget="webProductHeading"] h1')?.textContent);
   if (!title) return null;
   const pr = widget(doc, 'webPrice'), offer = obj(Array.isArray(p.offers) ? p.offers[0] : p.offers);
+  const priceRoot = doc.querySelector('[data-widget="webPrice"]');
+  const paymentText = (priceRoot?.textContent ?? '').replace(/\s+/g, ' ');
+  const visibleCard = paymentText.match(/([\d][\d\s.,]*₽)\s*(С банками|С Ozon Картой|С Озон Картой|С картой Ozon)/i);
+  const visibleRegular = priceRoot?.querySelector('.tsHeadline500Medium')?.textContent;
+  const visibleScore = (doc.querySelector('[data-widget="webSingleProductScore"]')?.textContent ?? '').match(/([0-5](?:[.,]\d+)?)\s*[•·]\s*([\d\s\u202f]+)\s*отзыв/i);
   const score = widget(doc, 'webReviewProductScore'), aggregate = obj(p.aggregateRating);
   const specs = new Map<string, Set<string>>();
   const add = (name: unknown, values: unknown) => {
@@ -138,18 +143,20 @@ export function parseOzonProduct(doc: Document, url: URL, now = new Date()): Ozo
   const sellerName = text(obj(cell.centerBlock).title);
   const factors = arr(seller.trustFactors).map(obj);
   const tenureFactor = factors.find(f => /на ozon|на озон|на площадке|срок работы/i.test(text(f.title) ?? ''));
+  const tenurePattern = /(?:\b\d{1,4}\s*(?:год[а-я]*|лет|месяц[а-я]*|дн[а-я]*|years?|months?|days?)|\b(?:19|20)\d{2}\b)/i;
+  const tenureCandidate = text(tenureFactor?.badge) ?? text(tenureFactor?.title);
   const sellerRoot = doc.querySelector('[data-widget="webCurrentSeller"]');
   const tenureText = sellerRoot?.textContent?.match(/(?:на (?:ozon|озон)|на площадке)\s*[:–—]?\s*[^.\n]{1,60}/i)?.[0] ?? null;
   const canonical = cleanUrl(p.url, url);
   const compositionSpec = [...specs.entries()].find(([k]) => /^(состав|ингредиенты|ingredients|composition)$/i.test(k));
   return {
     sku, title, url: canonical && ozonSku(canonical) === sku ? canonical : cleanUrl(url.href, url)!, capturedAt: now.toISOString(),
-    currency: str(offer.priceCurrency) ?? (str(pr.cardPrice ?? pr.price)?.includes('₽') ? 'RUB' : null),
-    cardPrice: numeric(pr.cardPrice), cardPriceLabel: str(obj(pr.lexemes).withOzonCard),
-    price: numeric(pr.price) ?? numeric(offer.price), originalPrice: numeric(pr.originalPrice),
+    currency: str(offer.priceCurrency) ?? (str(pr.cardPrice ?? pr.price)?.includes('₽') || visibleCard ? 'RUB' : null),
+    cardPrice: numeric(pr.cardPrice) ?? numeric(visibleCard?.[1]), cardPriceLabel: str(obj(pr.lexemes).withOzonCard) ?? str(visibleCard?.[2]),
+    price: numeric(pr.price) ?? numeric(visibleRegular) ?? numeric(offer.price), originalPrice: numeric(pr.originalPrice),
     available: typeof pr.isAvailable === 'boolean' ? pr.isAvailable : str(offer.availability)?.endsWith('/InStock') ? true : str(offer.availability)?.endsWith('/OutOfStock') ? false : null,
-    rating: rating(aggregate.ratingValue) ?? rating(score.totalScore),
-    reviewCount: count(aggregate.reviewCount) ?? count(score.reviewsCount),
+    rating: rating(aggregate.ratingValue) ?? rating(score.totalScore) ?? rating(visibleScore?.[1]),
+    reviewCount: count(aggregate.reviewCount) ?? count(score.reviewsCount) ?? count(visibleScore?.[2]),
     brand: str(obj(p.brand).name) ?? str(p.brand),
     description, composition: composition ?? (compositionSpec ? [...compositionSpec[1]].join(', ') : null),
     characteristics: [...specs].map(([name, values]) => ({ name, values: [...values] })),
@@ -157,7 +164,7 @@ export function parseOzonProduct(doc: Document, url: URL, now = new Date()): Ozo
       name: sellerName, url: cleanUrl(obj(obj(cell.common).action).link, url),
       rating: rating(text(obj(seller.rating).title)),
       orders: text(factors.find(f => /^(заказы|orders)$/i.test(text(f.title) ?? ''))?.badge),
-      tenure: text(tenureFactor?.badge) ?? text(tenureFactor?.title) ?? tenureText,
+      tenure: tenureCandidate && tenurePattern.test(tenureCandidate) ? tenureCandidate : tenureText && tenurePattern.test(tenureText) ? tenureText : null,
     } : null,
   };
 }
@@ -176,7 +183,7 @@ export function mergeOzonProduct(old: OzonProduct | undefined, next: OzonProduct
   const specs = new Map(old.characteristics.map(c => [c.name, c]));
   next.characteristics.forEach(c => specs.set(c.name, c));
   const seller = next.seller && old.seller?.name === next.seller.name
-    ? { ...next.seller, tenure: next.seller.tenure ?? old.seller.tenure } : next.seller;
+    ? { ...next.seller, tenure: next.seller.tenure ?? old.seller.tenure } : next.seller ?? old.seller;
   return { ...next, description: next.description ?? old.description, composition: next.composition ?? old.composition, characteristics: [...specs.values()], seller };
 }
 
