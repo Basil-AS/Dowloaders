@@ -104,7 +104,7 @@ export function OzonPanel({ tabId, ozonPage, lang, format, onFormat }: Props) {
       <p class="muted small">Alt+Shift+C · {l('копировать товар', 'copy product')}</p>
     </>)}
     <div class="row"><label for="ozon-format">{l('Формат', 'Format')}</label><select id="ozon-format" class="field" value={format} onChange={e => onFormat(e.currentTarget.value === 'json' ? 'json' : 'md')}><option value="md">Markdown</option><option value="json">JSON</option></select></div>
-    <p class={session?.active ? 'ok' : 'muted'}>{session?.active ? l('● Запись активна', '● Recording') : l('Запись выключена', 'Not recording')} · {session?.products.length ?? 0}</p>
+    <p class={session?.active ? 'ok' : 'muted'}>{session?.active ? l('● Запись активна', '● Recording') : l('Запись выключена', 'Not recording')} · <strong class="num" aria-live="polite">{session?.products.length ?? 0}</strong> {l('товаров', 'products')}</p>
     {session?.active ? <>
       <p class="muted small">{l('Открывайте товары Ozon в любых вкладках. Поиск и каталог пропускаются.', 'Open Ozon products in any tab. Search and catalog are skipped.')}</p>
       <div class="actions"><button class="btn primary" disabled={busy} onClick={() => void run('fas/ozon-stop')}>{l('Стоп и скачать', 'Stop & download')}</button>{product && <button class="btn" disabled={busy} onClick={() => void run('fas/ozon-add')}>{l('Обновить товар', 'Refresh product')}</button>}</div>

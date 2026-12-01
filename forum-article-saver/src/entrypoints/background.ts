@@ -1,5 +1,6 @@
 import { browser } from 'wxt/browser';
 import { copyOzonTab, runOnTab } from '../core/pipeline';
+import { badgeCount, installBadge, setBadge } from '../core/badge';
 import { installOzonRecording } from '../core/ozon-session';
 import { loadSettings } from '../core/settings';
 import { resolveLang, t } from '../core/i18n';
@@ -56,16 +57,6 @@ const ready = (async () => {
 })();
 const persist = () => void store?.set({ fasBans: gate.dump(), fasPhases: Object.fromEntries(phases) }).catch(() => {});
 
-async function setBadge(tabId: number, text: string, color: string, clearAfter = 0) {
-  try {
-    await browser.action.setBadgeBackgroundColor({ tabId, color });
-    await browser.action.setBadgeText({ tabId, text });
-    if (clearAfter) setTimeout(() => browser.action.setBadgeText({ tabId, text: '' }).catch(() => {}), clearAfter);
-  } catch {
-    /* вкладка закрыта */
-  }
-}
-
 async function saveTab(tabId: number | undefined) {
   if (tabId == null) return;
   await setBadge(tabId, '…', '#0b7a6f');
@@ -75,6 +66,7 @@ async function saveTab(tabId: number | undefined) {
 
 export default defineBackground(() => {
   installOzonRecording();
+  installBadge();
   const createMenu = async () => {
     const s = await loadSettings();
     if (!browser.contextMenus) return; // Firefox для Android: контекстного меню расширений нет
@@ -115,7 +107,7 @@ export default defineBackground(() => {
     if (msg.type === 'fas/progress' && sender.tab?.id != null && msg.progress.total) {
       const cur = phases.get(sender.tab.id);
       if (!cur || cur.kind === 'run') phases.set(sender.tab.id, { kind: 'run', done: msg.progress.done, total: msg.progress.total });
-      void setBadge(sender.tab.id, `${Math.round((msg.progress.done / msg.progress.total) * 100)}%`, '#0b7a6f');
+      void setBadge(sender.tab.id, badgeCount(msg.progress.done), '#0b7a6f');
     }
     if (msg.type === 'fas/gate') {
       void ready.then(() => {
@@ -135,7 +127,10 @@ export default defineBackground(() => {
       return true;
     }
     if (msg.type === 'fas/phase' && sender.tab?.id != null) {
-      if (msg.phase.kind === 'done') phases.delete(sender.tab.id);
+      if (msg.phase.kind === 'done') {
+        phases.delete(sender.tab.id);
+        void setBadge(sender.tab.id, '✓', '#2f7d32', 4000);
+      }
       else phases.set(sender.tab.id, msg.phase);
       persist();
     }
