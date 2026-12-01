@@ -1,3 +1,4 @@
+import type { CacheStats } from './types';
 import type { OzonFormat } from './ozon';
 import type { DocKind, ExtractOptions, Format, Progress, Theme } from './types';
 
@@ -51,6 +52,7 @@ export interface DetectResult {
 }
 
 export interface RunResult {
+  cacheStats?: CacheStats;
   ok: boolean;
   error?: string;
   /** Страница не поддерживается — не ошибка загрузки (нужно для «Все вкладки»). */

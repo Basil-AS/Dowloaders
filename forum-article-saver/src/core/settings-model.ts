@@ -20,6 +20,7 @@ export const DEFAULT_SETTINGS: Settings = {
   delayMs: 150,
   filenameTemplate: '{date} - [{site}] - {title}',
   history: true,
+  forumCache: false,
   github: { state: 'all', include: '', exclude: '', maxFileKb: 100, maxItems: 1000 },
 };
 
@@ -64,6 +65,7 @@ export function sanitizeSettings(s: Partial<Settings>): Settings {
     // раньше было true/false: true → адрес, false → подпись
     images: imageMode(s.images),
     attachments: s.attachments === true,
+    forumCache: s.forumCache === true,
     maxDepth: num(s.maxDepth, d.maxDepth, 0, 50),
     minScore: s.minScore == null || (s.minScore as unknown) === '' ? null : num(s.minScore, 0, -100000, 100000),
     percent: num(s.percent, d.percent, 1, 100),
@@ -85,6 +87,7 @@ export function toExtractOptions(s: Settings, over: Partial<ExtractOptions> = {}
     links: s.links,
     images: s.images,
     attachments: s.attachments,
+    forumCache: s.forumCache,
     code: s.code,
     quotes: s.quotes,
     concurrency: s.concurrency,

@@ -1,3 +1,5 @@
+import { cacheStatsLabel, summarizePages, type PageMeta } from '../../core/page-cache';
+import { cacheRequest } from '../../core/page-cache-client';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { browser } from 'wxt/browser';
 import { detect, runOnTab, saveAllTabs } from '../../core/pipeline';
@@ -46,6 +48,8 @@ export function App() {
   const [status, setStatus] = useState<Status>({ kind: 'idle', text: '' });
   const [paused, setPaused] = useState<{ action: Action; done: number; skippable: boolean } | null>(null);
   const [prog, setProg] = useState<{ done: number; total: number } | null>(null);
+  const [topicCache,setTopicCache]=useState<{pages:number;scopes:string[]}|null>(null);
+  const [cacheNote,setCacheNote]=useState('');
   const own = useRef(false); // этот popup сам ждёт ответа runOnTab
 
   // Вкладку ищем сразу, параллельно с загрузкой настроек; определение страницы ждёт только флаг generic.
@@ -114,6 +118,17 @@ export function App() {
     return () => { alive = false; };
   }, [generic, tabId]);
 
+  useEffect(()=>{
+    if(site?.id!=='4pda'||typeof tabId!=='number'){setTopicCache(null);return;}
+    let alive=true;
+    void (async()=>{
+      const tab=await browser.tabs.get(tabId);if(!tab.url)return;
+      const url=new URL(tab.url),prefix=url.origin+'|'+url.searchParams.get('showtopic')+'|';
+      const topics=summarizePages(await cacheRequest<PageMeta[]>({type:'fas/page-cache-list'})).filter(t=>t.scope.startsWith(prefix));
+      if(alive)setTopicCache({pages:topics.reduce((n,t)=>n+t.pages,0),scopes:topics.map(t=>t.scope)});
+    })().catch(()=>{if(alive)setTopicCache(null);});
+    return ()=>{alive=false;};
+  },[site,tabId,status.kind]);
   if (!s) return null;
   const running = status.kind === 'run';
   const isDigest = mode === 'digest';
@@ -133,9 +148,9 @@ export function App() {
       } catch (e) {
         return setStatus({ kind: 'err', text: tr('p_failed', { msg: (e as Error).message }) });
       }
-      setStatus({ kind: 'ok', text: tr('p_copied') });
+      setStatus({ kind: 'ok', text: tr('p_copied')+(res.cacheStats?' · '+cacheStatsLabel(res.cacheStats,lang==='ru'):'') });
     } else {
-      setStatus({ kind: 'ok', text: `${tr('p_saved')}${res.count ? ` · ${count(lang, res.count, res.unit ?? 'comments')}` : ''}` });
+      setStatus({ kind: 'ok', text: `${tr('p_saved')}${res.count ? ` · ${count(lang, res.count, res.unit ?? 'comments')}` : ''}${res.cacheStats?' · '+cacheStatsLabel(res.cacheStats,lang==='ru'):''}` });
     }
   };
 
@@ -266,6 +281,11 @@ export function App() {
                 <input id="amt" type="range" min="1" max="100" value={s.percent} onInput={e => patch({ percent: Number(e.currentTarget.value) })} />
               </div>
             )}
+            {site.id==='4pda' && <>
+              <div class="row"><label for="pda-cache">{tr('o_cache')}</label><input id="pda-cache" type="checkbox" checked={!!s.forumCache} disabled={running||!!paused} onChange={e=>patch({forumCache:e.currentTarget.checked})}/></div>
+              {topicCache&&topicCache.pages>0&&<div class="row"><span class="muted small">{lang==='ru'?'В кэше':'Cached'}: {topicCache.pages} {lang==='ru'?'стр.':'pages'}</span><button class="link small" disabled={running||!!paused} onClick={()=>{if(!window.confirm(lang==='ru'?'Удалить кэш этой темы?':'Clear this topic cache?'))return;void Promise.all(topicCache.scopes.map(scope=>cacheRequest<void>({type:'fas/page-cache-clear',scope}))).then(()=>{setTopicCache({pages:0,scopes:[]});setCacheNote(lang==='ru'?'Кэш темы очищен':'Topic cache cleared');},e=>setCacheNote(String(e)));}}>{lang==='ru'?'Очистить':'Clear'}</button></div>}
+              {cacheNote&&<p class="muted small">{cacheNote}</p>}
+            </>}
             {isDigest && (
               <p class="muted small">
                 {tr('p_repoHint')} {tr(`p_repoHint_${s.format}` as Key)}
