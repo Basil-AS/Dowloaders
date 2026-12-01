@@ -8,12 +8,11 @@ import type { Lang } from '../../core/types';
 
 interface Props {
   tabId: number | null | undefined;
-  ozonPage: boolean;
   lang: Lang;
   format: OzonFormat;
   onFormat: (f: OzonFormat) => void;
 }
-export function OzonPanel({ tabId, ozonPage, lang, format, onFormat }: Props) {
+export function OzonPanel({ tabId, lang, format, onFormat }: Props) {
   const ru = lang === 'ru';
   const l = (r: string, e: string) => ru ? r : e;
   const [session, setSession] = useState<OzonSession | null>(null);
@@ -31,12 +30,11 @@ export function OzonPanel({ tabId, ozonPage, lang, format, onFormat }: Props) {
   }, []);
   useEffect(() => {
     setProduct(undefined);
-    if (!ozonPage || typeof tabId !== 'number') return;
+    if (typeof tabId !== 'number') return;
     let alive = true;
     void readOzonTab(tabId).then(p => { if (alive) setProduct(p); }, () => { if (alive) setProduct(null); });
     return () => { alive = false; };
-  }, [tabId, ozonPage]);
-  if (!ozonPage && !session?.active && !session?.products.length) return null;
+  }, [tabId]);
 
   const money = (v: number | null) => v === null ? '—' : v.toLocaleString(lang === 'ru' ? 'ru-RU' : 'en-US') + (product?.currency === 'RUB' ? ' ₽' : product?.currency ? ' ' + product.currency : '');
   const exportSession = (s: OzonSession) => {
@@ -90,7 +88,7 @@ export function OzonPanel({ tabId, ozonPage, lang, format, onFormat }: Props) {
   };
   return <section class="controls" aria-label="Ozon">
     <h2>Ozon · {l('товары', 'products')}</h2>
-    {ozonPage && (product === undefined ? <p class="muted">{l('Проверка карточки…', 'Detecting product…')}</p> : product === null ? <p class="muted">{l('Карточка не распознана или это не товар.', 'No product detected or not a product page.')}</p> : <>
+    {product === undefined ? <p class="muted">{l('Проверка карточки…', 'Detecting product…')}</p> : product === null ? <p class="muted">{l('Карточка не распознана или это не товар.', 'No product detected or not a product page.')}</p> : <>
       <p class="ok">{l('Карточка распознана', 'Product detected')} · {product.sku}</p>
       <b>{product.title}</b>
       <p>{product.cardPriceLabel ?? l('Льготная цена', 'Discounted price')}: <b>{money(product.cardPrice)}</b> · {l('Обычная', 'Regular')}: {money(product.price)}</p>
@@ -102,7 +100,7 @@ export function OzonPanel({ tabId, ozonPage, lang, format, onFormat }: Props) {
       </div>
       <button class="btn" disabled={busy} onClick={() => void current('details')}>{l('Подгрузить подробности', 'Load details')}</button>
       <p class="muted small">Alt+Shift+C · {l('копировать товар', 'copy product')}</p>
-    </>)}
+    </>}
     <div class="row"><label for="ozon-format">{l('Формат', 'Format')}</label><select id="ozon-format" class="field" value={format} onChange={e => onFormat(e.currentTarget.value === 'json' ? 'json' : 'md')}><option value="md">Markdown</option><option value="json">JSON</option></select></div>
     <p class={session?.active ? 'ok' : 'muted'}>{session?.active ? l('● Запись активна', '● Recording') : l('Запись выключена', 'Not recording')} · <strong class="num" aria-live="polite">{session?.products.length ?? 0}</strong> {l('товаров', 'products')}</p>
     {session?.active ? <>
