@@ -1,3 +1,4 @@
+import { installPageCache } from '../core/page-cache-handler';
 import { browser } from 'wxt/browser';
 import { copyOzonTab, runOnTab } from '../core/pipeline';
 import { badgeCount, installBadge, setBadge } from '../core/badge';
@@ -67,6 +68,7 @@ async function saveTab(tabId: number | undefined) {
 export default defineBackground(() => {
   installOzonRecording();
   installBadge();
+  installPageCache();
   const createMenu = async () => {
     const s = await loadSettings();
     if (!browser.contextMenus) return; // Firefox для Android: контекстного меню расширений нет

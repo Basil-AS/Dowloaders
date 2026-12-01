@@ -1,3 +1,4 @@
+import type { PageCache } from './page-cache';
 export type Format = 'txt' | 'md' | 'json' | 'html';
 export type Lang = 'ru' | 'en';
 export type Theme = 'system' | 'light' | 'dark';
@@ -43,7 +44,10 @@ export type DocKind = 'article' | 'post' | 'topic' | 'repo' | 'list' | 'conversa
 export type Meta = [label: string, value: string, extra?: true];
 
 /** Единая модель результата для всех площадок. */
+export interface CacheStats { reused: number; downloaded: number }
+
 export interface ParsedDoc {
+  cacheStats?: CacheStats;
   /** ID материала на площадке (для шаблона имени файла). */
   id: string;
   site: string;
@@ -90,6 +94,7 @@ export interface ExtractOptions {
   collectResource?: ResourceCollector;
   /** Не докачивать: собрать документ из уже скачанного (после паузы). */
   partial?: boolean;
+  forumCache?: boolean;
   /** После паузы: пропустить страницы, на которых сайт ограничил запросы, и качать остальные. */
   skip?: boolean;
   /** Пользователь сам нажал «Продолжить»: общий бан по сайту снимается. */
@@ -122,6 +127,7 @@ export interface Ctx {
   bgFetch?: typeof fetch;
   /** Кэш докачки: то, что уже скачано, переживает паузу. */
   cache: ResumeCache;
+  pageCache?: PageCache;
 }
 
 export interface ResumeCache {
@@ -169,6 +175,7 @@ export interface Settings {
   delayMs: number;
   filenameTemplate: string;
   history: boolean;
+  forumCache?: boolean;
   github: GithubOptions;
 }
 

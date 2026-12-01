@@ -1,3 +1,4 @@
+import { pageCache } from '../core/page-cache-client';
 import { copyOzonProduct, createOzonWatcher, revealOzonDetails, waitForOzonProduct } from '../core/ozon-content';
 import { browser } from 'wxt/browser';
 import { ADAPTERS } from '../sites';
@@ -82,7 +83,7 @@ export default defineContentScript({
     const ozonWatcher = createOzonWatcher();
     g.__fasOzonStop = ozonWatcher.stop;
     let busy = false;
-    const ctx = (clear = false): Ctx => ({ url: new URL(location.href), doc: document, fetch: makeGated(clear), bgFetch, cache });
+    const ctx = (clear = false): Ctx => ({ url: new URL(location.href), doc: document, fetch: makeGated(clear), bgFetch, cache, pageCache });
 
     const onMessage = (raw: unknown, _sender: unknown, sendResponse: (r: unknown) => void) => {
       const msg = raw as Msg;
@@ -147,6 +148,7 @@ export default defineContentScript({
           toast.done(out.filename);
           return {
             ok: true,
+            cacheStats: out.doc.cacheStats,
             site: out.doc.site,
             title: out.doc.title,
             url: out.doc.url,
