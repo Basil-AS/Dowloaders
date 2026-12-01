@@ -12,7 +12,7 @@ export interface ArchiveEntry { name: string; data: Uint8Array }
 export function resourceRegistry(base: URL) {
   const sources = new Map<string,{ ref: ResourceRef; source: string }>();
   const byUrl = new Map<string,string>();
-  const nonce = crypto.randomUUID();
+  const nonce = Array.from(crypto.getRandomValues(new Uint8Array(16))).map(x=>x.toString(16).padStart(2,'0')).join('');
   const collect: ResourceCollector = (raw, name, kind) => {
     let source: URL;
     try { source = new URL(raw, base); } catch { return ''; }
@@ -78,7 +78,7 @@ export async function resolveResources(doc: ParsedDoc, registry: ReturnType<type
       // Prevent HTML/login responses, active SVG, and script downloads from being rendered as media.
       if (/html|javascript|svg/i.test(mime) || (ref.kind==='image' && !/^image\/(?:png|jpeg|webp|gif|avif)$/.test(mime))) throw new Error('unexpected content type');
       const data=await boundedRead(res,Math.min(MAX_FILE,MAX_TOTAL-total));
-      const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',data))).map(b=>b.toString(16).padStart(2,'0')).join('');
+      const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new Uint8Array(data)))).map(b=>b.toString(16).padStart(2,'0')).join('');
       let path=hashes.get(digest);
       if (!path) {
         const ext=extensions[mime] ?? (ref.kind==='attachment' ? ref.name.match(/\.([a-z0-9]{1,8})$/i)?.[1] : undefined) ?? 'bin';

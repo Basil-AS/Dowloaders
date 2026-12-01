@@ -47,7 +47,7 @@ export function visibleMessages(doc: Document, url: URL, o: ExtractOptions): Ite
       const key=img.getAttribute('src')??'';if(!key||seen.has(key))img.remove();else seen.add(key);
     });
     const text=domToText(clone,opts);
-    if(!text.trim())continue;
+    if(!text.trim()&&!clone.querySelector('img'))continue;
     const date=el.querySelector('time[datetime]')?.getAttribute('datetime')??el.getAttribute('data-message-timestamp')??'';
     const id=idOf(el)||el.querySelector('[data-message-id]')?.getAttribute('data-message-id')||'dom-'+index+'-'+text.slice(0,120);
     const previous=items.at(-1);
