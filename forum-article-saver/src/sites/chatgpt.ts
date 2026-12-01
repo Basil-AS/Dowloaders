@@ -26,6 +26,10 @@ function cleanVisible(root: Element): Element {
   clone.querySelectorAll('script,style,svg,[data-message-actions],[data-assistant-message-actions],[data-message-content-controls],[data-message-attribution],[data-conversation-role], [data-message-intervention], [popover], [hidden], [aria-hidden="true"]:not(.katex-mathml):not(.katex-html), [data-testid*="copy"]').forEach(n=>n.remove());
   // Math wrapper contains both visual and semantic copies; the shared converter handles TeX.
   // Never inspect hidden state, tool traces, private reasoning or app hydration.
+  // Public transcripts wrap each message in a list item; that is not a content list.
+  if (clone.tagName.toLowerCase() === 'li') {
+    const div = clone.ownerDocument.createElement('div'); div.append(...Array.from(clone.childNodes)); return div;
+  }
   return clone;
 }
 

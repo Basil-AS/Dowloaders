@@ -23,7 +23,7 @@ export function resourceRegistry(base: URL) {
     const key = source.href;
     const existing = byUrl.get(key);
     if (existing) return existing;
-    if (sources.size >= MAX_COUNT) return source.protocol === 'https:' || source.protocol === 'http:' ? source.href : '';
+    if (sources.size >= MAX_COUNT) return '';
     const id = 'fas-resource-' + nonce + '-' + (sources.size + 1);
     // Signed query strings, data URLs and blob URLs are only kept in memory.
     const safeUrl = ['https:','http:'].includes(source.protocol) ? source.origin + source.pathname : '';
@@ -86,7 +86,7 @@ export async function resolveResources(doc: ParsedDoc, registry: ReturnType<type
         path='resources/'+(entries.length+1)+'-'+stem+'.'+ext;
         entries.push({name:path,data});hashes.set(digest,path);total+=data.length;
       }
-      refs.push({...ref,status:'saved',path});replacements.set(ref.id,path);
+      refs.push({...ref,status:'saved',path});replacements.set(ref.id,encodeURI(path));
     } catch {failed++;refs.push({...ref,status:'unavailable'});replacements.set(ref.id,fallback);}
     finally {clearTimeout(timer);}
   }
