@@ -32,8 +32,8 @@ function fixture(row: typeof examples[number] = examples[2]) {
   return {doc,url,state};
 }
 describe('Ozon product extraction', () => {
-  it.each(examples)('reads SKU %s using minimized fixtures derived from HAR field shapes', (...row) => {
-    const {doc,url} = fixture(row as typeof examples[number]);
+  for (const row of examples) it('reads SKU ' + row[0] + ' using minimized HAR field shapes', () => {
+    const {doc,url} = fixture(row);
     const p = parseOzonProduct(doc,url)!;
     expect(p).toMatchObject({sku:row[0],cardPrice:row[1],price:row[2],rating:row[3],reviewCount:row[4],cardPriceLabel:'С банками',seller:{name:row[5],rating:row[6],tenure:null},composition:null});
     expect(p.characteristics).toHaveLength(row[7]);

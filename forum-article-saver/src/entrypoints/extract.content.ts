@@ -1,3 +1,4 @@
+import { copyOzonProduct, createOzonWatcher, revealOzonDetails, waitForOzonProduct } from '../core/ozon-content';
 import { browser } from 'wxt/browser';
 import { ADAPTERS } from '../sites';
 import { hostLabel, pickAdapter, runAdapter, saveBlob } from '../core/run';
@@ -76,6 +77,10 @@ export default defineContentScript({
     const g = globalThis as unknown as Record<string, ((...a: never[]) => unknown) | undefined>;
     if (g[HANDLER]) browser.runtime.onMessage.removeListener(g[HANDLER] as never);
 
+    const oldStop = g.__fasOzonStop;
+    if (oldStop) oldStop();
+    const ozonWatcher = createOzonWatcher();
+    g.__fasOzonStop = ozonWatcher.stop;
     let busy = false;
     const ctx = (clear = false): Ctx => ({ url: new URL(location.href), doc: document, fetch: makeGated(clear), bgFetch, cache });
 
@@ -86,6 +91,15 @@ export default defineContentScript({
         sendResponse(true);
         return;
       }
+      if (msg.type === 'fas/ozon-read') {
+        void waitForOzonProduct().then(p => { if (p && msg.watchId) ozonWatcher.watch(msg.watchId, p); sendResponse(p); }, () => sendResponse(null));
+        return true;
+      }
+      if (msg.type === 'fas/ozon-copy') {
+        void copyOzonProduct(msg.format).then(sendResponse);
+        return true;
+      }
+      if (msg.type === 'fas/ozon-details') { sendResponse(revealOzonDetails()); return; }
       if (msg.type === 'fas/detect') {
         const c = ctx();
         const a = pickAdapter(ADAPTERS, c, { fallback: msg.fallback });

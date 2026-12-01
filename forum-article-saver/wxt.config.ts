@@ -28,10 +28,14 @@ export default defineConfig({
     description: 'Сохраняйте статьи, обсуждения, комментарии и репозитории с Хабра, Reddit, 4PDA, форумов и GitHub в TXT, Markdown или JSON.',
     version: '3.6.5',
     // Только activeTab: расширение трогает страницу лишь по клику / хоткею / из меню.
-    permissions: ['activeTab', 'scripting', 'storage', 'contextMenus'],
+    permissions: ['activeTab', 'scripting', 'storage', 'contextMenus', 'clipboardWrite'],
     // Нужно только для режима «все вкладки» (запрашивается по кнопке).
-    optional_host_permissions: ['<all_urls>'],
+    optional_host_permissions: ['https://*.ozon.ru/*', '<all_urls>'],
     commands: {
+      'ozon-copy': {
+        suggested_key: { default: 'Alt+Shift+C' },
+        description: 'Копировать карточку товара Ozon',
+      },
       'save-page': {
         suggested_key: { default: 'Alt+Shift+S' },
         description: 'Сохранить текущую страницу (настройки по умолчанию)',

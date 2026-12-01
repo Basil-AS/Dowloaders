@@ -11,6 +11,8 @@ import { IconCopy, IconDownload, IconGear } from '../../ui/icons';
 import { Radios } from '../../ui/Radios';
 import { fmtWhen, useHistory, useSettings } from '../../ui/hooks';
 import { resolveActiveWebTabId } from '../../core/tab-target';
+import { isOzonUrl } from '../../core/ozon';
+import { OzonPanel } from './OzonPanel';
 
 type Status = { kind: 'idle' | 'run' | 'ok' | 'err' | 'paused'; text: string };
 
@@ -37,6 +39,7 @@ export function App() {
   const { s, lang, patch, tr } = useSettings();
   const hist = useHistory(3);
   const [tabId, setTabId] = useState<number | null | undefined>(undefined);
+  const [ozonPage, setOzonPage] = useState(false);
   const [site, setSite] = useState<DetectResult | null | undefined>(undefined);
   const [mode, setMode] = useState<string | undefined>();
   const [hasToken, setHasToken] = useState(true);
@@ -90,7 +93,13 @@ export function App() {
   useEffect(() => {
     if (generic === undefined || tabId === undefined) return;
     if (tabId === null) return setSite(null);
-    detect(tabId, generic).then(
+    let alive = true;
+    void browser.tabs.get(tabId).then(tab => {
+      if (!alive) return;
+      const ozon = isOzonUrl(tab.url);
+      setOzonPage(ozon);
+      if (ozon) { setSite(null); return; }
+      return detect(tabId, generic).then(
       d => {
         setSite(d);
         setMode(d?.defaultMode);
@@ -100,7 +109,9 @@ export function App() {
         const detail = (error as Error).message ?? String(error);
         setStatus({ kind: 'err', text: `${tr('p_cantInject')} (${detail})` });
       },
-    );
+      );
+    }).catch(() => { if (alive) setSite(null); });
+    return () => { alive = false; };
   }, [generic, tabId]);
 
   if (!s) return null;
@@ -168,7 +179,7 @@ export function App() {
       <header class="head">
         <div class="head-top">
           <div class="where">
-            {site ? (
+            {ozonPage ? <b>Ozon</b> : site ? (
               <>
                 <b>{site.label}</b>
                 <span aria-hidden="true">·</span>
@@ -185,7 +196,9 @@ export function App() {
         {site && <h1 class="page-title">{site.title || site.label}</h1>}
       </header>
 
-      {site === null && (
+      <OzonPanel tabId={tabId} ozonPage={ozonPage} lang={lang} format={s.format === 'json' ? 'json' : 'md'} onFormat={format => patch({ format })} />
+
+      {!ozonPage && site === null && (
         <section>
           <p class="muted">{tr('p_unsupportedBody')}</p>
           <ul class="sites">
@@ -205,7 +218,7 @@ export function App() {
         </section>
       )}
 
-      {site && (
+      {!ozonPage && site && (
         <>
           <section class="controls" aria-label={tr('p_format')}>
             {site.modes && site.modes.length > 1 && mode && (

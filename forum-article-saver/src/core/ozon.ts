@@ -133,7 +133,7 @@ export function parseOzonProduct(doc: Document, url: URL, now = new Date()): Ozo
   const description = headingSection(doc, /^описание$/i) ?? readable(doc, desc.description ?? desc2.description) ?? readable(doc, p.description);
   const composition = headingSection(doc, /^(состав|ингредиенты|ingredients|composition)$/i)
     ?? readable(doc, desc.composition ?? desc.ingredients ?? desc2.composition ?? desc2.ingredients)
-    ?? [...specs.entries()].find(([k]) => /^(состав|ингредиенты|ingredients|composition)$/i.test(k))?.[1] && null;
+    ?? null;
   const seller = widget(doc, 'webCurrentSeller'), cell = obj(seller.sellerCell);
   const sellerName = text(obj(cell.centerBlock).title);
   const factors = arr(seller.trustFactors).map(obj);
