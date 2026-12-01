@@ -1,3 +1,4 @@
+import { CachePanel } from './CachePanel';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
 import { browser } from 'wxt/browser';
@@ -89,7 +90,7 @@ export function Options() {
       </header>
 
       <nav aria-label={tr('o_title')}>
-        {([['appearance', 'o_appearance'], ['content', 'o_content'], ['files', 'o_files'], ['network', 'o_network'], ['github', 'o_github'], ['data', 'o_data'], ['about', 'o_about']] as [string, Key][]).map(([id, k]) => (
+        {([['appearance', 'o_appearance'], ['content', 'o_content'], ['files', 'o_files'], ['network', 'o_network'], ['github', 'o_github'], ['data', 'o_data'], ['cache', 'o_cache'], ['about', 'o_about']] as [string, Key][]).map(([id, k]) => (
           <a href={`#${id}`}>{tr(k)}</a>
         ))}
       </nav>
@@ -227,6 +228,7 @@ export function Options() {
           {note && <p class="muted mt" role="status">{note}</p>}
         </section>
 
+        <CachePanel lang={lang} enabled={!!s.forumCache} onChange={forumCache=>set({forumCache})}/>
         <section id="about">
           <h2>{tr('o_about')}</h2>
           <dl class="kv">

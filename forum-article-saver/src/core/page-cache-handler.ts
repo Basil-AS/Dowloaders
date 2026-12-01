@@ -7,7 +7,7 @@ export function installPageCache() {
     const m=raw as PageCacheRequest;
     if (!m || !['fas/page-cache-list','fas/page-cache-read','fas/page-cache-write','fas/page-cache-clear'].includes(m.type)) return;
     const run = async () => {
-      const extension = sender.url?.startsWith(browser.runtime.getURL('/')) && !sender.tab?.url?.startsWith('https://4pda.');
+      const extension = sender.url?.startsWith(browser.runtime.getURL('/'));
       const scope = m.type==='fas/page-cache-write' ? m.snapshot?.scope : m.scope;
       if (!extension) {
         if (sender.frameId!==0 || !sender.tab || !sender.url || !scope || !scopeMatchesUrl(scope,new URL(sender.url))) throw new Error('Forbidden cache scope');

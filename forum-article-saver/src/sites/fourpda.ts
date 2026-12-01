@@ -173,7 +173,7 @@ export const fourpda: SiteAdapter = {
       cache.set(key(snapshot.page),snapshot.html);
       if(!pageCache)return;
       try{
-        if(await pageCache.write(snapshot))persisted.set(snapshot.page,snapshot);
+        if(await pageCache.write(snapshot)){const {html:_,...meta}=snapshot;persisted.set(snapshot.page,meta);}
         else storageProblem=true;
       }catch{storageProblem=true;}
     }
