@@ -11,7 +11,7 @@ https://www.bettercap.org/project/introduction/
 
 ## Расширение для Chrome и Firefox (`forum-article-saver/`)
 
-Сохраняет текущую страницу в **TXT / Markdown / JSON**. Версия **3.7.0**. Firefox для Android 142+ (см. BUILD.md). Стек: WXT + TypeScript + Preact, Manifest V3 (один код для Chrome и Firefox), Vitest + Playwright.
+Сохраняет текущую страницу в **TXT / Markdown / JSON**. Версия **3.8.0**. Firefox для Android 142+ (см. BUILD.md). Стек: WXT + TypeScript + Preact, Manifest V3 (один код для Chrome и Firefox), Vitest + Playwright.
 
 | Площадка | Что берёт |
 |---|---|
@@ -42,7 +42,7 @@ https://www.bettercap.org/project/introduction/
 
 **Права.** `activeTab`: доступ к странице появляется по клику, горячей клавише или из меню. Плюс доступ к `api.github.com` и `raw.githubusercontent.com` для режимов GitHub (запросы идут только через фоновую страницу). «Все вкладки» запрашивает доступ ко всем сайтам отдельно, один раз.
 
-**Готовые сборки:** папка [`forum-article-saver/releases/`](forum-article-saver/releases/): `forum-article-saver-3.7.0-chrome.zip`, `forum-article-saver-3.7.0-firefox.zip`, `forum-article-saver-3.7.0-sources.zip` (исходники для AMO). Архивы автоматически пересобираются из `main` после успешных CI-проверок.
+**Готовые сборки:** папка [`forum-article-saver/releases/`](forum-article-saver/releases/): `forum-article-saver-3.8.0-chrome.zip`, `forum-article-saver-3.8.0-firefox.zip`, `forum-article-saver-3.8.0-sources.zip` (исходники для AMO). Архивы автоматически пересобираются из `main` после успешных CI-проверок.
 - Orion (macOS): сначала попробовать Chrome MV3 сборку; в настройках сайта разрешить расширение и отключить Compatibility Mode, который отключает расширения. Реальная совместимость требует проверки на Orion.
 - Chrome / Edge / Brave: распаковать zip → `chrome://extensions` → «Режим разработчика» → «Загрузить распакованное» → папка с `manifest.json`.
 - Firefox: `about:debugging#/runtime/this-firefox` → «Загрузить временное дополнение» → выбрать zip (до перезапуска браузера; постоянная установка требует подписи на addons.mozilla.org).
@@ -66,3 +66,7 @@ npm run shots          # скриншоты интерфейса (4 вариан
 ## ALT-X KeepAlive (`altx-keepalive/`)
 
 Расширение для Chrome и Firefox: держит сессию на `update.altx-soft.ru` активной, пока открыта вкладка сайта (отключает клиентский 30-минутный таймер и по расписанию продлевает сессию обычным запросом). Версия 2.0: WXT + TypeScript + Preact, светлая и тёмная темы и язык по умолчанию из браузера, расписание через `alarms`, журнал, e2e на локальном HTTPS-макете сайта. Описание, установка и сборки: [`altx-keepalive/README.md`](altx-keepalive/README.md), готовые архивы: [`altx-keepalive/releases/`](altx-keepalive/releases/).
+
+### ChatGPT (3.8.0, экспериментально)
+
+Экспорт открытой переписки, HTML и общий механизм ZIP-архивов с доступными ресурсами. [Ограничения и детали](forum-article-saver/CHATGPT-EXPORT.md).

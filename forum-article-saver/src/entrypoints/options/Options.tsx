@@ -10,7 +10,7 @@ import type { ImageMode, Settings, Theme } from '../../core/types';
 import { Radios } from '../../ui/Radios';
 import { fmtWhen, useConfirm, useHistory, useSettings } from '../../ui/hooks';
 
-type BoolKey = 'comments' | 'links' | 'code' | 'quotes' | 'metaHeader' | 'generic' | 'history';
+type BoolKey = 'comments' | 'attachments' | 'links' | 'code' | 'quotes' | 'metaHeader' | 'generic' | 'history';
 const TOKENS = ['{date}', '{time}', '{site}', '{title}', '{id}', '{count}'];
 const SITE_ROWS = [['Хабр', 'habr.com'], ['Reddit', 'reddit.com'], ['4PDA', '4pda.to'], ['Discourse', 'ntc.party, meta.discourse.org …']];
 
@@ -118,8 +118,9 @@ export function Options() {
           {toggle('comments', 'o_comments', 'o_commentsHint')}
           {toggle('links', 'o_links', 'o_linksHint')}
           <Setting label={tr('o_images')} hint={tr('o_imagesHint')}>
-            <Radios<ImageMode> name="images" value={s.images} onChange={v => set({ images: v })} options={[['none', tr('o_img_none')], ['alt', tr('o_img_alt')], ['url', tr('o_img_url')]]} />
+            <Radios<ImageMode> name="images" value={s.images} onChange={v => set({ images: v })} options={[['none', tr('o_img_none')], ['alt', tr('o_img_alt')], ['url', tr('o_img_url')], ['download', tr('o_img_download')]]} />
           </Setting>
+          {toggle('attachments', 'o_attachments')}
           {toggle('code', 'o_code', 'o_codeHint')}
           {toggle('quotes', 'o_quotes', 'o_quotesHint')}
           {toggle('metaHeader', 'o_meta', 'o_metaHint')}

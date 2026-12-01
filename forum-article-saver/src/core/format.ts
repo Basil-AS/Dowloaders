@@ -1,3 +1,4 @@
+import { escapeHtml } from './rich-html';
 import type { ExtractOptions, Format, Item, Lang, Meta, ParsedDoc } from './types';
 import { t } from './i18n';
 
@@ -6,14 +7,16 @@ export const FORMATS: [Format, string][] = [
   ['txt', 'TXT'],
   ['md', 'Markdown'],
   ['json', 'JSON'],
+  ['html', 'HTML'],
 ];
 export const FORMAT_LABEL = Object.fromEntries(FORMATS) as Record<Format, string>;
 
-export const EXT: Record<Format, string> = { txt: 'txt', md: 'md', json: 'json' };
+export const EXT: Record<Format, string> = { txt: 'txt', md: 'md', json: 'json', html: 'html' };
 export const MIME: Record<Format, string> = {
   txt: 'text/plain;charset=utf-8',
   md: 'text/markdown;charset=utf-8',
   json: 'application/json;charset=utf-8',
+  html: 'text/html;charset=utf-8',
 };
 
 const p2 = (n: number) => String(n).padStart(2, '0');
@@ -107,11 +110,11 @@ function render(doc: ParsedDoc, o: ExtractOptions, detailed: boolean, now: Date,
   const day = { v: '' };
   for (const it of doc.items) {
     const h = itemHead(it, numbered, day);
-    rest.push(`${md ? `**${h}**` : h}\n${tight(it.text)}`);
+    rest.push(`${md ? `**${h}**` : h}${it.branch ? ' [alternative]' : ''}\n${doc.kind === 'conversation' ? it.text : tight(it.text)}`);
   }
   // в дайджесте репозитория содержимое файлов остаётся дословным: ссылки внутри кода и документации менять нельзя
   const joined = rest.join('\n\n');
-  const { text: body, base } = doc.kind === 'repo' ? { text: joined, base: null } : relativize(joined, doc.url);
+  const { text: body, base } = (doc.kind === 'repo' || doc.kind === 'conversation' || doc.resources?.length) ? { text: joined, base: null } : relativize(joined, doc.url);
   const head = [md ? `# ${doc.title}` : doc.title, ...headLines(doc, detailed, o.lang, now)];
   if (base) head.push(t(o.lang, 'h_base', { base }));
   const out = [head.join('\n'), body];
@@ -121,22 +124,31 @@ function render(doc: ParsedDoc, o: ExtractOptions, detailed: boolean, now: Date,
 
 /** JSON без отступов и без пустых полей: те же данные, заметно меньше токенов. */
 function toJson(doc: ParsedDoc, now: Date): string {
-  const items = doc.items.map(({ id, author, date, score, level, replyTo, text }) => ({
-    id, author, ...(date && { date }), ...(score != null && score !== 0 && { score }), ...(level && { level }), ...(replyTo && { replyTo }), text,
+  const items = doc.items.map(({ id, author, date, score, level, replyTo, text, html, role, parentId, branch }) => ({
+    id, author, ...(date && { date }), ...(score != null && score !== 0 && { score }), ...(level && { level }), ...(replyTo && { replyTo }), text, ...(html && {html}), ...(role && {role}), ...(parentId && {parentId}), ...(branch && {branch}),
   }));
   const meta = Object.fromEntries(doc.meta.map(([k, v]) => [k, v]));
-  return JSON.stringify({ title: doc.title, url: doc.url, kind: doc.kind, meta, ...(doc.body && { body: doc.body }), ...(doc.tree && { tree: doc.tree }), ...(doc.files && { files: doc.files }), items, ...(doc.warnings.length && { warnings: doc.warnings }), exportedAt: now.toISOString() });
+  return JSON.stringify({ title: doc.title, url: doc.url, kind: doc.kind, meta, ...(doc.body && { body: doc.body }), ...(doc.tree && { tree: doc.tree }), ...(doc.files && { files: doc.files }), ...(doc.bodyHtml && {bodyHtml:doc.bodyHtml}), ...(doc.resources?.length && {resources:doc.resources}), items, ...(doc.warnings.length && { warnings: doc.warnings }), exportedAt: now.toISOString() });
 }
 
+function renderHtml(doc: ParsedDoc, o: ExtractOptions): string {
+  const e=escapeHtml;
+  const blocks=[doc.bodyHtml??(doc.body?'<pre>'+e(doc.body)+'</pre>':'')];
+  if(doc.kind==='repo')blocks.push(...repoBlocks(doc,o.lang,false).map(s=>'<pre>'+e(s)+'</pre>'));
+  for(const i of doc.items)blocks.push('<article><h2>'+e(i.author+(i.branch?' [alternative]':'')+(i.date?' · '+i.date:''))+'</h2>'+(i.html??'<pre>'+e(i.text)+'</pre>')+'</article>');
+  if(doc.warnings.length)blocks.push('<p>'+e(doc.warnings.join('; '))+'</p>');
+  return '<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; img-src \'self\' data:; style-src \'unsafe-inline\'; base-uri \'none\'; form-action \'none\'"><meta name="viewport" content="width=device-width, initial-scale=1"><title>'+e(doc.title)+'</title><style>body{max-width:900px;margin:2rem auto;padding:0 1rem;font:16px/1.6 system-ui}article{border-top:1px solid #aaa;margin-top:1.5rem}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#eee;color:#222;padding:1rem}table{border-collapse:collapse}td,th{border:1px solid #aaa;padding:.4rem}img{max-width:100%}a{overflow-wrap:anywhere}</style></head><body><h1>'+e(doc.title)+'</h1><p>'+e(doc.url)+'</p>'+blocks.join('\n')+'</body></html>';
+}
 export function formatDoc(doc: ParsedDoc, o: ExtractOptions, opts: { detailed?: boolean; now?: Date } = {}): string {
   const now = opts.now ?? new Date();
   const detailed = opts.detailed ?? false;
+  if (o.format === 'html') return renderHtml(doc,o);
   return o.format === 'json' ? toJson(doc, now) : render(doc, o, detailed, now, o.format === 'md');
 }
 
 /** Фильтры, одинаковые для всех площадок: глубина и минимальный рейтинг (вместе с поддеревом). */
 export function applyFilters(doc: ParsedDoc, o: Pick<ExtractOptions, 'maxDepth' | 'minScore'>): ParsedDoc {
-  if (!o.maxDepth && o.minScore == null) return doc;
+  if (doc.kind === 'conversation' || (!o.maxDepth && o.minScore == null)) return doc;
   const items: Item[] = [];
   let dropBelow: number | null = null;
   for (const it of doc.items) {

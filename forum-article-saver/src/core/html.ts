@@ -3,12 +3,15 @@
  * innerText в «неотрисованных» документах (DOMParser, клоны) не ставит переносы между блоками,
  * поэтому дерево обходим сами.
  */
-import type { ImageMode } from './types';
+import type { ImageMode, ResourceCollector } from './types';
 
 export interface TextOpts {
   mode: 'text' | 'md';
   links: boolean;
   images: ImageMode;
+  collectResource?: ResourceCollector;
+  attachments?: boolean;
+  preserveWhitespace?: boolean;
 }
 export const DEFAULT_TEXT_OPTS: TextOpts = { mode: 'text', links: true, images: 'url' };
 
@@ -34,7 +37,9 @@ function walk(n: Node, o: TextOpts, ctx: { list: ('ul' | 'ol')[]; ol: number[] }
   if (n.nodeType === 3) return n.nodeValue ?? '';
   if (n.nodeType !== 1) return '';
   const el = n as Element;
-  const tag = el.tagName;
+  const tag = el.tagName.toUpperCase();
+  const math = el.matches('.katex-display, .katex, mjx-container, math, [data-latex], [data-tex]') ? (el.getAttribute('data-latex') ?? el.getAttribute('data-tex') ?? el.querySelector('annotation[encoding="application/x-tex"]')?.textContent) : null;
+  if (math) return el.matches('.katex-display, [display="block"]') || el.querySelector('math[display="block"]') ? '\n\n$$\n'+math+'\n$$\n\n' : '$'+math+'$';
   if (SKIP.has(tag)) return '';
   const md = o.mode === 'md';
   const inner = () => Array.from(el.childNodes).map(c => walk(c, o, ctx)).join('');
@@ -49,19 +54,29 @@ function walk(n: Node, o: TextOpts, ctx: { list: ('ul' | 'ol')[]; ol: number[] }
       if (el.classList.contains('emoji')) return alt;
       if (o.images === 'none') return '';
       const src = el.getAttribute('data-src') || el.getAttribute('src') || '';
-      if (o.images === 'url' && src && !src.startsWith('data:')) return md ? `![${alt}](${src})` : `[img: ${src}]`;
+      if (o.images === 'download' && src && o.collectResource) {
+        const ref = o.collectResource(src, alt, 'image');
+        if (ref) return md ? `![${alt}](${ref})` : `[img: ${ref}]`;
+      }
+      if ((o.images === 'url' || o.images === 'download') && src && !src.startsWith('data:')) return md ? `![${alt}](${src})` : `[img: ${src}]`;
       return alt.length < 3 ? '' : `[img: ${alt}]`; // смайлы и декор без подписи: пользы нет, токены тратятся
     }
     case 'PRE': {
       const code = (el.textContent ?? '').replace(/\n$/, '');
       const lang = md ? (el.querySelector('code')?.className.match(/language-([\w+-]+)/)?.[1] ?? '') : '';
-      return `\n\n\`\`\`${lang}\n${code}\n\`\`\`\n\n`;
+      const fence = '`'.repeat(Math.max(3, ...(code.match(/`+/g) ?? []).map(s => s.length + 1)));
+      return `\n\n${fence}${lang}\n${code}\n${fence}\n\n`;
     }
     case 'CODE':
       return md ? `\`${el.textContent ?? ''}\`` : (el.textContent ?? '');
     case 'A': {
       const text = inner().trim();
-      const href = cleanUrl(el.getAttribute('href') ?? '');
+      const raw = el.getAttribute('href') ?? '';
+      if (o.attachments && o.collectResource && (el.hasAttribute('download') || /^(?:sandbox:|\/backend-api\/(?:files\/|estuary\/))/.test(raw))) {
+        const ref = o.collectResource(raw, el.getAttribute('download') || text, 'attachment');
+        if (ref) return md ? `[${text || 'Attachment'}](${ref})` : `${text || 'Attachment'} (${ref})`;
+      }
+      const href = cleanUrl(raw);
       if (!o.links || !href || href.startsWith('#') || href.startsWith('javascript:')) return text;
       if (!text || sameUrl(text, href)) return md ? `<${href}>` : href;
       return md ? `[${text}](${href})` : `${text} (${href})`;
@@ -108,6 +123,14 @@ function walk(n: Node, o: TextOpts, ctx: { list: ('ul' | 'ol')[]; ol: number[] }
       const t = inner().trim();
       return md ? `\n\n${'#'.repeat(lvl)} ${t}\n\n` : `\n\n${'#'.repeat(lvl)} ${t}\n`;
     }
+    case 'TABLE': {
+      if (!md) return '\n'+inner()+'\n';
+      const rows = Array.from(el.querySelectorAll('tr')).map(r => Array.from(r.children).filter(c => /^(TD|TH)$/.test(c.tagName)).map(c => Array.from(c.childNodes).map(n=>walk(n,o,ctx)).join('').trim().replace(/\|/g,'\\|').replace(/\n+/g,' ')));
+      if (!rows.length) return '';
+      const width = Math.max(...rows.map(r=>r.length));
+      const line = (r:string[]) => '| '+Array.from({length:width},(_,i)=>r[i]??'').join(' | ')+' |';
+      return '\n\n'+[line(rows[0]!),line(Array(width).fill('---')),...rows.slice(1).map(line)].join('\n')+'\n\n';
+    }
     case 'TD':
     case 'TH':
       return inner().trim() + (md ? ' | ' : '\t');
@@ -131,7 +154,8 @@ export function tidy(t: string): string {
 }
 
 export function domToText(node: Node, o: Partial<TextOpts> = {}): string {
-  return tidy(walk(node, { ...DEFAULT_TEXT_OPTS, ...o }, { list: [], ol: [] }));
+  const raw = walk(node, { ...DEFAULT_TEXT_OPTS, ...o }, { list: [], ol: [] });
+  return o.preserveWhitespace ? raw.trim() : tidy(raw);
 }
 
 export function htmlToText(html: string, o: Partial<TextOpts> = {}): string {

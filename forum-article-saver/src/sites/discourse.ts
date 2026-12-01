@@ -11,7 +11,7 @@ export const isDiscourse = (doc: Document) =>
   doc.body.classList.contains('discourse-no-touch') ||
   doc.body.classList.contains('discourse-touch');
 
-export function cookedToText(html: string, o: { quotes: boolean; links: boolean; images: ImageMode; format: string }, doc: Document = document): string {
+export function cookedToText(html: string, o: { quotes: boolean; links: boolean; images: ImageMode; format: string; collectResource?: import('../core/types').ResourceCollector; attachments?: boolean }, doc: Document = document): string {
   const d = new DOMParser().parseFromString(`<body>${html ?? ''}</body>`, 'text/html');
   d.querySelectorAll('aside.quote').forEach(q => {
     // Без цитат остаётся только имя цитируемого: смысл «кому отвечают» сохраняется, текст не дублируется.
@@ -28,7 +28,7 @@ export function cookedToText(html: string, o: { quotes: boolean; links: boolean;
     if (o.images === 'url') a.replaceWith(Object.assign(doc.createElement('span'), { textContent: `[img: ${a.getAttribute('href') || img.getAttribute('src')}]` }));
     else a.replaceWith(img);
   });
-  return domToText(d.body, { mode: o.format === 'md' ? 'md' : 'text', links: o.links, images: o.images });
+  return domToText(d.body, { mode: o.format === 'md' ? 'md' : 'text', links: o.links, images: o.images, collectResource: o.collectResource, attachments: o.attachments });
 }
 
 export const discourse: SiteAdapter = {

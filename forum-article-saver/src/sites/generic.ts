@@ -1,3 +1,4 @@
+import { safeRichHtml } from '../core/rich-html';
 import { Readability, isProbablyReaderable } from '@mozilla/readability';
 import type { Meta, ParsedDoc, SiteAdapter } from '../core/types';
 import { htmlToText } from '../core/html';
@@ -38,7 +39,8 @@ export const generic: SiteAdapter = {
       title: (article.title || doc.title || url.hostname).trim(),
       url: url.href,
       meta,
-      body: htmlToText(article.content, { mode: o.format === 'md' ? 'md' : 'text', links: o.links, images: o.images }),
+      body: htmlToText(article.content, { mode: o.format === 'md' ? 'md' : 'text', links: o.links, images: o.images, collectResource: o.collectResource, attachments: o.attachments }),
+      ...(o.format === 'html' && {bodyHtml:safeRichHtml(new DOMParser().parseFromString(article.content,'text/html').body, {links:o.links,images:o.images,attachments:o.attachments,collectResource:o.collectResource}, url)}),
       items: [],
       totalItems: null,
       warnings: [],

@@ -16,9 +16,9 @@ export async function getOzonSession(): Promise<OzonSession | null> {
   return (r.ozonSession as OzonSession | undefined) ?? null;
 }
 export function upsertOzonProduct(list: OzonProduct[], product: OzonProduct): OzonProduct[] {
-  const i = list.findIndex(p => p.sku === product.sku);
-  if (i < 0) return [...list, product];
-  return list.map((p, index) => index === i ? mergeOzonProduct(p, product) : p);
+  const unique = new Map<string, OzonProduct>();
+  for (const p of [...list, product]) unique.set(p.sku, mergeOzonProduct(unique.get(p.sku), p));
+  return [...unique.values()];
 }
 export function installOzonRecording() {
   let queue: Promise<unknown> = Promise.resolve();

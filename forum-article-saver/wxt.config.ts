@@ -25,8 +25,8 @@ export default defineConfig({
   },
   manifest: {
     name: 'Forum & Article Saver',
-    description: 'Сохраняйте статьи, обсуждения, комментарии и репозитории с Хабра, Reddit, 4PDA, форумов и GitHub в TXT, Markdown или JSON.',
-    version: '3.7.0',
+    description: 'Экспорт статей, форумов, GitHub, ChatGPT и товаров Ozon в TXT, Markdown, JSON и HTML. Запись товаров и ZIP с ресурсами.',
+    version: '3.8.0',
     // Только activeTab: расширение трогает страницу лишь по клику / хоткею / из меню.
     permissions: ['activeTab', 'scripting', 'storage', 'contextMenus', 'clipboardWrite'],
     // Нужно только для режима «все вкладки» (запрашивается по кнопке).

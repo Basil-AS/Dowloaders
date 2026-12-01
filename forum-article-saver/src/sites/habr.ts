@@ -31,7 +31,7 @@ export const habr: SiteAdapter = {
     const base = `${url.origin}/kek/v2/articles/${id}/`;
     const q = `?fl=${lang}&hl=${lang}`;
     const mode = o.format === 'md' ? 'md' : 'text';
-    const text = (html: string) => htmlToText(html, { mode, links: o.links, images: o.images });
+    const text = (html: string) => htmlToText(html, { mode, links: o.links, images: o.images, collectResource: o.collectResource, attachments: o.attachments });
 
     progress({ done: 0, total: 2 });
     const art = await getJSON(f, base + q);

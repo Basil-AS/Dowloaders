@@ -68,3 +68,9 @@ Forum & Article Saver извлекает и сохраняет по запрос
 Разрешения браузера используются для заявленных функций. Сетевые обращения к GitHub выполняются по HTTPS. Исходный код открыт для проверки. Использование данных, полученных через API Google, соответствует правилам Chrome Web Store в отношении пользовательских данных, включая ограничения Limited Use. Данные не продаются и не используются для рекламы.
 
 При изменении способов обработки данных политика будет обновлена.
+
+## Current-conversation and resource export / Экспорт переписки и ресурсов
+
+ChatGPT export is initiated by the user and reads the open conversation only, including visible messages and ordinary final responses if the site's current-conversation data is available. It does not retrieve session tokens or export hidden reasoning. Optional resource downloading fetches explicitly referenced images and attachment links directly in the browser; cross-origin requests omit credentials. Archive contents are not uploaded to the developer. The normal local history setting applies to export metadata, including the conversation URL; disable or clear history if desired.
+
+Экспорт ChatGPT запускается пользователем и относится только к открытой переписке. Токены сессии не извлекаются, скрытые рассуждения не экспортируются. При включённой загрузке ресурсов расширение запрашивает явно указанные изображения и вложения; междоменные запросы выполняются без учётных данных. Архив не отправляется разработчику. Если включена история, в ней может сохраняться URL переписки; её можно отключить или очистить.

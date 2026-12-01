@@ -1,8 +1,8 @@
-export type Format = 'txt' | 'md' | 'json';
+export type Format = 'txt' | 'md' | 'json' | 'html';
 export type Lang = 'ru' | 'en';
 export type Theme = 'system' | 'light' | 'dark';
 /** Картинки в тексте: ничего / только подпись / адрес. */
-export type ImageMode = 'none' | 'alt' | 'url';
+export type ImageMode = 'none' | 'alt' | 'url' | 'download';
 
 /** Один комментарий / пост форума. level — глубина вложенности (0 = корень). */
 export interface RepoFile {
@@ -10,7 +10,22 @@ export interface RepoFile {
   content: string;
 }
 
+export interface ResourceRef {
+  id: string;
+  kind: 'image' | 'attachment';
+  name: string;
+  /** Resolved destination or unavailable reference; never raw authentication metadata. */
+  url: string;
+  status?: 'saved' | 'unavailable' | 'reference';
+  path?: string;
+}
+export type ResourceCollector = (url: string, name: string, kind: ResourceRef['kind']) => string;
+
 export interface Item {
+  html?: string;
+  role?: 'user' | 'assistant';
+  parentId?: string;
+  branch?: boolean;
   id: string;
   author: string;
   /** ISO-строка или '' */
@@ -22,7 +37,7 @@ export interface Item {
 }
 
 /** repo — дайджест репозитория, list — список (все issues / обсуждения): элементы нумерованы, ответы вложены. */
-export type DocKind = 'article' | 'post' | 'topic' | 'repo' | 'list';
+export type DocKind = 'article' | 'post' | 'topic' | 'repo' | 'list' | 'conversation';
 
 /** [название, значение, extra]: extra=true показывается только в подробной шапке. */
 export type Meta = [label: string, value: string, extra?: true];
@@ -38,6 +53,8 @@ export interface ParsedDoc {
   meta: Meta[];
   /** Тело статьи/поста (для тем форумов — пусто). */
   body: string;
+  bodyHtml?: string;
+  resources?: ResourceRef[];
   items: Item[];
   /** Всего элементов на площадке (если известно) — для «собрано N из M». */
   totalItems: number | null;
@@ -62,12 +79,15 @@ export interface ExtractOptions {
   minScore: number | null;
   links: boolean;
   images: ImageMode;
+  attachments?: boolean;
   code: boolean;
   quotes: boolean;
   concurrency: number;
   delayMs: number;
   /** Режим площадки (GitHub: item / digest / issues / pulls / discussions). */
   mode?: string;
+  /** Runtime-only collector injected by the common export pipeline. */
+  collectResource?: ResourceCollector;
   /** Не докачивать: собрать документ из уже скачанного (после паузы). */
   partial?: boolean;
   /** После паузы: пропустить страницы, на которых сайт ограничил запросы, и качать остальные. */
@@ -141,6 +161,7 @@ export interface Settings {
   percent: number;
   links: boolean;
   images: ImageMode;
+  attachments?: boolean;
   code: boolean;
   quotes: boolean;
   metaHeader: boolean;

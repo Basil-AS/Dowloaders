@@ -33,7 +33,7 @@ function detectPagination(doc: Document): { perPage: number; totalPages: number 
 }
 
 /** Разбор одной страницы темы. Цитаты / код / спойлеры — в зависимости от настроек. */
-export function parsePosts(doc: Document, o: { quotes: boolean; code: boolean; links: boolean; images: ImageMode; format: string }, seen: Set<string>): Item[] {
+export function parsePosts(doc: Document, o: { quotes: boolean; code: boolean; links: boolean; images: ImageMode; format: string; collectResource?: import('../core/types').ResourceCollector; attachments?: boolean }, seen: Set<string>): Item[] {
   const out: Item[] = [];
   const mode = o.format === 'md' ? 'md' : 'text';
   doc.querySelectorAll('table.ipbtable[data-post]').forEach(tab => {
@@ -71,7 +71,7 @@ export function parsePosts(doc: Document, o: { quotes: boolean; code: boolean; l
       s.replaceWith(p);
     });
 
-    const text = domToText(temp, { mode, links: o.links, images: o.images });
+    const text = domToText(temp, { mode, links: o.links, images: o.images, collectResource: o.collectResource, attachments: o.attachments });
     if (!text) return;
     if (id) seen.add(id);
     out.push({ id: String(num).replace(/^#/, ''), author, date, score: null, level: 0, replyTo: null, text });

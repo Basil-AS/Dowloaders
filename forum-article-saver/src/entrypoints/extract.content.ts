@@ -139,9 +139,11 @@ export default defineContentScript({
             },
             msg.template,
             msg.metaHeader,
+            new Date(),
+            msg.action === 'download',
           );
           phase({ kind: 'done' });
-          if (msg.action === 'download') saveBlob(out.text, out.filename, msg.opts.format);
+          if (msg.action === 'download') saveBlob(out.archive ?? out.text, out.filename, msg.opts.format);
           toast.done(out.filename);
           return {
             ok: true,
@@ -151,7 +153,7 @@ export default defineContentScript({
             filename: out.filename,
             format: msg.opts.format,
             count: out.doc.kind === 'repo' ? (out.doc.files?.length ?? 0) : out.doc.kind === 'list' ? out.doc.items.filter(i => i.level === 0).length : out.doc.items.length,
-            unit: out.doc.kind === 'repo' ? 'files' : out.doc.kind === 'topic' ? 'posts' : out.doc.kind === 'list' ? 'items' : 'comments',
+            unit: out.doc.kind === 'repo' ? 'files' : (out.doc.kind === 'topic' || out.doc.kind === 'conversation') ? 'posts' : out.doc.kind === 'list' ? 'items' : 'comments',
             text: msg.action === 'copy' ? out.text : undefined,
           };
         } catch (e) {

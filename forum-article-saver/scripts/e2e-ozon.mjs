@@ -32,12 +32,18 @@ try {
   await pop.locator('#ozon-format').selectOption('json');
   await pop.getByRole('button',{name:'Начать запись'}).click();
   const waitCount = n => pop.waitForFunction(async n => (await chrome.storage.local.get('ozonSession')).ozonSession?.products?.length === n,n,{timeout:15000});
+  const waitBadge = (n, url) => pop.waitForFunction(async ({n,url}) => {
+    const tab = (await chrome.tabs.query({})).find(t => t.url === url);
+    return !!tab && await chrome.action.getBadgeText({}) === n && await chrome.action.getBadgeText({tabId:tab.id}) === n;
+  }, {n:String(n),url}, {timeout:15000});
   await waitCount(1);
+  await waitBadge(1,first);
   const next = ctx.waitForEvent('page');
   await page.getByText('Second card').click();
   const p2 = await next;
   await p2.waitForLoadState();
   await waitCount(2);
+  await waitBadge(2,second);
   // Lazy composition is merged while recording; no second product with the same SKU.
   await p2.evaluate(() => {
     const el = document.createElement('div'); el.id = 'state-webDescription-2-default-1';
@@ -49,9 +55,14 @@ try {
   const p3 = await searchTab;
   await p3.waitForLoadState();
   const duplicate = await ctx.newPage();
-  await duplicate.goto(first);
+  const duplicate2 = await ctx.newPage();
+  const alternate = origin + '/product/another-title-5987907020/?at=tracking';
+  await Promise.all([duplicate.goto(alternate), duplicate2.goto(first+'?from=search')]);
   await pop.waitForTimeout(1000);
   await waitCount(2);
+  await waitBadge(2,search);
+  await waitBadge(2,first);
+  await waitBadge(2,alternate);
   await pop.bringToFront();
   const dl = pop.waitForEvent('download',{timeout:15000});
   dl.catch(()=>{});
@@ -59,9 +70,11 @@ try {
   const download = await dl;
   const data = JSON.parse(fs.readFileSync(await download.path(),'utf8'));
   assert.equal(data.products.length,2);
+  assert.deepEqual(data.products.map(p=>p.sku).sort(), ['1870455768','5987907020']);
   assert.equal(data.products.find(p=>p.sku==='1870455768').composition,'Aqua, glycerin');
   const saved = await pop.evaluate(async () => (await chrome.storage.local.get('ozonSession')).ozonSession);
   assert.equal(saved.active,false);
+  await waitBadge('',first);
   assert.equal(saved.products.length,2);
   // A non-product page stays non-product even after opening the popup.
   const other = await ctx.newPage();
@@ -70,5 +83,5 @@ try {
   await other.goto(popupUrl + '?tabId=' + id);
   await other.getByText('Карточка не распознана или это не товар.').waitFor();
   assert.equal(await other.getByRole('button',{name:'Копировать',exact:true}).count(),0);
-  console.log('✓ Ozon preview, multi-tab capture, lazy enrichment, SKU dedup, non-product skip, stop/export and persistence');
+  console.log('✓ Ozon preview, multi-tab capture, lazy enrichment, SKU dedup, non-product skip, stop/export, live action badge and persistence');
 } finally { await ctx.close(); cleanup(); }
