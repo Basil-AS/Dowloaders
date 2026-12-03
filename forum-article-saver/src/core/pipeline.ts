@@ -15,6 +15,10 @@ const send = createContentMessenger({
 
 export const readOzonTab = (tabId: number, watchId?: string) => send<OzonProduct | null>(tabId, { type: 'fas/ozon-read', watchId });
 export const copyOzonTab = (tabId: number, format: OzonFormat) => send<{ ok: boolean; error?: string }>(tabId, { type: 'fas/ozon-copy', format });
+export const watchOzonListingTab = (tabId: number, sessionId: string) => send<boolean>(tabId, { type: 'fas/ozon-listing-watch', sessionId });
+export const stopOzonListingTab = (tabId: number) => send<boolean>(tabId, { type: 'fas/ozon-listing-stop' });
+export const fetchOzonListingTab = (tabId: number, url: string) =>
+  send<{ product?: OzonProduct; error?: string }>(tabId, { type: 'fas/ozon-listing-fetch', url });
 export const revealOzonDetails = (tabId: number) => send<boolean>(tabId, { type: 'fas/ozon-details' });
 
 export const detect = (tabId: number, fallback = true) => send<DetectResult | null>(tabId, { type: 'fas/detect', fallback });
