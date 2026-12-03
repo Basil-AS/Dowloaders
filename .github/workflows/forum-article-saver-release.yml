@@ -34,6 +34,8 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: forum-article-saver/package-lock.json
+      - name: Test AMO preflight without credentials
+        run: python3 -m unittest -v scripts/test_amo_preflight.py
       - name: Determine whether to release
         id: version
         env:
@@ -45,6 +47,11 @@ jobs:
           [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           if [[ "$EVENT" == push ]] && [[ "$BEFORE" != 0000000000000000000000000000000000000000 ]]; then
+            if ! git cat-file -e "$BEFORE:forum-article-saver/package.json" 2>/dev/null; then
+              echo 'Cannot read prior version; no automatic AMO submission without a proven version change.'
+              echo 'run=false' >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
             OLD=$(git show "$BEFORE:forum-article-saver/package.json" | node -pe "JSON.parse(require('fs').readFileSync(0,'utf8')).version")
             if [[ "$OLD" == "$VERSION" ]]; then
               echo 'Version unchanged; no AMO release.'
@@ -107,7 +114,14 @@ jobs:
             --channel listed \
             --upload-source-code "dist/forum-article-saver-${VERSION}-sources.zip" \
             --approval-timeout 0
-          echo "Version $VERSION submitted to AMO; review and publication are managed by Mozilla." >> "$GITHUB_STEP_SUMMARY"
+          echo "Version $VERSION upload command succeeded; checking AMO API for confirmation." >> "$GITHUB_STEP_SUMMARY"
+      - name: Confirm listed version exists in AMO
+        if: steps.amo.outputs.submit == 'true' && (github.event_name == 'push' || inputs.publish)
+        env:
+          AMO_JWT_ISSUER: ${{ secrets.AMO_JWT_ISSUER }}
+          AMO_JWT_SECRET: ${{ secrets.AMO_JWT_SECRET }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: python3 scripts/amo-preflight.py --verify-submission
       - name: Dry-run summary
         if: github.event_name == 'workflow_dispatch' && !inputs.publish && steps.version.outputs.run == 'true'
         run: echo 'Dry run complete. No extension was uploaded to AMO.' >> "$GITHUB_STEP_SUMMARY"
