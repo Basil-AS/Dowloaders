@@ -1,44 +1,113 @@
-# Выпуск для Firefox: подпись на AMO (unlisted) → XPI и updates.json в GitHub Release.
-# Firefox сам обновляется по update_url из манифеста (releases/latest/download/updates.json).
-# Нужны секреты репозитория AMO_JWT_ISSUER и AMO_JWT_SECRET (addons.mozilla.org → Tools → Manage API Keys).
+# Listed Firefox releases: AMO owns signing, review and browser updates.
 name: forum-article-saver-release
 on:
   push:
-    tags: ['fas-v*']
+    branches: [main]
+    paths: ['forum-article-saver/package.json']
   workflow_dispatch:
+    inputs:
+      publish:
+        description: 'Submit to AMO (false = authenticated dry run)'
+        type: boolean
+        default: false
 permissions:
-  contents: write
+  contents: read
+concurrency:
+  group: fas-amo-listed
+  cancel-in-progress: false
 jobs:
   release:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    defaults: { run: { working-directory: forum-article-saver } }
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: forum-article-saver
+        shell: bash
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
       - uses: actions/setup-node@v5
-        with: { node-version: 22, cache: npm, cache-dependency-path: forum-article-saver/package-lock.json }
-      - run: npm ci
-      - run: npm audit --omit=dev --audit-level=high
-      - run: npm test
-      - name: Сборка Firefox с update_url
-        run: FAS_SELF_UPDATE=1 npm run build:firefox
-      - name: Подпись на AMO (unlisted)
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: forum-article-saver/package-lock.json
+      - name: Determine whether to release
+        id: version
+        env:
+          BEFORE: ${{ github.event.before }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          VERSION=$(node -p "require('./package.json').version")
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          if [[ "$EVENT" == push ]] && [[ "$BEFORE" != 0000000000000000000000000000000000000000 ]]; then
+            OLD=$(git show "$BEFORE:forum-article-saver/package.json" | node -pe "JSON.parse(require('fs').readFileSync(0,'utf8')).version")
+            if [[ "$OLD" == "$VERSION" ]]; then
+              echo 'Version unchanged; no AMO release.'
+              echo 'run=false' >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          fi
+          echo 'run=true' >> "$GITHUB_OUTPUT"
+      - name: Install dependencies and run checks
+        if: steps.version.outputs.run == 'true'
+        run: |
+          npm ci
+          npm audit --omit=dev --audit-level=high
+          npm run typecheck
+          npm test
+          npm run build
+          npm run build:firefox
+          npx playwright-core install chromium
+          CHROMIUM=$(node -e "console.log(require('playwright-core').chromium.executablePath())") npm run e2e
+      - name: Package and verify source and browser archives
+        if: steps.version.outputs.run == 'true'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          unset FAS_SELF_UPDATE
+          npm run zip
+          python3 scripts/verify-release.py
+          mkdir -p "$RUNNER_TEMP/fas-amo"
+          unzip -q "dist/forum-article-saver-${VERSION}-firefox.zip" -d "$RUNNER_TEMP/fas-amo"
+          node --input-type=module -e '
+            import fs from "node:fs";
+            import assert from "node:assert/strict";
+            const m = JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP + "/fas-amo/manifest.json"));
+            assert.equal(m.version, process.env.VERSION);
+            assert.equal(m.browser_specific_settings.gecko.id, "forum-article-saver@basil-as.github.io");
+            assert.ok(!("update_url" in m.browser_specific_settings.gecko));
+          '
+      - name: Install pinned Mozilla tooling and lint
+        if: steps.version.outputs.run == 'true'
+        run: |
+          npm install --prefix "$RUNNER_TEMP/amo-tool" --no-save --no-audit --no-fund web-ext@10.8.0
+          "$RUNNER_TEMP/amo-tool/node_modules/.bin/web-ext" lint --source-dir "$RUNNER_TEMP/fas-amo"
+      - name: Verify AMO ownership and version status (read only)
+        id: amo
+        if: steps.version.outputs.run == 'true'
         env:
           AMO_JWT_ISSUER: ${{ secrets.AMO_JWT_ISSUER }}
           AMO_JWT_SECRET: ${{ secrets.AMO_JWT_SECRET }}
-        run: |
-          npx web-ext sign -s dist/firefox-mv3 -a dist/signed --channel unlisted \
-            --api-key "$AMO_JWT_ISSUER" --api-secret "$AMO_JWT_SECRET"
-      - name: updates.json и Release
+          VERSION: ${{ steps.version.outputs.version }}
+        run: python3 scripts/amo-preflight.py
+      - name: Submit verified listed build and sources to Mozilla
+        if: steps.amo.outputs.submit == 'true' && (github.event_name == 'push' || inputs.publish)
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          WEB_EXT_API_KEY: ${{ secrets.AMO_JWT_ISSUER }}
+          WEB_EXT_API_SECRET: ${{ secrets.AMO_JWT_SECRET }}
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
-          VER=$(node -p "require('./package.json').version")
-          XPI=$(ls dist/signed/*.xpi | head -1)
-          NAME="forum-article-saver-$VER.xpi"
-          cp "$XPI" "dist/$NAME"
-          node -e "
-            const id='forum-article-saver@basil-as.github.io', v='$VER';
-            const link='https://github.com/Basil-AS/Dowloaders/releases/download/fas-v'+v+'/$NAME';
-            require('fs').writeFileSync('dist/updates.json', JSON.stringify({addons:{[id]:{updates:[{version:v,update_link:link}]}}},null,2));
-          "
-          gh release create "fas-v$VER" "dist/$NAME" dist/updates.json --repo "$GITHUB_REPOSITORY" --title "Forum & Article Saver $VER" --latest
+          "$RUNNER_TEMP/amo-tool/node_modules/.bin/web-ext" sign \
+            --source-dir "$RUNNER_TEMP/fas-amo" \
+            --channel listed \
+            --upload-source-code "dist/forum-article-saver-${VERSION}-sources.zip" \
+            --approval-timeout 0
+          echo "Version $VERSION submitted to AMO; review and publication are managed by Mozilla." >> "$GITHUB_STEP_SUMMARY"
+      - name: Dry-run summary
+        if: github.event_name == 'workflow_dispatch' && !inputs.publish && steps.version.outputs.run == 'true'
+        run: echo 'Dry run complete. No extension was uploaded to AMO.' >> "$GITHUB_STEP_SUMMARY"
