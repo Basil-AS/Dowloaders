@@ -16,7 +16,9 @@ const enqueue = (fn: () => Promise<void>): Promise<void> => {
 const clearTab = async (tabId: number) => {
   // Firefox requires explicit null to remove a tab-local override and inherit the global badge.
   // undefined is not a valid reset value and silently leaves older badges in some builds.
-  await browser.action.setBadgeText({ tabId, text: null }).catch(() => {});
+  // WXT's generated type incorrectly narrows text to string, although WebExtensions
+  // explicitly accepts null to remove a tab-specific override.
+  await browser.action.setBadgeText({ tabId, text: null as unknown as string }).catch(() => {});
 };
 export function syncRecordingBadge(sourceTabId?: number): Promise<void> {
   return enqueue(async () => {
