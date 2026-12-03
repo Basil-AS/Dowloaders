@@ -1,11 +1,14 @@
 name: forum-article-saver
 permissions:
-  contents: write # Required to create verified GitHub Releases on main.
+  contents: read
 on:
   push:
     paths: ['forum-article-saver/**', '.github/workflows/forum-article-saver.yml']
   pull_request:
     paths: ['forum-article-saver/**']
+concurrency:
+  group: fas-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   check:
     runs-on: ubuntu-latest
@@ -36,10 +39,25 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      # Publish the already verified archives. Firefox ZIP is an unsigned
-      # development build; AMO-signed XPI is distributed separately.
-      - name: Publish GitHub Release
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+  publish:
+    name: Publish verified release
+    needs: check
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    defaults: { run: { working-directory: forum-article-saver } }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22 }
+      - uses: actions/download-artifact@v4
+        with:
+          name: forum-article-saver-browser-builds
+          path: forum-article-saver/dist
+      - name: Re-verify downloaded distribution archives
+        run: python3 scripts/verify-release.py
+      - name: Publish immutable GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
@@ -61,5 +79,5 @@ jobs:
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
             --title "Forum & Article Saver ${VERSION}" \
-            --notes "Ozon: cumulative unique-product count on the extension icon during recording. 4PDA and other multi-page exports: completion percentage, pause and failure indicators. Includes regression tests. Chrome ZIP: unpacked extension for developer mode; Firefox ZIP: unsigned development build, not a signed XPI for regular Firefox installation." \
+            --notes "3.10.0: bounded per-tab resume cache; throttled Ozon DOM monitoring; deduplicated unchanged recordings; compact popup. Browser builds are verified by CI. Chrome: unpack and load in developer mode. Firefox: unsigned developer ZIP, not a signed XPI." \
             --latest
