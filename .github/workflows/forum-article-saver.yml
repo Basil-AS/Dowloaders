@@ -58,3 +58,31 @@ jobs:
             git commit -m "build(fas): publish ${VERSION} archives [skip ci]"
             git push origin HEAD:main
           fi
+
+      # Publish the already verified archives. Firefox ZIP is an unsigned
+      # development build; AMO-signed XPI is distributed separately.
+      - name: Publish GitHub Release
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="$(node -p "require('./package.json').version")"
+          TAG="fas-v${VERSION}"
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release $TAG already exists; refusing to overwrite published assets."
+            exit 0
+          fi
+          for PART in chrome firefox sources; do
+            test -s "dist/forum-article-saver-${VERSION}-${PART}.zip"
+          done
+          gh release create "$TAG" \
+            "dist/forum-article-saver-${VERSION}-chrome.zip" \
+            "dist/forum-article-saver-${VERSION}-firefox.zip" \
+            "dist/forum-article-saver-${VERSION}-sources.zip" \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "Forum & Article Saver ${VERSION}" \
+            --notes "Ozon: cumulative unique-product count on the extension icon during recording. 4PDA and other multi-page exports: completion percentage, pause and failure indicators. Includes regression tests. Chrome ZIP: unpacked extension for developer mode; Firefox ZIP: unsigned development build, not a signed XPI for regular Firefox installation." \
+            --latest
