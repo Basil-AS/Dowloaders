@@ -88,18 +88,22 @@ export function OzonPanel({ tabId, lang, format, onFormat }: Props) {
   };
   return <section class="controls" aria-label="Ozon">
     <h2>Ozon · {l('товары', 'products')}</h2>
-    {product === undefined ? <p class="muted">{l('Проверка карточки…', 'Detecting product…')}</p> : product === null ? <p class="muted">{l('Карточка не распознана или это не товар.', 'No product detected or not a product page.')}</p> : <>
-      <p class="ok">{l('Карточка распознана', 'Product detected')} · {product.sku}</p>
-      <b>{product.title}</b>
-      <p>{product.cardPriceLabel ?? l('Льготная цена', 'Discounted price')}: <b>{money(product.cardPrice)}</b> · {l('Обычная', 'Regular')}: {money(product.price)}</p>
-      <p class="muted small">★ {product.rating ?? '—'} · {product.reviewCount ?? '—'} {l('отзывов', 'reviews')} · {product.seller?.name ?? '—'}</p>
-      <p class="muted small">{l('Характеристик', 'Specifications')}: {product.characteristics.length} · {l('Нет данных', 'Missing')}: {missingFields(product).length}</p>
+    {product === undefined ? <p class="muted small">{l('Проверка карточки…', 'Detecting product…')}</p> : product === null ? <p class="muted small">{l('Откройте карточку товара', 'Open a product page')}</p> : <>
+      <div class="ozon-summary">
+        <h3 class="ozon-title">{product.title}</h3>
+        <p class="muted small num">#{product.sku} · {money(product.cardPrice ?? product.price)}</p>
+      </div>
+      <details class="ozon-meta">
+        <summary>{l('Данные товара', 'Product details')}</summary>
+        <p class="muted small">{product.cardPriceLabel ?? l('Льготная цена', 'Discounted price')}: {money(product.cardPrice)} · {l('Обычная', 'Regular')}: {money(product.price)}</p>
+        <p class="muted small">★ {product.rating ?? '—'} · {product.reviewCount ?? '—'} {l('отзывов', 'reviews')} · {product.seller?.name ?? '—'}</p>
+        <p class="muted small">{l('Характеристик', 'Specifications')}: {product.characteristics.length} · {l('Нет данных', 'Missing')}: {missingFields(product).length}</p>
+      </details>
       <div class="actions">
         <button class="btn primary" disabled={busy} onClick={() => void current('copy')}>{l('Копировать', 'Copy')}</button>
         <button class="btn" disabled={busy} onClick={() => void current('download')}>{l('Скачать', 'Download')}</button>
       </div>
       <button class="btn" disabled={busy} onClick={() => void current('details')}>{l('Подгрузить подробности', 'Load details')}</button>
-      <p class="muted small">Alt+Shift+C · {l('копировать товар', 'copy product')}</p>
     </>}
     <div class="row"><label for="ozon-format">{l('Формат', 'Format')}</label><select id="ozon-format" class="field" value={format} onChange={e => onFormat(e.currentTarget.value === 'json' ? 'json' : 'md')}><option value="md">Markdown</option><option value="json">JSON</option></select></div>
     {session?.active ? <>
