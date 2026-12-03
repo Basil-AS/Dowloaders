@@ -1,5 +1,7 @@
 import { browser } from 'wxt/browser';
 import { getOzonSession } from './ozon-session';
+import { badgeCount, isOzonPage } from './badge-format';
+export { badgeCount, badgeProgress, isOzonPage } from './badge-format';
 
 /** One writer for the action badge: recording takes precedence over tab-local export progress. */
 export function badgeCount(n: number): string {
