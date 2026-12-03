@@ -20,7 +20,7 @@ export function upsertOzonProduct(list: OzonProduct[], product: OzonProduct): Oz
   for (const p of [...list, product]) unique.set(p.sku, mergeOzonProduct(unique.get(p.sku), p));
   return [...unique.values()];
 }
-export function installOzonRecording() {
+export function installOzonRecording(refreshBadge: (tabId?: number) => Promise<void>) {
   let queue: Promise<unknown> = Promise.resolve();
   let stopping = false;
   const jobs = new Map<string, Promise<void>>();
@@ -30,10 +30,13 @@ export function installOzonRecording() {
     return job;
   };
   const write = (s: OzonSession) => browser.storage.local.set({ ozonSession: s });
-  const put = (id: string, product: OzonProduct) => serialize(async () => {
+  const put = (id: string, product: OzonProduct, tabId?: number) => serialize(async () => {
     const s = await getOzonSession();
     if (!s?.active || s.id !== id) return false;
     await write({ ...s, products: upsertOzonProduct(s.products, product), lastError: null });
+    // Capture event provides a verified real tab ID; do not rely solely on
+    // tabs.query() returning URLs or on storage.onChanged timing in Firefox.
+    await refreshBadge(tabId).catch(() => {});
     return true;
   });
   const fail = (id: string, error: unknown) => serialize(async () => {
@@ -54,7 +57,7 @@ export function installOzonRecording() {
       try {
         const p = await readOzonTab(tabId, s.id);
         const current = await browser.tabs.get(tabId).catch(() => undefined);
-        if (p?.sku === sku && ozonSku(current?.url) === sku) await put(s.id, p);
+        if (p?.sku === sku && ozonSku(current?.url) === sku) await put(s.id, p, tabId);
         else if (ozonSku(current?.url) === sku) await fail(s.id, 'Ozon: product ' + sku + ' not detected');
       } catch (e) { await fail(s.id, e).catch(() => {}); }
     })();
@@ -73,7 +76,7 @@ export function installOzonRecording() {
       // Only a top-level Ozon content script, on the matching card, can update the recording.
       const product = m.product;
       if (!m.sessionId || !product || sender.frameId !== 0 || !sender.tab || ozonSku(sender.url) !== product.sku || ozonSku(product.url) !== product.sku) { reply(false); return; }
-      void put(m.sessionId, product).then(reply, e => { void fail(m.sessionId!, e).catch(() => {}); reply(false); });
+      void put(m.sessionId, product, sender.tab.id).then(reply, e => { void fail(m.sessionId!, e).catch(() => {}); reply(false); });
       return true;
     }
     if (!['fas/ozon-start', 'fas/ozon-stop', 'fas/ozon-add', 'fas/ozon-clear'].includes(m.type ?? '')) return;
@@ -88,6 +91,7 @@ export function installOzonRecording() {
           await write({ id: crypto.randomUUID(), active: true, startedAt: new Date().toISOString(), stoppedAt: null, products: [], lastError: null });
         });
         await capture(m.tabId, true);
+        await refreshBadge(m.tabId).catch(() => {});
       } else if (m.type === 'fas/ozon-clear') {
         await serialize(async () => {
           const s = await getOzonSession();
