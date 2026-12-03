@@ -1,4 +1,4 @@
-# Forum & Article Saver · 3.9.0
+# Forum & Article Saver · 3.10.0
 
 Расширение Manifest V3 для сохранения статей, форумных тем, комментариев и страниц GitHub в **TXT, Markdown и JSON**.
 
@@ -6,9 +6,9 @@
 
 ## Скачать готовые архивы
 
-- [Chrome / Chromium / Orion (попробовать первым)](releases/forum-article-saver-3.9.1-chrome.zip)
-- [Firefox MV3](releases/forum-article-saver-3.9.1-firefox.zip)
-- [Исходники сборки для AMO](releases/forum-article-saver-3.9.1-sources.zip)
+- [Chrome / Chromium / Orion (попробовать первым)](https://github.com/Basil-AS/Dowloaders/releases/download/fas-v3.10.0/forum-article-saver-3.10.0-chrome.zip)
+- [Firefox MV3](https://github.com/Basil-AS/Dowloaders/releases/download/fas-v3.10.0/forum-article-saver-3.10.0-firefox.zip)
+- [Исходники сборки для AMO](https://github.com/Basil-AS/Dowloaders/releases/download/fas-v3.10.0/forum-article-saver-3.10.0-sources.zip)
 
 Обычный Chrome устанавливает ZIP после распаковки через `chrome://extensions` → режим разработчика → «Загрузить распакованное». Firefox может загрузить ZIP как **временное расширение** через `about:debugging`; постоянная установка требует подписи AMO.
 
@@ -28,9 +28,9 @@ npm run zip
 python3 scripts/verify-release.py
 ```
 
-Результаты: `dist/forum-article-saver-3.9.0-{chrome,firefox,sources}.zip`. Для E2E тестов нужен Chromium (`npm run e2e`); инструкция для проверки ревьюерами: [BUILD.md](BUILD.md).
+Результаты: `dist/forum-article-saver-3.10.0-{chrome,firefox,sources}.zip`. Для E2E тестов нужен Chromium (`npm run e2e`); инструкция для проверки ревьюерами: [BUILD.md](BUILD.md).
 
-После успешных CI-проверок push в **main** GitHub Actions пересобирает и проверяет три ZIP-файла, заменяет архивы прежних версий в [releases/](releases/) и фиксирует их отдельным коммитом `build(fas): publish ...`. Проверки PR публикуют только временные Actions artifacts и не изменяют `main`.
+После успешных CI-проверок push в **main** GitHub Actions публикует три проверенных ZIP в [GitHub Releases](https://github.com/Basil-AS/Dowloaders/releases), без дублирования бинарных сборок в Git. Проверки PR публикуют только временные Actions artifacts и не изменяют `main`.
 
 **Предупреждение:** ZIP для Firefox не является подписанным XPI. Для автоматического обновления в Firefox используется отдельный [релизный workflow](../.github/workflows/forum-article-saver-release.yml), который требует AMO API secrets.
 
