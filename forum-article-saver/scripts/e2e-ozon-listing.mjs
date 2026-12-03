@@ -70,6 +70,7 @@ try {
   assert.equal(await pop.evaluate(() => chrome.action.getBadgeText({})), '3');
 
   await pop.locator('#ozon-collect-listings').uncheck();
+  await pop.waitForFunction(async () => (await chrome.storage.local.get('ozonSession')).ozonSession?.listingEnabled === false);
   await page.evaluate(url => {
     const el = document.createElement('a'); el.href = url; el.textContent = 'fourth';
     document.querySelector('[data-widget="searchResultsV2"]').append(el);
