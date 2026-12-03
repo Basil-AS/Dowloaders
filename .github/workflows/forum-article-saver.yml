@@ -18,10 +18,17 @@ jobs:
       - uses: actions/setup-node@v5
         with: { node-version: 22, cache: npm, cache-dependency-path: forum-article-saver/package-lock.json }
       - run: npm ci
+      - name: Test Firefox Add-ons publishing guard
+        run: python3 -m unittest -v scripts/test_amo_preflight.py
       - run: npm audit --omit=dev --audit-level=high
       - run: npm run typecheck
       - run: npm test
       - run: npm run build && npm run build:firefox
+      - name: Mozilla extension lint and reviewer metadata check
+        run: |
+          python3 -m json.tool amo-review.json > /dev/null
+          npm install --prefix "$RUNNER_TEMP/amo-lint" --no-save --no-audit --no-fund web-ext@10.8.0
+          "$RUNNER_TEMP/amo-lint/node_modules/.bin/web-ext" lint --source-dir dist/firefox-mv3
       - run: npx playwright-core install chromium && CHROMIUM=$(node -e "console.log(require('playwright-core').chromium.executablePath())") npm run e2e
 
       - name: Package installable extensions for manual browser testing
@@ -79,5 +86,5 @@ jobs:
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
             --title "Forum & Article Saver ${VERSION}" \
-            --notes "3.11.0: Ozon stores ordered category breadcrumbs (names, URLs and filter context). Opt-in main search/category/seller listing collection fetches product details without opening visible tabs. Requests are bounded, limited to verified results, and stop on blocks/errors. Contains parser and browser regression tests. Existing manual multi-tab capture, Firefox and Chrome exports are retained. The listing mode is experimental: site markup and anti-automation responses may limit coverage. Firefox ZIP is unsigned for temporary developer installation." \
+            --notes "3.11.1: Maintenance release of Ozon category and optional listing collection, multi-site exports and browser badge fixes. Adds tested AMO listed-publishing pipeline; Firefox Add-ons approval is managed separately by Mozilla. Firefox ZIP remains unsigned for developer installation." \
             --latest
