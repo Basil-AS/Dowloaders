@@ -1,0 +1,8 @@
+{
+  "version": {
+    "release_notes": {
+      "en-US": "Forum & Article Saver 3.11.1: improved Ozon product recording and category hierarchy, optional bounded capture from search/category/seller results, export and stability fixes. Also supports forum, article, GitHub and AI chat exports. See GitHub for the full changelog."
+    },
+    "approval_notes": "This update is built reproducibly from the attached human-readable source archive using Node.js 22: npm ci && npm run build:firefox. See BUILD.md in the source ZIP. The build is WXT, TypeScript and Preact; no precompiled code is required. Optional Ozon collection only starts when the user explicitly enables recording and grants Ozon site permissions; the listing-fetch mode has an additional opt-in and rate limits. Captured product data stays in browser extension storage until exported. See PRIVACY.md for full details."
+  }
+}
