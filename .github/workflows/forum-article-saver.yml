@@ -1,6 +1,6 @@
 name: forum-article-saver
 permissions:
-  contents: write # Needed only to commit verified versioned archives back to main.
+  contents: write # Required to create verified GitHub Releases on main.
 on:
   push:
     paths: ['forum-article-saver/**', '.github/workflows/forum-article-saver.yml']
@@ -11,10 +11,11 @@ jobs:
     runs-on: ubuntu-latest
     defaults: { run: { working-directory: forum-article-saver } }
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with: { node-version: 22, cache: npm, cache-dependency-path: forum-article-saver/package-lock.json }
       - run: npm ci
+      - run: npm audit --omit=dev --audit-level=high
       - run: npm run typecheck
       - run: npm test
       - run: npm run build && npm run build:firefox
@@ -34,30 +35,6 @@ jobs:
           path: forum-article-saver/dist/forum-article-saver-*.zip
           if-no-files-found: error
           retention-days: 14
-
-      # Only main pushes publish tracked binaries. GITHUB_TOKEN pushes do not retrigger Actions.
-      # PRs are tested and packaged, but never change the repository.
-      - name: Update versioned release archives in main
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        shell: bash
-        run: |
-          set -euo pipefail
-          VERSION="$(node -p "require('./package.json').version")"
-          mkdir -p releases
-          find releases -maxdepth 1 -type f -name 'forum-article-saver-*.zip' -delete
-          for PART in chrome firefox sources; do
-            cp "dist/forum-article-saver-${VERSION}-${PART}.zip" releases/
-          done
-          cd ..
-          git add -A -- forum-article-saver/releases
-          if git diff --cached --quiet; then
-            echo "Release archives are already up to date."
-          else
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git commit -m "build(fas): publish ${VERSION} archives [skip ci]"
-            git push origin HEAD:main
-          fi
 
       # Publish the already verified archives. Firefox ZIP is an unsigned
       # development build; AMO-signed XPI is distributed separately.
