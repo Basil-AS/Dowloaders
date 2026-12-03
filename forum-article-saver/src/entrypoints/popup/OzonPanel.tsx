@@ -88,12 +88,6 @@ export function OzonPanel({ tabId, lang, format, onFormat }: Props) {
   };
   return <section class="controls" aria-label="Ozon">
     <h2>Ozon · {l('товары', 'products')}</h2>
-    <p class={session?.active ? 'ok' : 'warn'} role="status" aria-live="polite">
-      {session?.active
-        ? l('● Запись включена — на значке должно быть ', '● Recording enabled — icon count: ')
-        : l('○ Автосбор выключен. Нажмите «Начать запись» ниже, чтобы счётчик рос.', '○ Auto-capture is off. Press Start recording below to enable the growing counter.')}
-      {session?.active && <strong class="num">{session.products.length}</strong>}
-    </p>
     {product === undefined ? <p class="muted">{l('Проверка карточки…', 'Detecting product…')}</p> : product === null ? <p class="muted">{l('Карточка не распознана или это не товар.', 'No product detected or not a product page.')}</p> : <>
       <p class="ok">{l('Карточка распознана', 'Product detected')} · {product.sku}</p>
       <b>{product.title}</b>
@@ -108,9 +102,7 @@ export function OzonPanel({ tabId, lang, format, onFormat }: Props) {
       <p class="muted small">Alt+Shift+C · {l('копировать товар', 'copy product')}</p>
     </>}
     <div class="row"><label for="ozon-format">{l('Формат', 'Format')}</label><select id="ozon-format" class="field" value={format} onChange={e => onFormat(e.currentTarget.value === 'json' ? 'json' : 'md')}><option value="md">Markdown</option><option value="json">JSON</option></select></div>
-    <p class={session?.active ? 'ok' : 'muted'}>{session?.active ? l('● Запись активна', '● Recording') : l('Запись выключена', 'Not recording')} · <strong class="num" aria-live="polite">{session?.products.length ?? 0}</strong> {l('товаров', 'products')}</p>
     {session?.active ? <>
-      <p class="muted small">{l('Открывайте товары Ozon в любых вкладках. Поиск и каталог пропускаются.', 'Open Ozon products in any tab. Search and catalog are skipped.')}</p>
       <div class="actions"><button class="btn primary" disabled={busy} onClick={() => void run('fas/ozon-stop')}>{l('Стоп и скачать', 'Stop & download')}</button>{product && <button class="btn" disabled={busy} onClick={() => void run('fas/ozon-add')}>{l('Обновить товар', 'Refresh product')}</button>}</div>
     </> : <button class="btn primary" disabled={busy} onClick={() => void start()}>{l('Начать запись', 'Start recording')}</button>}
     {!!session?.products.length && <button class="btn" disabled={busy} onClick={() => exportSession(session)}>{l('Скачать собранное', 'Export collected')}</button>}

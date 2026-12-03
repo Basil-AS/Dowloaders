@@ -1,7 +1,7 @@
 import { installPageCache } from '../core/page-cache-handler';
 import { browser } from 'wxt/browser';
 import { copyOzonTab, runOnTab } from '../core/pipeline';
-import { badgeProgress, installBadge, setBadge } from '../core/badge';
+import { badgeProgress, installBadge, setBadge, syncRecordingBadge } from '../core/badge';
 import { installOzonRecording } from '../core/ozon-session';
 import { loadSettings } from '../core/settings';
 import { resolveLang, t } from '../core/i18n';
@@ -66,7 +66,7 @@ async function saveTab(tabId: number | undefined) {
 }
 
 export default defineBackground(() => {
-  installOzonRecording();
+  installOzonRecording(syncRecordingBadge);
   installBadge();
   installPageCache();
   const createMenu = async () => {
