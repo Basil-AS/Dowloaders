@@ -1,5 +1,7 @@
 import { browser } from 'wxt/browser';
-import { mergeOzonProduct, ozonSku, type OzonProduct } from './ozon';
+import { ozonSku, type OzonProduct } from './ozon';
+import { upsertOzonProduct } from './ozon-session-model';
+export { upsertOzonProduct } from './ozon-session-model';
 import { readOzonTab } from './pipeline';
 
 export interface OzonSession {
@@ -15,11 +17,6 @@ export async function getOzonSession(): Promise<OzonSession | null> {
   const r = await browser.storage.local.get('ozonSession');
   return (r.ozonSession as OzonSession | undefined) ?? null;
 }
-export function upsertOzonProduct(list: OzonProduct[], product: OzonProduct): OzonProduct[] {
-  const unique = new Map<string, OzonProduct>();
-  for (const p of [...list, product]) unique.set(p.sku, mergeOzonProduct(unique.get(p.sku), p));
-  return [...unique.values()];
-}
 export function installOzonRecording(refreshBadge: (tabId?: number) => Promise<void>) {
   let queue: Promise<unknown> = Promise.resolve();
   let stopping = false;
@@ -33,10 +30,13 @@ export function installOzonRecording(refreshBadge: (tabId?: number) => Promise<v
   const put = (id: string, product: OzonProduct, tabId?: number) => serialize(async () => {
     const s = await getOzonSession();
     if (!s?.active || s.id !== id) return false;
-    await write({ ...s, products: upsertOzonProduct(s.products, product), lastError: null });
-    // Capture event provides a verified real tab ID; do not rely solely on
-    // tabs.query() returning URLs or on storage.onChanged timing in Firefox.
-    await refreshBadge(tabId).catch(() => {});
+    const products = upsertOzonProduct(s.products, product);
+    if (products !== s.products || s.lastError !== null) {
+      await write({ ...s, products, lastError: null });
+      // Only a new SKU changes the count; still paint the source tab on an
+      // enrichment, but avoid writes for identical observations.
+      await refreshBadge(tabId).catch(() => {});
+    }
     return true;
   });
   const fail = (id: string, error: unknown) => serialize(async () => {

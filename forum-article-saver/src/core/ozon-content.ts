@@ -52,16 +52,24 @@ export function createOzonWatcher() {
       let timer: ReturnType<typeof setTimeout> | undefined;
       let stopped = false;
       let sending = false;
+      let nextParseAt = 0;
+      const MIN_PARSE_INTERVAL_MS = 2500;
       const sku = initial.sku;
       const fingerprint = (p: OzonProduct) => JSON.stringify({ ...p, capturedAt: '' });
       let previous = fingerprint(initial);
       const schedule = () => {
         if (stopped || timer) return;
-        timer = setTimeout(() => { timer = undefined; void update(); }, 800);
+        // A busy React Ozon page can produce thousands of mutations per second.
+        // Never reparse the full card more often than the bounded interval.
+        const delay = Math.max(800, nextParseAt - Date.now());
+        timer = setTimeout(() => { timer = undefined; void update(); }, delay);
       };
       const update = async () => {
         if (stopped || sending) return;
         if (ozonSku(location.href) !== sku) { stop(); return; }
+        // Do not scan hidden tabs: resume on visibilitychange.
+        if (document.visibilityState === 'hidden') return;
+        nextParseAt = Date.now() + MIN_PARSE_INTERVAL_MS;
         const product = parseOzonProduct(document, new URL(location.href));
         if (!product || fingerprint(product) === previous) return;
         sending = true;
@@ -81,14 +89,12 @@ export function createOzonWatcher() {
       };
       browser.storage.onChanged.addListener(changed);
       document.addEventListener('visibilitychange', schedule);
-      window.addEventListener('scroll', schedule, { passive: true });
       stop = () => {
         stopped = true;
         if (timer) clearTimeout(timer);
         observer.disconnect();
         browser.storage.onChanged.removeListener(changed);
         document.removeEventListener('visibilitychange', schedule);
-        window.removeEventListener('scroll', schedule);
       };
     },
   };

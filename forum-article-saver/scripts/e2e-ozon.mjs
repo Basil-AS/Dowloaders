@@ -25,7 +25,7 @@ try {
     return route.fulfill({ status:200, contentType:'text/html; charset=utf-8', body:html });
   });
   const { page, pop } = await openPopup(ctx, first);
-  const detected = pop.getByText('Карточка распознана', {exact:false});
+  const detected = pop.locator('.ozon-title');
   await detected.waitFor();
   assert.match(await pop.locator('section[aria-label="Ozon"]').innerText(), /Phone/);
   assert.match(await pop.locator('section[aria-label="Ozon"]').innerText(), /104\s*245/);
@@ -87,7 +87,7 @@ try {
   await other.goto(popupUrl);
   const id = await other.evaluate(async url => (await chrome.tabs.query({})).find(t=>t.url===url).id,search);
   await other.goto(popupUrl + '?tabId=' + id);
-  await other.getByText('Карточка не распознана или это не товар.').waitFor();
+  await other.getByText('Откройте карточку товара').waitFor();
   assert.equal(await other.getByRole('button',{name:'Копировать',exact:true}).count(),0);
   const after = await openPopup(ctx, 'https://habr.com/ru/news/806591/');
   await after.pop.getByRole('button',{name:/^(Сохранить как|Save as)/}).waitFor();
