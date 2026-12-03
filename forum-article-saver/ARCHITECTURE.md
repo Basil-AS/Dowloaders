@@ -21,3 +21,29 @@ Automated Chrome and Firefox builds, browser E2E, integration tests for permissi
 
 ## Definition of done
 A 4.0 release requires preserved user data and export compatibility, bounded load under stress, verified Zen toolbar behavior and passing cross-browser tests. Until then ship compatible incremental 3.x releases; no speculative full rewrite.
+
+## Universal extension roadmap (after the 4.0 foundation)
+
+**Product concept:** one extensible local-first collection/export engine with domain-specific records and site adapters. New sites are plugins, not changes to every layer of the extension. The goal is shared infrastructure with strict domain semantics—not one mega-parser that guesses what every page means.
+
+### Four layers
+
+1. **Browser/runtime:** permissions per provider, source tab lifecycle, background/worker restarts, bounded event queues, capture badge, cancellation, consent and local storage.
+2. **Normalized domain records:** versioned `Product/Seller/Offer/Delivery`, `Conversation/Message`, `Community/Topic/Post`, `Repository/Issue/PullRequest/Discussion`. Include source IDs, timestamps, optionality, provenance and confidence; do not coerce unrelated concepts into one generic blob.
+3. **Provider adapters:** detect, capabilities, extract, observe (optional), normalize, validate and serialize. Keep selectors, known quirks, authentication restrictions and fixtures inside each adapter. Reuse shared engines for proven Discourse/XenForo-like sites.
+4. **Operations and presentation:** one bounded job engine, safe IndexedDB repositories, progress/errors and export pipeline. Generic UI displays capabilities; provider-specific controls stay small and opt-in. Formatting plugins produce Markdown/JSON and optional TXT/HTML/CSV.
+
+### Domains and rollout
+
+| Domain | Starting point | Candidate adapters | Contract issue |
+| --- | --- | --- | --- |
+| Commerce | Ozon product recording | Wildberries, Yandex Market, Perekrestok, VkusVill and future stores | [#38](https://github.com/Basil-AS/Dowloaders/issues/38) |
+| AI conversations | ChatGPT exporter | Gemini, Claude, DeepSeek | [#39](https://github.com/Basil-AS/Dowloaders/issues/39) |
+| Communities | 4PDA, Discourse, XenForo | XDA, NTCParty, other forums | [#40](https://github.com/Basil-AS/Dowloaders/issues/40) |
+| Software collaboration | GitHub repo/issues/PR/discussions | More GitHub views, providers when grounded | [#40](https://github.com/Basil-AS/Dowloaders/issues/40) |
+
+**Ozon data priorities:** item rating and number of reviews; seller rating and count, seller profile and tenure/registration age **only when documented and available**; delivery ETA/range, shipping and pickup conditions, price terms and stock. Delivery estimates depend on location/option/time; record observation context, never infer an address or claim that a missing value is zero. Keep seller rating separate from item rating; absent fields remain null. Additional fields become schema extensions with backward compatibility and source evidence.
+
+**Development order:** finish the 4.0 migration and job engine (#32/#33), stabilize provider registration and popup (#34), add detailed Ozon fields and verify Zen (#35/#38), then expand into one provider at a time. ChatGPT/4PDA/GitHub parity tests must continue passing through each addition. No mass rewrite or bulk automatic enablement of site permissions.
+
+**Acceptance for each new provider:** real-world fixtures (redacted), robust detect/parse, dedup and pagination tests, data semantics and failure modes, bounded resource usage, local-only processing by default, granular permissions, export parity and a real-browser smoke check. No private chat contents, authentication tokens, addresses or account identifiers committed to this public repository.
