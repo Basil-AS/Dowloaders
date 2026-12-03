@@ -3,21 +3,7 @@ import { getOzonSession } from './ozon-session';
 import { badgeCount, isOzonPage } from './badge-format';
 export { badgeCount, badgeProgress, isOzonPage } from './badge-format';
 
-/** One writer for the action badge: recording takes precedence over tab-local export progress. */
-export function badgeCount(n: number): string {
-  return n > 9999 ? '9999+' : String(Math.max(0, Math.floor(n)));
-}
-
-export function isOzonPage(url?: string): boolean {
-  try { const host = new URL(url ?? '').hostname.toLowerCase(); return host === 'ozon.ru' || host.endsWith('.ozon.ru'); }
-  catch { return false; }
-}
-
-/** The badge is too small for a fraction; display a bounded completion percentage. */
-export function badgeProgress(done: number, total: number): string {
-  if (!Number.isFinite(done) || !Number.isFinite(total) || total <= 0) return '…';
-  return Math.min(100, Math.max(0, Math.floor((done / total) * 100))) + '%';
-}
+/** One writer for the action badge, with tab-local overrides for non-Ozon exports. */
 let queue: Promise<unknown> = Promise.resolve();
 let recording = false;
 let count = -1;
