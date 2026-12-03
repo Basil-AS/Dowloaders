@@ -18,6 +18,8 @@ jobs:
       - uses: actions/setup-node@v5
         with: { node-version: 22, cache: npm, cache-dependency-path: forum-article-saver/package-lock.json }
       - run: npm ci
+      - name: Test Firefox Add-ons publishing guard
+        run: python3 -m unittest -v scripts/test_amo_preflight.py
       - run: npm audit --omit=dev --audit-level=high
       - run: npm run typecheck
       - run: npm test
