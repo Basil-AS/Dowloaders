@@ -64,10 +64,11 @@ const EXCLUDED = [
   '[data-testid="ad-card"]',
 ].join(', ');
 
-/** Does not initiate a request. Call only in the actively visited Ozon listing tab. */
-export function scanOzonListing(doc: Document, pageUrl: URL, max = 24): OzonListingScan {
+/** Does not initiate requests. Scan enough loaded results for later virtual-scroll rows;
+ * callers enqueue at most a small new batch. Never scan an unbounded page. */
+export function scanOzonListing(doc: Document, pageUrl: URL, max = 160): OzonListingScan {
   const type = ozonListingType(pageUrl);
-  const limit = Math.max(0, Math.min(24, Number.isFinite(max) ? Math.floor(max) : 0));
+  const limit = Math.max(0, Math.min(160, Number.isFinite(max) ? Math.floor(max) : 0));
   if (!type) return { type: null, foundResults: false, candidates: [] };
   const roots = [...doc.querySelectorAll(RESULT_ROOTS)];
   if (!roots.length) return { type, foundResults: false, candidates: [] };
