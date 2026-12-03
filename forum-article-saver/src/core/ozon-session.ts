@@ -42,6 +42,7 @@ export function installOzonRecording(refreshBadge: (tabId?: number) => Promise<v
   const seenListings = new Set<string>();
   let draining = false;
   let nextRequestAt = 0;
+  let consecutiveFailures = 0;
 
   const serialize = <T>(fn: () => Promise<T>): Promise<T> => {
     const job = writeQueue.then(fn);
@@ -105,6 +106,7 @@ export function installOzonRecording(refreshBadge: (tabId?: number) => Promise<v
           // Navigation during fetch must not write a stale listing's product.
           const current = await browser.tabs.get(job.tabId).catch(() => undefined);
           if (safeOzonListingUrl(current?.url ?? '') !== job.listingUrl) continue;
+          consecutiveFailures = 0;
           await put(job.sessionId, {
             ...res.product,
             captureSource: {
@@ -115,13 +117,17 @@ export function installOzonRecording(refreshBadge: (tabId?: number) => Promise<v
         } catch (e) {
           const msg = String((e as Error).message ?? e).slice(0, 180);
           const rateLimited = /\b(?:HTTP\s*)?(?:403|429)\b/.test(msg);
+          consecutiveFailures++;
+          const halted = rateLimited || consecutiveFailures >= 3;
           await serialize(async () => {
             const latest = await getOzonSession();
             if (!latest?.active || latest.id !== job.sessionId) return;
             await write({
               ...latest,
-              listingEnabled: rateLimited ? false : latest.listingEnabled,
-              lastError: rateLimited ? 'Ozon ограничил запросы: сбор выдачи приостановлен' : latest.lastError,
+              listingEnabled: halted ? false : latest.listingEnabled,
+              lastError: halted
+                ? (rateLimited ? 'Ozon ограничил запросы: сбор выдачи приостановлен' : 'Три ошибки подряд: сбор выдачи приостановлен')
+                : latest.lastError,
               listingStats: {
                 attempted: latest.listingStats?.attempted ?? 0,
                 added: latest.listingStats?.added ?? 0,
@@ -130,7 +136,7 @@ export function installOzonRecording(refreshBadge: (tabId?: number) => Promise<v
               },
             });
           });
-          if (rateLimited) { pendingListings.length = 0; break; }
+          if (halted) { pendingListings.length = 0; break; }
         }
       }
     } finally { draining = false; }
@@ -243,6 +249,8 @@ export function installOzonRecording(refreshBadge: (tabId?: number) => Promise<v
           if (old?.active) return;
           if (old?.products.length && !m.replace) throw new Error('Previous recording contains products; export it or confirm replacement');
           clearPending();
+          consecutiveFailures = 0;
+          nextRequestAt = 0;
           await write({
             id: crypto.randomUUID(), active: true, startedAt: new Date().toISOString(), stoppedAt: null,
             products: [], lastError: null, listingEnabled: !!m.enabled,
@@ -256,6 +264,7 @@ export function installOzonRecording(refreshBadge: (tabId?: number) => Promise<v
         await serialize(async () => {
           const s = await getOzonSession();
           if (!s?.active) throw new Error('Start recording first');
+          if (m.enabled && (s.listingStats?.attempted ?? 0) >= MAX_LISTING_REQUESTS) throw new Error('Listing request limit reached for this recording');
           await write({ ...s, listingEnabled: !!m.enabled });
         });
         if (m.enabled) { await capture(m.tabId, true); await scanOpenListings(); }
