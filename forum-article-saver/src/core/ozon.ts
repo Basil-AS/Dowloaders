@@ -14,6 +14,7 @@ export interface OzonBreadcrumb {
   name: string;
   url: string;
   kind: 'category' | 'filter';
+  id?: string;
 }
 export interface OzonCaptureSource {
   kind: 'listing';
@@ -93,6 +94,7 @@ export function parseOzonBreadcrumbs(doc: Document, pageUrl: URL): OzonBreadcrum
       position: result.length + 1,
       name: compact(name),
       url: target,
+      id: pathname.match(/-(\d+)\/?$/)?.[1],
       // A subpath after the category slug usually represents a brand/filter.
       kind: /^\/category\/[^/]+\/[^/]+/.test(pathname) ? 'filter' : 'category',
     });
@@ -176,7 +178,14 @@ export function parseOzonProduct(doc: Document, url: URL, now = new Date()): Ozo
     add(dl.querySelector('dt')?.textContent, Array.from(dl.querySelectorAll('dd')).map(el => el.textContent));
   }
   const desc = widget(doc, 'webDescription'), desc2 = widget(doc, 'webProductDescription');
-  const description = headingSection(doc, /^описание$/i) ?? readable(doc, desc.description ?? desc2.description) ?? readable(doc, p.description);
+  // A collapsed "Show more" button is not a real description.
+  const realDescription = (value: string | null): string | null => {
+    const cleaned = value?.replace(/\s*(?:Показать полностью|Show more)\s*$/i, '').trim();
+    return cleaned || null;
+  };
+  const description = realDescription(headingSection(doc, /^описание$/i))
+    ?? realDescription(readable(doc, desc.description ?? desc2.description))
+    ?? realDescription(readable(doc, p.description));
   const composition = headingSection(doc, /^(состав|ингредиенты|ingredients|composition)$/i)
     ?? readable(doc, desc.composition ?? desc.ingredients ?? desc2.composition ?? desc2.ingredients)
     ?? null;
