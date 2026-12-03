@@ -17,12 +17,12 @@ const clearTab = async (tabId: number) => {
   // An omitted text removes the tab override so the global recording badge remains visible.
   await browser.action.setBadgeText({ tabId, text: undefined }).catch(() => {});
 };
-export function syncRecordingBadge(): Promise<void> {
+export function syncRecordingBadge(sourceTabId?: number): Promise<void> {
   return enqueue(async () => {
     const s = await getOzonSession();
     const active = !!s?.active;
     const next = active ? s!.products.length : -1;
-    if (active === recording && next === count) return;
+    if (active === recording && next === count && sourceTabId == null) return;
     if (active !== recording) {
       // Remove stale per-tab export badges once at transition, not on every product.
       revisions.clear();
@@ -37,10 +37,18 @@ export function syncRecordingBadge(): Promise<void> {
       await browser.action.setTitle({ title: 'Forum & Article Saver · Ozon: ' + next });
       // Zen/Firefox may retain per-tab action overrides. Explicitly set the
       // recording counter on matching tabs rather than relying on global fallback.
+      // Use the exact source tab ID (same API path as the working copy checkmark).
+      // Firefox/Zen can omit URLs from tabs.query without the global "tabs" permission.
+      const ids = new Set<number>();
+      if (sourceTabId != null) ids.add(sourceTabId);
       for (const tab of await browser.tabs.query({})) {
-        if (tab.id == null || !isOzonPage(tab.url)) continue;
-        await browser.action.setBadgeBackgroundColor({ tabId: tab.id, color: '#b3261e' }).catch(() => {});
-        await browser.action.setBadgeText({ tabId: tab.id, text: label }).catch(() => {});
+        if (tab.id != null && isOzonPage(tab.url)) ids.add(tab.id);
+      }
+      for (const tabId of ids) {
+        try {
+          await browser.action.setBadgeBackgroundColor({ tabId, color: '#b3261e' });
+          await browser.action.setBadgeText({ tabId, text: label });
+        } catch { /* tab may have closed while capture was running */ }
       }
     } else {
       await browser.action.setBadgeText({ text: '' });
