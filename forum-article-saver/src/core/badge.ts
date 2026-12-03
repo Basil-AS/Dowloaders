@@ -1,10 +1,9 @@
 import { browser } from 'wxt/browser';
 import { getOzonSession } from './ozon-session';
+import { badgeCount, isOzonPage } from './badge-format';
+export { badgeCount, badgeProgress, isOzonPage } from './badge-format';
 
-/** One writer for the action badge: recording takes precedence over tab-local export progress. */
-export function badgeCount(n: number): string {
-  return n > 9999 ? '9999+' : String(Math.max(0, Math.floor(n)));
-}
+/** One writer for the action badge, with tab-local overrides for non-Ozon exports. */
 let queue: Promise<unknown> = Promise.resolve();
 let recording = false;
 let count = -1;
@@ -50,7 +49,12 @@ export function installBadge() {
 }
 export function setBadge(tabId: number, text: string, color: string, clearAfter = 0): Promise<void> {
   return enqueue(async () => {
-    if (recording) return;
+    if (recording) {
+      // Ozon tabs keep the global captured-products counter. Other sites are
+      // allowed to show their own tab-local progress without hiding that counter.
+      const tab = await browser.tabs.get(tabId).catch(() => undefined);
+      if (!tab || isOzonPage(tab.url)) return;
+    }
     const revision = (revisions.get(tabId) ?? 0) + 1;
     revisions.set(tabId, revision);
     try {
@@ -58,7 +62,7 @@ export function setBadge(tabId: number, text: string, color: string, clearAfter 
       await browser.action.setBadgeText({ tabId, text });
       if (clearAfter) setTimeout(() => {
         void enqueue(async () => {
-          if (!recording && revisions.get(tabId) === revision) await clearTab(tabId);
+          if (revisions.get(tabId) === revision) await clearTab(tabId);
         }).catch(() => {});
       }, clearAfter);
     } catch { /* tab closed or browser action unsupported */ }

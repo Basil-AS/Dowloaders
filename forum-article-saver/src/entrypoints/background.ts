@@ -1,7 +1,7 @@
 import { installPageCache } from '../core/page-cache-handler';
 import { browser } from 'wxt/browser';
 import { copyOzonTab, runOnTab } from '../core/pipeline';
-import { badgeCount, installBadge, setBadge } from '../core/badge';
+import { badgeProgress, installBadge, setBadge } from '../core/badge';
 import { installOzonRecording } from '../core/ozon-session';
 import { loadSettings } from '../core/settings';
 import { resolveLang, t } from '../core/i18n';
@@ -62,7 +62,7 @@ async function saveTab(tabId: number | undefined) {
   if (tabId == null) return;
   await setBadge(tabId, '…', '#0b7a6f');
   const res = await runOnTab(tabId, 'download');
-  await setBadge(tabId, res.ok ? '✓' : '!', res.ok ? '#2f7d32' : '#b3261e', 4000);
+  if (!res.paused) await setBadge(tabId, res.ok ? '✓' : '!', res.ok ? '#2f7d32' : '#b3261e', 4000);
 }
 
 export default defineBackground(() => {
@@ -109,7 +109,7 @@ export default defineBackground(() => {
     if (msg.type === 'fas/progress' && sender.tab?.id != null && msg.progress.total) {
       const cur = phases.get(sender.tab.id);
       if (!cur || cur.kind === 'run') phases.set(sender.tab.id, { kind: 'run', done: msg.progress.done, total: msg.progress.total });
-      void setBadge(sender.tab.id, badgeCount(msg.progress.done), '#0b7a6f');
+      void setBadge(sender.tab.id, badgeProgress(msg.progress.done, msg.progress.total), '#0b7a6f');
     }
     if (msg.type === 'fas/gate') {
       void ready.then(() => {
@@ -133,7 +133,11 @@ export default defineBackground(() => {
         phases.delete(sender.tab.id);
         void setBadge(sender.tab.id, '✓', '#2f7d32', 4000);
       }
-      else phases.set(sender.tab.id, msg.phase);
+      else {
+        phases.set(sender.tab.id, msg.phase);
+        if (msg.phase.kind === 'paused') void setBadge(sender.tab.id, 'Ⅱ', '#c47c15');
+        if (msg.phase.kind === 'failed') void setBadge(sender.tab.id, '!', '#b3261e', 5000);
+      }
       persist();
     }
     if (msg.type === 'fas/state') {
