@@ -107,11 +107,13 @@ jobs:
         env:
           WEB_EXT_API_KEY: ${{ secrets.AMO_JWT_ISSUER }}
           WEB_EXT_API_SECRET: ${{ secrets.AMO_JWT_SECRET }}
+          WEB_EXT_NO_INPUT: 'true'
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           "$RUNNER_TEMP/amo-tool/node_modules/.bin/web-ext" sign \
             --source-dir "$RUNNER_TEMP/fas-amo" \
             --channel listed \
+            --amo-metadata amo-review.json \
             --upload-source-code "dist/forum-article-saver-${VERSION}-sources.zip" \
             --approval-timeout 0
           echo "Version $VERSION upload command succeeded; checking AMO API for confirmation." >> "$GITHUB_STEP_SUMMARY"
