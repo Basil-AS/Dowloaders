@@ -3,3 +3,6 @@ dist
 .wxt
 .output
 *.log
+
+# Browser artifacts are published to tagged GitHub Releases, not committed.
+releases/*.zip
