@@ -41,6 +41,7 @@ export function installOzonRecording(refreshBadge: (tabId?: number) => Promise<v
   const pendingListings: ListingJob[] = [];
   const seenListings = new Set<string>();
   let draining = false;
+  let drainingJob: Promise<void> | null = null;
   let nextRequestAt = 0;
   let consecutiveFailures = 0;
 
@@ -52,7 +53,7 @@ export function installOzonRecording(refreshBadge: (tabId?: number) => Promise<v
   const write = (s: OzonSession) => browser.storage.local.set({ ozonSession: s });
   const put = (id: string, product: OzonProduct, tabId?: number) => serialize(async () => {
     const s = await getOzonSession();
-    if (!s?.active || s.id !== id) return false;
+    if (!s?.active || s.id !== id || (product.captureSource?.kind === 'listing' && !s.listingEnabled)) return false;
     const products = upsertOzonProduct(s.products, product);
     if (products !== s.products || s.lastError !== null) {
       const wasAdded = products.length > s.products.length && product.captureSource?.kind === 'listing';
@@ -234,7 +235,11 @@ export function installOzonRecording(refreshBadge: (tabId?: number) => Promise<v
           pendingListings.push({ sessionId: s.id, tabId, sku: c.sku, url: c.url, listingType: kind, listingUrl: source, position: c.position });
           queued.add(key);
         }
-        void drainListing().catch(() => {});
+        if (!drainingJob) {
+          const task = drainListing();
+          drainingJob = task;
+          void task.finally(() => { if (drainingJob === task) drainingJob = null; }).catch(() => {});
+        }
         return { ok: true };
       })().then(reply, e => reply({ ok: false, error: String(e) }));
       return true;
@@ -288,6 +293,9 @@ export function installOzonRecording(refreshBadge: (tabId?: number) => Promise<v
         stopping = true;
         pendingListings.length = 0;
         try {
+          // Finish or fail the one in-flight request before exporting the session.
+          // Already queued links are cancelled; no post-export writes are allowed.
+          await drainingJob?.catch(() => {});
           await capture(m.tabId, true);
           await Promise.allSettled([...jobs.values()]);
           await serialize(async () => {
