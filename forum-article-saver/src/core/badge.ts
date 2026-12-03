@@ -14,8 +14,11 @@ const enqueue = (fn: () => Promise<void>): Promise<void> => {
   return job;
 };
 const clearTab = async (tabId: number) => {
-  // An omitted text removes the tab override so the global recording badge remains visible.
-  await browser.action.setBadgeText({ tabId, text: undefined }).catch(() => {});
+  // Firefox requires explicit null to remove a tab-local override and inherit the global badge.
+  // undefined is not a valid reset value and silently leaves older badges in some builds.
+  // WXT's generated type incorrectly narrows text to string, although WebExtensions
+  // explicitly accepts null to remove a tab-specific override.
+  await browser.action.setBadgeText({ tabId, text: null as unknown as string }).catch(() => {});
 };
 export function syncRecordingBadge(sourceTabId?: number): Promise<void> {
   return enqueue(async () => {
@@ -25,8 +28,12 @@ export function syncRecordingBadge(sourceTabId?: number): Promise<void> {
     if (active === recording && next === count && sourceTabId == null) return;
     if (active !== recording) {
       // Remove stale per-tab export badges once at transition, not on every product.
-      revisions.clear();
-      for (const tab of await browser.tabs.query({})) if (tab.id != null) await clearTab(tab.id);
+      // Invalidate pending temporary-checkmark timers before clearing tab overrides.
+      for (const tab of await browser.tabs.query({})) {
+        if (tab.id == null) continue;
+        revisions.set(tab.id, (revisions.get(tab.id) ?? 0) + 1);
+        await clearTab(tab.id);
+      }
     }
     recording = active;
     count = next;
@@ -53,8 +60,9 @@ export function syncRecordingBadge(sourceTabId?: number): Promise<void> {
     } else {
       await browser.action.setBadgeText({ text: '' });
       await browser.action.setTitle({ title: 'Forum & Article Saver' });
+      // A tab may retain a recording-specific badge even after leaving Ozon.
       for (const tab of await browser.tabs.query({})) {
-        if (tab.id != null && isOzonPage(tab.url)) await clearTab(tab.id);
+        if (tab.id != null) await clearTab(tab.id);
       }
     }
   });
