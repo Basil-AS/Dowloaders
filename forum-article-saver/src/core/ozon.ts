@@ -1,5 +1,5 @@
 // Read only product-specific public data from the currently loaded Ozon document.
-export const OZON_ORIGINS = ['https://*.ozon.ru/*'];
+export const OZON_ORIGINS = ['https://ozon.ru/*', 'https://*.ozon.ru/*'];
 export type OzonFormat = 'md' | 'json';
 export interface OzonSeller {
   name: string | null;

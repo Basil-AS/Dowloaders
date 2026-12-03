@@ -88,6 +88,12 @@ export function OzonPanel({ tabId, lang, format, onFormat }: Props) {
   };
   return <section class="controls" aria-label="Ozon">
     <h2>Ozon · {l('товары', 'products')}</h2>
+    <p class={session?.active ? 'ok' : 'warn'} role="status" aria-live="polite">
+      {session?.active
+        ? l('● Запись включена — на значке должно быть ', '● Recording enabled — icon count: ')
+        : l('○ Автосбор выключен. Нажмите «Начать запись» ниже, чтобы счётчик рос.', '○ Auto-capture is off. Press Start recording below to enable the growing counter.')}
+      {session?.active && <strong class="num">{session.products.length}</strong>}
+    </p>
     {product === undefined ? <p class="muted">{l('Проверка карточки…', 'Detecting product…')}</p> : product === null ? <p class="muted">{l('Карточка не распознана или это не товар.', 'No product detected or not a product page.')}</p> : <>
       <p class="ok">{l('Карточка распознана', 'Product detected')} · {product.sku}</p>
       <b>{product.title}</b>
