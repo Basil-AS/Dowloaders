@@ -29,3 +29,9 @@ GitHub CI also runs browser E2E and archive verification. Add a regression test 
 
 ## Scope of a PR
 State the observable problem, files changed, migration/rollback consequences and how the behavior was verified. Do not label an implementation production-ready merely because it compiles.
+
+## Commerce adapters and listing captures
+- A commerce provider has separately testable product-detail parsing and explicitly scoped search/category/seller listing detection. Never treat arbitrary `a[href*=product]` anywhere on a page as a result.
+- Separate a target listing candidate (SKU/url/rank/source) from verified full-detail product data. Only verified details increment the toolbar badge; category breadcrumbs are ordered and source-backed.
+- Any background detail fetching must require the user's opt-in, use only a declared same-provider origin, bounded concurrency/rate, fail closed on 403/429, and never retry indefinitely, bypass site protection or leak auth/session information.
+- Add minimized fixtures for result tiles and excluded recommendation blocks; preserve legacy JSON and Markdown exports. See ARCHITECTURE.md and issue #38.

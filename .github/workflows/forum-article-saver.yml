@@ -79,5 +79,5 @@ jobs:
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
             --title "Forum & Article Saver ${VERSION}" \
-            --notes "3.10.0: bounded per-tab resume cache; throttled Ozon DOM monitoring; deduplicated unchanged recordings; compact popup. Browser builds are verified by CI. Chrome: unpack and load in developer mode. Firefox: unsigned developer ZIP, not a signed XPI." \
+            --notes "3.11.0: Ozon stores ordered category breadcrumbs (names, URLs and filter context). Opt-in main search/category/seller listing collection fetches product details without opening visible tabs. Requests are bounded, limited to verified results, and stop on blocks/errors. Contains parser and browser regression tests. Existing manual multi-tab capture, Firefox and Chrome exports are retained. The listing mode is experimental: site markup and anti-automation responses may limit coverage. Firefox ZIP is unsigned for temporary developer installation." \
             --latest

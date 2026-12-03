@@ -1,4 +1,6 @@
 import { pageCache } from '../core/page-cache-client';
+import { createOzonListingWatcher, fetchOzonListingProduct } from '../core/ozon-listing-content';
+import { ozonListingType } from '../core/ozon-listing';
 import { copyOzonProduct, createOzonWatcher, revealOzonDetails, waitForOzonProduct } from '../core/ozon-content';
 import { browser } from 'wxt/browser';
 import { ADAPTERS } from '../sites';
@@ -82,6 +84,9 @@ export default defineContentScript({
     if (oldStop) oldStop();
     const ozonWatcher = createOzonWatcher();
     g.__fasOzonStop = ozonWatcher.stop;
+    g.__fasOzonListingStop?.();
+    const listingWatcher = createOzonListingWatcher();
+    g.__fasOzonListingStop = listingWatcher.stop;
     let busy = false;
     const ctx = (clear = false): Ctx => ({ url: new URL(location.href), doc: document, fetch: makeGated(clear), bgFetch, cache, pageCache });
 
@@ -101,6 +106,22 @@ export default defineContentScript({
         return true;
       }
       if (msg.type === 'fas/ozon-details') { sendResponse(revealOzonDetails()); return; }
+      if (msg.type === 'fas/ozon-listing-watch') {
+        if (!ozonListingType(location.href)) { sendResponse(false); return; }
+        listingWatcher.watch(msg.sessionId);
+        sendResponse(true);
+        return;
+      }
+      if (msg.type === 'fas/ozon-listing-stop') {
+        listingWatcher.stop();
+        sendResponse(true);
+        return;
+      }
+      if (msg.type === 'fas/ozon-listing-fetch') {
+        void fetchOzonListingProduct(msg.url).then(product => sendResponse({ product }),
+          (e: unknown) => sendResponse({ error: String((e as Error).message ?? e) }));
+        return true;
+      }
       if (msg.type === 'fas/detect') {
         const c = ctx();
         const a = pickAdapter(ADAPTERS, c, { fallback: msg.fallback });

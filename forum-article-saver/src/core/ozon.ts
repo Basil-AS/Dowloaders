@@ -8,6 +8,21 @@ export interface OzonSeller {
   orders: string | null;
   tenure: string | null;
 }
+export interface OzonBreadcrumb {
+  /** Visual navigation order, including a possible brand/filter at the end. */
+  position: number;
+  name: string;
+  url: string;
+  kind: 'category' | 'filter';
+  id?: string;
+}
+export interface OzonCaptureSource {
+  kind: 'listing';
+  listingType: 'search' | 'category' | 'seller';
+  listingUrl: string;
+  position: number;
+  observedAt: string;
+}
 export interface OzonProduct {
   sku: string;
   title: string;
@@ -26,6 +41,11 @@ export interface OzonProduct {
   composition: string | null;
   characteristics: { name: string; values: string[] }[];
   seller: OzonSeller | null;
+  /** Optional for older recordings and pages without a breadcrumb widget. */
+  breadcrumbs?: OzonBreadcrumb[];
+  categoryPath?: string[];
+  /** Provenance of a result fetched from an explicit main-listing collection. */
+  captureSource?: OzonCaptureSource;
 }
 type Dict = Record<string, unknown>;
 const obj = (x: unknown): Dict => x && typeof x === 'object' && !Array.isArray(x) ? x as Dict : {};
@@ -57,6 +77,29 @@ function cleanUrl(value: unknown, base: URL): string | null {
     if (!isOzonUrl(u)) return null;
     u.search = ''; u.hash = ''; return u.href;
   } catch { return null; }
+}
+/** Only breadcrumbs from the product's dedicated widget; never global navigation. */
+export function parseOzonBreadcrumbs(doc: Document, pageUrl: URL): OzonBreadcrumb[] {
+  const root = doc.querySelector('[data-widget="breadCrumbs"] ol');
+  if (!root) return [];
+  const result: OzonBreadcrumb[] = [];
+  for (const item of root.querySelectorAll(':scope > li')) {
+    const link = item.querySelector('a[href]');
+    const name = str(link?.textContent);
+    const target = cleanUrl(link?.getAttribute('href'), pageUrl);
+    if (!name || !target) continue;
+    const pathname = new URL(target).pathname;
+    if (!pathname.startsWith('/category/')) continue;
+    result.push({
+      position: result.length + 1,
+      name: compact(name),
+      url: target,
+      id: pathname.match(/-(\d+)\/?$/)?.[1],
+      // A subpath after the category slug usually represents a brand/filter.
+      kind: /^\/category\/[^/]+\/[^/]+/.test(pathname) ? 'filter' : 'category',
+    });
+  }
+  return result;
 }
 function schemaProducts(doc: Document): Dict[] {
   const out: Dict[] = [];
@@ -135,7 +178,14 @@ export function parseOzonProduct(doc: Document, url: URL, now = new Date()): Ozo
     add(dl.querySelector('dt')?.textContent, Array.from(dl.querySelectorAll('dd')).map(el => el.textContent));
   }
   const desc = widget(doc, 'webDescription'), desc2 = widget(doc, 'webProductDescription');
-  const description = headingSection(doc, /^описание$/i) ?? readable(doc, desc.description ?? desc2.description) ?? readable(doc, p.description);
+  // A collapsed "Show more" button is not a real description.
+  const realDescription = (value: string | null): string | null => {
+    const cleaned = value?.replace(/\s*(?:Показать полностью|Show more)\s*$/i, '').trim();
+    return cleaned || null;
+  };
+  const description = realDescription(headingSection(doc, /^описание$/i))
+    ?? realDescription(readable(doc, desc.description ?? desc2.description))
+    ?? realDescription(readable(doc, p.description));
   const composition = headingSection(doc, /^(состав|ингредиенты|ingredients|composition)$/i)
     ?? readable(doc, desc.composition ?? desc.ingredients ?? desc2.composition ?? desc2.ingredients)
     ?? null;
@@ -148,6 +198,7 @@ export function parseOzonProduct(doc: Document, url: URL, now = new Date()): Ozo
   const sellerRoot = doc.querySelector('[data-widget="webCurrentSeller"]');
   const tenureText = sellerRoot?.textContent?.match(/(?:на (?:ozon|озон)|на площадке)\s*[:–—]?\s*[^.\n]{1,60}/i)?.[0] ?? null;
   const canonical = cleanUrl(p.url, url);
+  const breadcrumbs = parseOzonBreadcrumbs(doc, url);
   const compositionSpec = [...specs.entries()].find(([k]) => /^(состав|ингредиенты|ingredients|composition)$/i.test(k));
   return {
     sku, title, url: canonical && ozonSku(canonical) === sku ? canonical : cleanUrl(url.href, url)!, capturedAt: now.toISOString(),
@@ -160,6 +211,7 @@ export function parseOzonProduct(doc: Document, url: URL, now = new Date()): Ozo
     brand: str(obj(p.brand).name) ?? str(p.brand),
     description, composition: composition ?? (compositionSpec ? [...compositionSpec[1]].join(', ') : null),
     characteristics: [...specs].map(([name, values]) => ({ name, values: [...values] })),
+    breadcrumbs, categoryPath: breadcrumbs.map(crumb => crumb.name),
     seller: sellerName ? {
       name: sellerName, url: cleanUrl(obj(obj(cell.common).action).link, url),
       rating: rating(text(obj(seller.rating).title)),
@@ -173,7 +225,7 @@ export function missingFields(p: OzonProduct): string[] {
   return [
     p.cardPrice === null && 'cardPrice', p.price === null && 'price', p.rating === null && 'rating',
     p.reviewCount === null && 'reviewCount', !p.description && 'description', !p.composition && 'composition',
-    !p.characteristics.length && 'characteristics', !p.seller?.name && 'seller', p.seller?.rating == null && 'seller.rating', !p.seller?.tenure && 'seller.tenure',
+    !p.characteristics.length && 'characteristics', !p.breadcrumbs?.length && 'breadcrumbs', !p.seller?.name && 'seller', p.seller?.rating == null && 'seller.rating', !p.seller?.tenure && 'seller.tenure',
   ].filter((v): v is string => typeof v === 'string');
 }
 
@@ -184,7 +236,16 @@ export function mergeOzonProduct(old: OzonProduct | undefined, next: OzonProduct
   next.characteristics.forEach(c => specs.set(c.name, c));
   const seller = next.seller && old.seller?.name === next.seller.name
     ? { ...next.seller, tenure: next.seller.tenure ?? old.seller.tenure } : next.seller ?? old.seller;
-  return { ...next, description: next.description ?? old.description, composition: next.composition ?? old.composition, characteristics: [...specs.values()], seller };
+  return {
+    ...next,
+    description: next.description ?? old.description,
+    composition: next.composition ?? old.composition,
+    characteristics: [...specs.values()],
+    breadcrumbs: next.breadcrumbs?.length ? next.breadcrumbs : old.breadcrumbs,
+    categoryPath: next.categoryPath?.length ? next.categoryPath : old.categoryPath,
+    captureSource: next.captureSource ?? old.captureSource,
+    seller,
+  };
 }
 
 export function formatOzonProducts(products: OzonProduct[], format: OzonFormat): string {
@@ -198,6 +259,9 @@ export function formatOzonProducts(products: OzonProduct[], format: OzonFormat):
     '- Наличие: ' + (p.available === null ? '—' : p.available ? 'да' : 'нет'),
     '- Оценка: ' + (p.rating ?? '—') + '; отзывов: ' + (p.reviewCount ?? '—'),
     '- Бренд: ' + esc(p.brand ?? '—'),
+    '- Категории: ' + esc((p.categoryPath?.length ? p.categoryPath : p.breadcrumbs?.map(c => c.name) ?? []).join(' → ') || '—'),
+    ...(p.breadcrumbs?.length ? ['- Навигация:', ...p.breadcrumbs.map(c => '  ' + c.position + '. [' + esc(c.name) + '](' + c.url + ')' + (c.kind === 'filter' ? ' (фильтр)' : ''))] : []),
+    ...(p.captureSource ? ['- Собрано из выдачи: ' + p.captureSource.listingType + ', позиция ' + p.captureSource.position, '- URL выдачи: ' + p.captureSource.listingUrl] : []),
     '- Магазин: ' + esc(p.seller?.name ?? '—'), '- Ссылка магазина: ' + (p.seller?.url ?? '—'),
     '- Рейтинг магазина: ' + (p.seller?.rating ?? '—'), '- Заказы магазина: ' + esc(p.seller?.orders ?? '—'),
     '- На Ozon: ' + esc(p.seller?.tenure ?? '—'),

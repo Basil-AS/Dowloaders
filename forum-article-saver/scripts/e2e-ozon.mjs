@@ -87,7 +87,7 @@ try {
   await other.goto(popupUrl);
   const id = await other.evaluate(async url => (await chrome.tabs.query({})).find(t=>t.url===url).id,search);
   await other.goto(popupUrl + '?tabId=' + id);
-  await other.getByText('Откройте карточку товара').waitFor();
+  await other.getByText('Выдача Ozon', {exact:false}).waitFor();
   assert.equal(await other.getByRole('button',{name:'Копировать',exact:true}).count(),0);
   const after = await openPopup(ctx, 'https://habr.com/ru/news/806591/');
   await after.pop.getByRole('button',{name:/^(Сохранить как|Save as)/}).waitFor();

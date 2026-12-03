@@ -1,5 +1,6 @@
 import type { CacheStats } from './types';
 import type { OzonFormat } from './ozon';
+import type { OzonListingCandidate } from './ozon-listing';
 import type { DocKind, ExtractOptions, Format, Progress, Theme } from './types';
 
 export type Action = 'download' | 'copy';
@@ -9,6 +10,10 @@ export type Msg =
   | { type: 'fas/ozon-read'; watchId?: string }
   | { type: 'fas/ozon-copy'; format: OzonFormat }
   | { type: 'fas/ozon-details' }
+  | { type: 'fas/ozon-listing-watch'; sessionId: string }
+  | { type: 'fas/ozon-listing-stop' }
+  | { type: 'fas/ozon-listing-fetch'; url: string }
+  | { type: 'fas/ozon-listing-candidates'; sessionId: string; sourceUrl: string; candidates: OzonListingCandidate[] }
   | { type: 'fas/detect'; fallback: boolean }
   | { type: 'fas/run'; action: Action; opts: ExtractOptions; template: string; metaHeader: boolean; fallback: boolean; theme: Theme }
   | { type: 'fas/progress'; progress: Progress }
