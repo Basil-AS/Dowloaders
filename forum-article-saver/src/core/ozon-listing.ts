@@ -71,6 +71,7 @@ export function scanOzonListing(doc: Document, pageUrl: URL, max = 24): OzonList
   if (!type) return { type: null, foundResults: false, candidates: [] };
   const roots = [...doc.querySelectorAll(RESULT_ROOTS)];
   if (!roots.length) return { type, foundResults: false, candidates: [] };
+  if (!limit) return { type, foundResults: true, candidates: [] };
   const candidates: OzonListingCandidate[] = [];
   const seen = new Set<string>();
   for (const root of roots) {
