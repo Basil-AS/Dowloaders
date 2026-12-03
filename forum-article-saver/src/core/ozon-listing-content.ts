@@ -1,0 +1,97 @@
+import { browser } from 'wxt/browser';
+import { ozonSku, parseOzonProduct, type OzonProduct } from './ozon';
+import { ozonListingType, scanOzonListing, type OzonListingCandidate } from './ozon-listing';
+
+/**
+ * Fetch a public product document while staying in the user's Ozon tab.
+ * No tabs/windows are created and no background API or captcha bypass is used.
+ * Reject oversized, redirected or unsupported responses rather than recording
+ * incomplete/mismatched products as if they were valid.
+ */
+export async function fetchOzonListingProduct(value: string): Promise<OzonProduct> {
+  const page = new URL(location.href);
+  const target = new URL(value);
+  const sku = ozonSku(target);
+  if (!ozonListingType(page) || !sku || page.origin !== target.origin) throw new Error('Invalid Ozon listing product URL');
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 12000);
+  try {
+    const res = await fetch(target.href, {
+      method: 'GET', credentials: 'same-origin', cache: 'no-store',
+      redirect: 'follow', signal: controller.signal,
+    });
+    if (!res.ok) throw new Error('Ozon product HTTP ' + res.status);
+    if (new URL(res.url).origin !== page.origin || ozonSku(res.url) !== sku) throw new Error('Ozon redirected to another product');
+    if (!(res.headers.get('content-type') ?? '').toLowerCase().includes('text/html')) throw new Error('Ozon did not return HTML');
+    const maxBytes = 5 * 1024 * 1024;
+    if (Number(res.headers.get('content-length')) > maxBytes) throw new Error('Ozon HTML exceeds limit');
+    const html = await res.text();
+    if (html.length > maxBytes) throw new Error('Ozon HTML exceeds limit');
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    const product = parseOzonProduct(doc, target);
+    if (!product || product.sku !== sku) throw new Error('Ozon product not present in fetched HTML');
+    return product;
+  } finally { clearTimeout(timeout); }
+}
+
+/**
+ * Watches only the loaded main search/category/seller result container.
+ * Its only task is reporting visible candidates; background controls all
+ * network fetching with one global bounded rate-limited queue.
+ */
+export function createOzonListingWatcher() {
+  let stop = () => {};
+  return {
+    stop: () => stop(),
+    watch(sessionId: string) {
+      stop();
+      let stopped = false;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      let scanning = false;
+      const initialUrl = location.href;
+      const seen = new Set<string>();
+      const schedule = () => {
+        if (stopped || timer || document.visibilityState === 'hidden') return;
+        timer = setTimeout(() => { timer = undefined; void scan(); }, 900);
+      };
+      const scan = async () => {
+        if (stopped || scanning) return;
+        if (!ozonListingType(location.href) || location.href !== initialUrl) { stop(); return; }
+        scanning = true;
+        try {
+          const result = scanOzonListing(document, new URL(location.href));
+          const candidates: OzonListingCandidate[] = result.candidates.filter(c => !seen.has(c.sku)).slice(0, 24);
+          if (!candidates.length) return;
+          const accepted = await browser.runtime.sendMessage({
+            type: 'fas/ozon-listing-candidates', sessionId, sourceUrl: initialUrl, candidates,
+          }) as { ok?: boolean } | undefined;
+          if (!accepted?.ok) { stop(); return; }
+          // The background deduplicates by session/SKU; do not resend while the
+          // main page mutates or the user scrolls inside the same listing.
+          candidates.forEach(c => seen.add(c.sku));
+        } catch { /* The browser may suspend the service worker; later mutations retry. */ }
+        finally { scanning = false; }
+      };
+      const observer = new MutationObserver(schedule);
+      observer.observe(document.documentElement, { subtree: true, childList: true });
+      const changed = (changes: Record<string, { newValue?: unknown }>, area: string) => {
+        if (area !== 'local' || !changes.ozonSession) return;
+        const s = changes.ozonSession.newValue as { id?: string; active?: boolean; listingEnabled?: boolean } | undefined;
+        if (!s?.active || !s.listingEnabled || s.id !== sessionId) stop();
+      };
+      browser.storage.onChanged.addListener(changed);
+      document.addEventListener('visibilitychange', schedule);
+      // Search results can append more cards only after a scroll.
+      window.addEventListener('scroll', schedule, { passive: true });
+      stop = () => {
+        stopped = true;
+        if (timer) clearTimeout(timer);
+        observer.disconnect();
+        browser.storage.onChanged.removeListener(changed);
+        document.removeEventListener('visibilitychange', schedule);
+        window.removeEventListener('scroll', schedule);
+      };
+      schedule();
+    },
+  };
+}
