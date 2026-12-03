@@ -77,6 +77,15 @@ describe('Ozon targeted listing detection', () => {
     expect(scanOzonListing(d,new URL('https://www.ozon.ru/')).candidates).toEqual([]);
     expect(scanOzonListing(doc('<a href="/product/x-5555/">suggestion</a>'),new URL('https://www.ozon.ru/search/')).foundResults).toBe(false);
   });
+  it('discovers later virtual-scroll rows beyond the first 24, within a hard scan cap', () => {
+    const links = Array.from({ length: 40 }, (_, i) =>
+      '<a href="/product/iron-' + (10000+i) + '/">Item ' + i + '</a>').join('');
+    const listing = doc('<div data-widget="searchResultsV2">' + links + '</div>');
+    const scanned = scanOzonListing(listing,new URL('https://www.ozon.ru/search/?text=iron'));
+    expect(scanned.candidates).toHaveLength(40);
+    expect(scanned.candidates[39]!.sku).toBe('10039');
+    expect(scanOzonListing(listing,new URL('https://www.ozon.ru/search/'),0).candidates).toEqual([]);
+  });
   it('drops identifying query parameters from captured listing provenance', () => {
     expect(safeOzonListingUrl('https://www.ozon.ru/search/?text=iron&token=secret&location=home&page=2'))
       .toBe('https://www.ozon.ru/search/?text=iron&page=2');
