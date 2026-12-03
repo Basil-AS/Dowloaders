@@ -24,6 +24,11 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build && npm run build:firefox
+      - name: Mozilla extension lint and reviewer metadata check
+        run: |
+          python3 -m json.tool amo-review.json > /dev/null
+          npm install --prefix "$RUNNER_TEMP/amo-lint" --no-save --no-audit --no-fund web-ext@10.8.0
+          "$RUNNER_TEMP/amo-lint/node_modules/.bin/web-ext" lint --source-dir dist/firefox-mv3
       - run: npx playwright-core install chromium && CHROMIUM=$(node -e "console.log(require('playwright-core').chromium.executablePath())") npm run e2e
 
       - name: Package installable extensions for manual browser testing
