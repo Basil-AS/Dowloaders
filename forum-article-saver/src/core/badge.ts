@@ -31,12 +31,23 @@ export function syncRecordingBadge(): Promise<void> {
     recording = active;
     count = next;
     if (active) {
+      const label = badgeCount(next);
       await browser.action.setBadgeBackgroundColor({ color: '#b3261e' });
-      await browser.action.setBadgeText({ text: badgeCount(next) });
+      await browser.action.setBadgeText({ text: label });
       await browser.action.setTitle({ title: 'Forum & Article Saver · Ozon: ' + next });
+      // Zen/Firefox may retain per-tab action overrides. Explicitly set the
+      // recording counter on matching tabs rather than relying on global fallback.
+      for (const tab of await browser.tabs.query({})) {
+        if (tab.id == null || !isOzonPage(tab.url)) continue;
+        await browser.action.setBadgeBackgroundColor({ tabId: tab.id, color: '#b3261e' }).catch(() => {});
+        await browser.action.setBadgeText({ tabId: tab.id, text: label }).catch(() => {});
+      }
     } else {
       await browser.action.setBadgeText({ text: '' });
       await browser.action.setTitle({ title: 'Forum & Article Saver' });
+      for (const tab of await browser.tabs.query({})) {
+        if (tab.id != null && isOzonPage(tab.url)) await clearTab(tab.id);
+      }
     }
   });
 }
@@ -45,6 +56,16 @@ export function installBadge() {
     if (area === 'local' && changes.ozonSession) void syncRecordingBadge().catch(() => {});
   });
   browser.tabs.onRemoved.addListener(id => { revisions.delete(id); });
+  // A new Ozon tab can appear after the recording count was last updated.
+  browser.tabs.onUpdated.addListener((id, change, tab) => {
+    if (recording && (change.url || change.status === 'complete') && isOzonPage(tab.url)) {
+      void enqueue(async () => {
+        if (!recording) return;
+        await browser.action.setBadgeBackgroundColor({ tabId: id, color: '#b3261e' }).catch(() => {});
+        await browser.action.setBadgeText({ tabId: id, text: badgeCount(count) }).catch(() => {});
+      }).catch(() => {});
+    }
+  });
   void syncRecordingBadge().catch(() => {});
 }
 export function setBadge(tabId: number, text: string, color: string, clearAfter = 0): Promise<void> {
