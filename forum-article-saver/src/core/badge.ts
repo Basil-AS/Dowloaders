@@ -6,6 +6,11 @@ export function badgeCount(n: number): string {
   return n > 9999 ? '9999+' : String(Math.max(0, Math.floor(n)));
 }
 
+export function isOzonPage(url?: string): boolean {
+  try { const host = new URL(url ?? '').hostname.toLowerCase(); return host === 'ozon.ru' || host.endsWith('.ozon.ru'); }
+  catch { return false; }
+}
+
 /** The badge is too small for a fraction; display a bounded completion percentage. */
 export function badgeProgress(done: number, total: number): string {
   if (!Number.isFinite(done) || !Number.isFinite(total) || total <= 0) return '…';
@@ -60,7 +65,7 @@ export function setBadge(tabId: number, text: string, color: string, clearAfter 
       // Ozon tabs keep the global captured-products counter. Other sites are
       // allowed to show their own tab-local progress without hiding that counter.
       const tab = await browser.tabs.get(tabId).catch(() => undefined);
-      if (!tab || /^https?:\\/\\/(?:[a-z0-9-]+\\.)?ozon\\.ru(?:[/:?#]|$)/i.test(tab.url ?? '')) return;
+      if (!tab || isOzonPage(tab.url)) return;
     }
     const revision = (revisions.get(tabId) ?? 0) + 1;
     revisions.set(tabId, revision);
