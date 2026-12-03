@@ -46,8 +46,21 @@ try {
   await pop.locator('#ozon-collect-listings').check();
   await pop.locator('#ozon-format').selectOption('json');
   await pop.getByRole('button', {name:'Начать запись'}).click();
-  await pop.waitForFunction(async () => (await chrome.storage.local.get('ozonSession')).ozonSession?.products?.length === 2, null, {timeout:45000});
-  let s = await pop.evaluate(async () => (await chrome.storage.local.get('ozonSession')).ozonSession);
+  const readSession = () => pop.evaluate(async () => (await chrome.storage.local.get('ozonSession')).ozonSession);
+  const waitForProducts = async (count, timeout = 30000) => {
+    const end = Date.now() + timeout;
+    let snapshot;
+    while (Date.now() < end) {
+      snapshot = await readSession();
+      if (snapshot?.products?.length === count) return snapshot;
+      await pop.waitForTimeout(350);
+    }
+    throw new Error('Listing did not reach ' + count + ': ' + JSON.stringify({
+      active:snapshot?.active, enabled:snapshot?.listingEnabled, stats:snapshot?.listingStats,
+      error:snapshot?.lastError, skus:snapshot?.products?.map(p=>p.sku), fetched,
+    }));
+  };
+  let s = await waitForProducts(2);
   assert.deepEqual(s.products.map(p => p.sku).sort(), ['3101','3102']);
   assert.deepEqual(s.products[0].categoryPath,['Бытовая техника','Утюги','REDMOND']);
   assert.equal(s.products[0].breadcrumbs[2].kind,'filter');
@@ -64,8 +77,7 @@ try {
     el.append(a);
     document.querySelector('[data-widget="searchResultsV2"]').append(el);
   }, product('3103'));
-  await pop.waitForFunction(async () => (await chrome.storage.local.get('ozonSession')).ozonSession?.products?.length === 3, null, {timeout:45000});
-  s = await pop.evaluate(async () => (await chrome.storage.local.get('ozonSession')).ozonSession);
+  s = await waitForProducts(3);
   assert.equal(s.products.length,3);
   assert.equal(await pop.evaluate(() => chrome.action.getBadgeText({})), '3');
 
