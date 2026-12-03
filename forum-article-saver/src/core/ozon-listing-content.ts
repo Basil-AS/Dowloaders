@@ -51,7 +51,9 @@ export function createOzonListingWatcher() {
       const initialUrl = location.href;
       const seen = new Set<string>();
       const schedule = () => {
-        if (stopped || timer || document.visibilityState === 'hidden') return;
+        // The source tab may be behind the extension popup or another Ozon tab.
+        // Discover only already-rendered results even when the tab is hidden.
+        if (stopped || timer) return;
         timer = setTimeout(() => { timer = undefined; void scan(); }, 900);
       };
       const scan = async () => {
