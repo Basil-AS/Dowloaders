@@ -13,7 +13,7 @@ describe('Ozon session structural sharing', () => {
     const list = [product('101')];
     const after = upsertOzonProduct(list, product('101', '2026-02-02'));
     expect(after).toBe(list);
-    expect(after[0].capturedAt).toBe('2026-01-01');
+    expect(after[0]!.capturedAt).toBe('2026-01-01');
   });
   it('enriches an existing product without affecting other products', () => {
     const a = product('101'); const b = product('102');
@@ -21,9 +21,9 @@ describe('Ozon session structural sharing', () => {
     const after = upsertOzonProduct(before, product('101', '2026-02-02', 'More details'));
     expect(after).not.toBe(before);
     expect(after).toHaveLength(2);
-    expect(after[0].description).toBe('More details');
-    expect(after[1]).toBe(b);
-    expect(before[0].description).toBeNull();
+    expect(after[0]!.description).toBe('More details');
+    expect(after[1]!).toBe(b);
+    expect(before[0]!.description).toBeNull();
   });
   it('keeps distinct SKU records under high duplicate traffic', () => {
     let records: OzonProduct[] = [];
