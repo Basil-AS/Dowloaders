@@ -232,8 +232,8 @@ export function mergeOzonProduct(old: OzonProduct | undefined, next: OzonProduct
     description: next.description ?? old.description,
     composition: next.composition ?? old.composition,
     characteristics: [...specs.values()],
-    breadcrumbs: next.breadcrumbs?.length ? next.breadcrumbs : old.breadcrumbs ?? [],
-    categoryPath: next.categoryPath?.length ? next.categoryPath : old.categoryPath ?? [],
+    breadcrumbs: next.breadcrumbs?.length ? next.breadcrumbs : old.breadcrumbs,
+    categoryPath: next.categoryPath?.length ? next.categoryPath : old.categoryPath,
     captureSource: next.captureSource ?? old.captureSource,
     seller,
   };
