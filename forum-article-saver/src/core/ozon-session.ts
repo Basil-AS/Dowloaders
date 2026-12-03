@@ -56,7 +56,7 @@ export function installOzonRecording(refreshBadge: (tabId?: number) => Promise<v
     if (products !== s.products || s.lastError !== null) {
       const wasAdded = products.length > s.products.length && product.captureSource?.kind === 'listing';
       const listingStats = wasAdded
-        ? { attempted: 0, added: 0, failed: 0, ...s.listingStats, added: (s.listingStats?.added ?? 0) + 1 }
+        ? { attempted: s.listingStats?.attempted ?? 0, added: (s.listingStats?.added ?? 0) + 1, failed: s.listingStats?.failed ?? 0, lastError: s.listingStats?.lastError }
         : s.listingStats;
       await write({ ...s, products, listingStats, lastError: null });
       await refreshBadge(tabId).catch(() => {});
@@ -221,7 +221,7 @@ export function installOzonRecording(refreshBadge: (tabId?: number) => Promise<v
         for (const c of m.candidates!.slice(0, MAX_BATCH)) {
           if (pendingListings.length >= MAX_PENDING || seenListings.size >= MAX_LISTING_REQUESTS) break;
           if (!c || !Number.isSafeInteger(c.position) || c.position < 1 || c.position > 10000) continue;
-          if (ozonSku(c.url) !== c.sku || new URL(c.url).origin !== new URL(source).origin) continue;
+          if (typeof c.sku !== 'string' || typeof c.url !== 'string' || ozonSku(c.url) !== c.sku || new URL(c.url).origin !== new URL(source).origin) continue;
           const key = s.id + ':' + c.sku;
           if (seenListings.has(key) || queued.has(key) || recorded.has(c.sku)) continue;
           seenListings.add(key);
