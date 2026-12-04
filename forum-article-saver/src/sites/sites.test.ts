@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { habr } from './habr';
 import { reddit } from './reddit';
-import { detectPagination, fourpda, MAX_4PDA_PAGES, parsePosts } from './fourpda';
+import { detectPagination, fourpda, MAX_4PDA_PAGES, MAX_4PDA_EXPORT_PAGES, parsePosts } from './fourpda';
 import { discourse, cookedToText } from './discourse';
 import { generic } from './generic';
 import { ADAPTERS } from './index';
@@ -50,6 +50,16 @@ describe('4pda: граница пагинации', () => {
       <span class="pagelinklast"><a href="?showtopic=1&st=999999999">последняя</a></span>
     </div></td></tr></table>`;
     expect(pagination(post)).toEqual({ perPage: 20, totalPages: 1 });
+  });
+
+  it('allows big-topic metadata but rejects oversized work before network requests', async () => {
+    const pages = MAX_4PDA_EXPORT_PAGES + 1;
+    const html = `<span class="pagelink-menu">${pages} страниц</span>`;
+    expect(pagination(html).totalPages).toBe(pages);
+    const fetcher = async () => { throw new Error('Network should not be accessed'); };
+    await expect(fourpda.extract(mkCtx('https://4pda.to/forum/index.php?showtopic=12',
+      '<html><body>' + html + '</body></html>', fetcher as unknown as typeof fetch),
+      { ...o, percent: 100 }, noop)).rejects.toThrow(`export exceeds ${MAX_4PDA_EXPORT_PAGES} pages`);
   });
 
   it('принимает границу и отклоняет большие числа из каждого источника', () => {
