@@ -9,7 +9,9 @@
     const p = n => String(n).padStart(2, '0');
     return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
   };
-  const sanitize = s => (s || '').replace(/[<>:"/\\|?*]/g, '-').replace(/\s+/g, ' ').trim();
+  // Match the extension's filename protection; standalone exports must not
+  // permit invisible RTL/bidirectional controls in downloaded filenames.
+  const sanitize = s => (s || '').replace(/[\u061c\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, '').replace(/[<>:"/\\|?*]/g, '-').replace(/\s+/g, ' ').trim();
 
   // ── проверка ──
   const url = new URL(location.href);
