@@ -70,8 +70,9 @@ export async function openPopup(ctx, siteUrl, viewport) {
   await pop.goto(popupUrl);
   const tabId = await pop.evaluate(async u => (await chrome.tabs.query({})).filter(t => t.url === u).sort((a, b) => b.id - a.id)[0].id, siteUrl);
   await pop.goto(`${popupUrl}?tabId=${tabId}`);
-  await pop.waitForSelector('.popup');
-  await pop.waitForFunction(() => document.querySelector('.where')?.textContent !== '');
+  // A loading label is now visible immediately, long before the actual
+  // content script has detected its site. Wait for a resolved page state.
+  await pop.waitForSelector('.popup[data-site-state]:not([data-site-state="loading"])');
   return { page, pop };
 }
 
