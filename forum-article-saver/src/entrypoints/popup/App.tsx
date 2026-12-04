@@ -9,7 +9,7 @@ import { EXT, FORMAT_LABEL, FORMATS } from '../../core/format';
 import { count, type Key } from '../../core/i18n';
 import type { Action, DetectResult, Msg, RunResult, TabPhase } from '../../core/messages';
 import type { DocKind, ExtractOptions } from '../../core/types';
-import { IconCopy, IconDownload, IconGear } from '../../ui/icons';
+import { IconCopy, IconDownload, IconGear, IconTheme } from '../../ui/icons';
 import { Radios } from '../../ui/Radios';
 import { fmtWhen, useHistory, useSettings } from '../../ui/hooks';
 import { resolveActiveWebTabId } from '../../core/tab-target';
@@ -105,10 +105,12 @@ export function App() {
       if (ozon) { setSite(null); return; }
       return detect(tabId, generic).then(
       d => {
+        if (!alive) return;
         setSite(d);
         setMode(d?.defaultMode);
       },
       error => {
+        if (!alive) return;
         setSite(null);
         const detail = (error as Error).message ?? String(error);
         setStatus({ kind: 'err', text: `${tr('p_cantInject')} (${detail})` });
@@ -155,11 +157,11 @@ export function App() {
   };
 
   const go = async (action: Action, over: Partial<ExtractOptions> = {}) => {
-    if (typeof tabId !== 'number') return;
+    if (typeof tabId !== 'number' || own.current || status.kind === 'run') return;
+    own.current = true;
     setStatus({ kind: 'run', text: tr('p_saving') });
     setProg({ done: 0, total: 0 });
     setPaused(null);
-    own.current = true;
     try {
       await finish(await runOnTab(tabId, action, s, { mode, ...over }), action);
     } catch (e) {
@@ -170,6 +172,8 @@ export function App() {
   };
 
   const allTabs = async () => {
+    if (own.current || status.kind === 'run') return;
+    own.current = true;
     try {
       const origins = ['<all_urls>'];
       if (!(await browser.permissions.contains({ origins })) && !(await browser.permissions.request({ origins }))) return;
@@ -179,6 +183,7 @@ export function App() {
     } catch (e) {
       setStatus({ kind: 'err', text: tr('p_failed', { msg: (e as Error).message ?? String(e) }) });
     } finally {
+      own.current = false;
       setProg(null);
     }
   };
@@ -201,12 +206,19 @@ export function App() {
                 <span>{mode && site.modes ? tr(modeKey(mode)).toLowerCase() : tr(KIND[site.kind])}</span>
               </>
             ) : (
-              <span>{site === null ? tr('p_unsupported') : ''}</span>
+              <span>{site === null ? tr('p_unsupported') : lang==='ru'?'Определяю страницу…':'Detecting page…'}</span>
             )}
           </div>
-          <button class="icon-btn" title={tr('p_settings')} aria-label={tr('p_settings')} onClick={() => browser.runtime.openOptionsPage()}>
-            <IconGear />
-          </button>
+          <div class="head-actions">
+            <button class="icon-btn" title={lang==='ru'?'Тема: '+(s.theme==='system'?'авто':s.theme==='light'?'светлая':'тёмная'):'Theme: '+s.theme}
+              aria-label={lang==='ru'?'Переключить тему':'Change theme'}
+              onClick={() => patch({ theme: s.theme === 'system' ? 'light' : s.theme === 'light' ? 'dark' : 'system' })}>
+              <IconTheme />
+            </button>
+            <button class="icon-btn" title={tr('p_settings')} aria-label={tr('p_settings')} onClick={() => browser.runtime.openOptionsPage()}>
+              <IconGear />
+            </button>
+          </div>
         </div>
         {site && <h1 class="page-title">{site.title || site.label}</h1>}
       </header>
@@ -286,11 +298,7 @@ export function App() {
               {topicCache&&topicCache.pages>0&&<div class="row"><span class="muted small">{lang==='ru'?'В кэше':'Cached'}: {topicCache.pages} {lang==='ru'?'стр.':'pages'}</span><button class="link small" disabled={running||!!paused} onClick={()=>{if(!window.confirm(lang==='ru'?'Удалить кэш этой темы?':'Clear this topic cache?'))return;void Promise.all(topicCache.scopes.map(scope=>cacheRequest<void>({type:'fas/page-cache-clear',scope}))).then(()=>{setTopicCache({pages:0,scopes:[]});setCacheNote(lang==='ru'?'Кэш темы очищен':'Topic cache cleared');},e=>setCacheNote(String(e)));}}>{lang==='ru'?'Очистить':'Clear'}</button></div>}
               {cacheNote&&<p class="muted small">{cacheNote}</p>}
             </>}
-            {isDigest && (
-              <p class="muted small">
-                {tr('p_repoHint')} {tr(`p_repoHint_${s.format}` as Key)}
-              </p>
-            )}
+            {isDigest && <p class="faint small format-hint">{tr(`p_repoHint_${s.format}` as Key)}</p>}
             {needsToken && <p class="warn small">{tr('p_tokenNeeded')}</p>}
           </section>
 
@@ -298,7 +306,7 @@ export function App() {
             <div class="actions">
               <button class="btn primary" disabled={running || needsToken} onClick={() => go('download')}>
                 <IconDownload />
-                {tr(isDigest ? 'p_saveDigest' : 'p_save', { fmt: FORMAT_LABEL[s.format] })}
+                {running ? (lang==='ru'?'Сохраняю…':'Saving…') : tr(isDigest ? 'p_saveDigest' : 'p_save', { fmt: FORMAT_LABEL[s.format] })}
               </button>
               <button class="btn icon" disabled={running || needsToken} onClick={() => go('copy')} title={tr('p_copy')} aria-label={tr('p_copy')}>
                 <IconCopy />
