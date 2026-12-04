@@ -1,4 +1,4 @@
-# Forum & Article Saver · 3.11.3
+# Forum & Article Saver · 3.12.0
 
 Расширение Manifest V3 для сохранения статей, форумных тем, комментариев и страниц GitHub в **TXT, Markdown и JSON**.
 
@@ -6,9 +6,9 @@
 
 ## Скачать готовые архивы
 
-- [Chrome / Chromium / Orion (попробовать первым)](https://github.com/Basil-AS/Dowloaders/releases/download/fas-v3.11.3/forum-article-saver-3.11.3-chrome.zip)
-- [Firefox MV3](https://github.com/Basil-AS/Dowloaders/releases/download/fas-v3.11.3/forum-article-saver-3.11.3-firefox.zip)
-- [Исходники сборки для AMO](https://github.com/Basil-AS/Dowloaders/releases/download/fas-v3.11.3/forum-article-saver-3.11.3-sources.zip)
+- [Chrome / Chromium / Orion (попробовать первым)](https://github.com/Basil-AS/Dowloaders/releases/download/fas-v3.12.0/forum-article-saver-3.12.0-chrome.zip)
+- [Firefox MV3](https://github.com/Basil-AS/Dowloaders/releases/download/fas-v3.12.0/forum-article-saver-3.12.0-firefox.zip)
+- [Исходники сборки для AMO](https://github.com/Basil-AS/Dowloaders/releases/download/fas-v3.12.0/forum-article-saver-3.12.0-sources.zip)
 
 Обычный Chrome устанавливает ZIP после распаковки через `chrome://extensions` → режим разработчика → «Загрузить распакованное». Firefox может загрузить ZIP как **временное расширение** через `about:debugging`; постоянная установка требует подписи AMO.
 
@@ -28,7 +28,7 @@ npm run zip
 python3 scripts/verify-release.py
 ```
 
-Результаты: `dist/forum-article-saver-3.11.3-{chrome,firefox,sources}.zip`. Для E2E тестов нужен Chromium (`npm run e2e`); инструкция для проверки ревьюерами: [BUILD.md](BUILD.md).
+Результаты: `dist/forum-article-saver-3.12.0-{chrome,firefox,sources}.zip`. Для E2E тестов нужен Chromium (`npm run e2e`); инструкция для проверки ревьюерами: [BUILD.md](BUILD.md).
 
 После успешных CI-проверок push в **main** GitHub Actions публикует три проверенных ZIP в [GitHub Releases](https://github.com/Basil-AS/Dowloaders/releases), без дублирования бинарных сборок в Git. Проверки PR публикуют только временные Actions artifacts и не изменяют `main`.
 
@@ -49,7 +49,9 @@ python3 scripts/verify-release.py
 
 Разрешение clipboardWrite нужно для горячей клавиши. Режим записи сохраняет только поля товара в storage.local, не передаёт их внешнему серверу, не перехватывает cookies, заголовки или HAR. 11 минимизированных тестовых примеров воспроизводят значения и структуру предоставленных HTML-снимков; оригинальные HAR не добавлены в репозиторий. Реальные lazy-секции и браузерные сценарии требуют отдельной проверки.
 
-## ChatGPT (experimental)
+## ChatGPT — полный экспорт открытой беседы (при наличии доступа)
+
+Сначала расширение получает историю **только открытого диалога**, включая сообщения вне области прокрутки. Если доступ к API ограничен, сохраняет загруженный DOM и явно предупреждает о неполноте. Альтернативные ответы добавляются отдельно. Реализация на основе [thekester/chatgpt-export](https://github.com/thekester/chatgpt-export) (MIT; [лицензия](third_party/chatgpt-export.LICENSE)).
 
 Откройте переписку или публичную ссылку, нажмите на расширение и выберите TXT, Markdown, JSON или HTML. Включите «Картинки → Скачать» и «Файлы и вложения» для ZIP с доступными ресурсами. Скопировать можно текст выбранного формата без архива. Подробности и ограничения: [CHATGPT-EXPORT.md](CHATGPT-EXPORT.md). Скрытые рассуждения, история аккаунта и токены не извлекаются. Реальные Business/Personal, публичные ссылки и Orion требуют проверки.
 
@@ -60,3 +62,9 @@ python3 scripts/verify-release.py
 Включите «Кэш страниц» в popup на 4PDA либо в настройках. Кэш хранится локально в IndexedDB расширения; повторный экспорт того же диапазона перечитывает последнюю сохранённую страницу и скачивает новые/пропущенные страницы. При изменении границ страниц обнаруженный сдвиг приводит к перестроению кэша. В результирующий файл включается весь выбранный диапазон, а не только новые посты. Старые исправления могут быть не замечены; для полной актуализации очистите кэш темы перед экспортом. В настройках отображаются темы, число страниц, объём, дата обновления и кнопки удаления. Кэш выключен по умолчанию, лимит 256 МиБ (2 МиБ на страницу), не синхронизируется и не привязан к аккаунту 4PDA. Смена формата не требует повторной загрузки. Удалите кэш при смене аккаунта, если не хотите сохранять ранее доступные сообщения. Внешние изображения/файлы не кэшируются этим механизмом. Отдельные записи сохраняются сразу, в том числе до паузы 429.
 
 Панель Ozon показывается только на страницах Ozon. При переходе на другие сайты активная запись продолжает работать в фоне; для остановки или выгрузки вернитесь на Ozon. Сохранённая коллекция не удаляется.
+
+## Gitingest и оформление
+
+Дайджест GitHub извлекает дерево и текстовые файлы, учитывает `.gitignore` и `.gitingestignore`, маски и лимит 12 МБ на один экспорт. Логика вдохновлена [Gitingest](https://github.com/coderamp-labs/gitingest) (MIT; [лицензия](third_party/gitingest.LICENSE)). Полная точность локального `git clone` и учёт всех возможностей git-wildmatch не гарантируются: обработка выполняется по GitHub API без клонирования.
+
+В popup кнопка настроек обозначена ползунками, тема переключается отдельно: **Авто → Светлая → Тёмная**. Автоматический режим подстраивается под `prefers-color-scheme` браузера/системы.
