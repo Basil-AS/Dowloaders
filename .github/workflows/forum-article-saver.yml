@@ -24,6 +24,8 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build && npm run build:firefox
+      - name: Check real Firefox popup layout (including tiny startup viewport)
+        run: npx playwright-core install firefox && npm run e2e:firefox-popup
       - name: Mozilla extension lint and reviewer metadata check
         run: |
           python3 -m json.tool amo-review.json > /dev/null
