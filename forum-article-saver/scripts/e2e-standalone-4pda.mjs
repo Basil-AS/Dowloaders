@@ -40,6 +40,15 @@ async function runFixture(html, action = 'cancel') {
   return result;
 }
 
+// Standalone output names must use the same Unicode invisibility protection
+// as the extension, even though this script is executed outside WXT.
+const sanitizerExpression = script.split('\\n').find(line => line.includes('const sanitize = s =>'))?.trim()
+  .replace(/^const sanitize = /, '').replace(/;$/, '');
+assert.ok(sanitizerExpression, 'standalone sanitize() must remain present');
+const sanitize = vm.runInNewContext('(' + sanitizerExpression + ')');
+assert.equal(sanitize('report\\u202Ecod.exe'), 'reportcod.exe');
+assert.equal(sanitize('a/b:c'), 'a-b-c');
+
 const insidePost = `<table class="ipbtable" data-post="1"><tr><td class="postcolor">
   <script>ipb_pages_array['topic'] = [0,20,999999999]</script>
   <span class="pagelink-menu">999999999 страниц</span>
