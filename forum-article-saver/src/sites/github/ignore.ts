@@ -55,6 +55,7 @@ export const DEFAULT_IGNORE = [
   '*.pdf', '*.doc', '*.docx', '*.xls', '*.xlsx', '*.ppt', '*.pptx', '*.iso', '*.dmg',
   // служебное
   '.DS_Store', 'Thumbs.db', '*.log', '*.swp', '.env', '.env.*',
+  '.gitignore', '.gitingestignore', '.gitattributes', '.gitmodules',
 ];
 
 export const isReadme = (path: string) => /^readme(\.[a-z]+)?$/i.test(path.split('/').pop() ?? '') && path.split('/').length === 1;
