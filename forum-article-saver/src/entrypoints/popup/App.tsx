@@ -195,7 +195,7 @@ export function App() {
   const setGh = (p: Partial<typeof s.github>) => patch({ github: { ...s.github, ...p } });
 
   return (
-    <main class="popup">
+    <main class="popup" data-site-state={site===undefined?'loading':ozonPage?'ozon':site?'ready':'unsupported'}>
       <header class="head">
         <div class="head-top">
           <div class="where">
