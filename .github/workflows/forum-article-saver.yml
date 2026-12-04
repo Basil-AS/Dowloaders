@@ -88,5 +88,5 @@ jobs:
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
             --title "Forum & Article Saver ${VERSION}" \
-            --notes "3.11.2: Fix collapsed vertical Firefox/Zen extension popup by explicitly sizing document body before Preact mounts; remove circular viewport sizing, use internal scrolling, and add real Firefox engine layout regression tests. Other functionality and formats unchanged. Firefox ZIP is unsigned for temporary developer installation; AMO listed update submitted separately." \
+            --notes "3.11.3: Security and stability fixes for 4PDA/XenForo export pagination, safe archive resource filenames/content handling and invisible Unicode in exported filenames. Preserves 3.11.2 Firefox/Zen popup fix; tests include Chromium E2E and real Firefox popup layout. Mozilla listed update submitted separately through AMO review." \
             --latest
