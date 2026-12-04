@@ -71,7 +71,7 @@ describe('XenForo (XDA)', () => {
   });
 
   it('still rejects invalid positive and overflowing data-last values', async () => {
-    for (const attr of ['data-last="10001"', 'data-last="9007199254740992"', 'data-last="not-a-number"']) {
+    for (const attr of [`data-last="${MAX_XENFORO_PAGES + 1}"`, 'data-last="9007199254740992"', 'data-last="not-a-number"']) {
       const html = `<html id="XF"><body><div class="pageNav" ${attr}></div>${post(1, 'user', 'x')}</body></html>`;
       const fetcher = vi.fn(async () => new Response(page(post(2, 'user', 'x'), 1)));
       await expect(xenforo.extract(ctx(U, html, fetcher as unknown as typeof fetch), o, noop))
