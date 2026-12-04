@@ -40,10 +40,10 @@ await opt.locator('#o-tpl').blur();
 // ───── 2. дайджест репозитория (как gitingest) ─────
 {
   const { page, pop } = await openPopup(ctx, `${GH}/o/r`);
-  await check('репозиторий: определён, режим «Репозиторий целиком», подсказка про маски', async () => {
-    assert.match(await pop.textContent('.where'), /GitHub.*репозиторий целиком/);
+  await check('репозиторий: определён, компактный режим и формат', async () => {
+    assert.match(await pop.textContent('.where'), /GitHub.*код репозитория/);
     assert.equal(await pop.locator('#mode option').count(), 4);
-    assert.match(await pop.textContent('.popup'), /Маски и лимит размера/);
+    assert.match(await pop.textContent('.popup'), /TXT · дерево и файлы/);
   });
   if (shots) await pop.screenshot({ path: `${shots}/gh-repo.png`, fullPage: true });
   let out;
