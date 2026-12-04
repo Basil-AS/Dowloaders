@@ -175,7 +175,7 @@ describe('дайджест репозитория', () => {
   });
   it('limits total digest bytes before downloading or serializing large repositories',async()=>{
     const files={'a.ts':'a','b.ts':'b','c.ts':'c'};
-    const size=5*1024*1024;
+    const size=Math.floor(4.5*1024*1024);
     const sizes=Object.fromEntries(Object.keys(files).map(key=>[key,size]));
     const {f,calls}=server(...repoRoutes(files,{sizes}));
     const d=await github.extract(ctxFor('https://github.com/o/r',f),{
