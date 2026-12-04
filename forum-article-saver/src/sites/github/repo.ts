@@ -75,7 +75,8 @@ export async function extractRepo(ctx: Ctx, g: GhRef, o: ExtractOptions, progres
   const prefix = sub ? `${sub}/` : '';
   const rel = (p: string) => (prefix ? p.slice(prefix.length) : p);
   const url = (p: string) => `${RAW}/${owner}/${repo}/${sha}/${p.split('/').map(encodeURIComponent).join('/')}`;
-  const ignoreEntries = tree.tree.filter(e => /(?:^|\\/)(?:\\.gitignore|\\.gitingestignore)$/.test(e.path) &&
+  const ignoreEntries = tree.tree.filter(e =>
+    (e.path.split('/').at(-1) === '.gitignore' || e.path.split('/').at(-1) === '.gitingestignore') &&
     e.type === 'blob' && (e.size ?? 0) <= 64 * 1024);
   const ignoreSources: IgnoreSource[] = [];
   let ignoredRulesUnavailable = 0;
