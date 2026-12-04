@@ -56,6 +56,17 @@ describe('XenForo (XDA)', () => {
     expect(part.meta.length).toBe(1);
   });
 
+  it('ignores attacker-supplied pageNav markup nested inside a forum message', async () => {
+    const fake = post(1, 'attacker',
+      '<div class="pageNav" data-last="10000000"><span class="pageNav-page"><a>9999999</a></span></div>');
+    const html = `<html id="XF"><body>${fake}<div class="pageNav" data-last="2"></div></body></html>`;
+    const fetcher = vi.fn(async (_url: string) => new Response(page(post(2, 'user', 'legitimate'), 2)));
+    const result = await xenforo.extract(ctx(U, html, fetcher as unknown as typeof fetch),
+      { ...o, percent: 1, delayMs: 0, concurrency: 1 }, noop);
+    expect(fetcher.mock.calls[0]![0]).toBe(U + 'page-2');
+    expect(result.items.map(item => item.id)).toEqual(['2']);
+  });
+
   it('uses numeric page links when XenForo data-last is zero, empty or absent', async () => {
     for (const attr of ['data-last="0"', 'data-last=""', '']) {
       const html = `<html id="XF"><body><h1 class="p-title-value">T</h1>
