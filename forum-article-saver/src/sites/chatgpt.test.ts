@@ -1,6 +1,7 @@
 import { describe,it,expect } from 'vitest';
 import { Window } from 'happy-dom';
-import { chatTarget,publicMessageTree,visibleMessages } from './chatgpt';
+import { chatTarget,publicMessageTree,visibleMessages,chatgpt } from './chatgpt';
+import { linearizeCurrent, messageContent, isPublicTurn } from './chatgpt-archive';
 import { DEFAULT_SETTINGS,toExtractOptions } from '../core/settings-model';
 import { archiveZip,crc32,resourceRegistry,resolveResources } from '../core/resources';
 import { formatDoc } from '../core/format';
@@ -13,6 +14,7 @@ describe('ChatGPT',()=>{
  it('recognizes chat and share paths only',()=>{
   expect(chatTarget(url)?.id).toBe('12345678');
   expect(chatTarget(new URL('https://chatgpt.com/share/12345678'))?.shared).toBe(true);
+  expect(chatTarget(new URL('https://chatgpt.com/share/e/12345678'))?.id).toBe('12345678');
   expect(chatTarget(new URL('https://chatgpt.com/g/g-example/c/12345678'))?.id).toBe('12345678');
   expect(chatTarget(new URL('https://chatgpt.com.evil/c/12345678'))).toBeNull();
   expect(chatTarget(new URL('https://chatgpt.com/'))).toBeNull();
@@ -66,4 +68,65 @@ describe('Shared resources',()=>{
   const result=await resolveResources(d,registry,url,async()=>{throw new Error('should not fetch');},false);
   expect(result.entries).toEqual([]);expect(result.doc.body).toBe('https://example.com/a.png');
  });
+});
+
+describe('complete ChatGPT current-branch archive',()=>{
+  const make = (id: string, parent: string | null, role: string, channel: string | undefined, parts: unknown[]) => ({
+    id, parent,
+    message: { id, author:{role}, ...(channel && {channel}), recipient:'all',
+      create_time:1700000000, content:{ content_type:'multimodal_text', parts } },
+  });
+  const conversation = (count=80) => {
+    const mapping: Record<string,unknown> = {};
+    let previous: string | null = null;
+    for(let i=0;i<count;i++){
+      const id='id-'+i;
+      mapping[id]=make(id,previous,i%2===0?'user':'assistant',i%2===0?undefined:'final',
+        [i%2===0?'Question '+i:'**Answer '+i+'**\\n\\n```js\\nconst n='+i+';\\n```']);
+      previous=id;
+    }
+    mapping['tool'] = make('tool','id-40','tool','final',['PRIVATE']);
+    mapping['analysis'] = make('analysis','id-40','assistant','analysis',['PRIVATE THOUGHTS']);
+    mapping['alternative'] = make('alternative','id-40','assistant','final',['Alternate reply']);
+    return { conversation_id:'12345678', current_node:'id-'+(count-1), mapping };
+  };
+  it('linearizes exactly the selected branch, detects broken/circular parents',()=>{
+    const conv=conversation(4);
+    expect(linearizeCurrent(conv.mapping,'id-3')).toEqual(['id-0','id-1','id-2','id-3']);
+    expect(linearizeCurrent({a:{parent:'b'},b:{parent:'a'}},'a')).toEqual([]);
+  });
+  it('retains all 80 messages despite a virtualized viewport with unrelated IDs',()=>{
+    const conv=conversation();
+    const visible=visibleMessages(doc('<main><div data-message-author-role="user" data-message-id="virtual-row">last visible</div></main>'),url,opts);
+    const rows=publicMessageTree(conv,visible,'en','12345678')!;
+    expect(rows.filter(x=>!x.branch)).toHaveLength(80);
+    expect(rows[1]!.text).toContain('const n=1');
+    expect(rows.at(-1)!.branch).toBe(true);
+    expect(rows.at(-1)!.text).toBe('Alternate reply');
+    expect(JSON.stringify(rows)).not.toContain('PRIVATE');
+  });
+  it('refuses another conversation ID and never exports private channels',()=>{
+    expect(publicMessageTree(conversation(8),[], 'ru','other-id')).toBeNull();
+    expect(isPublicTurn({author:{role:'assistant'},channel:'analysis',content:{parts:['secret']}})).toBe(false);
+    expect(messageContent({content_type:'multimodal_text',parts:['Text',{content_type:'text',text:'More'},{content_type:'image_asset_pointer'}]}))
+      .toContain('Text\\n\\nMore\\n\\n[Изображение]');
+  });
+  it('extracts complete API history before attempting DOM scroll, without account-wide requests',async()=>{
+    const d=doc('<main><div data-message-author-role="assistant" data-message-id="id-79">DOM last</div></main>');
+    d.title='Long discussion - ChatGPT';
+    const calls: string[]=[];
+    const fakeFetch: typeof fetch = async (input) => {
+      const url=String(input);calls.push(url);
+      if(url.includes('/backend-api/conversation/12345678'))
+        return new Response(JSON.stringify(conversation()),{headers:{'content-type':'application/json'}});
+      throw new Error('Unexpected request: '+url);
+    };
+    const cache={get:()=>undefined,has:()=>false,set:()=>{},delete:()=>{},deletePrefix:()=>{}};
+    const out=await chatgpt.extract({url,doc:d,fetch:fakeFetch,cache},opts,()=>{});
+    expect(out.items.filter(x=>!x.branch)).toHaveLength(80);
+    expect(out.meta).toContainEqual(['Источник','Current conversation']);
+    expect(out.warnings).toEqual([]);
+    expect(calls).toEqual(['https://chatgpt.com/backend-api/conversation/12345678']);
+    expect(formatDoc(out,opts)).toContain('const n=79');
+  });
 });
