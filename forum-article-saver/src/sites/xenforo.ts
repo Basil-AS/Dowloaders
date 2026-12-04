@@ -31,14 +31,18 @@ const pageCount = (raw: string): number => {
 };
 
 const lastPage = (doc: Document): number => {
-  const nav = doc.querySelector('.pageNav');
-  // XenForo can render data-last="0" (or an empty value) before pageNav is
-  // fully hydrated. Fall back to the visible pagination links in that case.
-  // Nonzero values still pass the strict bounds check.
-  const fromData = nav?.getAttribute('data-last')?.trim();
-  if (fromData && fromData !== '0') return pageCount(fromData);
+  const inPost = (el: Element) => Boolean(el.closest('article.message--post, article.message[data-author]'));
+  // Post bodies can contain arbitrary HTML; page controls inside a user post
+  // must never influence a forum-wide pagination count.
+  const navs = [...doc.querySelectorAll('.pageNav')].filter(nav => !inPost(nav));
   let max = 1;
+  for (const nav of navs) {
+    // XenForo can render data-last="0" (or an empty value) before hydration.
+    const fromData = nav.getAttribute('data-last')?.trim();
+    if (fromData && fromData !== '0') max = Math.max(max, pageCount(fromData));
+  }
   doc.querySelectorAll('.pageNav-page a, .pageNav-main a').forEach(a => {
+    if (inPost(a)) return;
     const raw = a.textContent?.trim() ?? '';
     if (!/^\d+$/.test(raw)) return;
     const n = pageCount(raw);
