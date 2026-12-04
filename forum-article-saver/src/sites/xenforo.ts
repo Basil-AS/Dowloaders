@@ -6,6 +6,9 @@ import { tFor } from '../core/i18n';
 /** Одновременно не больше трёх запросов и пауза между ними: XDA стоит за Cloudflare и банит быстро. */
 const SAFE_CONCURRENCY = 3;
 const SAFE_DELAY_MS = 400;
+// Keep discovery and per-operation limits separate: export a huge thread in parts.
+export const MAX_XENFORO_PAGES = 1_000_000;
+export const MAX_XENFORO_EXPORT_PAGES = 10_000;
 
 /** /t/slug.123/ и /threads/slug.123/, с хвостами /page-N и /post-N. */
 const THREAD_RE = /^(\/(?:t|threads)\/[^/]+\.(\d+))(?:\/|$)/;
@@ -18,13 +21,31 @@ export function parseThreadUrl(url: URL): { base: string; id: string } | null {
   return m ? { base: `${url.origin}${m[1]}/`, id: m[2]! } : null;
 }
 
+const paginationError = (): Error => new Error(`XenForo pagination is invalid or exceeds ${MAX_XENFORO_PAGES} pages`);
+const pageCount = (raw: string): number => {
+  const normalized = raw.trim();
+  if (!/^\d+$/.test(normalized)) throw paginationError();
+  const value = Number(normalized);
+  if (!Number.isSafeInteger(value) || value < 1 || value > MAX_XENFORO_PAGES) throw paginationError();
+  return value;
+};
+
 const lastPage = (doc: Document): number => {
-  const nav = doc.querySelector('.pageNav');
-  const fromData = Number(nav?.getAttribute('data-last'));
-  if (fromData > 0) return fromData;
+  const inPost = (el: Element) => Boolean(el.closest('article.message--post, article.message[data-author]'));
+  // Post bodies can contain arbitrary HTML; page controls inside a user post
+  // must never influence a forum-wide pagination count.
+  const navs = [...doc.querySelectorAll('.pageNav')].filter(nav => !inPost(nav));
   let max = 1;
+  for (const nav of navs) {
+    // XenForo can render data-last="0" (or an empty value) before hydration.
+    const fromData = nav.getAttribute('data-last')?.trim();
+    if (fromData && fromData !== '0') max = Math.max(max, pageCount(fromData));
+  }
   doc.querySelectorAll('.pageNav-page a, .pageNav-main a').forEach(a => {
-    const n = parseInt(a.textContent ?? '', 10);
+    if (inPost(a)) return;
+    const raw = a.textContent?.trim() ?? '';
+    if (!/^\d+$/.test(raw)) return;
+    const n = pageCount(raw);
     if (n > max) max = n;
   });
   return max;
@@ -97,6 +118,9 @@ export const xenforo: SiteAdapter = {
     const totalPages = lastPage(doc);
 
     const count = o.percent >= 100 ? totalPages : Math.max(1, Math.ceil((totalPages * o.percent) / 100));
+    if (count > MAX_XENFORO_EXPORT_PAGES) {
+      throw new Error(`XenForo export exceeds ${MAX_XENFORO_EXPORT_PAGES} pages per operation; select a smaller percentage`);
+    }
     const start = totalPages - count;
     const pages = Array.from({ length: count }, (_, i) => start + i + 1); // номера страниц с 1
     const key = (p: number) => `xf:${url.host}:${threadId}:${p}`;

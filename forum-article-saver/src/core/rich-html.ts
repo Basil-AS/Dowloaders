@@ -15,8 +15,9 @@ export function safeRichHtml(root: Node, o: Partial<TextOpts>, base: URL): strin
     if(tag==='a'){
       const raw=el.getAttribute('href')??'';
       const isFile=el.hasAttribute('download')||/^(?:sandbox:|\/backend-api\/(?:files\/|estuary\/))/.test(raw);
-      const href=isFile&&o.attachments&&o.collectResource?o.collectResource(raw,el.getAttribute('download')||el.textContent||'attachment','attachment'):o.links?safe(raw):'';
-      return href?'<a href="'+escapeHtml(href)+'">'+inner()+'</a>':inner();
+      const collect=isFile&&o.attachments&&o.collectResource;
+      const href=collect?collect(raw,el.getAttribute('download')||el.textContent||'attachment','attachment'):o.links?safe(raw):'';
+      return href?'<a'+(collect?' download':'')+' href="'+escapeHtml(href)+'">'+inner()+'</a>':inner();
     }
     if(tag==='img'){
       const alt=el.getAttribute('alt')??'';

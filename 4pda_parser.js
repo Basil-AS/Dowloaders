@@ -9,7 +9,9 @@
     const p = n => String(n).padStart(2, '0');
     return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
   };
-  const sanitize = s => (s || '').replace(/[<>:"/\\|?*]/g, '-').replace(/\s+/g, ' ').trim();
+  // Match the extension's filename protection; standalone exports must not
+  // permit invisible RTL/bidirectional controls in downloaded filenames.
+  const sanitize = s => (s || '').replace(/[\u061c\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, '').replace(/[<>:"/\\|?*]/g, '-').replace(/\s+/g, ' ').trim();
 
   // ── проверка ──
   const url = new URL(location.href);
@@ -22,42 +24,67 @@
   const topicTitle = (document.querySelector('h1[itemprop="name"]')?.textContent || document.title || '').trim();
 
   // ── пагинация ──
+  const DEFAULT_PER_PAGE = 20;
+  const MAX_PER_PAGE = 200;
+  // Match the WXT adapter: metadata can be larger than one export job.
+  const MAX_PAGES = 1000000;
+  const MAX_EXPORT_PAGES = 10000;
+  const paginationError = () => new Error('Некорректная пагинация 4PDA или больше ' + MAX_PAGES + ' страниц');
+  const boundedPageCount = value => {
+    if (!Number.isSafeInteger(value) || value < 1 || value > MAX_PAGES) throw paginationError();
+    return value;
+  };
+  const pageCountFromOffset = (raw, perPage) => {
+    const offset = Number(raw);
+    if (!Number.isSafeInteger(offset) || offset < 0) throw paginationError();
+    return boundedPageCount(Math.floor(offset / perPage) + 1);
+  };
+  const inPost = node => !!node.closest('table.ipbtable[data-post]');
   const detectPagination = () => {
-    let perPage = 20;
+    let perPage = DEFAULT_PER_PAGE;
     let totalPages = 1;
 
-    try {
-      const html = document.body.innerHTML;
-      const m = html.match(/ipb_pages_array\[.*?\]\s*=\s*\[.*?,(\d+),(\d+)\]/);
-      if (m) {
-        perPage = parseInt(m[1], 10) || 20;
-        const maxSt = parseInt(m[2], 10) || 0;
-        if (maxSt > 0) totalPages = Math.floor(maxSt / perPage) + 1;
-      }
-    } catch (e) {}
+    for (const script of document.querySelectorAll('script:not([src])')) {
+      if (inPost(script)) continue;
+      const m = script.textContent?.match(/\bipb_pages_array\[[^\]]+\]\s*=\s*\[[^\]]*?,\s*(\d+)\s*,\s*(\d+)\s*\]/i);
+      if (!m) continue;
+      const parsedPerPage = Number(m[1]);
+      if (!Number.isSafeInteger(parsedPerPage) || parsedPerPage < 1 || parsedPerPage > MAX_PER_PAGE) throw paginationError();
+      perPage = parsedPerPage;
+      totalPages = pageCountFromOffset(m[2], perPage);
+      break;
+    }
 
     const pageSpans = document.querySelectorAll('.pagelink-menu');
     for (const span of pageSpans) {
+      if (inPost(span)) continue;
       const text = span.textContent.trim();
       const m = text.match(/^(\d+)\s*страниц/i);
-      if (m) { totalPages = parseInt(m[1], 10); break; }
+      if (m) { totalPages = boundedPageCount(Number(m[1])); break; }
     }
 
     if (totalPages <= 1) {
-       const lastLink = document.querySelector('.pagelinklast a[href*="&st="]');
-       if (lastLink) {
-           const m = lastLink.href.match(/&st=(\d+)/);
-           if (m) {
-               const st = parseInt(m[1], 10);
-               totalPages = Math.floor(st / perPage) + 1;
-           }
-       }
+      for (const lastLink of document.querySelectorAll('.pagelinklast a[href*="st="]')) {
+        if (inPost(lastLink)) continue;
+        const m = lastLink.getAttribute('href')?.match(/[?&]st=(\d+)(?:&|$)/);
+        if (m) totalPages = pageCountFromOffset(m[1], perPage);
+        break;
+      }
     }
 
-    return { perPage, totalPages: Math.max(1, totalPages) };
+    return { perPage, totalPages };
   };
 
-  const { perPage, totalPages } = detectPagination();
+  let pagination;
+  try {
+    pagination = detectPagination();
+  } catch (e) {
+    const message = e instanceof Error ? e.message : String(e);
+    alert(message);
+    log(message);
+    return;
+  }
+  const { perPage, totalPages } = pagination;
   log('Тема:', topicTitle);
   log('Страниц:', totalPages, 'perPage:', perPage);
 
@@ -150,6 +177,12 @@
     endPage = totalPages - 1;
   }
   const pagesToFetch = endPage - startPage + 1;
+  if (pagesToFetch > MAX_EXPORT_PAGES) {
+    const message = 'Слишком большой экспорт (' + pagesToFetch + ' страниц, максимум ' + MAX_EXPORT_PAGES + '). Выбери меньший процент.';
+    alert(message);
+    log(message);
+    return;
+  }
   log('Качаем стр. ' + (startPage + 1) + '\u2013' + (endPage + 1) + ' (' + pagesToFetch + ' шт.)');
 
   // ── прогресс-бар ──

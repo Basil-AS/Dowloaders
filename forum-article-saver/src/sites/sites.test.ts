@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { habr } from './habr';
 import { reddit } from './reddit';
-import { fourpda, parsePosts } from './fourpda';
+import { detectPagination, fourpda, MAX_4PDA_PAGES, MAX_4PDA_EXPORT_PAGES, parsePosts } from './fourpda';
 import { discourse, cookedToText } from './discourse';
 import { generic } from './generic';
 import { ADAPTERS } from './index';
@@ -31,6 +31,46 @@ describe('определение площадки', () => {
     expect(id('https://ntc.party/t/slug/18333/178', '<html><head><meta name="generator" content="Discourse 3.3"></head><body></body></html>')).toBe('discourse');
     expect(id('https://ntc.party/t/slug/18333')).toBeUndefined(); // нет признаков Discourse
     expect(id('https://example.com/')).toBeUndefined();
+  });
+});
+
+describe('4pda: граница пагинации', () => {
+  const pagination = (body: string) => detectPagination(new DOMParser().parseFromString(`<html><body>${body}</body></html>`, 'text/html'));
+
+  it('читает штатную пагинацию из inline-script', () => {
+    expect(pagination("<script>ipb_pages_array['topic'] = [0, 20, 40]</script>"))
+      .toEqual({ perPage: 20, totalPages: 3 });
+  });
+
+  it('игнорирует метаданные пагинации внутри поста', () => {
+    const post = `<table class="ipbtable" data-post="1"><tr><td><div class="postcolor">
+      ipb_pages_array['topic'] = [0, 20, 999999999]
+      <script>ipb_pages_array['topic'] = [0, 20, 999999999]</script>
+      <span class="pagelink-menu">999999999 страниц</span>
+      <span class="pagelinklast"><a href="?showtopic=1&st=999999999">последняя</a></span>
+    </div></td></tr></table>`;
+    expect(pagination(post)).toEqual({ perPage: 20, totalPages: 1 });
+  });
+
+  it('allows big-topic metadata but rejects oversized work before network requests', async () => {
+    const pages = MAX_4PDA_EXPORT_PAGES + 1;
+    const html = `<span class="pagelink-menu">${pages} страниц</span>`;
+    expect(pagination(html).totalPages).toBe(pages);
+    const fetcher = async () => { throw new Error('Network should not be accessed'); };
+    await expect(fourpda.extract(mkCtx('https://4pda.to/forum/index.php?showtopic=12',
+      '<html><body>' + html + '</body></html>', fetcher as unknown as typeof fetch),
+      { ...o, percent: 100 }, noop)).rejects.toThrow(`export exceeds ${MAX_4PDA_EXPORT_PAGES} pages`);
+  });
+
+  it('принимает границу и отклоняет большие числа из каждого источника', () => {
+    const maxOffset = (MAX_4PDA_PAGES - 1) * 20;
+    expect(pagination(`<script>ipb_pages_array['topic'] = [0, 20, ${maxOffset}]</script>`).totalPages).toBe(MAX_4PDA_PAGES);
+    const oversized = MAX_4PDA_PAGES * 20;
+    for (const body of [
+      `<script>ipb_pages_array['topic'] = [0, 20, ${oversized}]</script>`,
+      `<span class="pagelink-menu">${MAX_4PDA_PAGES + 1} страниц</span>`,
+      `<span class="pagelinklast"><a href="?showtopic=1&st=${oversized}">последняя</a></span>`,
+    ]) expect(() => pagination(body)).toThrow(`exceeds ${MAX_4PDA_PAGES} pages`);
   });
 });
 
