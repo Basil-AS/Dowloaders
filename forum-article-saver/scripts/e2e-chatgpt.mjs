@@ -4,12 +4,28 @@ import fs from 'node:fs';
 import { launch, openPopup, cleanup } from './harness.mjs';
 const ctx=await launch();
 const url='https://chatgpt.com/c/12345678';
+const longUrl='https://chatgpt.com/c/87654321';
+const mapping={};
+let parent=null;
+for(let i=0;i<80;i++){
+  const id='message-'+i;
+  mapping[id]={id,parent,message:{id,author:{role:i%2?'assistant':'user'},
+    ...(i%2&&{channel:'final'}),recipient:'all',
+    content:{content_type:'text',parts:[i%2?'**Complete answer '+i+'**\\n\\n```js\\nconst line = '+i+';\\n```':'Question '+i]}}};
+  parent=id;
+}
+mapping.private={id:'private',parent:'message-50',message:{id:'private',author:{role:'assistant'},
+  channel:'analysis',content:{content_type:'text',parts:['PRIVATE REASONING']}}};
 const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a0uUAAAAASUVORK5CYII=','base64');
 try{
   await ctx.route('https://chatgpt.com/**',r=>{
     const u=new URL(r.request().url());
     if(u.pathname==='/image.png')return r.fulfill({status:200,contentType:'image/png',body:png});
     if(u.pathname==='/backend-api/conversation/12345678')return r.fulfill({status:401,body:'Unauthorized'});
+    if(u.pathname==='/backend-api/conversation/87654321')return r.fulfill({status:200,contentType:'application/json',
+      body:JSON.stringify({conversation_id:'87654321',current_node:'message-79',mapping})});
+    if(u.pathname==='/c/87654321')return r.fulfill({status:200,contentType:'text/html; charset=utf-8',
+      body:'<html><head><title>Long conversation - ChatGPT</title></head><body><main><div data-message-author-role="assistant" data-message-id="message-79">Short DOM preview</div></main></body></html>'});
     return r.fulfill({status:200,contentType:'text/html; charset=utf-8',body:'<html><head><title>Test conversation - ChatGPT</title></head><body><main><div data-message-author-role="user" data-message-id="u1">Hello</div><div data-message-author-role="assistant" data-message-id="a1"><p><b>Answer</b></p><img src="/image.png" alt="Example"><table><tr><th>A</th><th>B</th></tr><tr><td>1</td><td>2</td></tr></table><pre><code class="language-python">if True:\n    print(1)</code></pre></div></main></body></html>'});
   });
   const {page,pop}=await openPopup(ctx,url);
@@ -27,4 +43,27 @@ try{
   assert.ok(bytes.includes(Buffer.from('    print(1)')));
   assert.ok(bytes.includes(png));
   console.log('✓ ChatGPT DOM fallback, Markdown, resources ZIP and preserved code');
+  // API-first export: 80 messages exist in the opened response, but only
+  // a truncated last message exists in the visible DOM.
+  const {page:longPage,pop:longPop}=await openPopup(ctx,longUrl);
+  await longPop.getByText('Long conversation',{exact:true}).waitFor();
+  await longPop.getByLabel('Markdown').check({force:true});
+  await longPop.locator('#chat-images').selectOption('none');
+  await longPop.getByRole('button',{name:'Переключить тему'}).click();
+  await longPop.waitForFunction(() => document.documentElement.dataset.theme === 'light');
+  assert.equal(await longPop.getByRole('button',{name:'Настройки'}).count(),1,
+    'settings must have its own clear action separate from theme switching');
+  const longDownload=longPage.waitForEvent('download',{timeout:20000});
+  longDownload.catch(()=>{});
+  await longPop.getByRole('button',{name:/^(Сохранить как|Save as)/}).click();
+  const longFile=await longDownload;
+  assert.match(longFile.suggestedFilename(),/\.md$/);
+  const markdown=fs.readFileSync(await longFile.path(),'utf8');
+  assert.match(markdown,/Question 0/);
+  assert.match(markdown,/Complete answer 79/);
+  assert.match(markdown,/const line = 79/);
+  assert.ok(!markdown.includes('Short DOM preview'), 'never replace a full API turn with a shortened DOM preview');
+  assert.ok(!markdown.includes('PRIVATE REASONING'));
+  console.log('✓ ChatGPT complete 80-turn API export, current-branch privacy, visible-page match and working theme control');
+
 }finally{await ctx.close();cleanup();}
