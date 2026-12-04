@@ -30,8 +30,11 @@ const pageCount = (raw: string): number => {
 
 const lastPage = (doc: Document): number => {
   const nav = doc.querySelector('.pageNav');
-  const fromData = nav?.getAttribute('data-last');
-  if (fromData != null) return pageCount(fromData);
+  // XenForo can render data-last="0" (or an empty value) before pageNav is
+  // fully hydrated. Fall back to the visible pagination links in that case.
+  // Nonzero values still pass the strict bounds check.
+  const fromData = nav?.getAttribute('data-last')?.trim();
+  if (fromData && fromData !== '0') return pageCount(fromData);
   let max = 1;
   doc.querySelectorAll('.pageNav-page a, .pageNav-main a').forEach(a => {
     const raw = a.textContent?.trim() ?? '';
