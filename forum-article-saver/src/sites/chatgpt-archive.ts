@@ -106,7 +106,10 @@ export function archiveChatConversation(
     if (archived.has(id)) return null;
     const apiText = messageContent(msg.content);
     const dom = byId.get(id);
-    const content = dom?.text.trim() ? dom.text : apiText;
+    // The full API text is authoritative. Virtualized DOM snapshots can be
+    // abbreviated (preview cards) even when message IDs match.
+    const content = apiText && (!dom?.text || dom.text.length < apiText.length * 0.9)
+      ? apiText : (dom?.text || apiText);
     if (!content.trim()) return null;
     const parentId = branch ? text(node.parent) || undefined : previousId;
     return {
@@ -115,7 +118,7 @@ export function archiveChatConversation(
       date: dom?.date || iso(msg.create_time),
       score: null, level: 0, replyTo: null,
       parentId, text: content,
-      ...(dom?.html && { html: dom.html }),
+      ...(dom?.html && (!apiText || dom.text.length >= apiText.length * 0.9) && { html: dom.html }),
       ...(branch && { branch: true }),
     };
   };
