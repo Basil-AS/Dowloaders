@@ -16,11 +16,11 @@ interface Rule { base: string; match: RegExp; negated: boolean; }
 export function compileGitIgnore(files: IgnoreSource[]): (path: string) => boolean {
   const sources = [...files].sort((a,b) => {
     const da = a.path.split('/').length, db = b.path.split('/').length;
-    return da-db || a.path.localeCompare(b.path);
+    return da-db || a.path.replace(/\\.gitingestignore$/, '.zignore').localeCompare(b.path.replace(/\\.gitingestignore$/, '.zignore'));
   });
   const rules: Rule[] = [];
   for(const file of sources) {
-    if (!/^(?:^|\/)(?:\.gitignore|\.gitingestignore)$/.test(file.path)) continue;
+    if (!['.gitignore', '.gitingestignore'].includes(file.path.split('/').at(-1) ?? '')) continue;
     const base = file.path.includes('/') ? file.path.slice(0,file.path.lastIndexOf('/')+1) : '';
     for (const raw of file.content.split(/\r?\n/)) {
       let line = raw.trim();
