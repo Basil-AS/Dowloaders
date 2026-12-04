@@ -8,29 +8,54 @@ const LINK_TITLE = 'Ссылка на это сообщение';
 /** Предел параллелизма и пауза между запросами: выше этого 4PDA отвечает 429. */
 const SAFE_CONCURRENCY = 3;
 const SAFE_DELAY_MS = 400;
+const DEFAULT_PER_PAGE = 20;
+const MAX_PER_PAGE = 200;
+export const MAX_4PDA_PAGES = 10_000;
 
-function detectPagination(doc: Document): { perPage: number; totalPages: number } {
-  let perPage = 20;
+const inPost = (node: Element): boolean => !!node.closest('table.ipbtable[data-post]');
+const paginationError = (): Error => new Error(`4PDA pagination is invalid or exceeds ${MAX_4PDA_PAGES} pages`);
+
+function boundedPageCount(value: number): number {
+  if (!Number.isSafeInteger(value) || value < 1 || value > MAX_4PDA_PAGES) throw paginationError();
+  return value;
+}
+
+function pageCountFromOffset(raw: string, perPage: number): number {
+  const offset = Number(raw);
+  if (!Number.isSafeInteger(offset) || offset < 0) throw paginationError();
+  return boundedPageCount(Math.floor(offset / perPage) + 1);
+}
+
+export function detectPagination(doc: Document): { perPage: number; totalPages: number } {
+  let perPage = DEFAULT_PER_PAGE;
   let totalPages = 1;
-  const m = doc.body.innerHTML.match(/ipb_pages_array\[.*?\]\s*=\s*\[.*?,(\d+),(\d+)\]/);
-  if (m) {
-    perPage = parseInt(m[1]!, 10) || 20;
-    const maxSt = parseInt(m[2]!, 10) || 0;
-    if (maxSt > 0) totalPages = Math.floor(maxSt / perPage) + 1;
+  for (const script of doc.querySelectorAll<HTMLScriptElement>('script:not([src])')) {
+    if (inPost(script)) continue;
+    const m = script.textContent?.match(/\bipb_pages_array\[[^\]]+\]\s*=\s*\[[^\]]*?,\s*(\d+)\s*,\s*(\d+)\s*\]/i);
+    if (!m) continue;
+    const parsedPerPage = Number(m[1]);
+    if (!Number.isSafeInteger(parsedPerPage) || parsedPerPage < 1 || parsedPerPage > MAX_PER_PAGE) throw paginationError();
+    perPage = parsedPerPage;
+    totalPages = pageCountFromOffset(m[2]!, perPage);
+    break;
   }
   for (const span of doc.querySelectorAll('.pagelink-menu')) {
+    if (inPost(span)) continue;
     const t = span.textContent?.trim().match(/^(\d+)\s*страниц/i);
     if (t) {
-      totalPages = parseInt(t[1]!, 10);
+      totalPages = boundedPageCount(Number(t[1]));
       break;
     }
   }
   if (totalPages <= 1) {
-    const last = doc.querySelector<HTMLAnchorElement>('.pagelinklast a[href*="&st="]');
-    const s = last?.href.match(/&st=(\d+)/);
-    if (s) totalPages = Math.floor(parseInt(s[1]!, 10) / perPage) + 1;
+    for (const last of doc.querySelectorAll<HTMLAnchorElement>('.pagelinklast a[href*="st="]')) {
+      if (inPost(last)) continue;
+      const s = last.getAttribute('href')?.match(/[?&]st=(\d+)(?:&|$)/);
+      if (s) totalPages = pageCountFromOffset(s[1]!, perPage);
+      break;
+    }
   }
-  return { perPage, totalPages: Math.max(1, totalPages) };
+  return { perPage, totalPages };
 }
 
 /** Разбор одной страницы темы. Цитаты / код / спойлеры — в зависимости от настроек. */

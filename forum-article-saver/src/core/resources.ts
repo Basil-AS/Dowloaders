@@ -8,6 +8,30 @@ const extensions: Record<string,string> = {
   'image/png':'png','image/jpeg':'jpg','image/webp':'webp','image/gif':'gif','image/avif':'avif',
   'application/pdf':'pdf','text/plain':'txt','text/csv':'csv','application/zip':'zip','application/json':'json',
 };
+const SNIFF_BYTES = 8192;
+
+function decodedPrefix(data: Uint8Array): string {
+  const bytes=data.subarray(0,Math.min(data.length,SNIFF_BYTES));
+  if (bytes.length>=2 && ((bytes[0]===0xff && bytes[1]===0xfe) || (bytes[0]===0xfe && bytes[1]===0xff))) {
+    const little=bytes[0]===0xff, chars:string[]=[];
+    for(let i=2;i+1<bytes.length;i+=2)chars.push(String.fromCharCode(little?bytes[i]!|(bytes[i+1]!<<8):(bytes[i]!<<8)|bytes[i+1]!));
+    return chars.join('');
+  }
+  return new TextDecoder().decode(bytes).replace(/^\uFEFF/,'');
+}
+
+function unsafeAttachment(data: Uint8Array): boolean {
+  const b=data;
+  if ((b[0]===0x4d&&b[1]===0x5a) || (b[0]===0x7f&&b[1]===0x45&&b[2]===0x4c&&b[3]===0x46)) return true;
+  const magic=Array.from(b.subarray(0,4)).map(x=>x.toString(16).padStart(2,'0')).join('');
+  if (['feedface','feedfacf','cefaedfe','cffaedfe','cafebabe','bebafeca'].includes(magic)) return true;
+  const text=decodedPrefix(data).replace(/^[\s\u0000-\u0008\u000b\u000c\u000e-\u001f]+/,'');
+  if (/^#!/.test(text)) return true;
+  const markup=text.replace(/^(?:<!--[\s\S]*?-->\s*)+/, '');
+  if (/^<(?:!doctype\s+html\b|\?xml\b|html\b|head\b|body\b|base\b|link\b|meta\b|title\b|style\b|script\b|iframe\b|object\b|embed\b|svg\b|form\b|img\b|div\b|p\b|h[1-6]\b|a\b)/i.test(markup)) return true;
+  const script=text.replace(/^(?:(?:\/\/[^\n]*(?:\n|$)|\/\*[\s\S]*?\*\/)\s*)+/, '');
+  return /^(?:["']use strict["']\s*;?|(?:import|export)\s|(?:async\s+)?function(?:\s|\*)|class\s+[A-Za-z_$]|(?:const|let|var)\s+[A-Za-z_$][\w$]*\s*=|(?:window|document|globalThis|self)\s*(?:\.|\[)|(?:eval|alert|fetch|setTimeout|setInterval)\s*\()/i.test(script);
+}
 export interface ArchiveEntry { name: string; data: Uint8Array }
 export function resourceRegistry(base: URL) {
   const sources = new Map<string,{ ref: ResourceRef; source: string }>();
@@ -78,10 +102,12 @@ export async function resolveResources(doc: ParsedDoc, registry: ReturnType<type
       // Prevent HTML/login responses, active SVG, and script downloads from being rendered as media.
       if (/html|javascript|svg/i.test(mime) || (ref.kind==='image' && !/^image\/(?:png|jpeg|webp|gif|avif)$/.test(mime))) throw new Error('unexpected content type');
       const data=await boundedRead(res,Math.min(MAX_FILE,MAX_TOTAL-total));
+      const knownExt=extensions[mime];
+      if (ref.kind==='attachment' && !knownExt && unsafeAttachment(data)) throw new Error('active attachment content');
       const digest=crypto.subtle ? Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new Uint8Array(data)))).map(b=>b.toString(16).padStart(2,'0')).join('') : source;
       let path=hashes.get(digest);
       if (!path) {
-        const ext=extensions[mime] ?? (ref.kind==='attachment' ? ref.name.match(/\.([a-z0-9]{1,8})$/i)?.[1] : undefined) ?? 'bin';
+        const ext=knownExt ?? 'bin';
         const stem=ref.name.replace(/\.[a-z0-9]{1,8}$/i,'');
         path='resources/'+(entries.length+1)+'-'+stem+'.'+ext;
         entries.push({name:path,data});hashes.set(digest,path);total+=data.length;

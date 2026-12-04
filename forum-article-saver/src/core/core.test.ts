@@ -139,6 +139,10 @@ describe('filename', () => {
     const n = buildFilename('{date} - [{site}] - {title}', { title: 'a/b:c?"d"', site: 'habr.com', now: new Date(2024, 0, 5, 7, 8) }, 'md');
     expect(n).toBe('2024-01-05 - [habr.com] - a-b-c--d-.md');
   });
+  it('удаляет невидимые Unicode-символы перед расширением', () => {
+    const controls = '\u061c\u200b\u200c\u200d\u200e\u200f\u202a\u202b\u202c\u202d\u202e\u2060\u2061\u2062\u2063\u2064\u2065\u2066\u2067\u2068\u2069\ufeff';
+    expect(buildFilename('{title}', { title: `report${controls}cod.exe`, site: 's' }, 'txt')).toBe('reportcod.exe.txt');
+  });
   it('длина ограничена, неизвестные поля остаются', () => {
     expect(buildFilename('{title}', { title: 'я'.repeat(500), site: 's' }, 'txt').length).toBeLessThanOrEqual(154);
     expect(sanitize('')).toBe('untitled');

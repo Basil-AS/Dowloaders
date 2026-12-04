@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { xenforo, parsePosts, parseThreadUrl } from './xenforo';
+import { MAX_XENFORO_PAGES, xenforo, parsePosts, parseThreadUrl } from './xenforo';
 import { ADAPTERS } from './index';
 import { pickAdapter } from '../core/run';
 import { PausedError } from '../core/http';
@@ -54,6 +54,16 @@ describe('XenForo (XDA)', () => {
     const part = await xenforo.extract(ctx(U, page(post(1, 'u', 'x')), f), { ...o, delayMs: 0, concurrency: 1, percent: 30 }, noop);
     expect(urls).toEqual([U + 'page-3']);
     expect(part.meta.length).toBe(1);
+  });
+
+  it('отклоняет чрезмерную пагинацию до запросов', async () => {
+    const f = vi.fn(async () => new Response(page(post(1, 'u', 'x'), 1))) as unknown as typeof fetch;
+    const excessive = MAX_XENFORO_PAGES + 1;
+    const fromData = page(post(1, 'u', 'x'), excessive);
+    const fromLink = `<html id="XF"><body><h1 class="p-title-value">T</h1><div class="pageNav"><span class="pageNav-page"><a>${excessive}</a></span></div>${post(1, 'u', 'x')}</body></html>`;
+    await expect(xenforo.extract(ctx(U, fromData, f), o, noop)).rejects.toThrow(`exceeds ${MAX_XENFORO_PAGES} pages`);
+    await expect(xenforo.extract(ctx(U, fromLink, f), o, noop)).rejects.toThrow(`exceeds ${MAX_XENFORO_PAGES} pages`);
+    expect(f).not.toHaveBeenCalled();
   });
 
   it('ссылка на сообщение (/post-N): страница неизвестна, открытый документ в кэш не кладётся', async () => {

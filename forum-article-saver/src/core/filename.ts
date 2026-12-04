@@ -1,7 +1,8 @@
 const BAD = /[<>:"/\\|?*\u0000-\u001f]/g;
+const INVISIBLE_FORMAT = /[\u061c\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g;
 
 export function sanitize(s: string): string {
-  return (s ?? '').replace(BAD, '-').replace(/\s+/g, ' ').replace(/^[.\s]+|[.\s]+$/g, '').trim() || 'untitled';
+  return (s ?? '').replace(INVISIBLE_FORMAT, '').replace(BAD, '-').replace(/\s+/g, ' ').replace(/^[.\s]+|[.\s]+$/g, '').trim() || 'untitled';
 }
 
 const p2 = (n: number) => String(n).padStart(2, '0');
