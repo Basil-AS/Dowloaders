@@ -82,7 +82,7 @@ describe('complete ChatGPT current-branch archive',()=>{
     for(let i=0;i<count;i++){
       const id='id-'+i;
       mapping[id]=make(id,previous,i%2===0?'user':'assistant',i%2===0?undefined:'final',
-        [i%2===0?'Question '+i:'**Answer '+i+'**\\n\\n```js\\nconst n='+i+';\\n```']);
+        [i%2===0?'Question '+i:'**Answer '+i+'**\n\n```js\nconst n='+i+';\n```']);
       previous=id;
     }
     mapping['tool'] = make('tool','id-40','tool','final',['PRIVATE']);
@@ -109,7 +109,7 @@ describe('complete ChatGPT current-branch archive',()=>{
     expect(publicMessageTree(conversation(8),[], 'ru','other-id')).toBeNull();
     expect(isPublicTurn({author:{role:'assistant'},channel:'analysis',content:{parts:['secret']}})).toBe(false);
     expect(messageContent({content_type:'multimodal_text',parts:['Text',{content_type:'text',text:'More'},{content_type:'image_asset_pointer'}]}))
-      .toContain('Text\\n\\nMore\\n\\n[Изображение]');
+      .toContain('Text\n\nMore\n\n[Изображение]');
   });
   it('extracts complete API history before attempting DOM scroll, without account-wide requests',async()=>{
     const d=doc('<main><div data-message-author-role="assistant" data-message-id="id-79">DOM last</div></main>');
