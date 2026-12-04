@@ -56,6 +56,30 @@ describe('XenForo (XDA)', () => {
     expect(part.meta.length).toBe(1);
   });
 
+  it('uses numeric page links when XenForo data-last is zero, empty or absent', async () => {
+    for (const attr of ['data-last="0"', 'data-last=""', '']) {
+      const html = `<html id="XF"><body><h1 class="p-title-value">T</h1>
+        <div class="pageNav" ${attr}><span class="pageNav-page"><a>3</a></span></div>
+        ${post(1, 'user', 'page 1')}</body></html>`;
+      const fetcher = vi.fn(async () => new Response(page(post(3, 'user', 'page 3'), 3)));
+      const result = await xenforo.extract(ctx(U, html, fetcher as unknown as typeof fetch),
+        { ...o, percent: 1, delayMs: 0, concurrency: 1 }, noop);
+      expect(fetcher).toHaveBeenCalledOnce();
+      expect(fetcher.mock.calls[0]![0]).toBe(U + 'page-3');
+      expect(result.items.map(item => item.id)).toEqual(['3']);
+    }
+  });
+
+  it('still rejects invalid positive and overflowing data-last values', async () => {
+    for (const attr of ['data-last="10001"', 'data-last="9007199254740992"', 'data-last="not-a-number"']) {
+      const html = `<html id="XF"><body><div class="pageNav" ${attr}></div>${post(1, 'user', 'x')}</body></html>`;
+      const fetcher = vi.fn(async () => new Response(page(post(2, 'user', 'x'), 1)));
+      await expect(xenforo.extract(ctx(U, html, fetcher as unknown as typeof fetch), o, noop))
+        .rejects.toThrow('pagination is invalid');
+      expect(fetcher).not.toHaveBeenCalled();
+    }
+  });
+
   it('отклоняет чрезмерную пагинацию до запросов', async () => {
     const f = vi.fn(async () => new Response(page(post(1, 'u', 'x'), 1))) as unknown as typeof fetch;
     const excessive = MAX_XENFORO_PAGES + 1;
