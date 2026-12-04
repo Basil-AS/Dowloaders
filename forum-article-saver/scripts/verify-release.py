@@ -19,7 +19,8 @@ def verify(part: str) -> None:
             raise RuntimeError(f"{filename}: corrupt member {corrupt}")
         names = set(archive.namelist())
         if part == "sources":
-            required = {"package.json", "package-lock.json", "BUILD.md", "wxt.config.ts"}
+            required = {"package.json", "package-lock.json", "BUILD.md", "wxt.config.ts",
+                        "third_party/chatgpt-export.LICENSE", "third_party/gitingest.LICENSE"}
             missing = required - names
             if missing:
                 raise RuntimeError(f"{filename}: missing source files: {sorted(missing)}")
