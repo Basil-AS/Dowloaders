@@ -1,8 +1,8 @@
 {
   "version": {
     "release_notes": {
-      "en-US": "Forum & Article Saver 3.11.3: Hardens 4PDA/XenForo pagination against invalid page metadata and bounds each export operation while allowing partial exports from large threads. Improves archive safety against disguised active attachments, keeps code samples as inert text files, and cleans invisible Unicode from filenames. Preserves Firefox/Zen popup sizing from 3.11.2."
+      "en-US": "Forum & Article Saver 3.12.0: Complete current-branch ChatGPT export when the open conversation API is accessible, with DOM fallback and explicit incomplete warnings; improved GitHub repository digest .gitignore handling and bounded file processing; compact UI and separate system/light/dark theme control."
     },
-    "approval_notes": "This update is built reproducibly from the attached human-readable source archive using Node.js 22: npm ci && npm run build:firefox. See BUILD.md in the source ZIP. The build is WXT, TypeScript and Preact; no precompiled code is required. Optional Ozon collection only starts when the user explicitly enables recording and grants Ozon site permissions; the listing-fetch mode has an additional opt-in and rate limits. Captured product data stays in browser extension storage until exported. See PRIVACY.md for full details."
+    "approval_notes": "Reproducible build: Node.js 22, npm ci && npm run build:firefox (see BUILD.md). This version adapts MIT-licensed ChatGPT Export current-branch traversal and session retry, and is influenced by Gitingest ignore rule processing; their copyright notices and full MIT license texts are in third_party/*.LICENSE within the source archive. Only the user's currently open ChatGPT conversation is accessed. A session access token may be read into memory on a failed direct request, never stored or exported. The extension requests no new host permissions and has no telemetry; see PRIVACY.md."
   }
 }

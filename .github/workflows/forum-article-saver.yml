@@ -88,5 +88,5 @@ jobs:
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
             --title "Forum & Article Saver ${VERSION}" \
-            --notes "3.11.3: Security and stability fixes for 4PDA/XenForo export pagination, safe archive resource filenames/content handling and invisible Unicode in exported filenames. Preserves 3.11.2 Firefox/Zen popup fix; tests include Chromium E2E and real Firefox popup layout. Mozilla listed update submitted separately through AMO review." \
+            --notes "3.12.0: Improved ChatGPT conversation export based on MIT-licensed ChatGPT Export current-branch logic: recover full opened conversation graph before DOM fallback, preserve Markdown and provide accurate partial-export warnings. GitHub digest now honors nested ignore files and a bounded total export size. Compact popup/format hints, distinct settings and theme controls, and Firefox/Chromium regression coverage. Firefox AMO approval remains a separate Mozilla review." \
             --latest

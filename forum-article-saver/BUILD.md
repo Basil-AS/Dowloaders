@@ -31,3 +31,7 @@ npm run zip           # (опционально) dist/forum-article-saver-<ве�
 5. Если Orion сообщает, что расширения недоступны на внутренних страницах, откройте **Tools → Extensions → Console** и проверьте `tabs.query`, `scripting.executeScript` и `tabs.sendMessage`. Orion реализует WebExtensions поверх WebKit, поэтому это тест вручную, а не гарантия CI.
 
 `src/core/tab-target.ts` не выбирает случайную вкладку: запасной поиск среди окон разрешён только при единственном подходящем HTTP(S)-кандидате. `src/core/content-messaging.ts` проверяет наличие обработчика через `fas/ping` и не повторяет потенциально побочный запрос `fas/run`.
+
+## Код сторонних проектов
+
+Часть логики экспорта текущей ветки ChatGPT адаптирована из проекта [thekester/chatgpt-export](https://github.com/thekester/chatgpt-export) (MIT; copyright 2026 Avenel Théophile). Правила исключений GitHub сопоставлены с [coderamp-labs/gitingest](https://github.com/coderamp-labs/gitingest) (MIT; copyright 2024 Romain Courtois). Полные тексты лицензий: `third_party/chatgpt-export.LICENSE` и `third_party/gitingest.LICENSE`. Все компоненты остаются в открытом исходном архиве для проверки Mozilla.

@@ -1,5 +1,6 @@
 import { domToText, type TextOpts } from '../core/html';
 import { safeRichHtml } from '../core/rich-html';
+import { archiveChatConversation } from './chatgpt-archive';
 import type { Ctx, ExtractOptions, Item, ParsedDoc, SiteAdapter } from '../core/types';
 
 const ROLES = ['user','assistant'] as const;
@@ -8,9 +9,13 @@ const role = (v: unknown): v is Role => ROLES.includes(v as Role);
 const selector = '[data-message-author-role],li[data-message-role],[data-chatgpt-search-unit-key$=":user"],[data-chatgpt-search-unit-key$=":assistant"]';
 const sleep = (ms:number)=>new Promise<void>(r=>setTimeout(r,ms));
 export function chatTarget(url: URL): {id:string;shared:boolean}|null {
-  if(url.protocol!=='https:'||!['chatgpt.com','chat.openai.com'].includes(url.hostname))return null;
-  const m=url.pathname.match(/^\/(?:g\/[^/]+\/)?(c|share)\/([a-z0-9-]{8,})\/?$/i);
-  return m?{id:m[2]!,shared:m[1]==='share'}:null;
+  if (url.protocol !== 'https:' || !['chatgpt.com', 'chat.openai.com'].includes(url.hostname)) return null;
+  // ChatGPT Export (MIT) also supports /share/e/<id>, in addition to
+  // standard /share/<id> and GPT-scoped /g/<name>/c/<id>.
+  const match = url.pathname.match(/^\/(?:g\/[^/]+\/)?c\/([A-Za-z0-9_-]{8,})\/?$/);
+  if (match) return { id: match[1]!, shared: false };
+  const shared = url.pathname.match(/^\/share\/(?:e\/)?([A-Za-z0-9_-]{8,})\/?$/);
+  return shared ? { id: shared[1]!, shared: true } : null;
 }
 const msgRole=(el:Element)=>el.getAttribute('data-message-author-role')??el.getAttribute('data-message-role')??el.getAttribute('data-chatgpt-search-unit-key')?.split(':').pop();
 const idOf=(el:Element)=>el.getAttribute('data-message-id')??el.getAttribute('data-chatgpt-selection-message-id')??el.getAttribute('data-chatgpt-search-message-ids')?.split(/\s+/)[0]??el.id??'';
@@ -89,44 +94,59 @@ async function sweep(ctx:Ctx,o:ExtractOptions,progress:(p:{done:number;total:num
   return {items:[...collected.values()].map((row,i,all)=>({...row,parentId:all[i-1]?.id})),partial};
 }
 
-type Dict=Record<string,unknown>;
-const obj=(x:unknown):Dict=>x&&typeof x==='object'&&!Array.isArray(x)?x as Dict:{};
-const str=(x:unknown)=>typeof x==='string'?x:'';
-/** Only ordinary user messages and explicitly final assistant responses. Never retain raw API payloads. */
-export function publicMessageTree(value:unknown,visible:Item[],lang:ExtractOptions['lang']):Item[]|null {
-  const top=obj(value), conversation=obj(top.conversation??top.data??value);
-  const mapping=obj(conversation.mapping), current=str(conversation.current_node);
-  if(!current||!mapping[current])return null;
-  const visibleById=new Map(visible.map(i=>[i.id,i]));
-  const chain:string[]=[];const visited=new Set<string>();let key=current;
-  while(key&&mapping[key]&&!visited.has(key)&&chain.length<20000){
-    visited.add(key);chain.push(key);key=str(obj(mapping[key]).parent);
-  }
-  if(key&&visited.has(key))return null;
-  chain.reverse();
-  const output:Item[]=[];
-  const make=(key:string,branch:boolean):Item|null=>{
-    const node=obj(mapping[key]),m=obj(node.message),id=str(m.id)||key,author=obj(m.author),r=author.role;
-    if(!role(r))return null;
-    const meta=obj(m.metadata),content=obj(m.content);
-    if(meta.is_visually_hidden_from_conversation||meta.is_hidden||m.channel==='analysis'||m.channel==='commentary'||(m.recipient&&m.recipient!=='all'))return null;
-    const existing=visibleById.get(id);
-    if(existing)return {...existing,parentId:str(node.parent)||undefined,...(branch&&{branch:true})};
-    if(r==='assistant'&&m.channel!=='final')return null;
-    if(content.content_type!=='text'&&content.content_type!=='multimodal_text')return null;
-    const parts=Array.isArray(content.parts)?content.parts:[];
-    const text=parts.filter((p):p is string=>typeof p==='string').join('\n\n');
-    if(!text.trim())return null;
-    const ts=typeof m.create_time==='number'?new Date(m.create_time*1000):null;
-    return {id,role:r,author:r==='user'?(lang==='ru'?'Пользователь':'User'):'ChatGPT',date:ts&&!isNaN(ts.getTime())?ts.toISOString():'',text,score:null,level:0,replyTo:null,parentId:str(node.parent)||undefined,...(branch&&{branch:true})};
+/** Source-compatible public API used by existing tests and adapters. */
+export const publicMessageTree = archiveChatConversation;
+
+const MAX_CONVERSATION_BYTES = 16 * 1024 * 1024;
+
+/** Read the *opened* conversation only; no account or history enumeration.
+ * A short-lived session JWT may be read into memory if a cookie-only request
+ * is rejected, as in the upstream MIT extension. Never persist or export it.
+ */
+async function openedConversation(ctx: Ctx, target: {id:string;shared:boolean}): Promise<unknown | null> {
+  const path = '/backend-api/' + (target.shared ? 'share/' : 'conversation/') + encodeURIComponent(target.id);
+  const url = new URL(path, ctx.url).href;
+  const read = async (headers: Record<string,string> = {}): Promise<Response> => {
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), 9000);
+    try {
+      return await ctx.fetch(url, { credentials: 'include', cache: 'no-store', redirect: 'error', signal: ctl.signal, headers });
+    } finally { clearTimeout(timer); }
   };
-  for(const k of chain){const row=make(k,false);if(row)output.push(row);}
-  // If the server response does not correspond to the visibly opened conversation,
-  // keep only DOM. In particular do not merge an unrelated workspace or stale tab.
-  if(visible.length&&!output.some(row=>visibleById.has(row.id)))return null;
-  for(const k of Object.keys(mapping)){if(visited.has(k))continue;const row=make(k,true);if(row)output.push(row);}
-  for(const row of visible)if(!output.some(x=>x.id===row.id))output.push(row);
-  return output.length?output:null;
+  let result = await read();
+  if (!result.ok && (result.status === 401 || result.status === 403) && !target.shared) {
+    // Optional authenticated fallback, derived from thekester/chatgpt-export.
+    // The session endpoint is contacted only after the direct request failed.
+    try {
+      const sessionUrl = new URL('/api/auth/session', ctx.url).href;
+      const ctl = new AbortController();
+      const timer = setTimeout(() => ctl.abort(), 5000);
+      let session: Record<string, unknown> = {};
+      try {
+        const response = await ctx.fetch(sessionUrl, {
+          credentials: 'include', redirect: 'error', cache: 'no-store', signal: ctl.signal,
+        });
+        if (response.ok && response.headers.get('content-type')?.includes('json')) {
+          const value = await response.json() as Record<string, unknown>;
+          session = value && typeof value === 'object' ? value : {};
+        }
+      } finally { clearTimeout(timer); }
+      const bearer = typeof session.accessToken === 'string' ? session.accessToken : '';
+      if (bearer && bearer.length < 8192) {
+        const account = session.account as { id?: unknown } | undefined;
+        const id = typeof account?.id === 'string' ? account.id : '';
+        const headers = { Authorization: 'Bearer ' + bearer, ...(id && { 'ChatGPT-Account-ID': id }) };
+        result = await read(headers);
+        if (!result.ok && id && [403,404].includes(result.status)) result = await read({ Authorization: 'Bearer ' + bearer });
+      }
+    } catch { /* Continue with DOM only; never expose tokens or account data. */ }
+  }
+  if (!result.ok || !result.headers.get('content-type')?.includes('json')) return null;
+  const size = Number(result.headers.get('content-length') ?? 0);
+  if (size > MAX_CONVERSATION_BYTES) return null;
+  const body = await result.text();
+  if (body.length > MAX_CONVERSATION_BYTES) return null;
+  try { return JSON.parse(body) as unknown; } catch { return null; }
 }
 
 export const chatgpt:SiteAdapter={
@@ -134,32 +154,51 @@ export const chatgpt:SiteAdapter={
   detect:({url,doc})=>!!chatTarget(url)&&(!!doc.querySelector('main')||!!doc.querySelector('[data-conversation-transcript]')),
   pageTitle:({doc})=>doc.title.replace(/\s*[-|·]\s*ChatGPT.*$/i,'').trim()||'ChatGPT',
   async extract(ctx,o,progress):Promise<ParsedDoc>{
-    const target=chatTarget(ctx.url);if(!target)throw new Error('Not a ChatGPT conversation');
-    const captured=await sweep(ctx,o,progress);
-    let items=captured.items,source='DOM';
-    // Single read-only same-origin request for the opened conversation. No token lookup,
-    // workspace enumeration, account history or interception of authentication headers.
-    try{
-      const path='/backend-api/'+(target.shared?'share/':'conversation/')+encodeURIComponent(target.id);
-      const ctl=new AbortController();const timer=setTimeout(()=>ctl.abort(),5000);
-      try{
-        const res=await ctx.fetch(new URL(path,ctx.url).href,{credentials:'same-origin',cache:'no-store',redirect:'error',signal:ctl.signal});
-        if(res.ok&&res.headers.get('content-type')?.includes('json')){
-          const length=Number(res.headers.get('content-length'));if(length>16*1024*1024)throw new Error('response limit');
-          const body=await res.text();
-          if(body.length<=16*1024*1024){
-            const data=JSON.parse(body);
-            const merged=items.length?publicMessageTree(data,items,o.lang):null;
-            if(merged){items=merged;source='DOM + current conversation data';}
-          }
-        }
-      }finally{clearTimeout(timer);}
-    }catch{/* DOM remains usable */}
-    if(!items.length)throw new Error(o.lang==='ru'?'Сообщения не найдены. Откройте переписку и дождитесь её загрузки.':'No messages found. Open a conversation and wait for it to load.');
-    const warnings:string[]=[];
-    if(source==='DOM')warnings.push(o.lang==='ru'?'Экспорт открытой ветки из DOM; скрытые варианты и незагруженные данные могут отсутствовать.':'DOM export of the open branch; alternate or unloaded content may be missing.');
-    if(captured.partial)warnings.push(o.lang==='ru'?'Достигнут лимит обхода длинной переписки; результат может быть неполным.':'Conversation scroll limit reached; export may be incomplete.');
-    progress({done:items.length,total:items.length});
-    return {id:target.id,site:'chatgpt.com',kind:'conversation',title:chatgpt.pageTitle!(ctx)??'ChatGPT',url:ctx.url.origin+ctx.url.pathname,meta:[['Extraction',source],['Visibility',target.shared?'Shared':'Open conversation']],body:'',items,itemsTitle:o.lang==='ru'?'Сообщения':'Messages',totalItems:null,warnings};
+    const target = chatTarget(ctx.url);
+    if (!target) throw new Error('Not a ChatGPT conversation');
+    progress({done:0,total:3});
+    const visible = visibleMessages(ctx.doc,ctx.url,o);
+    let source = 'DOM';
+    let items: Item[] | null = null;
+    // API-first is essential for virtualized conversations: the viewport may
+    // contain only the last few messages. Never require ID overlap with DOM.
+    try {
+      const archive = await openedConversation(ctx,target);
+      if (archive) items = publicMessageTree(archive,visible,o.lang,target.shared ? undefined : target.id);
+      if (items?.length) source = 'Current conversation';
+    } catch { /* DOM is the supported fallback on restricted accounts. */ }
+    progress({done:1,total:3});
+
+    let partial = false;
+    if (!items) {
+      const captured = await sweep(ctx,o,p => progress({done:p.done,total:p.total}));
+      items = captured.items;
+      partial = captured.partial;
+    }
+    if (!items.length) throw new Error(o.lang==='ru'
+      ? 'Сообщения не найдены. Откройте переписку и дождитесь её загрузки.'
+      : 'No messages found. Open a conversation and wait for it to load.');
+    progress({done:2,total:3});
+
+    const warnings: string[] = [];
+    if (source === 'DOM') warnings.push(o.lang==='ru'
+      ? 'Доступен только текст загруженных сообщений. Для полного экспорта нужен доступ к открытой переписке.'
+      : 'Only loaded messages were accessible. Full export requires access to the open conversation.');
+    if (partial) warnings.push(o.lang==='ru'
+      ? 'Часть длинного диалога могла остаться вне загруженной области.'
+      : 'A long conversation may contain messages outside the loaded viewport.');
+    const branches = items.filter(row=>row.branch).length;
+    const meta: [string,string][] = [
+      ['Источник',source], ['Сообщений',String(items.length-branches)],
+      ...(branches ? [['Вариантов ответа',String(branches)] as [string,string]] : []),
+    ];
+    progress({done:3,total:3});
+    return {
+      id: target.id, site: 'chatgpt.com', kind: 'conversation',
+      title: chatgpt.pageTitle!(ctx) ?? 'ChatGPT',
+      url: ctx.url.origin+ctx.url.pathname, meta, body: '', items,
+      itemsTitle: o.lang==='ru'?'Сообщения':'Messages', totalItems: items.length,
+      warnings,
+    };
   }
 };

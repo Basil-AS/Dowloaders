@@ -4,10 +4,18 @@ const P = (d: string) => () => (
   </svg>
 );
 
+/** Settings sliders: unlike a sun icon, this is not confused with theme. */
 export const IconGear = () => (
-  <svg class="i" viewBox="0 0 16 16" aria-hidden="true">
-    <circle cx="8" cy="8" r="2.2" />
-    <path d="M8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M12.6 3.4l-1.1 1.1M4.5 11.5l-1.1 1.1" />
+  <svg class="i" viewBox="0 0 24 24" aria-hidden="true">
+    <path d="M4 3v7M4 14v7M12 3v3M12 10v11M20 3v11M20 18v3" />
+    <path d="M2 14h4M10 10h4M18 18h4" />
+  </svg>
+);
+/** Explicit theme control (half moon), separate from settings. */
+export const IconTheme = () => (
+  <svg class="i" viewBox="0 0 24 24" aria-hidden="true">
+    <path d="M12 3a9 9 0 1 0 9 9 9 9 0 0 0-9-9Z" />
+    <path d="M12 3v18" />
   </svg>
 );
 export const IconDownload = P('M8 2v8M4.8 7.2 8 10.4l3.2-3.2M2.5 13.5h11');
