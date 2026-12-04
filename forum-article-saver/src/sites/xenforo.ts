@@ -6,7 +6,9 @@ import { tFor } from '../core/i18n';
 /** Одновременно не больше трёх запросов и пауза между ними: XDA стоит за Cloudflare и банит быстро. */
 const SAFE_CONCURRENCY = 3;
 const SAFE_DELAY_MS = 400;
-export const MAX_XENFORO_PAGES = 10_000;
+// Keep discovery and per-operation limits separate: export a huge thread in parts.
+export const MAX_XENFORO_PAGES = 1_000_000;
+export const MAX_XENFORO_EXPORT_PAGES = 10_000;
 
 /** /t/slug.123/ и /threads/slug.123/, с хвостами /page-N и /post-N. */
 const THREAD_RE = /^(\/(?:t|threads)\/[^/]+\.(\d+))(?:\/|$)/;
@@ -112,6 +114,9 @@ export const xenforo: SiteAdapter = {
     const totalPages = lastPage(doc);
 
     const count = o.percent >= 100 ? totalPages : Math.max(1, Math.ceil((totalPages * o.percent) / 100));
+    if (count > MAX_XENFORO_EXPORT_PAGES) {
+      throw new Error(`XenForo export exceeds ${MAX_XENFORO_EXPORT_PAGES} pages per operation; select a smaller percentage`);
+    }
     const start = totalPages - count;
     const pages = Array.from({ length: count }, (_, i) => start + i + 1); // номера страниц с 1
     const key = (p: number) => `xf:${url.host}:${threadId}:${p}`;
