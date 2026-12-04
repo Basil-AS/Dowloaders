@@ -1,7 +1,7 @@
 {
   "version": {
     "release_notes": {
-      "en-US": "Forum & Article Saver 3.11.2: Fix for Firefox/Zen toolbar popup collapsing into a narrow vertical strip. Sets a stable 380px popup body width before client-side content appears and caps the scrolling region below Firefox's 600px popup height limit. Verified with Firefox layout regression tests. Other export behavior unchanged. Also supports forum, article, GitHub and AI chat exports. See GitHub for the full changelog."
+      "en-US": "Forum & Article Saver 3.11.3: Hardens 4PDA/XenForo pagination against invalid page metadata and bounds each export operation while allowing partial exports from large threads. Improves archive safety against disguised active attachments, keeps code samples as inert text files, and cleans invisible Unicode from filenames. Preserves Firefox/Zen popup sizing from 3.11.2."
     },
     "approval_notes": "This update is built reproducibly from the attached human-readable source archive using Node.js 22: npm ci && npm run build:firefox. See BUILD.md in the source ZIP. The build is WXT, TypeScript and Preact; no precompiled code is required. Optional Ozon collection only starts when the user explicitly enables recording and grants Ozon site permissions; the listing-fetch mode has an additional opt-in and rate limits. Captured product data stays in browser extension storage until exported. See PRIVACY.md for full details."
   }
