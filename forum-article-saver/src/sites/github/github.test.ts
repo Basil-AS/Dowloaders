@@ -161,6 +161,30 @@ describe('дайджест репозитория', () => {
     expect(js.files).toEqual([{ path: 'README.md', content: 'hi' }, { path: 'src/a.ts', content: 'const x = "```";' }]);
     expect(js.tree).toContain('src/');
   });
+  it('honors repository ignore files and does not export the ignore rules themselves', async () => {
+    const files = {
+      '.gitignore': '*.log\n/private.txt\n',
+      '.gitingestignore': 'src/generated/\n',
+      'README.md': 'Project', 'app.log': 'secret log', 'private.txt': 'secret',
+      'src/generated/out.ts': 'ignored', 'src/main.ts': 'export const ok = true;',
+    };
+    const { f, calls }=server(...repoRoutes(files));
+    const d=await github.extract(ctxFor('https://github.com/o/r',f),{...o,mode:'digest'},noop);
+    expect(d.files!.map(x=>x.path)).toEqual(['README.md','src/main.ts']);
+    expect(calls.filter(x=>x.includes('raw.githubusercontent.com'))).toHaveLength(4);
+  });
+  it('limits total digest bytes before downloading or serializing large repositories',async()=>{
+    const files={'a.ts':'a','b.ts':'b','c.ts':'c'};
+    const size=5*1024*1024;
+    const sizes=Object.fromEntries(Object.keys(files).map(key=>[key,size]));
+    const {f,calls}=server(...repoRoutes(files,{sizes}));
+    const d=await github.extract(ctxFor('https://github.com/o/r',f),{
+      ...o,mode:'digest',github:{...o.github,maxFileKb:5000},
+    },noop);
+    expect(d.files!.map(x=>x.path)).toEqual(['a.ts','b.ts']);
+    expect(d.warnings.join(' ')).toContain('12 МБ');
+    expect(calls.filter(x=>x.includes('raw.githubusercontent.com'))).toHaveLength(2);
+  });
   it('маски из настроек: include и exclude', async () => {
     const mk = () => server(...repoRoutes(FILES));
     const inc = await github.extract(ctxFor('https://github.com/o/r', mk().f), { ...o, mode: 'digest', github: { ...o.github, include: '*.ts' } }, noop);
