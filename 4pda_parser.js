@@ -24,7 +24,9 @@
   // ── пагинация ──
   const DEFAULT_PER_PAGE = 20;
   const MAX_PER_PAGE = 200;
-  const MAX_PAGES = 10000;
+  // Match the WXT adapter: metadata can be larger than one export job.
+  const MAX_PAGES = 1000000;
+  const MAX_EXPORT_PAGES = 10000;
   const paginationError = () => new Error('Некорректная пагинация 4PDA или больше ' + MAX_PAGES + ' страниц');
   const boundedPageCount = value => {
     if (!Number.isSafeInteger(value) || value < 1 || value > MAX_PAGES) throw paginationError();
@@ -173,6 +175,12 @@
     endPage = totalPages - 1;
   }
   const pagesToFetch = endPage - startPage + 1;
+  if (pagesToFetch > MAX_EXPORT_PAGES) {
+    const message = 'Слишком большой экспорт (' + pagesToFetch + ' страниц, максимум ' + MAX_EXPORT_PAGES + '). Выбери меньший процент.';
+    alert(message);
+    log(message);
+    return;
+  }
   log('Качаем стр. ' + (startPage + 1) + '\u2013' + (endPage + 1) + ' (' + pagesToFetch + ' шт.)');
 
   // ── прогресс-бар ──
