@@ -97,7 +97,12 @@ input.field[type=number] { width: 84px; font-variant-numeric: tabular-nums; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 
 /* ───── Popup ───── */
-.popup { width: 380px; max-width: 100vw; max-height: 640px; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 14px; }
+/* Firefox sizes WebExtension popups from the BODY's preferred width, before
+   Preact has loaded settings. A width only on .popup, especially when capped
+   by 100vw, can make Firefox/Zen compute a circular ~0px popup viewport. */
+body.popup-page { width: 380px; min-width: 380px; max-width: 380px; overflow-x: hidden; }
+body.popup-page #app { width: 100%; min-width: 0; }
+.popup { width: 100%; min-width: 0; max-height: 560px; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 14px; }
 .head { display: grid; gap: 6px; }
 .head-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-right: -6px; }
 .where { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 12px; color: var(--fg-2); }
@@ -192,10 +197,13 @@ kbd { padding: 1px 6px; border: 1px solid var(--line-strong); border-bottom-widt
   .setting .ctl, .setting:has(.hint) .ctl { grid-column: 1; grid-row: auto; justify-self: start; margin-top: 6px; }
 }
 
-/* Телефон (Firefox для Android): popup на всю ширину, крупные зоны нажатия */
-@media (hover: none) and (pointer: coarse) {
+/* Firefox Android renders the popup in a full-sized mobile viewport.
+   Do not enable fluid body width in a tiny desktop/Zen toolbar popup: that
+   would reintroduce the cyclic 100%-width collapse. */
+@media (hover: none) and (pointer: coarse) and (min-width: 320px) {
   body { font-size: 15px; }
-  .popup { width: 100%; max-height: none; }
+  body.popup-page { width: 100%; min-width: 0; max-width: none; }
+  .popup { max-height: none; }
   .btn { min-height: 44px; }
   .btn.icon { width: 44px; }
   .icon-btn { width: 44px; height: 44px; }
