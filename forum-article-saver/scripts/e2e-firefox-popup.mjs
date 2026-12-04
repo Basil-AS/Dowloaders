@@ -60,13 +60,33 @@ try {
     assert.ok(loaded.height <= 561, 'Firefox popup should not force double-scroll height');
     await page.close();
   }
+  // Theme follows the browser's live color-scheme preference; an explicit
+  // setting overrides it. Run on Firefox, not a mocked matchMedia implementation.
+  const themed = await browser.newPage({ viewport: { width: 380, height: 640 } });
+  await themed.setContent('<!doctype html><html><body class="popup-page"><main class="popup">Theme</main></body></html>');
+  await themed.addStyleTag({ content: css });
+  const color = () => themed.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--bg').trim());
+  await themed.emulateMedia({ colorScheme: 'dark' });
+  const dark = await color();
+  await themed.emulateMedia({ colorScheme: 'light' });
+  const light = await color();
+  assert.notEqual(dark,light,'system theme must react when Firefox changes color scheme');
+  await themed.emulateMedia({ colorScheme: 'dark' });
+  await themed.evaluate(() => document.documentElement.dataset.theme = 'light');
+  assert.equal(await color(),light,'explicit light mode must override browser dark mode');
+  await themed.emulateMedia({ colorScheme: 'light' });
+  await themed.evaluate(() => document.documentElement.dataset.theme = 'dark');
+  assert.equal(await color(),dark,'explicit dark mode must override browser light mode');
+  await themed.evaluate(() => delete document.documentElement.dataset.theme);
+  assert.equal(await color(),light,'auto mode must resume following system mode');
+  await themed.close();
   // The shared stylesheet must not impose toolbar width on settings page.
   const options = await browser.newPage({ viewport: { width: 900, height: 700 } });
   await options.setContent('<!doctype html><html><body><div id="app"><main class="opt">Settings</main></div></body></html>');
   await options.addStyleTag({ content: css });
   assert.equal(await options.evaluate(() => document.body.getBoundingClientRect().width), 900);
   await options.close();
-  console.log('✓ Firefox popup: stable 380px body before and after Preact, no 100vw collapse, one scrollbar, options unaffected');
+  console.log('✓ Firefox popup: stable 380px body before and after Preact, no 100vw collapse, one scrollbar, live auto/light/dark modes, options unaffected');
 } finally {
   await browser.close();
 }
