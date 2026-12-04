@@ -24,6 +24,8 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build && npm run build:firefox
+      - name: Check real Firefox popup layout (including tiny startup viewport)
+        run: npx playwright-core install firefox && npm run e2e:firefox-popup
       - name: Mozilla extension lint and reviewer metadata check
         run: |
           python3 -m json.tool amo-review.json > /dev/null
@@ -86,5 +88,5 @@ jobs:
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
             --title "Forum & Article Saver ${VERSION}" \
-            --notes "3.11.1: Maintenance release of Ozon category and optional listing collection, multi-site exports and browser badge fixes. Adds tested AMO listed-publishing pipeline; Firefox Add-ons approval is managed separately by Mozilla. Firefox ZIP remains unsigned for developer installation." \
+            --notes "3.11.2: Fix collapsed vertical Firefox/Zen extension popup by explicitly sizing document body before Preact mounts; remove circular viewport sizing, use internal scrolling, and add real Firefox engine layout regression tests. Other functionality and formats unchanged. Firefox ZIP is unsigned for temporary developer installation; AMO listed update submitted separately." \
             --latest
