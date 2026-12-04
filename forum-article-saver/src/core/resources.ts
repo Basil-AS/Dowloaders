@@ -103,7 +103,13 @@ export async function resolveResources(doc: ParsedDoc, registry: ReturnType<type
       if (/html|javascript|svg/i.test(mime) || (ref.kind==='image' && !/^image\/(?:png|jpeg|webp|gif|avif)$/.test(mime))) throw new Error('unexpected content type');
       const data=await boundedRead(res,Math.min(MAX_FILE,MAX_TOTAL-total));
       const knownExt=extensions[mime];
-      if (ref.kind==='attachment' && !knownExt && unsafeAttachment(data)) throw new Error('active attachment content');
+      // Content-Type is untrusted: reject active payload signatures even when
+      // the server claims application/pdf, application/zip, image/png, etc.
+      // Text explicitly saved as .txt is non-executable; retain code samples.
+      if ((ref.kind === 'attachment' && mime !== 'text/plain' && unsafeAttachment(data))
+        || (ref.kind === 'image' && unsafeAttachment(data))) {
+        throw new Error('active resource content');
+      }
       const digest=crypto.subtle ? Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new Uint8Array(data)))).map(b=>b.toString(16).padStart(2,'0')).join('') : source;
       let path=hashes.get(digest);
       if (!path) {
