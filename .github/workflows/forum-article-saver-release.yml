@@ -69,6 +69,8 @@ jobs:
           npm test
           npm run build
           npm run build:firefox
+          npx playwright-core install firefox
+          npm run e2e:firefox-popup
           npx playwright-core install chromium
           CHROMIUM=$(node -e "console.log(require('playwright-core').chromium.executablePath())") npm run e2e
       - name: Package and verify source and browser archives
