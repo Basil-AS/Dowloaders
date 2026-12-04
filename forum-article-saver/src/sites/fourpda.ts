@@ -10,7 +10,9 @@ const SAFE_CONCURRENCY = 3;
 const SAFE_DELAY_MS = 400;
 const DEFAULT_PER_PAGE = 20;
 const MAX_PER_PAGE = 200;
-export const MAX_4PDA_PAGES = 10_000;
+// Metadata may describe enormous, valid topics; the actual extraction remains bounded.
+export const MAX_4PDA_PAGES = 1_000_000;
+export const MAX_4PDA_EXPORT_PAGES = 10_000;
 
 const inPost = (node: Element): boolean => !!node.closest('table.ipbtable[data-post]');
 const paginationError = (): Error => new Error(`4PDA pagination is invalid or exceeds ${MAX_4PDA_PAGES} pages`);
@@ -147,6 +149,9 @@ export const fourpda: SiteAdapter = {
     const { perPage, totalPages } = detectPagination(doc);
 
     const count = o.percent >= 100 ? totalPages : Math.max(1, Math.ceil((totalPages * o.percent) / 100));
+    if (count > MAX_4PDA_EXPORT_PAGES) {
+      throw new Error(`4PDA export exceeds ${MAX_4PDA_EXPORT_PAGES} pages per operation; select a smaller percentage`);
+    }
     const start = totalPages - count;
     const pages = Array.from({ length: count }, (_, i) => start + i);
     const scope = o.forumCache && pageCache ? forumScope(url,perPage) : null;
