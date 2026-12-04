@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { MAX_XENFORO_PAGES, xenforo, parsePosts, parseThreadUrl } from './xenforo';
+import { MAX_XENFORO_PAGES, MAX_XENFORO_EXPORT_PAGES, xenforo, parsePosts, parseThreadUrl } from './xenforo';
 import { ADAPTERS } from './index';
 import { pickAdapter } from '../core/run';
 import { PausedError } from '../core/http';
@@ -61,7 +61,7 @@ describe('XenForo (XDA)', () => {
       const html = `<html id="XF"><body><h1 class="p-title-value">T</h1>
         <div class="pageNav" ${attr}><span class="pageNav-page"><a>3</a></span></div>
         ${post(1, 'user', 'page 1')}</body></html>`;
-      const fetcher = vi.fn(async () => new Response(page(post(3, 'user', 'page 3'), 3)));
+      const fetcher = vi.fn(async (_url: string) => new Response(page(post(3, 'user', 'page 3'), 3)));
       const result = await xenforo.extract(ctx(U, html, fetcher as unknown as typeof fetch),
         { ...o, percent: 1, delayMs: 0, concurrency: 1 }, noop);
       expect(fetcher).toHaveBeenCalledOnce();
@@ -88,6 +88,16 @@ describe('XenForo (XDA)', () => {
     await expect(xenforo.extract(ctx(U, fromData, f), o, noop)).rejects.toThrow(`exceeds ${MAX_XENFORO_PAGES} pages`);
     await expect(xenforo.extract(ctx(U, fromLink, f), o, noop)).rejects.toThrow(`exceeds ${MAX_XENFORO_PAGES} pages`);
     expect(f).not.toHaveBeenCalled();
+  });
+
+  it('accepts larger topic metadata but limits export work before network', async () => {
+    const total = MAX_XENFORO_EXPORT_PAGES + 1;
+    const html = page(post(1, 'user', 'intro'), total);
+    const fetcher = vi.fn(async () => new Response(page(post(3, 'user', 'x'), 1)));
+    await expect(xenforo.extract(ctx(U, html, fetcher as unknown as typeof fetch),
+      { ...o, percent: 100 }, noop))
+      .rejects.toThrow(`export exceeds ${MAX_XENFORO_EXPORT_PAGES} pages`);
+    expect(fetcher).not.toHaveBeenCalled();
   });
 
   it('ссылка на сообщение (/post-N): страница неизвестна, открытый документ в кэш не кладётся', async () => {
