@@ -26,6 +26,7 @@ export function uniqueWebTabId(tabs: readonly TabCandidate[]): number | undefine
  */
 export async function resolveActiveWebTabId(
   query: (filter: { active: true; currentWindow?: boolean; lastFocusedWindow?: boolean }) => Promise<readonly TabCandidate[]>,
+  recent?: () => Promise<TabCandidate | undefined>,
 ): Promise<number | undefined> {
   const read = async (filter: { active: true; currentWindow?: boolean; lastFocusedWindow?: boolean }) => {
     try { return await query(filter); } catch { return []; }
@@ -38,5 +39,19 @@ export async function resolveActiveWebTabId(
   const focused = last.map(webTabId).find((id): id is number => id !== undefined);
   if (focused !== undefined) return focused;
 
-  return uniqueWebTabId(await read({ active: true }));
+  const sole = uniqueWebTabId(await read({ active: true }));
+  if (sole !== undefined) return sole;
+
+  // Firefox Android may open a popup as its own moz-extension tab, making
+  // every active tab a browser UI tab. The background keeps the most recently
+  // user-activated page ID, not an arbitrary previous tab. Validate the
+  // candidate's ID and reject known non-web schemes.
+  try {
+    const candidate = await recent?.();
+    if (!candidate || !Number.isSafeInteger(candidate.id) || candidate.id! < 0) return undefined;
+    const url = candidate.url ?? candidate.pendingUrl;
+    return url === undefined || /^https?:\/\//i.test(url) ? candidate.id : undefined;
+  } catch {
+    return undefined;
+  }
 }
