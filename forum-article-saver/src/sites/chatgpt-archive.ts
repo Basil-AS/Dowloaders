@@ -76,12 +76,12 @@ export function cleanChatText(input: string, metadata: unknown): string {
   if(Array.isArray(refs))for(const value of refs){
     const ref=object(value);
     const matched=text(ref.matched_text);
-    if(!matched||!/[\\uE200-\\uE2FF]/.test(matched))continue;
+    if(!matched||!/[\uE200-\uE2FF]/.test(matched))continue;
     const alt=text(ref.alt);
-    const safeAlt=alt && !/<script|javascript:|data:text\\/html/i.test(alt) ? alt : '';
+    const safeAlt=alt && !/<script|javascript:|data:text\/html/i.test(alt) ? alt : '';
     out=out.split(matched).join(safeAlt);
   }
-  return out.replace(/[\\uE200-\\uE2FF]/g,'').trim();
+  return out.replace(/[\uE200-\uE2FF]/g,'').trim();
 }
 
 const iso = (value: unknown): string => {
