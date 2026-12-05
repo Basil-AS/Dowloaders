@@ -134,11 +134,11 @@ export async function extractRepo(ctx: Ctx, g: GhRef, o: ExtractOptions, progres
         Math.min(o.concurrency, 6),
         async e => {
           try {
-            const text = await getText(f, url(e.path));
-            ctx.cache.set(key(e), looksBinary(text) ? { skip: 'binary' } : { text });
+            const content = await getText(f, url(e.path));
+            ctx.cache.set(key(e), looksBinary(content) ? { skip: 'binary' } : { text: content });
           } catch (err) {
-            if (err instanceof RateLimitError) throw err;
-            ctx.cache.set(key(e), { skip: 'failed' });
+            // Never silently export a repository with missing source files.
+            throw new Error(`Cannot fetch ${e.path}: ${(err as Error).message ?? String(err)}`, { cause: err });
           }
           done++;
           progress({ done, total });
@@ -147,8 +147,9 @@ export async function extractRepo(ctx: Ctx, g: GhRef, o: ExtractOptions, progres
         e => e instanceof RateLimitError,
       );
     } catch (e) {
-      if (!(e instanceof RateLimitError)) throw e;
-      throw new PausedError(L('w_paused', { site: 'GitHub', status: e.status, done: doneCount(), total }), doneCount(), total, e.resetAt);
+      const rate = e instanceof RateLimitError ? e : (e instanceof Error && e.cause instanceof RateLimitError ? e.cause : null);
+      if (!rate) throw e;
+      throw new PausedError(L('w_paused', { site: 'GitHub', status: rate.status, done: doneCount(), total }), doneCount(), total, rate.resetAt);
     }
   }
 
@@ -161,7 +162,12 @@ export async function extractRepo(ctx: Ctx, g: GhRef, o: ExtractOptions, progres
     if (!c) missing++;
     else if (c.skip === 'binary') binary++;
     else if (c.skip) failed++;
-    else if (c.text && c.text.trim()) files.push({ path: rel(e.path), content: c.text.replace(/\r\n/g, '\n').replace(/\s+$/, '') });
+    else if (typeof c.text === 'string') files.push({ path: rel(e.path), content: c.text.replace(/\r\n/g, '\n') });
+  }
+  if ((failed || missing) && !o.partial) {
+    throw new Error(o.lang==='ru'
+      ? `Неполная выгрузка: не удалось получить ${failed+missing} файлов. Повторите экспорт.`
+      : `Incomplete GitHub export: ${failed+missing} files were not downloaded. Retry.`);
   }
   if (!files.length) throw new Error(L('e_no_files'));
 
