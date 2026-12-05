@@ -144,7 +144,7 @@ export async function extractRepo(ctx: Ctx, g: GhRef, o: ExtractOptions, progres
           progress({ done, total });
         },
         Math.min(o.delayMs, 100),
-        e => e instanceof RateLimitError,
+        e => e instanceof RateLimitError || (e instanceof Error && e.cause instanceof RateLimitError),
       );
     } catch (e) {
       const rate = e instanceof RateLimitError ? e : (e instanceof Error && e.cause instanceof RateLimitError ? e.cause : null);
