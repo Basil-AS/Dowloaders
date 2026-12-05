@@ -166,12 +166,13 @@ export function App() {
 
   const finish = async (res: RunResult, action: Action) => {
     setProg(null);
+    const caveat = res.warnings?.[0];
     if (res.manualDownload && res.ok) {
       setMobileReady(true);
       setPaused(null);
       return setStatus({ kind: 'ready', text: lang === 'ru'
-        ? 'Файл подготовлен. Откройте страницу для скачивания.'
-        : 'File prepared. Open the page to download it.' });
+        ? 'Файл подготовлен. Откройте страницу для скачивания.' + (caveat?' · '+caveat:'')
+        : 'File prepared. Open the page to download it.' + (caveat?' · '+caveat:'') });
     }
     if (res.paused) {
       setPaused({ action, done: res.paused.done, skippable: !!res.paused.skippable });
@@ -191,9 +192,12 @@ export function App() {
         }
         return setStatus({ kind: 'err', text: tr('p_failed', { msg: (e as Error).message }) });
       }
-      setStatus({ kind: 'ok', text: tr('p_copied')+(res.cacheStats?' · '+cacheStatsLabel(res.cacheStats,lang==='ru'):'') });
+      setStatus(caveat
+        ? {kind:'ready',text:tr('p_copied')+' · '+caveat}
+        : {kind:'ok',text:tr('p_copied')+(res.cacheStats?' · '+cacheStatsLabel(res.cacheStats,lang==='ru'):'')});
     } else {
-      setStatus({ kind: 'ok', text: `${tr('p_saved')}${res.count ? ` · ${count(lang, res.count, res.unit ?? 'comments')}` : ''}${res.cacheStats?' · '+cacheStatsLabel(res.cacheStats,lang==='ru'):''}` });
+      setStatus(caveat ? {kind:'ready',text:tr('p_saved')+' · '+caveat}
+        : {kind:'ok',text:`${tr('p_saved')}${res.count ? ` · ${count(lang, res.count, res.unit ?? 'comments')}` : ''}${res.cacheStats?' · '+cacheStatsLabel(res.cacheStats,lang==='ru'):''}`});
     }
   };
 
