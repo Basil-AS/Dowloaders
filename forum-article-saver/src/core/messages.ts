@@ -76,6 +76,8 @@ export interface RunResult {
   unit?: 'files' | 'posts' | 'items' | 'comments';
   /** Firefox Android: user must tap a real download link on the source page. */
   manualDownload?: boolean;
+  /** Explicit caveats: partial API or size-excluded files. */
+  warnings?: string[];
   /** Только для action=copy */
   text?: string;
 }
