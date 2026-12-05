@@ -14,6 +14,7 @@ import { Radios } from '../../ui/Radios';
 import { fmtWhen, useHistory, useSettings } from '../../ui/hooks';
 import { resolveActiveWebTabId, uniqueWebTabId, webTabId, type TabCandidate } from '../../core/tab-target';
 import { isFirefoxAndroid } from '../../core/platform';
+import { copyTextToClipboard } from '../../core/clipboard';
 import { isOzonUrl } from '../../core/ozon';
 import { OzonPanel } from './OzonPanel';
 
@@ -180,7 +181,7 @@ export function App() {
     if (!res.ok) return setStatus({ kind: 'err', text: tr('p_failed', { msg: res.error ?? '' }) });
     if (action === 'copy' && res.text != null) {
       try {
-        await navigator.clipboard.writeText(res.text);
+        await copyTextToClipboard(res.text);
       } catch (e) {
         if (mobile) {
           setCopyRetry(res.text);
@@ -402,7 +403,7 @@ export function App() {
       )}
       {copyRetry !== null && <section class="mobile-ready">
         <button type="button" class="btn primary" onClick={() => {
-          void navigator.clipboard.writeText(copyRetry).then(() => {
+          void copyTextToClipboard(copyRetry).then(() => {
             setCopyRetry(null); setStatus({kind:'ok',text:tr('p_copied')});
           }, e => setStatus({kind:'err',text:String((e as Error).message ?? e)}));
         }}>{lang === 'ru' ? 'Копировать готовый текст' : 'Copy prepared text'}</button>
