@@ -161,7 +161,7 @@ describe('дайджест репозитория', () => {
     const md = formatDoc(d, { ...o, format: 'md' });
     expect(md).toContain('## src/a.ts\n````ts\nconst x = "```";\n````'); // забор длиннее кавычек внутри
     const js = JSON.parse(formatDoc(d, { ...o, format: 'json' }));
-    expect(js.files).toEqual([{ path: 'README.md', content: 'hi' }, { path: 'src/a.ts', content: 'const x = "```";' }]);
+    expect(js.files).toEqual([{ path: 'README.md', content: 'hi' }, { path: 'src/a.ts', content: 'const x = "```";\n' }]);
     expect(js.tree).toContain('src/');
   });
   it('honors repository ignore files and does not export the ignore rules themselves', async () => {
