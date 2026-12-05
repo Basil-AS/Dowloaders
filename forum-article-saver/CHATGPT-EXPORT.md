@@ -21,3 +21,11 @@ Shared registry and ZIP writer apply to DOM/HTML-based adapters, not arbitrary M
 ## Verification
 
 Synthetic 80-message conversation graphs with a virtualized viewport, identity mismatch, hidden/tool/analysis channels, branch handling, DOM fallback, ZIP and resource deduplication. Live Personal, Business, public links and actual Chromium/Firefox/Orion need separate verification. No assertion of full live compatibility until tested.
+
+## Modern conversation API and completeness (3.13.0)
+
+ChatGPT may use `/backend-api/conversations/{id}?num_turns=100` and return a chronological `messages[]` with `page_info`. A response advertising `has_previous_page: true` is **not complete**. The exporter repeatedly requests `before=page_info.start_cursor`, prepends older pages, deduplicates overlapping message IDs, and refuses duplicate cursors, missing pages or oversized data. The older singular `/backend-api/conversation/{id}` with `mapping/current_node` remains a compatibility fallback.
+
+A successful modern capture has no unsatisfied older-page cursor. If the private endpoint is unreachable, the bounded DOM sweep may produce an explicitly **partial** transcript. Popup status and saved warnings must disclose this. API endpoints are undocumented and subject to change; the exporter never enumerates the user's other conversations.
+
+See [format research](https://github.com/ThierryAbalea/chatgpt-conversation-export/blob/main/docs/format.md), along with [ChatGPT Export](https://github.com/thekester/chatgpt-export) (MIT, adapted in this repository).
