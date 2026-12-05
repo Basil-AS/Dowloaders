@@ -24,6 +24,7 @@ export type Msg =
   /** Состояние сохранения во вкладке: нужно, чтобы закрытый и снова открытый popup не терял паузу. */
   | { type: 'fas/phase'; phase: TabPhase }
   | { type: 'fas/state'; tabId: number }
+  | { type: 'fas/recent-web-tab' }
   | { type: 'fas/fetch'; url: string; method?: string; headers?: Record<string, string>; body?: string };
 
 export interface GateReply {
@@ -72,6 +73,8 @@ export interface RunResult {
   count?: number;
   /** Чего «count» штук: файлов (репозиторий), сообщений, элементов списка или комментариев. */
   unit?: 'files' | 'posts' | 'items' | 'comments';
+  /** Firefox Android: user must tap a real download link on the source page. */
+  manualDownload?: boolean;
   /** Только для action=copy */
   text?: string;
 }
