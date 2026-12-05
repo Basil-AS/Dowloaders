@@ -88,5 +88,5 @@ jobs:
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
             --title "Forum & Article Saver ${VERSION}" \
-            --notes "3.12.0: Improved ChatGPT conversation export based on MIT-licensed ChatGPT Export current-branch logic: recover full opened conversation graph before DOM fallback, preserve Markdown and provide accurate partial-export warnings. GitHub digest now honors nested ignore files and a bounded total export size. Compact popup/format hints, distinct settings and theme controls, and Firefox/Chromium regression coverage. Firefox AMO approval remains a separate Mozilla review." \
+            --notes "3.13.0: Complete ChatGPT conversations through modern plural backend API with cursor pagination and safe legacy fallback; fix incomplete GitHub exports using full tree recovery, preserved empty files and fail-closed fetches. Firefox Android: responsive popup and settings, explicit source-tab selection, manual download/share handoff, clipboard retry, touch layout tests. Browser updates via AMO require Mozilla approval." \
             --latest
