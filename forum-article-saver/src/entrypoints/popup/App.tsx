@@ -12,11 +12,12 @@ import type { DocKind, ExtractOptions } from '../../core/types';
 import { IconCopy, IconDownload, IconGear, IconTheme } from '../../ui/icons';
 import { Radios } from '../../ui/Radios';
 import { fmtWhen, useHistory, useSettings } from '../../ui/hooks';
-import { resolveActiveWebTabId } from '../../core/tab-target';
+import { resolveActiveWebTabId, type TabCandidate } from '../../core/tab-target';
+import { isFirefoxAndroid } from '../../core/platform';
 import { isOzonUrl } from '../../core/ozon';
 import { OzonPanel } from './OzonPanel';
 
-type Status = { kind: 'idle' | 'run' | 'ok' | 'err' | 'paused'; text: string };
+type Status = { kind: 'idle' | 'run' | 'ok' | 'err' | 'paused' | 'ready'; text: string };
 
 const SITES: [string, Key][] = [
   ['Хабр', 'p_site_habr'],
@@ -34,11 +35,15 @@ async function currentTabId(): Promise<number | undefined> {
     const id = Number(q);
     return Number.isSafeInteger(id) && id >= 0 ? id : undefined;
   }
-  return resolveActiveWebTabId(filter => browser.tabs.query(filter));
+  return resolveActiveWebTabId(
+    filter => browser.tabs.query(filter),
+    async () => (await browser.runtime.sendMessage({ type: 'fas/recent-web-tab' } satisfies Msg)) as TabCandidate | undefined,
+  );
 }
 
 export function App() {
   const { s, lang, patch, tr } = useSettings();
+  const mobile = isFirefoxAndroid(navigator.userAgent);
   const hist = useHistory(3);
   const [tabId, setTabId] = useState<number | null | undefined>(undefined);
   const [ozonPage, setOzonPage] = useState(false);
@@ -47,6 +52,8 @@ export function App() {
   const [hasToken, setHasToken] = useState(true);
   const [status, setStatus] = useState<Status>({ kind: 'idle', text: '' });
   const [paused, setPaused] = useState<{ action: Action; done: number; skippable: boolean } | null>(null);
+  const [mobileReady, setMobileReady] = useState(false);
+  const [copyRetry, setCopyRetry] = useState<string | null>(null);
   const [prog, setProg] = useState<{ done: number; total: number } | null>(null);
   const [topicCache,setTopicCache]=useState<{pages:number;scopes:string[]}|null>(null);
   const [cacheNote,setCacheNote]=useState('');
@@ -77,6 +84,12 @@ export function App() {
       if (ph.kind === 'run') {
         setStatus({ kind: 'run', text: tr('p_saving') });
         setProg({ done: ph.done ?? 0, total: ph.total ?? 0 });
+      }
+      else if (ph.kind === 'ready') {
+        setMobileReady(true);
+        setStatus({ kind: 'ready', text: lang === 'ru'
+          ? 'Файл готов. Откройте страницу и нажмите «Скачать».'
+          : 'File ready. Open the page and tap Download.' });
       }
       else if (ph.kind === 'paused') {
         setPaused({ action: ph.action, done: ph.done, skippable: ph.skippable });
@@ -138,6 +151,13 @@ export function App() {
 
   const finish = async (res: RunResult, action: Action) => {
     setProg(null);
+    if (res.manualDownload && res.ok) {
+      setMobileReady(true);
+      setPaused(null);
+      return setStatus({ kind: 'ready', text: lang === 'ru'
+        ? 'Файл подготовлен. Откройте страницу для скачивания.'
+        : 'File prepared. Open the page to download it.' });
+    }
     if (res.paused) {
       setPaused({ action, done: res.paused.done, skippable: !!res.paused.skippable });
       return setStatus({ kind: 'paused', text: res.error ?? '' });
@@ -148,6 +168,12 @@ export function App() {
       try {
         await navigator.clipboard.writeText(res.text);
       } catch (e) {
+        if (mobile) {
+          setCopyRetry(res.text);
+          return setStatus({kind:'ready',text:lang==='ru'
+            ? 'Текст готов. Нажмите «Копировать» ещё раз.'
+            : 'Text ready. Tap Copy again.'});
+        }
         return setStatus({ kind: 'err', text: tr('p_failed', { msg: (e as Error).message }) });
       }
       setStatus({ kind: 'ok', text: tr('p_copied')+(res.cacheStats?' · '+cacheStatsLabel(res.cacheStats,lang==='ru'):'') });
@@ -160,10 +186,12 @@ export function App() {
     if (typeof tabId !== 'number' || own.current || status.kind === 'run') return;
     own.current = true;
     setStatus({ kind: 'run', text: tr('p_saving') });
+    setMobileReady(false);
+    setCopyRetry(null);
     setProg({ done: 0, total: 0 });
     setPaused(null);
     try {
-      await finish(await runOnTab(tabId, action, s, { mode, ...over }), action);
+      await finish(await runOnTab(tabId, action, s, { mode, ...(mobile && { concurrency: Math.min(s.concurrency, 2) }), ...over }), action);
     } catch (e) {
       setStatus({ kind: 'err', text: tr('p_failed', { msg: (e as Error).message ?? String(e) }) });
     } finally {
@@ -178,7 +206,7 @@ export function App() {
       const origins = ['<all_urls>'];
       if (!(await browser.permissions.contains({ origins })) && !(await browser.permissions.request({ origins }))) return;
       setStatus({ kind: 'run', text: tr('p_saving') });
-      const { ok, total } = await saveAllTabs(s);
+      const { ok, total } = await saveAllTabs(s, mobile ? 1 : 2);
       setStatus(total ? { kind: ok ? 'ok' : 'err', text: tr('p_allTabsDone', { ok, total }) } : { kind: 'err', text: tr('p_allTabsNone') });
     } catch (e) {
       setStatus({ kind: 'err', text: tr('p_failed', { msg: (e as Error).message ?? String(e) }) });
@@ -227,7 +255,10 @@ export function App() {
 
       {!ozonPage && site === null && (
         <section>
-          <p class="muted">{tr('p_unsupportedBody')}</p>
+          <p class="muted">{tabId === null
+            ? lang === 'ru' ? 'Не удалось определить открытую страницу. Вернитесь на сайт и откройте расширение снова.'
+              : 'No source tab found. Open a website and reopen the extension.'
+            : tr('p_unsupportedBody')}</p>
           <ul class="sites">
             {SITES.map(([n, d]) => (
               <li>
@@ -317,6 +348,22 @@ export function App() {
         </>
       )}
 
+      {mobileReady && typeof tabId === 'number' && (
+        <section class="mobile-ready">
+          <button type="button" class="btn primary" onClick={() => {
+            void browser.tabs.update(tabId, { active: true }).catch(e => {
+              setStatus({kind:'err',text:String((e as Error).message ?? e)});
+            });
+          }}>{lang === 'ru' ? 'Открыть файл на странице' : 'Open prepared file on page'}</button>
+        </section>
+      )}
+      {copyRetry !== null && <section class="mobile-ready">
+        <button type="button" class="btn primary" onClick={() => {
+          void navigator.clipboard.writeText(copyRetry).then(() => {
+            setCopyRetry(null); setStatus({kind:'ok',text:tr('p_copied')});
+          }, e => setStatus({kind:'err',text:String((e as Error).message ?? e)}));
+        }}>{lang === 'ru' ? 'Копировать готовый текст' : 'Copy prepared text'}</button>
+      </section>}
       <div class="status" aria-live="polite" hidden={!running && !status.text}>
         {running && (
           <div class="progress" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
@@ -324,7 +371,7 @@ export function App() {
           </div>
         )}
         {status.text && (
-          <p class={status.kind === 'ok' ? 'ok' : status.kind === 'err' ? 'err' : status.kind === 'paused' ? 'warn' : ''}>
+          <p class={status.kind === 'ok' ? 'ok' : status.kind === 'err' ? 'err' : status.kind === 'paused' || status.kind === 'ready' ? 'warn' : ''}>
             {status.text}
             {running && prog && prog.total > 0 && <span class="num"> · {tr('p_progress', { done: prog.done, total: prog.total })}</span>}
           </p>
