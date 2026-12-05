@@ -161,6 +161,7 @@ export default defineBackground(() => {
       else {
         phases.set(sender.tab.id, msg.phase);
         if (msg.phase.kind === 'paused') void setBadge(sender.tab.id, 'Ⅱ', '#c47c15');
+        if (msg.phase.kind === 'ready') void setBadge(sender.tab.id, '↓', '#0b7a6f');
         if (msg.phase.kind === 'failed') void setBadge(sender.tab.id, '!', '#b3261e', 5000);
       }
       persist();
