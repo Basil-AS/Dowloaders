@@ -44,7 +44,7 @@ export async function getCompleteGitTree(
     if(data.truncated || !Array.isArray(data.tree))
       throw new Error('GitHub truncated a directory tree; full export cannot be guaranteed.');
     for(const entry of data.tree){
-      if(!entry.path||!entry.sha||entry.path.includes('..')||entry.path.startsWith('/'))
+      if(!entry.path||!entry.sha||entry.path.split('/').some(part=>part==='.'||part==='..'||!part)||entry.path.startsWith('/'))
         throw new Error('GitHub returned an unsafe path');
       const path=node.prefix+entry.path;
       const item={...entry,path};
