@@ -12,7 +12,7 @@ import type { DocKind, ExtractOptions } from '../../core/types';
 import { IconCopy, IconDownload, IconGear, IconTheme } from '../../ui/icons';
 import { Radios } from '../../ui/Radios';
 import { fmtWhen, useHistory, useSettings } from '../../ui/hooks';
-import { resolveActiveWebTabId, type TabCandidate } from '../../core/tab-target';
+import { resolveActiveWebTabId, uniqueWebTabId, webTabId, type TabCandidate } from '../../core/tab-target';
 import { isFirefoxAndroid } from '../../core/platform';
 import { isOzonUrl } from '../../core/ozon';
 import { OzonPanel } from './OzonPanel';
@@ -47,6 +47,8 @@ export function App() {
   const hist = useHistory(3);
   const [tabId, setTabId] = useState<number | null | undefined>(undefined);
   const [ozonPage, setOzonPage] = useState(false);
+  const [targetOrigin, setTargetOrigin] = useState<string | null>(null);
+  const [tabsList, setTabsList] = useState<{ id:number; title:string; url:string }[]>([]);
   const [site, setSite] = useState<DetectResult | null | undefined>(undefined);
   const [mode, setMode] = useState<string | undefined>();
   const [hasToken, setHasToken] = useState(true);
@@ -61,7 +63,17 @@ export function App() {
 
   // Вкладку ищем сразу, параллельно с загрузкой настроек; определение страницы ждёт только флаг generic.
   useEffect(() => {
-    void currentTabId().then(id => setTabId(id ?? null), () => setTabId(null));
+    void Promise.all([
+      currentTabId().catch(() => undefined),
+      mobile ? browser.tabs.query({}).catch(() => []) : Promise.resolve([]),
+    ]).then(([id, tabs]) => {
+      const known = tabs.flatMap(tab => {
+        const verified = webTabId(tab);
+        return verified == null ? [] : [{ id: verified, title: tab.title || new URL(tab.url!).hostname, url: tab.url! }];
+      }).sort((a,b) => a.title.localeCompare(b.title));
+      setTabsList(known);
+      setTabId(id ?? (mobile ? uniqueWebTabId(known) : undefined) ?? null);
+    });
     void ghToken.get().then(t => setHasToken(!!t));
   }, []);
 
@@ -113,7 +125,9 @@ export function App() {
     let alive = true;
     void browser.tabs.get(tabId).then(tab => {
       if (!alive) return;
-      const ozon = isOzonUrl(tab.url);
+      const url = tab.url ?? tab.pendingUrl;
+      setTargetOrigin(url && /^https?:\/\//i.test(url) ? new URL(url).origin : null);
+      const ozon = isOzonUrl(url);
       setOzonPage(ozon);
       if (ozon) { setSite(null); return; }
       return detect(tabId, generic).then(
@@ -250,6 +264,35 @@ export function App() {
         </div>
         {site && <h1 class="page-title">{site.title || site.label}</h1>}
       </header>
+
+      {mobile && tabsList.length > 1 && <div class="mobile-tab-picker">
+        <label for="mobile-tab">{lang==='ru'?'Страница':'Page'}</label>
+        <select id="mobile-tab" class="field" value={typeof tabId==='number'?String(tabId):''}
+          disabled={status.kind==='run'} onChange={e=>{
+            const next=Number(e.currentTarget.value);
+            if(!Number.isSafeInteger(next))return;
+            setSite(undefined);setOzonPage(false);setMode(undefined);
+            setMobileReady(false);setCopyRetry(null);setTargetOrigin(null);
+            setStatus({kind:'idle',text:''});setTabId(next);
+          }}>
+          {typeof tabId!=='number'&&<option value="">—</option>}
+          {tabsList.map(t=><option value={t.id} title={t.url}>{t.title}</option>)}
+        </select>
+      </div>}
+      {mobile && site===null && status.kind==='err' && targetOrigin && (
+        <button type="button" class="btn" onClick={()=>{
+          void browser.permissions.request({origins:[targetOrigin+'/*']}).then(granted=>{
+            if(!granted)return;
+            setStatus({kind:'idle',text:''});
+            setSite(undefined);
+            if(typeof tabId==='number'){
+              void detect(tabId,s.generic).then(d=>{
+                setSite(d);setMode(d?.defaultMode);
+              },e=>{setSite(null);setStatus({kind:'err',text:String((e as Error).message??e)});});
+            }
+          },e=>setStatus({kind:'err',text:String((e as Error).message??e)}));
+        }}>{lang==='ru'?'Разрешить доступ к сайту':'Allow access to this site'}</button>
+      )}
 
       {ozonPage && <OzonPanel tabId={tabId} lang={lang} format={s.format === 'json' ? 'json' : 'md'} onFormat={format => patch({ format })} />}
 
