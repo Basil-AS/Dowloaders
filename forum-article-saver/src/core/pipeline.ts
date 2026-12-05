@@ -35,7 +35,8 @@ export async function runOnTab(tabId: number, action: Action, settings?: Setting
       fallback: fallback ?? s.generic,
       theme: s.theme,
     });
-    if (res.ok && s.history && res.filename) {
+    // Android only prepared a link; it has not confirmed the user saved it.
+    if (res.ok && !res.manualDownload && s.history && res.filename) {
       await history.add({
         ts: Date.now(),
         title: res.title ?? '',
