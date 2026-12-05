@@ -179,6 +179,7 @@ export default defineContentScript({
           return {
             ok: true,
             ...(manualDownload && { manualDownload: true }),
+            ...(out.doc.warnings.length && { warnings: out.doc.warnings }),
             cacheStats: out.doc.cacheStats,
             site: out.doc.site,
             title: out.doc.title,
