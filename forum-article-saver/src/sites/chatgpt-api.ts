@@ -78,7 +78,7 @@ export async function loadCurrentChat(
         if(Object.keys(headers).length) {
           response=await read(headers);
           if((response.status===403||response.status===404)&&headers['ChatGPT-Account-ID'])
-            response=await read({Authorization:headers.Authorization});
+            response=await read({Authorization:headers.Authorization!});
         }
       }
     }catch {return null;}
