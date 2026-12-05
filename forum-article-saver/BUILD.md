@@ -35,3 +35,7 @@ npm run zip           # (опционально) dist/forum-article-saver-<ве�
 ## Код сторонних проектов
 
 Часть логики экспорта текущей ветки ChatGPT адаптирована из проекта [thekester/chatgpt-export](https://github.com/thekester/chatgpt-export) (MIT; copyright 2026 Avenel Théophile). Правила исключений GitHub сопоставлены с [coderamp-labs/gitingest](https://github.com/coderamp-labs/gitingest) (MIT; copyright 2024 Romain Courtois). Полные тексты лицензий: `third_party/chatgpt-export.LICENSE` и `third_party/gitingest.LICENSE`. Все компоненты остаются в открытом исходном архиве для проверки Mozilla.
+
+## Android verification (3.13.0)
+
+Android smoke: install listed AMO build when approved, open a long ChatGPT conversation or a GitHub repository, invoke the extension, verify the correct site is selected, wait for the prepared-file notice, return to the website and tap **Скачать**. Test optional native share and retry-copy on a device with denied clipboard permission. Confirm the file is in Android Downloads and inspect its contents; synthetic desktop download events cannot substitute for this device test. Real Android WebExtension package behavior is not covered solely by Gecko desktop emulation.
