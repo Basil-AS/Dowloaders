@@ -46,17 +46,19 @@ async function proxyFetch(m: Extract<Msg, { type: 'fas/fetch' }>): Promise<BgFet
 /** Общие для всех вкладок: очередь запросов и бан по сайту; переживает сон фона через storage.session. */
 const gate = new HostGate();
 const phases = new Map<number, TabPhase>();
+let recentWebTab: { id: number; at: number } | null = null;
 const store = (browser.storage as unknown as { session?: typeof browser.storage.local }).session;
 const ready = (async () => {
   try {
-    const r = (await store?.get(['fasBans', 'fasPhases'])) as { fasBans?: ReturnType<HostGate['dump']>; fasPhases?: Record<string, TabPhase> } | undefined;
+    const r = (await store?.get(['fasBans', 'fasPhases'])) as { fasBans?: ReturnType<HostGate['dump']>; fasPhases?: Record<string, TabPhase>; fasRecentWebTab?: { id: number; at: number } } | undefined;
     gate.load(r?.fasBans);
+    if (r?.fasRecentWebTab && Date.now() - r.fasRecentWebTab.at < 10 * 60_000) recentWebTab = r.fasRecentWebTab;
     for (const [k, v] of Object.entries(r?.fasPhases ?? {})) phases.set(Number(k), v);
   } catch {
     /* storage.session недоступен — работаем из памяти */
   }
 })();
-const persist = () => void store?.set({ fasBans: gate.dump(), fasPhases: Object.fromEntries(phases) }).catch(() => {});
+const persist = () => void store?.set({ fasBans: gate.dump(), fasPhases: Object.fromEntries(phases), fasRecentWebTab: recentWebTab }).catch(() => {});
 
 async function saveTab(tabId: number | undefined) {
   if (tabId == null) return;
@@ -75,6 +77,23 @@ export default defineBackground(() => {
     await browser.contextMenus.removeAll();
     browser.contextMenus.create({ id: MENU_ID, title: t(resolveLang(s.lang), 'menu'), contexts: ['page', 'action'] });
   };
+  // Firefox Android can show the extension popup in its own tab.
+  // Remember the tab the user visited immediately before opening the popup,
+  // but never persist its URL, page content, or account details.
+  browser.tabs.onActivated.addListener(info => {
+    void ready.then(async () => {
+      try {
+        const tab = await browser.tabs.get(info.tabId);
+        const url = tab.url ?? tab.pendingUrl;
+        if (url && !/^https?:\/\//i.test(url)) return;
+        // Tabs without a known URL can still be activeTab-granted on action
+        // invocation; keep their ID only, and validate on popup resolution.
+        if (!url && /Forum & Article Saver/i.test(tab.title ?? '')) return;
+        recentWebTab = { id: info.tabId, at: Date.now() };
+        persist();
+      } catch { /* No tab metadata permission; never invent a tab ID. */ }
+    });
+  });
   browser.runtime.onInstalled.addListener(createMenu);
   browser.runtime.onStartup.addListener(createMenu);
 
@@ -96,11 +115,17 @@ export default defineBackground(() => {
   });
 
   const drop = (id: number) => {
-    if (phases.delete(id)) persist();
+    const hadPhase = phases.delete(id);
+    const wasRecent = recentWebTab?.id === id;
+    if (wasRecent) recentWebTab = null;
+    if (hadPhase || wasRecent) persist();
   };
   browser.tabs.onRemoved.addListener(drop);
   browser.tabs.onUpdated.addListener((id, info) => {
-    if (info.status === 'loading') drop(id); // страница загружается заново — content-скрипт и его кэш пропали
+    if (info.status === 'loading' && phases.delete(id)) persist();
+    if (recentWebTab?.id === id && info.url && !/^https?:\/\//i.test(info.url)) {
+      recentWebTab = null; persist();
+    }
   });
 
   // прогресс из content-скрипта → бейдж иконки
@@ -139,6 +164,21 @@ export default defineBackground(() => {
         if (msg.phase.kind === 'failed') void setBadge(sender.tab.id, '!', '#b3261e', 5000);
       }
       persist();
+    }
+    if (msg.type === 'fas/recent-web-tab') {
+      void ready.then(async () => {
+        if (!recentWebTab || Date.now() - recentWebTab.at > 10 * 60_000) {
+          sendResponse(null);
+          return;
+        }
+        try {
+          const tab = await browser.tabs.get(recentWebTab.id);
+          const url = tab.url ?? tab.pendingUrl;
+          sendResponse(url && !/^https?:\/\//i.test(url)
+            ? null : { id: recentWebTab.id, ...(url ? { url } : {}) });
+        } catch { sendResponse(null); }
+      });
+      return true;
     }
     if (msg.type === 'fas/state') {
       void ready.then(() => sendResponse(phases.get(msg.tabId) ?? null));
