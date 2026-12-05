@@ -16,12 +16,25 @@ for(let i=0;i<80;i++){
 }
 mapping.private={id:'private',parent:'message-50',message:{id:'private',author:{role:'assistant'},
   channel:'analysis',content:{content_type:'text',parts:['PRIVATE REASONING']}}};
+const modernTurns=Array.from({length:230},(_,i)=>({
+  id:'message-'+i, author:{role:i%2?'assistant':'user'},recipient:'all',
+  content:{content_type:'text',parts:[i%2?'**Complete answer '+i+'**\n\nconst line = '+i+';':'Question '+i]},
+}));
 const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a0uUAAAAASUVORK5CYII=','base64');
 try{
   await ctx.route('https://chatgpt.com/**',r=>{
     const u=new URL(r.request().url());
     if(u.pathname==='/image.png')return r.fulfill({status:200,contentType:'image/png',body:png});
     if(u.pathname==='/backend-api/conversation/12345678')return r.fulfill({status:401,body:'Unauthorized'});
+    if(u.pathname==='/backend-api/conversations/87654321'){
+      const before=u.searchParams.get('before');
+      const rows=before==='message-130'?modernTurns.slice(30,130)
+        :before==='message-30'?modernTurns.slice(0,30):modernTurns.slice(130);
+      const previous=!before || before==='message-130';
+      return r.fulfill({status:200,contentType:'application/json',
+        body:JSON.stringify({conversation_id:'87654321',messages:rows,
+          page_info:{start_cursor:rows[0].id,has_previous_page:previous,has_next_page:!!before}})});
+    }
     if(u.pathname==='/backend-api/conversation/87654321')return r.fulfill({status:200,contentType:'application/json',
       body:JSON.stringify({conversation_id:'87654321',current_node:'message-79',mapping})});
     if(u.pathname==='/c/87654321')return r.fulfill({status:200,contentType:'text/html; charset=utf-8',
@@ -62,8 +75,10 @@ try{
   assert.match(markdown,/Question 0/);
   assert.match(markdown,/Complete answer 79/);
   assert.match(markdown,/const line = 79/);
+  assert.match(markdown,/Complete answer 229/);
+  assert.match(markdown,/Question 0/);
   assert.ok(!markdown.includes('Short DOM preview'), 'never replace a full API turn with a shortened DOM preview');
   assert.ok(!markdown.includes('PRIVATE REASONING'));
-  console.log('✓ ChatGPT complete 80-turn API export, current-branch privacy, visible-page match and working theme control');
+  console.log('✓ ChatGPT complete 230-turn paginated API export, current-branch privacy, visible-page match and working theme control');
 
 }finally{await ctx.close();cleanup();}
