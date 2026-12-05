@@ -4,6 +4,7 @@ import type { Ctx, ExtractOptions, Meta, ParsedDoc, ProgressFn, RepoFile } from 
 import { GitHubApi, NotFoundError } from './api';
 import { DEFAULT_IGNORE, isReadme, makeMatcher, parsePatterns } from './ignore';
 import { compileGitIgnore, type IgnoreSource } from './gitignore';
+import { getCompleteGitTree, type GitTreeEntry } from './complete-tree';
 import { estimateTokens, fmtTokens, renderTree } from './tree';
 import type { GhRef } from './url';
 
@@ -14,13 +15,7 @@ export const MAX_FILES = 1500;
 export const MAX_DIGEST_BYTES = 12 * 1024 * 1024;
 const RAW = 'https://raw.githubusercontent.com';
 
-interface TreeEntry {
-  path: string;
-  type: string;
-  size?: number;
-  sha: string;
-  mode?: string;
-}
+type TreeEntry = GitTreeEntry;
 
 /** Не текст: в начале встречаются нулевые байты или много символов замены. */
 export const looksBinary = (text: string): boolean => {
@@ -40,19 +35,22 @@ export async function extractRepo(ctx: Ctx, g: GhRef, o: ExtractOptions, progres
   progress({ done: 0, total: 1 });
 
   const info = (await api.get<any>(`/repos/${owner}/${repo}`)).data;
-  // A large monorepo can still be ingested safely when its subdirectory is selected.
-  if (!g.refPath.length && info.size > MAX_REPO_KB) throw new Error(L('e_repo_big', { mb: Math.round(info.size / 1024) }));
+  // Size alone is not a reason to reject a bounded, text-only digest.
 
   // Ветка в адресе может содержать «/»: перебираем возможные границы «ветка | путь» и проверяем по API.
-  const cands = g.refPath.length ? Array.from({ length: Math.min(12, g.refPath.length) }, (_, i) => g.refPath.slice(0, i + 1).join('/')) : [info.default_branch as string];
+  // GitHub resolves ambiguous /tree/ URLs via longest matching ref.
+  const cands = g.refPath.length
+    ? Array.from({length:Math.min(12,g.refPath.length)},(_,i)=>({ref:g.refPath.slice(0,i+1).join('/'),path:g.refPath.slice(i+1).join('/')})).reverse()
+    : [{ref:info.default_branch as string,path:''}];
   let sha = '';
   let ref = '';
   let sub = '';
-  for (const [i, c] of cands.entries()) {
+  for (const candidate of cands) {
+    const c=candidate.ref;
     try {
       sha = String((await api.get<string>(`/repos/${owner}/${repo}/commits/${encodeURIComponent(c)}`, { Accept: 'application/vnd.github.sha' })).data).trim();
       ref = c;
-      sub = g.blob ? '' : g.refPath.slice(i + 1).join('/');
+      sub = g.blob ? '' : candidate.path;
       break;
     } catch (e) {
       if (e instanceof NotFoundError || (e instanceof HttpError && e.status === 422)) continue;
@@ -61,10 +59,10 @@ export async function extractRepo(ctx: Ctx, g: GhRef, o: ExtractOptions, progres
   }
   if (!sha) throw new NotFoundError(`${owner}/${repo}@${g.refPath.join('/')}`);
 
-  const tree = (await api.get<{ tree: TreeEntry[]; truncated?: boolean }>(`/repos/${owner}/${repo}/git/trees/${sha}?recursive=1`)).data;
+  const entries = await getCompleteGitTree(api,owner,repo,sha);
   const warnings: string[] = [];
-  if (tree.truncated) warnings.push(L('w_tree_truncated'));
-
+  if (typeof info.size === 'number' && info.size > MAX_REPO_KB)
+    warnings.push(o.lang==='ru'?'Большой репозиторий: применены лимиты файлов и размера':'Large repository: file and size limits applied');
   // Gitingest honors .gitignore and .gitingestignore. Fetch only ignore
   // files advertised by this pinned tree, never arbitrary branch HTML.
   // Rules are kept separate from user masks; default secret exclusions win.
@@ -75,7 +73,7 @@ export async function extractRepo(ctx: Ctx, g: GhRef, o: ExtractOptions, progres
   const prefix = sub ? `${sub}/` : '';
   const rel = (p: string) => (prefix ? p.slice(prefix.length) : p);
   const url = (p: string) => `${RAW}/${owner}/${repo}/${sha}/${p.split('/').map(encodeURIComponent).join('/')}`;
-  const ignoreEntries = tree.tree.filter(e =>
+  const ignoreEntries = entries.filter(e =>
     (e.path.split('/').at(-1) === '.gitignore' || e.path.split('/').at(-1) === '.gitingestignore') &&
     e.type === 'blob');
   const ignoreSources: IgnoreSource[] = [];
@@ -103,7 +101,7 @@ export async function extractRepo(ctx: Ctx, g: GhRef, o: ExtractOptions, progres
   const gitIgnored = compileGitIgnore(ignoreSources);
 
   let tooLarge = 0;
-  let candidates = tree.tree.filter(e => e.type === 'blob' && e.mode !== '120000' &&
+  let candidates = entries.filter(e => e.type === 'blob' && e.mode !== '120000' &&
     (e.size ?? 0) > 0 && e.path.startsWith(prefix) &&
     !ignored(e.path) && !gitIgnored(e.path) && (!included || included(rel(e.path))));
   candidates = candidates.filter(e => (e.size ?? 0) <= maxBytes || (tooLarge++, false));
