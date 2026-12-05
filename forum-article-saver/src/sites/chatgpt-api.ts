@@ -35,9 +35,11 @@ export async function loadCurrentChat(
 ): Promise<ChatLoad|null> {
   const base = ctx.url;
   const bearer = { value: '' };
+  const accountId = { value: '' };
   let checkedSession=false;
   async function sessionHeaders(): Promise<Record<string,string>> {
-    if (checkedSession) return bearer.value ? { Authorization:'Bearer '+bearer.value } : {};
+    if (checkedSession) return bearer.value ? { Authorization:'Bearer '+bearer.value,
+      ...(accountId.value && { 'ChatGPT-Account-ID': accountId.value }) } : {};
     checkedSession=true;
     try {
       const sessionUrl=new URL('/api/auth/session',base).href;
@@ -51,9 +53,12 @@ export async function loadCurrentChat(
         const data=obj(await response.json());
         const token=str(data.accessToken);
         if(token.length>0&&token.length<=8192)bearer.value=token;
+        const account=str(obj(data.account).id ?? obj(data.activeAccount).id ?? data.accountId);
+        if(account.length && account.length<200) accountId.value=account;
       } finally {clearTimeout(timer);}
     }catch{ /* no session; direct page credentials can still work */ }
-    return bearer.value ? { Authorization:'Bearer '+bearer.value } : {};
+    return bearer.value ? { Authorization:'Bearer '+bearer.value,
+      ...(accountId.value && { 'ChatGPT-Account-ID': accountId.value }) } : {};
   }
   async function request(url: URL, auth=true):Promise<{status:number;payload:unknown}|null> {
     async function read(headers:Record<string,string>) {
@@ -70,7 +75,11 @@ export async function loadCurrentChat(
       response=await read({});
       if(auth && (response.status===401||response.status===403) && !target.shared){
         const headers=await sessionHeaders();
-        if(Object.keys(headers).length) response=await read(headers);
+        if(Object.keys(headers).length) {
+          response=await read(headers);
+          if((response.status===403||response.status===404)&&headers['ChatGPT-Account-ID'])
+            response=await read({Authorization:headers.Authorization});
+        }
       }
     }catch {return null;}
     if(!response.ok)return {status:response.status,payload:null};
@@ -86,6 +95,7 @@ export async function loadCurrentChat(
     const url=new URL('/backend-api/conversations/'+encodeURIComponent(target.id),base);
     url.searchParams.set('num_turns',String(PAGE_SIZE));
     const first=await request(url);
+    if(first?.status===429)throw new IncompleteChatError('лимит запросов ChatGPT, повторите позже');
     const start=obj(first?.payload);
     const firstMessages=Array.isArray(start.messages) ? start.messages : null;
     if(first?.status===200 && firstMessages){
