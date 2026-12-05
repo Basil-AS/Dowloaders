@@ -2,6 +2,8 @@ import { archiveZip, resourceRegistry, resolveResources } from './resources';
 import type { Ctx, ExtractOptions, ParsedDoc, ProgressFn, SiteAdapter } from './types';
 import { applyFilters, EXT, formatDoc, MIME } from './format';
 import { buildFilename } from './filename';
+import { isFirefoxAndroid } from './platform';
+import { showMobileDownload } from './mobile-download';
 
 export interface RunOutput {
   doc: ParsedDoc;
@@ -49,11 +51,26 @@ export async function runAdapter(
   return { doc, text, filename };
 }
 
-export function saveBlob(text: string | Blob, filename: string, format: ExtractOptions['format'], doc: Document = document): void {
+/**
+ * On Firefox Android, synthetic clicks can silently drop downloads after an
+ * async export. True return value means the user must tap the prepared link.
+ */
+export function saveBlob(
+  text: string | Blob, filename: string, format: ExtractOptions['format'],
+  doc: Document = document,
+): boolean {
   const blob = typeof text === 'string' ? new Blob([text], { type: MIME[format] }) : text;
-  const a = Object.assign(doc.createElement('a'), { href: URL.createObjectURL(blob), download: filename });
-  doc.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+  if (isFirefoxAndroid(doc.defaultView?.navigator.userAgent ?? '')) {
+    showMobileDownload(blob, filename, doc, typeof text === 'string' ? text : undefined);
+    return true;
+  }
+  const link = doc.createElement('a');
+  const urls = doc.defaultView?.URL ?? URL;
+  link.href = urls.createObjectURL(blob);
+  link.download = filename;
+  (doc.body ?? doc.documentElement).append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => urls.revokeObjectURL(link.href), 10_000);
+  return false;
 }
