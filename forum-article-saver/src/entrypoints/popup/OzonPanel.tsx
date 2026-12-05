@@ -31,16 +31,26 @@ export function OzonPanel({ tabId, lang, format, onFormat }: Props) {
     void getOzonSession().then(s => {
       if (alive) { setSession(s); if (s?.active) setWantListing(!!s.listingEnabled); }
     }, () => {});
+    let queued: OzonSession | null = null;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const apply = (value: OzonSession | null) => {
+      if (!alive) return;
+      setSession(value);
+      if (value?.active) setWantListing(!!value.listingEnabled);
+    };
     const changed = (changes: Record<string, { newValue?: unknown }>, area: string) => {
-      if (area === 'local' && changes.ozonSession) {
-        const updated = (changes.ozonSession.newValue as OzonSession | undefined) ?? null;
-        setSession(updated);
-        if (updated?.active) setWantListing(!!updated.listingEnabled);
-      }
+      if (area !== 'local' || !changes.ozonSession) return;
+      const updated = (changes.ozonSession.newValue as OzonSession | undefined) ?? null;
+      if (!mobile) { apply(updated); return; }
+      // Large Ozon sessions may change repeatedly while the mobile popup is
+      // visible. Coalesce UI renders; the recording and badge remain in sync.
+      queued = updated;
+      if (timer) return;
+      timer = setTimeout(() => { timer = null; apply(queued); }, 400);
     };
     browser.storage.onChanged.addListener(changed);
-    return () => { alive = false; browser.storage.onChanged.removeListener(changed); };
-  }, []);
+    return () => { alive = false; if (timer) clearTimeout(timer); browser.storage.onChanged.removeListener(changed); };
+  }, [mobile]);
   useEffect(() => {
     setProduct(undefined);
     if (typeof tabId !== 'number') return;
