@@ -102,7 +102,7 @@ export async function extractRepo(ctx: Ctx, g: GhRef, o: ExtractOptions, progres
 
   let tooLarge = 0;
   let candidates = entries.filter(e => e.type === 'blob' && e.mode !== '120000' &&
-    (e.size ?? 0) > 0 && e.path.startsWith(prefix) &&
+    (e.size ?? 0) >= 0 && e.path.startsWith(prefix) &&
     !ignored(e.path) && !gitIgnored(e.path) && (!included || included(rel(e.path))));
   candidates = candidates.filter(e => (e.size ?? 0) <= maxBytes || (tooLarge++, false));
   candidates.sort((a, b) => Number(isReadme(rel(b.path))) - Number(isReadme(rel(a.path))) || a.path.localeCompare(b.path));
