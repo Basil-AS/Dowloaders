@@ -185,6 +185,22 @@ describe('дайджест репозитория', () => {
     expect(d.warnings.join(' ')).toContain('12 МБ');
     expect(calls.filter(x=>x.includes('raw.githubusercontent.com'))).toHaveLength(2);
   });
+  it('preserves empty files and trailing whitespace when reading a complete code repository',async()=>{
+    const files={'empty.ts':'','only-spaces.txt':'  \n','README.md':'Hello\n'};
+    const {f}=server(...repoRoutes(files,{sizes:{'empty.ts':0,'only-spaces.txt':3}}));
+    const d=await github.extract(ctxFor('https://github.com/o/r',f),{...o,mode:'digest'},noop);
+    expect(d.files!.map(x=>x.path)).toEqual(['README.md','empty.ts','only-spaces.txt']);
+    expect(d.files!.find(x=>x.path==='empty.ts')?.content).toBe('');
+    expect(d.files!.find(x=>x.path==='only-spaces.txt')?.content).toBe('  \n');
+  });
+  it('rejects broken raw file requests instead of claiming the digest is complete',async()=>{
+    const {f}=server(...repoRoutes({'README.md':'okay','src/a.ts':'content'},{
+      rawStatus:p=>p==='src/a.ts'?500:undefined,
+    }));
+    await expect(github.extract(ctxFor('https://github.com/o/r',f),{
+      ...o,mode:'digest',concurrency:1,
+    },noop)).rejects.toThrow(/Cannot fetch src\/a.ts/);
+  });
   it('маски из настроек: include и exclude', async () => {
     const mk = () => server(...repoRoutes(FILES));
     const inc = await github.extract(ctxFor('https://github.com/o/r', mk().f), { ...o, mode: 'digest', github: { ...o.github, include: '*.ts' } }, noop);
@@ -239,8 +255,13 @@ describe('дайджест репозитория', () => {
     expect(lim.retryAt).toBeGreaterThan(Date.now());
     const forbidden = server(() => new Response('{"message":"Resource not accessible by personal access token"}', { status: 403 }));
     await expect(github.extract(ctxFor('https://github.com/o/r', forbidden.f), { ...o, mode: 'digest' }, noop)).rejects.toThrow(/отказал в доступе: Resource not accessible/);
-    const big = server(u => (u.pathname === '/repos/o/r' ? json({ default_branch: 'main', size: 900_000 }) : undefined));
-    await expect(github.extract(ctxFor('https://github.com/o/r', big.f), { ...o, mode: 'digest' }, noop)).rejects.toThrow(/слишком большой \(879 МБ\)/);
+    const big = server(
+      u => (u.pathname === '/repos/o/r' ? json({ default_branch: 'main', size: 900_000 }) : undefined),
+      ...repoRoutes({ 'README.md': 'Small codebase' }),
+    );
+    const fromBig = await github.extract(ctxFor('https://github.com/o/r', big.f), { ...o, mode: 'digest' }, noop);
+    expect(fromBig.files!.map(x=>x.path)).toEqual(['README.md']);
+    expect(fromBig.warnings.join(' ')).toContain('Большой репозиторий');
     const empty = server(...repoRoutes({ 'yarn.lock': 'x' }));
     await expect(github.extract(ctxFor('https://github.com/o/r', empty.f), { ...o, mode: 'digest' }, noop)).rejects.toThrow(/Нет файлов/);
   });
