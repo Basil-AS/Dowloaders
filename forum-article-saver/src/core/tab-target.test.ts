@@ -33,4 +33,22 @@ describe('active web tab selection', () => {
     );
     expect(await resolveActiveWebTabId(query)).toBeUndefined();
   });
+  it('recovers the last user-activated web tab after the Android popup becomes the active tab', async () => {
+    const query = vi.fn(async () => [{ id: 99, url: 'moz-extension://self/popup.html' }]);
+    const recent = vi.fn(async () => ({ id: 12, url: 'https://4pda.to/forum/index.php?showtopic=7' }));
+    expect(await resolveActiveWebTabId(query, recent)).toBe(12);
+    expect(recent).toHaveBeenCalledOnce();
+  });
+  it('accepts a specifically remembered Android tab whose URL is hidden without tabs permission', async () => {
+    const query = async () => [{ id: 99, url: 'moz-extension://self/popup.html' }];
+    expect(await resolveActiveWebTabId(query, async () => ({ id: 7 }))).toBe(7);
+  });
+  it('rejects a remembered extension/options tab and never overrides a real active web tab', async () => {
+    const query = async () => [{ id: 99, url: 'moz-extension://self/popup.html' }];
+    expect(await resolveActiveWebTabId(query, async () => ({ id: 99, url: 'moz-extension://self/options.html' }))).toBeUndefined();
+    const recent = vi.fn(async () => ({ id: 7, url: 'https://old.example/' }));
+    expect(await resolveActiveWebTabId(async () => [{id:2,url:'https://new.example/'}], recent)).toBe(2);
+    expect(recent).not.toHaveBeenCalled();
+  });
+
 });
