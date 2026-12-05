@@ -5,6 +5,8 @@ import { getOzonSession, type OzonSession } from '../../core/ozon-session';
 import { ozonListingType, type OzonListingType } from '../../core/ozon-listing';
 import { readOzonTab, revealOzonDetails } from '../../core/pipeline';
 import { saveBlob } from '../../core/run';
+import { copyTextToClipboard } from '../../core/clipboard';
+import { isFirefoxAndroid } from '../../core/platform';
 import type { Lang } from '../../core/types';
 
 interface Props {
@@ -20,6 +22,8 @@ export function OzonPanel({ tabId, lang, format, onFormat }: Props) {
   const [product, setProduct] = useState<OzonProduct | null | undefined>(undefined);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('');
+  const [retryCopy, setRetryCopy] = useState<string | null>(null);
+  const mobile = isFirefoxAndroid(navigator.userAgent);
   const [listingPage, setListingPage] = useState<OzonListingType | null>(null);
   const [wantListing, setWantListing] = useState(false);
   useEffect(() => {
@@ -55,8 +59,9 @@ export function OzonPanel({ tabId, lang, format, onFormat }: Props) {
   const exportSession = (s: OzonSession) => {
     if (!s.products.length) { setStatus(l('Нет собранных товаров', 'No collected products')); return; }
     const stamp = s.startedAt.replace(/[:.]/g, '-').slice(0, 19);
-    saveBlob(formatOzonProducts(s.products, format), 'ozon-products-' + stamp + '.' + format, format);
-    setStatus(l('Экспорт запущен; запись сохранена локально', 'Export started; recording retained locally'));
+    const manual = saveBlob(formatOzonProducts(s.products, format), 'ozon-products-' + stamp + '.' + format, format);
+    setStatus(manual ? l('Файл готов. Нажмите «Скачать» ниже.', 'File ready. Tap Download below.')
+      : l('Экспорт запущен; запись сохранена локально', 'Export started; recording retained locally'));
   };
   const run = async (type: 'fas/ozon-start' | 'fas/ozon-stop' | 'fas/ozon-add' | 'fas/ozon-clear' | 'fas/ozon-listing-mode', replace = false, enabled = wantListing) => {
     setBusy(true); setStatus('');
@@ -79,7 +84,7 @@ export function OzonPanel({ tabId, lang, format, onFormat }: Props) {
   };
   const current = async (action: 'copy' | 'download' | 'details') => {
     if (typeof tabId !== 'number') return;
-    setBusy(true); setStatus('');
+    setBusy(true); setStatus(''); setRetryCopy(null);
     try {
       if (action === 'details') {
         if (!(await revealOzonDetails(tabId))) throw new Error(l('Блок подробностей не найден', 'Details section not found'));
@@ -92,11 +97,18 @@ export function OzonPanel({ tabId, lang, format, onFormat }: Props) {
         if (session?.active) await run('fas/ozon-add');
         setStatus(l('Подробности перечитаны. При необходимости прокрутите страницу ниже.', 'Details re-read. Scroll further on the page if needed.'));
       } else if (action === 'copy') {
-        await navigator.clipboard.writeText(formatOzonProducts([p], format));
-        setStatus(l('Скопировано', 'Copied'));
+        const value = formatOzonProducts([p], format);
+        try {
+          await copyTextToClipboard(value);
+          setStatus(l('Скопировано', 'Copied'));
+        } catch {
+          setRetryCopy(value);
+          setStatus(l('Текст готов. Нажмите «Копировать» снова.', 'Text ready. Tap Copy again.'));
+        }
       } else {
-        saveBlob(formatOzonProducts([p], format), 'ozon-' + p.sku + '.' + format, format);
-        setStatus(l('Экспорт запущен', 'Export started'));
+        const manual = saveBlob(formatOzonProducts([p], format), 'ozon-' + p.sku + '.' + format, format);
+        setStatus(manual ? l('Файл готов. Нажмите «Скачать» ниже.', 'File ready. Tap Download below.')
+          : l('Экспорт запущен', 'Export started'));
       }
     } catch (e) { setStatus((e as Error).message); }
     finally { setBusy(false); }
@@ -142,6 +154,11 @@ export function OzonPanel({ tabId, lang, format, onFormat }: Props) {
     </> : <button class="btn primary" disabled={busy} onClick={() => void start()}>{l('Начать запись', 'Start recording')}</button>}
     {!!session?.products.length && <button class="btn" disabled={busy} onClick={() => exportSession(session)}>{l('Скачать собранное', 'Export collected')}</button>}
     {!session?.active && !!session?.products.length && <button class="link" disabled={busy} onClick={() => { if (window.confirm(l('Удалить собранные товары из расширения?', 'Delete collected products from the extension?'))) void run('fas/ozon-clear'); }}>{l('Очистить запись', 'Clear recording')}</button>}
+    {retryCopy !== null && <button class="btn primary" type="button" onClick={()=>{
+      void copyTextToClipboard(retryCopy).then(()=>{
+        setRetryCopy(null);setStatus(l('Скопировано','Copied'));
+      },e=>setStatus(String((e as Error).message ?? e)));
+    }}>{l('Копировать готовый текст','Copy prepared text')}</button>}
     {session?.lastError && <p class="warn small">{session.lastError}</p>}
     {status && <p class="muted small" role="status">{status}</p>}
   </section>;
