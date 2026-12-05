@@ -64,7 +64,7 @@ async function saveTab(tabId: number | undefined) {
   if (tabId == null) return;
   await setBadge(tabId, '…', '#0b7a6f');
   const res = await runOnTab(tabId, 'download');
-  if (!res.paused) await setBadge(tabId, res.ok ? '✓' : '!', res.ok ? '#2f7d32' : '#b3261e', 4000);
+  if (!res.paused) await setBadge(tabId, res.manualDownload ? '↓' : res.ok ? '✓' : '!', res.manualDownload ? '#0b7a6f' : res.ok ? '#2f7d32' : '#b3261e', res.manualDownload ? 0 : 4000);
 }
 
 export default defineBackground(() => {
