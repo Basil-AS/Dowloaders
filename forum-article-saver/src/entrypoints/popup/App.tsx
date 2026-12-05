@@ -226,7 +226,10 @@ export function App() {
       if (!(await browser.permissions.contains({ origins })) && !(await browser.permissions.request({ origins }))) return;
       setStatus({ kind: 'run', text: tr('p_saving') });
       const { ok, total } = await saveAllTabs(s, mobile ? 1 : 2);
-      setStatus(total ? { kind: ok ? 'ok' : 'err', text: tr('p_allTabsDone', { ok, total }) } : { kind: 'err', text: tr('p_allTabsNone') });
+      setStatus(total ? mobile
+        ? {kind: 'ready',text:lang==='ru' ? `Подготовлено ${ok}/${total} файлов. Откройте каждую вкладку и нажмите «Скачать».` : `${ok}/${total} files prepared. Open each tab and tap Download.`}
+        : { kind: ok ? 'ok' : 'err', text: tr('p_allTabsDone', { ok, total }) }
+        : { kind: 'err', text: tr('p_allTabsNone') });
     } catch (e) {
       setStatus({ kind: 'err', text: tr('p_failed', { msg: (e as Error).message ?? String(e) }) });
     } finally {
