@@ -322,3 +322,10 @@ html[data-mobile="true"] .opt .btn-row > * {max-width:100%;}
   html[data-mobile="true"] .head-actions {gap:0;}
   html[data-mobile="true"] .seg label {font-size:12px;padding:4px;}
 }
+
+html[data-mobile="true"] .mobile-tab-picker {
+  min-width:0; display:grid; grid-template-columns: minmax(0,1fr);
+  gap:5px; padding:8px 0; border-top:1px solid var(--line);
+}
+html[data-mobile="true"] .mobile-tab-picker label {font-size:12px;color:var(--fg-2);}
+html[data-mobile="true"] .mobile-tab-picker .field {width:100%;min-width:0;max-width:100%;}
