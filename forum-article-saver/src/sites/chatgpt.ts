@@ -1,6 +1,7 @@
 import { domToText, type TextOpts } from '../core/html';
 import { safeRichHtml } from '../core/rich-html';
 import { archiveChatConversation } from './chatgpt-archive';
+import { IncompleteChatError, loadCurrentChat } from './chatgpt-api';
 import type { Ctx, ExtractOptions, Item, ParsedDoc, SiteAdapter } from '../core/types';
 
 const ROLES = ['user','assistant'] as const;
@@ -97,58 +98,6 @@ async function sweep(ctx:Ctx,o:ExtractOptions,progress:(p:{done:number;total:num
 /** Source-compatible public API used by existing tests and adapters. */
 export const publicMessageTree = archiveChatConversation;
 
-const MAX_CONVERSATION_BYTES = 16 * 1024 * 1024;
-
-/** Read the *opened* conversation only; no account or history enumeration.
- * A short-lived session JWT may be read into memory if a cookie-only request
- * is rejected, as in the upstream MIT extension. Never persist or export it.
- */
-async function openedConversation(ctx: Ctx, target: {id:string;shared:boolean}): Promise<unknown | null> {
-  const path = '/backend-api/' + (target.shared ? 'share/' : 'conversation/') + encodeURIComponent(target.id);
-  const url = new URL(path, ctx.url).href;
-  const read = async (headers: Record<string,string> = {}): Promise<Response> => {
-    const ctl = new AbortController();
-    const timer = setTimeout(() => ctl.abort(), 9000);
-    try {
-      return await ctx.fetch(url, { credentials: 'include', cache: 'no-store', redirect: 'error', signal: ctl.signal, headers });
-    } finally { clearTimeout(timer); }
-  };
-  let result = await read();
-  if (!result.ok && (result.status === 401 || result.status === 403) && !target.shared) {
-    // Optional authenticated fallback, derived from thekester/chatgpt-export.
-    // The session endpoint is contacted only after the direct request failed.
-    try {
-      const sessionUrl = new URL('/api/auth/session', ctx.url).href;
-      const ctl = new AbortController();
-      const timer = setTimeout(() => ctl.abort(), 5000);
-      let session: Record<string, unknown> = {};
-      try {
-        const response = await ctx.fetch(sessionUrl, {
-          credentials: 'include', redirect: 'error', cache: 'no-store', signal: ctl.signal,
-        });
-        if (response.ok && response.headers.get('content-type')?.includes('json')) {
-          const value = await response.json() as Record<string, unknown>;
-          session = value && typeof value === 'object' ? value : {};
-        }
-      } finally { clearTimeout(timer); }
-      const bearer = typeof session.accessToken === 'string' ? session.accessToken : '';
-      if (bearer && bearer.length < 8192) {
-        const account = session.account as { id?: unknown } | undefined;
-        const id = typeof account?.id === 'string' ? account.id : '';
-        const headers = { Authorization: 'Bearer ' + bearer, ...(id && { 'ChatGPT-Account-ID': id }) };
-        result = await read(headers);
-        if (!result.ok && id && [403,404].includes(result.status)) result = await read({ Authorization: 'Bearer ' + bearer });
-      }
-    } catch { /* Continue with DOM only; never expose tokens or account data. */ }
-  }
-  if (!result.ok || !result.headers.get('content-type')?.includes('json')) return null;
-  const size = Number(result.headers.get('content-length') ?? 0);
-  if (size > MAX_CONVERSATION_BYTES) return null;
-  const body = await result.text();
-  if (body.length > MAX_CONVERSATION_BYTES) return null;
-  try { return JSON.parse(body) as unknown; } catch { return null; }
-}
-
 export const chatgpt:SiteAdapter={
   id:'chatgpt',name:'ChatGPT',kind:'conversation',paged:false,hasComments:false,
   detect:({url,doc})=>!!chatTarget(url)&&(!!doc.querySelector('main')||!!doc.querySelector('[data-conversation-transcript]')),
@@ -163,10 +112,17 @@ export const chatgpt:SiteAdapter={
     // API-first is essential for virtualized conversations: the viewport may
     // contain only the last few messages. Never require ID overlap with DOM.
     try {
-      const archive = await openedConversation(ctx,target);
-      if (archive) items = publicMessageTree(archive,visible,o.lang,target.shared ? undefined : target.id);
-      if (items?.length) source = 'Current conversation';
-    } catch { /* DOM is the supported fallback on restricted accounts. */ }
+      const archive = await loadCurrentChat(ctx,target,(page,total)=>{
+        // Unknown number of cursor pages; explicitly report downloaded turns.
+        progress({done:total,total:total+1});
+      });
+      if (archive) items = publicMessageTree(archive.payload,visible,o.lang,target.shared ? undefined : target.id);
+      if (items?.length) source = archive?.source==='modern' ? 'ChatGPT API (full history)' : 'Current conversation';
+    } catch (e) {
+      // If page 2+ failed, the user must never get a silently truncated file.
+      if(e instanceof IncompleteChatError)throw e;
+      // An unavailable endpoint is still eligible for bounded DOM fallback.
+    }
     progress({done:1,total:3});
 
     let partial = false;
@@ -182,8 +138,8 @@ export const chatgpt:SiteAdapter={
 
     const warnings: string[] = [];
     if (source === 'DOM') warnings.push(o.lang==='ru'
-      ? 'Доступен только текст загруженных сообщений. Для полного экспорта нужен доступ к открытой переписке.'
-      : 'Only loaded messages were accessible. Full export requires access to the open conversation.');
+      ? 'Неполный экспорт: API недоступен. Сохранены только сообщения, которые удалось загрузить на странице.'
+      : 'Partial export: API unavailable. Only messages loaded from the page were captured.');
     if (partial) warnings.push(o.lang==='ru'
       ? 'Часть длинного диалога могла остаться вне загруженной области.'
       : 'A long conversation may contain messages outside the loaded viewport.');

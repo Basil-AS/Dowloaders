@@ -214,3 +214,118 @@ kbd { padding: 1px 6px; border: 1px solid var(--line-strong); border-bottom-widt
   .switch i::after { width: 20px; height: 20px; }
   .switch input:checked + i::after { transform: translateX(18px); }
 }
+
+
+/* Firefox for Android: the action popup may be a full browser tab. Use an
+   explicit Android UA marker so a 32px desktop/Zen toolbar probe keeps its
+   stable 380px preferred width (the cyclic-width regression must not return).
+   These rules also cover mobile landscape and browser font enlargement. */
+html[data-mobile="true"] { width:100%; min-width:0; overflow-x:hidden; }
+html[data-mobile="true"] body,
+html[data-mobile="true"] body.popup-page,
+html[data-mobile="true"] body.popup-page #app {
+  box-sizing:border-box; width:100%; min-width:0; max-width:none; overflow-x:hidden;
+}
+html[data-mobile="true"] body {font-size:15px; -webkit-text-size-adjust:100%;}
+html[data-mobile="true"] .popup {
+  box-sizing:border-box;
+  width:100%; min-width:0; max-width:640px; max-height:none;
+  margin:0 auto;
+  padding:14px max(12px,env(safe-area-inset-right)) max(20px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));
+  gap:12px; overflow:visible; overscroll-behavior:contain;
+}
+html[data-mobile="true"] .head-actions {gap:4px;}
+html[data-mobile="true"] .icon-btn {width:44px;height:44px;flex-shrink:0;}
+html[data-mobile="true"] svg.i {width:18px;height:18px;}
+html[data-mobile="true"] .page-title {font-size:17px;}
+html[data-mobile="true"] .controls {min-width:0;gap:13px;}
+html[data-mobile="true"] .controls > .row {
+  min-width:0; min-height:44px; flex-wrap:wrap; gap:8px;
+}
+html[data-mobile="true"] .controls > .row:has(.seg) {
+  display:grid; grid-template-columns:minmax(0,1fr);
+}
+html[data-mobile="true"] .controls > .row:has(.seg) > .lbl {
+  font-size:12px;
+}
+html[data-mobile="true"] .controls .seg {
+  width:100%; min-width:0;
+  display:grid; grid-template-columns:repeat(4,minmax(0,1fr));
+  grid-auto-flow:row; grid-auto-columns:unset;
+}
+html[data-mobile="true"] .seg label {
+  box-sizing:border-box; min-height:44px; min-width:0;
+  padding:6px; white-space:normal; overflow-wrap:anywhere;
+  text-align:center; font-size:13px; line-height:1.2;
+}
+html[data-mobile="true"] .field {
+  box-sizing:border-box; max-width:100%; min-width:0;
+  min-height:44px; height:auto; font-size:16px;
+}
+html[data-mobile="true"] .row .field {flex:1 1 144px;max-width:100%;}
+html[data-mobile="true"] .controls .row > label,
+html[data-mobile="true"] .controls .row > .lbl {
+  min-width:0; overflow-wrap:anywhere;
+}
+html[data-mobile="true"] .btn {
+  min-width:0; min-height:46px; padding-inline:12px; white-space:normal;
+}
+html[data-mobile="true"] .btn.primary {white-space:normal;}
+html[data-mobile="true"] .actions {grid-template-columns:repeat(2,minmax(0,1fr));}
+html[data-mobile="true"] .save .actions {grid-template-columns:minmax(0,1fr) 48px;}
+html[data-mobile="true"] .save .actions .btn.icon {width:48px;}
+html[data-mobile="true"] .mobile-ready {display:grid;gap:6px;min-width:0;}
+html[data-mobile="true"] .mobile-ready > .btn {width:100%;}
+html[data-mobile="true"] .status p {font-size:14px;}
+html[data-mobile="true"] .paused .btns {flex-wrap:wrap;}
+html[data-mobile="true"] .paused .btn {flex:1 1 44%;}
+html[data-mobile="true"] .ozon-title,
+html[data-mobile="true"] .ozon-summary p {overflow-wrap:anywhere;}
+html[data-mobile="true"] .ozon-meta {max-width:100%;}
+html[data-mobile="true"] .recent a {
+  display:block; min-height:42px; padding-block:8px;
+}
+html[data-mobile="true"] .link:not(.small) {min-height:44px;display:inline-flex;align-items:center;}
+html[data-mobile="true"] .opt {
+  display:block; width:100%; max-width:640px;
+  padding:18px max(14px,env(safe-area-inset-right)) max(28px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left));
+  overflow-x:hidden;
+}
+html[data-mobile="true"] .opt-head {flex-wrap:wrap;}
+html[data-mobile="true"] .opt nav {
+  position:static; display:flex; gap:4px;
+  max-width:100%; margin-bottom:16px;
+  overflow-x:auto; -webkit-overflow-scrolling:touch;
+  scrollbar-width:thin;
+}
+html[data-mobile="true"] .opt nav a {flex:none;min-height:44px;display:flex;align-items:center;padding:8px 10px;margin:0;}
+html[data-mobile="true"] .setting {display:grid;grid-template-columns:minmax(0,1fr);gap:8px;}
+html[data-mobile="true"] .setting .hint {min-width:0;grid-column:1;}
+html[data-mobile="true"] .setting .ctl,
+html[data-mobile="true"] .setting:has(.hint) .ctl {
+  grid-column:1;grid-row:auto;
+  width:100%;min-width:0;max-width:100%;justify-self:stretch;
+  margin-top:0;
+}
+html[data-mobile="true"] .opt .seg {
+  max-width:100%;display:flex;overflow-x:auto;scrollbar-width:thin;
+}
+html[data-mobile="true"] .opt .seg label {flex:1 0 auto;min-width:72px;}
+html[data-mobile="true"] .opt .field.wide,
+html[data-mobile="true"] .opt textarea {width:100%;max-width:100%;}
+html[data-mobile="true"] .opt .kv {grid-template-columns:minmax(0,1fr);gap:4px;}
+html[data-mobile="true"] .opt .kv dd {overflow-wrap:anywhere;margin-bottom:12px;}
+html[data-mobile="true"] .opt .btn-row > * {max-width:100%;}
+@media (max-width:340px) {
+  html[data-mobile="true"] .popup {padding-inline:10px;}
+  html[data-mobile="true"] .controls {gap:10px;}
+  html[data-mobile="true"] .head-actions {gap:0;}
+  html[data-mobile="true"] .seg label {font-size:12px;padding:4px;}
+}
+
+html[data-mobile="true"] .mobile-tab-picker {
+  min-width:0; display:grid; grid-template-columns: minmax(0,1fr);
+  gap:5px; padding:8px 0; border-top:1px solid var(--line);
+}
+html[data-mobile="true"] .mobile-tab-picker label {font-size:12px;color:var(--fg-2);}
+html[data-mobile="true"] .mobile-tab-picker .field {width:100%;min-width:0;max-width:100%;}

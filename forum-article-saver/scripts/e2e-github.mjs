@@ -24,7 +24,7 @@ async function download(page, pop) {
   dl.catch(() => {});
   await saveBtn(pop).click();
   const d = await dl;
-  await pop.waitForSelector('.status p.ok, .status p.err', { timeout: 20000 });
+  await pop.waitForSelector('.status p.ok, .status p.warn, .status p.err', { timeout: 20000 });
   return { text: fs.readFileSync(await d.path(), 'utf8'), msg: (await pop.textContent('.status p')).trim() };
 }
 const statusWarn = pop => pop.waitForSelector('.status p.warn', { timeout: 40000 });
@@ -151,7 +151,7 @@ await check('без токена: одно обсуждение читается
   });
   await check('снятие лимита и «Продолжить»: докачаны только недостающие файлы', async () => {
     // после «сохранить, что есть» кэш остаётся: пользователь может продолжить
-    await pop.waitForSelector('.status p.ok');
+    await pop.waitForSelector('.status p.ok, .status p.warn');
     st.rawLimit = new Set();
     st.rawCalls.length = 0;
     // новая пауза не нужна: просто запускаем сохранение ещё раз — скачанное берётся из кэша

@@ -95,7 +95,7 @@ function repoBlocks(doc: ParsedDoc, lang: Lang, md: boolean): string[] {
   for (const f of doc.files ?? []) {
     if (md) {
       const fc = fence(f.content);
-      out.push(`## ${f.path}\n${fc}${LANG[f.path.split('.').pop()?.toLowerCase() ?? ''] ?? ''}\n${f.content}\n${fc}`);
+      out.push(`## ${f.path}\n${fc}${LANG[f.path.split('.').pop()?.toLowerCase() ?? ''] ?? ''}\n${f.content}${f.content.endsWith('\n') ? '' : '\n'}${fc}`);
     } else out.push(`=== FILE: ${f.path} ===\n${f.content}`); // не «###»: в самих файлах (Markdown) такие строки обычны
   }
   return out;

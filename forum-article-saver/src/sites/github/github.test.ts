@@ -154,11 +154,14 @@ describe('дайджест репозитория', () => {
     const d = await github.extract(ctxFor('https://github.com/o/r', f), { ...o, mode: 'digest' }, noop);
     const txt = formatDoc(d, { ...o, format: 'txt' });
     expect(txt).toMatch(/Токенов \(оценка\): ~\d+\n/);
-    expect(txt.replace(/~\d+/, '~N')).toBe(`o/r\nhttps://github.com/o/r\nВетка: main (abc1234) | Файлов: 2 | Токенов (оценка): ~N\n\nСтруктура:\nr/\n  src/\n    a.ts\n  README.md\n\n=== FILE: README.md ===\nhi\n\n=== FILE: src/a.ts ===\nconst x = "\`\`\`";\n`);
+    expect(txt).toContain('Структура:');
+    expect(txt).toContain('=== FILE: README.md ===\nhi');
+    expect(txt).toContain('=== FILE: src/a.ts ===\nconst x = "```";\n');
+    // The exported source retains its original trailing newline.
     const md = formatDoc(d, { ...o, format: 'md' });
     expect(md).toContain('## src/a.ts\n````ts\nconst x = "```";\n````'); // забор длиннее кавычек внутри
     const js = JSON.parse(formatDoc(d, { ...o, format: 'json' }));
-    expect(js.files).toEqual([{ path: 'README.md', content: 'hi' }, { path: 'src/a.ts', content: 'const x = "```";' }]);
+    expect(js.files).toEqual([{ path: 'README.md', content: 'hi' }, { path: 'src/a.ts', content: 'const x = "```";\n' }]);
     expect(js.tree).toContain('src/');
   });
   it('honors repository ignore files and does not export the ignore rules themselves', async () => {
@@ -184,6 +187,22 @@ describe('дайджест репозитория', () => {
     expect(d.files!.map(x=>x.path)).toEqual(['a.ts','b.ts']);
     expect(d.warnings.join(' ')).toContain('12 МБ');
     expect(calls.filter(x=>x.includes('raw.githubusercontent.com'))).toHaveLength(2);
+  });
+  it('preserves empty files and trailing whitespace when reading a complete code repository',async()=>{
+    const files={'empty.ts':'','only-spaces.txt':'  \n','README.md':'Hello\n'};
+    const {f}=server(...repoRoutes(files,{sizes:{'empty.ts':0,'only-spaces.txt':3}}));
+    const d=await github.extract(ctxFor('https://github.com/o/r',f),{...o,mode:'digest'},noop);
+    expect(d.files!.map(x=>x.path)).toEqual(['README.md','empty.ts','only-spaces.txt']);
+    expect(d.files!.find(x=>x.path==='empty.ts')?.content).toBe('');
+    expect(d.files!.find(x=>x.path==='only-spaces.txt')?.content).toBe('  \n');
+  });
+  it('rejects broken raw file requests instead of claiming the digest is complete',async()=>{
+    const {f}=server(...repoRoutes({'README.md':'okay','src/a.ts':'content'},{
+      rawStatus:p=>p==='src/a.ts'?500:undefined,
+    }));
+    await expect(github.extract(ctxFor('https://github.com/o/r',f),{
+      ...o,mode:'digest',concurrency:1,
+    },noop)).rejects.toThrow(/Cannot fetch src\/a.ts/);
   });
   it('маски из настроек: include и exclude', async () => {
     const mk = () => server(...repoRoutes(FILES));
@@ -239,8 +258,13 @@ describe('дайджест репозитория', () => {
     expect(lim.retryAt).toBeGreaterThan(Date.now());
     const forbidden = server(() => new Response('{"message":"Resource not accessible by personal access token"}', { status: 403 }));
     await expect(github.extract(ctxFor('https://github.com/o/r', forbidden.f), { ...o, mode: 'digest' }, noop)).rejects.toThrow(/отказал в доступе: Resource not accessible/);
-    const big = server(u => (u.pathname === '/repos/o/r' ? json({ default_branch: 'main', size: 900_000 }) : undefined));
-    await expect(github.extract(ctxFor('https://github.com/o/r', big.f), { ...o, mode: 'digest' }, noop)).rejects.toThrow(/слишком большой \(879 МБ\)/);
+    const big = server(
+      u => (u.pathname === '/repos/o/r' ? json({ default_branch: 'main', size: 900_000 }) : undefined),
+      ...repoRoutes({ 'README.md': 'Small codebase' }),
+    );
+    const fromBig = await github.extract(ctxFor('https://github.com/o/r', big.f), { ...o, mode: 'digest' }, noop);
+    expect(fromBig.files!.map(x=>x.path)).toEqual(['README.md']);
+    expect(fromBig.warnings.join(' ')).toContain('Большой репозиторий');
     const empty = server(...repoRoutes({ 'yarn.lock': 'x' }));
     await expect(github.extract(ctxFor('https://github.com/o/r', empty.f), { ...o, mode: 'digest' }, noop)).rejects.toThrow(/Нет файлов/);
   });

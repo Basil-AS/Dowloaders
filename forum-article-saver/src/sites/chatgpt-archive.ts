@@ -67,6 +67,23 @@ export function messageContent(value: unknown): string {
   return '';
 }
 
+/** ChatGPT reference glyphs are private-use markers, not readable Markdown.
+ * Keep a displayable citation only when metadata provides a safe equivalent.
+ */
+export function cleanChatText(input: string, metadata: unknown): string {
+  let out=input;
+  const refs=object(metadata).content_references;
+  if(Array.isArray(refs))for(const value of refs){
+    const ref=object(value);
+    const matched=text(ref.matched_text);
+    if(!matched||!/[\uE200-\uE2FF]/.test(matched))continue;
+    const alt=text(ref.alt);
+    const safeAlt=alt && !/<script|javascript:|data:text\/html/i.test(alt) ? alt : '';
+    out=out.split(matched).join(safeAlt);
+  }
+  return out.replace(/[\uE200-\uE2FF]/g,'').trim();
+}
+
 const iso = (value: unknown): string => {
   const d = typeof value === 'number' ? new Date(value * 1000) : new Date(text(value));
   return Number.isNaN(d.getTime()) ? '' : d.toISOString();
@@ -83,6 +100,39 @@ export function archiveChatConversation(
 ): Item[] | null {
   const top = object(source);
   const conversation = object(top.conversation ?? top.data ?? source);
+  // Current API: selected conversation branch is already an ordered array.
+  // Never require a virtualized viewport to overlap its message IDs.
+  if(Array.isArray(conversation.messages)) {
+    const byId=new Map(visible.filter(x=>!!x.id).map(x=>[x.id,x]));
+    const out:Item[]=[];
+    const seen=new Set<string>();
+    for(const entry of conversation.messages) {
+      const row=object(entry);
+      const msg=object(row.message??entry);
+      if(!isPublicTurn(msg))continue;
+      const r=roleOf(object(msg.author).role);
+      if(!r)continue;
+      const id=text(msg.id??row.id);
+      if(id&&seen.has(id))continue;
+      if(id)seen.add(id);
+      const dom=id?byId.get(id):undefined;
+      const apiText=cleanChatText(messageContent(msg.content),msg.metadata);
+      const content=apiText && (!dom?.text || dom.text.length<apiText.length*0.9)
+        ? apiText : (dom?.text||apiText);
+      if(!content.trim())continue;
+      const previous=out.at(-1);
+      out.push({
+        id:id||'api-'+out.length,role:r,
+        author:r==='user'?(lang==='ru'?'Пользователь':'User'):'ChatGPT',
+        date:dom?.date||iso(msg.create_time),
+        score:null,level:0,replyTo:null,...(previous&&{parentId:previous.id}),
+        text:content,
+        ...(dom?.html&&(!apiText||dom.text.length>=apiText.length*0.9)&&{html:dom.html}),
+      });
+    }
+    return out.length ? out : null;
+  }
+
   const mapping = object(conversation.mapping);
   const current = text(conversation.current_node);
   const actualId = text(conversation.conversation_id ?? conversation.id);
@@ -104,7 +154,7 @@ export function archiveChatConversation(
     if (!r) return null;
     const id = text(msg.id) || key;
     if (archived.has(id)) return null;
-    const apiText = messageContent(msg.content);
+    const apiText = cleanChatText(messageContent(msg.content),msg.metadata);
     const dom = byId.get(id);
     // The full API text is authoritative. Virtualized DOM snapshots can be
     // abbreviated (preview cards) even when message IDs match.

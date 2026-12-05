@@ -164,11 +164,22 @@ export default defineContentScript({
             new Date(),
             msg.action === 'download',
           );
-          phase({ kind: 'done' });
-          if (msg.action === 'download') saveBlob(out.archive ?? out.text, out.filename, msg.opts.format);
-          toast.done(out.filename);
+          const manualDownload = msg.action === 'download'
+            ? saveBlob(out.archive ?? out.text, out.filename, msg.opts.format)
+            : false;
+          if (manualDownload) {
+            // The archive was generated, but Android has not saved it yet.
+            // A real, user-tappable link is now shown on the source page.
+            phase({ kind: 'ready', filename: out.filename });
+            toast.close();
+          } else {
+            phase({ kind: 'done' });
+            toast.done(out.filename);
+          }
           return {
             ok: true,
+            ...(manualDownload && { manualDownload: true }),
+            ...(out.doc.warnings.length && { warnings: out.doc.warnings }),
             cacheStats: out.doc.cacheStats,
             site: out.doc.site,
             title: out.doc.title,

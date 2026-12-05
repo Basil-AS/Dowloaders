@@ -126,7 +126,10 @@ describe('complete ChatGPT current-branch archive',()=>{
     expect(out.items.filter(x=>!x.branch)).toHaveLength(80);
     expect(out.meta).toContainEqual(['Источник','Current conversation']);
     expect(out.warnings).toEqual([]);
-    expect(calls).toEqual(['https://chatgpt.com/backend-api/conversation/12345678']);
+    expect(calls).toEqual([
+      'https://chatgpt.com/backend-api/conversations/12345678?num_turns=100',
+      'https://chatgpt.com/backend-api/conversation/12345678',
+    ]);
     expect(formatDoc(out,opts)).toContain('const n=79');
   });
 });

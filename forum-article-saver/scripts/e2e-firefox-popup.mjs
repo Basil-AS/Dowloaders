@@ -80,13 +80,68 @@ try {
   await themed.evaluate(() => delete document.documentElement.dataset.theme);
   assert.equal(await color(),light,'auto mode must resume following system mode');
   await themed.close();
+  // Android is a full-page add-on surface, not a 380px toolbar panel. Test
+  // narrow portrait, large-font and landscape viewports in real Gecko layout.
+  for (const width of [280,320,360,393,600,800]) {
+    const mobile = await browser.newPage({ viewport: { width, height: 760 }, hasTouch: true });
+    await mobile.setContent('<!doctype html><html data-mobile="true"><body class="popup-page"><div id="app">' +
+      '<main class="popup"><header class="head"><div class="head-top">' +
+      '<div class="where"><b>ChatGPT</b><span>conversation</span></div>' +
+      '<div class="head-actions"><button class="icon-btn">Theme</button><button class="icon-btn">Settings</button></div>' +
+      '</div></header><section class="controls"><div class="row"><span class="lbl">Формат</span>' +
+      '<div class="seg grow"><label><input type="radio">TXT</label><label><input type="radio">Markdown</label>' +
+      '<label><input type="radio">JSON</label><label><input type="radio">HTML</label></div></div>' +
+      '<div class="row"><label for="options">Category</label><select class="field" id="options"><option>Categories</option></select></div>' +
+      '<div class="actions"><button class="btn primary">Скачать</button><button class="btn">Копировать</button></div></section>' +
+      '<section class="mobile-ready"><button class="btn primary">Открыть файл на странице</button></section>' +
+      '<section class="recent"><a href="#">Saved article</a></section></main></div></body></html>');
+    await mobile.addStyleTag({content:css});
+    const result = await mobile.evaluate(() => {
+      const row = document.querySelector('.controls > .row');
+      const segments = [...document.querySelectorAll('.seg label')];
+      const rect = document.body.getBoundingClientRect();
+      return {
+        vw:window.innerWidth, body:rect.width,
+        scroll:document.documentElement.scrollWidth,
+        row:row.getBoundingClientRect().width,
+        segments:segments.map(x=>x.getBoundingClientRect().width),
+        minButton:Math.min(...[...document.querySelectorAll('button')].map(x=>x.getBoundingClientRect().height)),
+      };
+    });
+    assert.equal(result.body,width,'Android body should fill actual viewport width');
+    assert.ok(result.scroll<=width+1, 'Android popup must not overflow horizontally: '+JSON.stringify(result));
+    assert.ok(result.segments.every(x=>x>=40),'mobile format choices must be usable');
+    assert.ok(result.minButton>=44,'all tap targets must be at least 44px tall');
+    await mobile.close();
+  }
+  const mobileOptions=await browser.newPage({viewport:{width:320,height:760},hasTouch:true});
+  await mobileOptions.setContent('<!doctype html><html data-mobile="true"><body><div id="app"><main class="opt">' +
+    '<header class="opt-head"><h1>Настройки</h1></header><nav><a href="#a">Оформление</a><a href="#b">Экспорт</a>' +
+    '<a href="#c">GitHub</a><a href="#d">Кэш</a></nav><div><section id="a"><h2>Оформление</h2>' +
+    '<div class="setting"><label class="label">Тема</label><div class="ctl">' +
+    '<div class="seg"><label><input type="radio">Как в браузере</label>' +
+    '<label><input type="radio">Светлая</label><label><input type="radio">Тёмная</label></div>' +
+    '</div></div><div class="setting stack"><label class="label">Шаблон имени</label>' +
+    '<div class="ctl"><input class="field wide" value="Filename"></div></div>' +
+    '</section></div></main></div></body></html>');
+  await mobileOptions.addStyleTag({content:css});
+  const optWidth=await mobileOptions.evaluate(()=>({
+    body:document.body.getBoundingClientRect().width,
+    scroll:document.documentElement.scrollWidth,
+    menu:document.querySelector('.opt nav').scrollWidth,
+    field:document.querySelector('.opt .field').getBoundingClientRect().width,
+  }));
+  assert.equal(optWidth.body,320);
+  assert.ok(optWidth.scroll<=321,'Android options must not overflow: '+JSON.stringify(optWidth));
+  assert.ok(optWidth.field>200,'mobile settings input must fill the available width');
+  await mobileOptions.close();
   // The shared stylesheet must not impose toolbar width on settings page.
   const options = await browser.newPage({ viewport: { width: 900, height: 700 } });
   await options.setContent('<!doctype html><html><body><div id="app"><main class="opt">Settings</main></div></body></html>');
   await options.addStyleTag({ content: css });
   assert.equal(await options.evaluate(() => document.body.getBoundingClientRect().width), 900);
   await options.close();
-  console.log('✓ Firefox popup: stable 380px body before and after Preact, no 100vw collapse, one scrollbar, live auto/light/dark modes, options unaffected');
+  console.log('✓ Firefox popup: stable 380px body before and after Preact, no 100vw collapse, one scrollbar, live themes, 280–800px Android layout and touch targets, options unaffected');
 } finally {
   await browser.close();
 }

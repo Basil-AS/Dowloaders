@@ -1,4 +1,4 @@
-# Forum & Article Saver · 3.12.0
+# Forum & Article Saver · 3.13.0
 
 Расширение Manifest V3 для сохранения статей, форумных тем, комментариев и страниц GitHub в **TXT, Markdown и JSON**.
 
@@ -6,9 +6,9 @@
 
 ## Скачать готовые архивы
 
-- [Chrome / Chromium / Orion (попробовать первым)](https://github.com/Basil-AS/Dowloaders/releases/download/fas-v3.12.0/forum-article-saver-3.12.0-chrome.zip)
-- [Firefox MV3](https://github.com/Basil-AS/Dowloaders/releases/download/fas-v3.12.0/forum-article-saver-3.12.0-firefox.zip)
-- [Исходники сборки для AMO](https://github.com/Basil-AS/Dowloaders/releases/download/fas-v3.12.0/forum-article-saver-3.12.0-sources.zip)
+- [Chrome / Chromium / Orion (попробовать первым)](https://github.com/Basil-AS/Dowloaders/releases/download/fas-v3.13.0/forum-article-saver-3.13.0-chrome.zip)
+- [Firefox MV3](https://github.com/Basil-AS/Dowloaders/releases/download/fas-v3.13.0/forum-article-saver-3.13.0-firefox.zip)
+- [Исходники сборки для AMO](https://github.com/Basil-AS/Dowloaders/releases/download/fas-v3.13.0/forum-article-saver-3.13.0-sources.zip)
 
 Обычный Chrome устанавливает ZIP после распаковки через `chrome://extensions` → режим разработчика → «Загрузить распакованное». Firefox может загрузить ZIP как **временное расширение** через `about:debugging`; постоянная установка требует подписи AMO.
 
@@ -28,7 +28,7 @@ npm run zip
 python3 scripts/verify-release.py
 ```
 
-Результаты: `dist/forum-article-saver-3.12.0-{chrome,firefox,sources}.zip`. Для E2E тестов нужен Chromium (`npm run e2e`); инструкция для проверки ревьюерами: [BUILD.md](BUILD.md).
+Результаты: `dist/forum-article-saver-3.13.0-{chrome,firefox,sources}.zip`. Для E2E тестов нужен Chromium (`npm run e2e`); инструкция для проверки ревьюерами: [BUILD.md](BUILD.md).
 
 После успешных CI-проверок push в **main** GitHub Actions публикует три проверенных ZIP в [GitHub Releases](https://github.com/Basil-AS/Dowloaders/releases), без дублирования бинарных сборок в Git. Проверки PR публикуют только временные Actions artifacts и не изменяют `main`.
 
@@ -68,3 +68,11 @@ python3 scripts/verify-release.py
 Дайджест GitHub извлекает дерево и текстовые файлы, учитывает `.gitignore` и `.gitingestignore`, маски и лимит 12 МБ на один экспорт. Логика вдохновлена [Gitingest](https://github.com/coderamp-labs/gitingest) (MIT; [лицензия](third_party/gitingest.LICENSE)). Полная точность локального `git clone` и учёт всех возможностей git-wildmatch не гарантируются: обработка выполняется по GitHub API без клонирования.
 
 В popup кнопка настроек обозначена ползунками, тема переключается отдельно: **Авто → Светлая → Тёмная**. Автоматический режим подстраивается под `prefers-color-scheme` браузера/системы.
+
+## Firefox Android, ChatGPT и GitHub — версия 3.13.0
+
+На телефоне окно расширения адаптируется к экрану, позволяет выбрать открытую вкладку и готовит **ссылку для скачивания прямо на исходной странице**. Нажмите «Открыть файл на странице» и затем «Скачать». Если Android поддерживает передачу файлов в системное меню, доступна кнопка «Поделиться». Подготовка файла не означает, что браузер уже сохранил его.
+
+**ChatGPT:** используется современный эндпоинт открытого диалога с постраничной загрузкой (`num_turns=100` — размер страницы, не предел истории), затем старый формат `mapping` для совместимости. Если загрузка следующей страницы API прерывается, расширение **не создаёт обрезанный файл**. Если доступ к API полностью заблокирован, доступна резервная выгрузка DOM — она явно обозначена как потенциально неполная. Токены сессии никуда не сохраняются.
+
+**GitHub:** обрезанные API-деревья дочитываются по каталогам. Ошибки получения файлов больше не превращаются в успешную частичную выгрузку; нулевые и содержащие только пробелы файлы включаются, сохраняются завершающие переводы строк. Лимиты файлов и размера архива остаются; пропуски показываются в интерфейсе. Изменения подтверждаются CI, но реальные сайты, расширения и мобильные установки могут отличаться.
