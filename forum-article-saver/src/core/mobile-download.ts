@@ -55,13 +55,19 @@ export function showMobileDownload(
   // Android native share sheet keeps the original filename and offers "Files".
   // Only expose it when the browser confirms that this File is shareable.
   const share = doc.defaultView?.navigator as Navigator | undefined;
-  const file = new File([blob], filename, { type: blob.type || 'application/octet-stream' });
-  if (typeof share?.share === 'function' && typeof share.canShare === 'function' &&
-      share.canShare({ files: [file] })) {
+  let shareFile: File | undefined;
+  try {
+    if (typeof File !== 'undefined') {
+      const file = new File([blob], filename, { type: blob.type || 'application/octet-stream' });
+      if (typeof share?.share === 'function' && typeof share.canShare === 'function' &&
+          share.canShare({ files: [file] })) shareFile = file;
+    }
+  } catch { /* Older Android builds may throw on canShare; keep the link. */ }
+  if (shareFile) {
     const button = doc.createElement('button');
     button.type = 'button'; button.textContent = 'Поделиться';
     button.addEventListener('click', () => {
-      void share.share({ files: [file] }).catch(() => {
+      void share!.share({ files: [shareFile!] }).catch(() => {
         note.textContent = 'Не удалось поделиться файлом. Используйте «Скачать».';
       });
     });
