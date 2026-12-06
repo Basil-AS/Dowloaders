@@ -84,7 +84,7 @@ def main():
             state = latest.get("lastAsyncUploadState")
             if state not in ("UPLOAD_IN_PROGRESS", "IN_PROGRESS"):
                 break
-    if state not in ("SUCCESS", "UPLOAD_SUCCESS"):
+    if state not in ("SUCCEEDED",):
         raise RuntimeError(f"Upload did not complete successfully: {state}")
     published = request(BASE + ":publish", token, "POST", b'{"publishType":"DEFAULT_PUBLISH","blockOnWarnings":true}', "application/json")
     print("Submission accepted. Store state:", published.get("state", "unknown"))
