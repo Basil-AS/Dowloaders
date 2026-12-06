@@ -63,6 +63,10 @@ export function createOzonListingWatcher() {
         try {
           const result = scanOzonListing(document, new URL(location.href));
           const candidates: OzonListingCandidate[] = result.candidates.filter(c => !seen.has(c.sku)).slice(0, 24);
+          // Send an explicit heartbeat even when the page has no recognizable results.
+          // This distinguishes an empty/changed Ozon layout from a stalled extension.
+          await browser.runtime.sendMessage({ type: 'fas/ozon-listing-scan-status', sessionId, sourceUrl: initialUrl,
+            foundResults: result.foundResults, candidateCount: result.candidates.length }).catch(() => {});
           if (!candidates.length) return;
           const accepted = await browser.runtime.sendMessage({
             type: 'fas/ozon-listing-candidates', sessionId, sourceUrl: initialUrl, candidates,
