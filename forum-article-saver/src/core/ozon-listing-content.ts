@@ -47,6 +47,7 @@ export function createOzonListingWatcher() {
       stop();
       let stopped = false;
       let timer: ReturnType<typeof setTimeout> | undefined;
+      let retryTimer: ReturnType<typeof setInterval> | undefined;
       let scanning = false;
       const initialUrl = location.href;
       const seen = new Set<string>();
@@ -54,7 +55,7 @@ export function createOzonListingWatcher() {
         // The source tab may be behind the extension popup or another Ozon tab.
         // Discover only already-rendered results even when the tab is hidden.
         if (stopped || timer) return;
-        timer = setTimeout(() => { timer = undefined; void scan(); }, 900);
+        timer = setTimeout(() => { timer = undefined; void scan(); }, 300);
       };
       const scan = async () => {
         if (stopped || scanning) return;
@@ -63,14 +64,19 @@ export function createOzonListingWatcher() {
         try {
           const result = scanOzonListing(document, new URL(location.href));
           const candidates: OzonListingCandidate[] = result.candidates.filter(c => !seen.has(c.sku)).slice(0, 24);
+          // Send an explicit heartbeat even when the page has no recognizable results.
+          // This distinguishes an empty/changed Ozon layout from a stalled extension.
+          await browser.runtime.sendMessage({ type: 'fas/ozon-listing-scan-status', sessionId, sourceUrl: initialUrl,
+            foundResults: result.foundResults, candidateCount: result.candidates.length }).catch(() => {});
           if (!candidates.length) return;
           const accepted = await browser.runtime.sendMessage({
             type: 'fas/ozon-listing-candidates', sessionId, sourceUrl: initialUrl, candidates,
-          }) as { ok?: boolean } | undefined;
+          }) as { ok?: boolean; acceptedSkus?: string[] } | undefined;
           if (!accepted?.ok) { stop(); return; }
           // The background deduplicates by session/SKU; do not resend while the
           // main page mutates or the user scrolls inside the same listing.
-          candidates.forEach(c => seen.add(c.sku));
+          const acceptedSkus = new Set(accepted.acceptedSkus ?? []);
+          candidates.forEach(c => { if (acceptedSkus.has(c.sku)) seen.add(c.sku); });
         } catch { /* The browser may suspend the service worker; later mutations retry. */ }
         finally { scanning = false; }
       };
@@ -83,11 +89,15 @@ export function createOzonListingWatcher() {
       };
       browser.storage.onChanged.addListener(changed);
       document.addEventListener('visibilitychange', schedule);
+      // Retry rejected batches when the bounded background queue has drained,
+      // even if Ozon did not mutate the DOM or the user stopped scrolling.
+      retryTimer = setInterval(schedule, 2500);
       // Search results can append more cards only after a scroll.
       window.addEventListener('scroll', schedule, { passive: true });
       stop = () => {
         stopped = true;
         if (timer) clearTimeout(timer);
+        if (retryTimer) clearInterval(retryTimer);
         observer.disconnect();
         browser.storage.onChanged.removeListener(changed);
         document.removeEventListener('visibilitychange', schedule);

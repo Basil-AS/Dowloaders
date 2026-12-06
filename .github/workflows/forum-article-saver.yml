@@ -88,5 +88,5 @@ jobs:
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
             --title "Forum & Article Saver ${VERSION}" \
-            --notes "3.13.0: Complete ChatGPT conversations through modern plural backend API with cursor pagination and safe legacy fallback; fix incomplete GitHub exports using full tree recovery, preserved empty files and fail-closed fetches. Firefox Android: responsive popup and settings, explicit source-tab selection, manual download/share handoff, clipboard retry, touch layout tests. Browser updates via AMO require Mozilla approval." \
+            --notes "3.13.1: Fix Ozon filtered category capture for tileGridDesktop, retain safe numeric filter facets, live listing progress with queue/discovery/error counts and manual rescan, prevent lost batches under backpressure. Browser updates via AMO require Mozilla approval." \
             --latest

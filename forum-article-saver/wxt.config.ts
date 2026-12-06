@@ -26,7 +26,7 @@ export default defineConfig({
   manifest: {
     name: 'Forum & Article Saver',
     description: 'Экспорт статей, форумов, GitHub, ChatGPT и товаров Ozon в TXT, Markdown, JSON и HTML. Запись товаров и ZIP с ресурсами.',
-    version: '3.13.0',
+    version: '3.13.1',
     // Только activeTab: расширение трогает страницу лишь по клику / хоткею / из меню.
     permissions: ['activeTab', 'scripting', 'storage', 'contextMenus', 'clipboardWrite'],
     // Нужно только для режима «все вкладки» (запрашивается по кнопке).
