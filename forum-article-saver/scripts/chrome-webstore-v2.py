@@ -45,9 +45,11 @@ def package_version(filename):
 def decide(status, version):
     published = versions(status, "publishedItemRevisionStatus")
     submitted = versions(status, "submittedItemRevisionStatus")
-    if version in published or version in submitted:
+    submission_state = (status.get("submittedItemRevisionStatus") or {}).get("state")
+    pending = submission_state in ("PENDING_REVIEW", "STAGED")
+    if version in published or (pending and version in submitted):
         return "skip"
-    if submitted and any(x != version for x in submitted):
+    if pending and submitted and any(x != version for x in submitted):
         raise RuntimeError("Another version is already submitted; resolve it in the dashboard")
     if published and tuple(map(int, version.split("."))) <= max(tuple(map(int, v.split("."))) for v in published):
         raise RuntimeError("Version is not newer than the published Chrome version")
