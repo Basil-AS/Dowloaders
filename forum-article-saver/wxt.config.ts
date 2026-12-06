@@ -1,11 +1,12 @@
 import { defineConfig } from 'wxt';
 import preact from '@preact/preset-vite';
+import { hardenedVendorDom } from './scripts/harden-vendor-dom.mjs';
 
 export default defineConfig({
   zip: { excludeSources: ['releases/**', 'PLAN-*.md'] },
   srcDir: 'src',
   outDir: 'dist',
-  vite: () => ({ plugins: [preact()] }),
+  vite: () => ({ plugins: [preact(), hardenedVendorDom()] }),
   hooks: {
     // runtime-скрипт тянет за собой host_permissions из matches (<all_urls>) — убираем: к страницам доступ только через activeTab.
     // Остаётся доступ к GitHub API и сырым файлам: запросы идут только через фон и только на эти два хоста.
@@ -26,7 +27,7 @@ export default defineConfig({
   manifest: {
     name: 'Forum & Article Saver',
     description: 'Экспорт статей, форумов, GitHub, ChatGPT и товаров Ozon в TXT, Markdown, JSON и HTML. Запись товаров и ZIP с ресурсами.',
-    version: '3.13.1',
+    version: '3.13.2',
     // Только activeTab: расширение трогает страницу лишь по клику / хоткею / из меню.
     permissions: ['activeTab', 'scripting', 'storage', 'contextMenus', 'clipboardWrite'],
     // Нужно только для режима «все вкладки» (запрашивается по кнопке).

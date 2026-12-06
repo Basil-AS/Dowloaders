@@ -63,6 +63,15 @@ describe('Ozon product extraction', () => {
     const p = parseOzonProduct(doc,url)!;
     expect(p.cardPrice).toBe(104245); expect(p.cardPriceLabel).toBe('С банками'); expect(p.price).toBe(109376);
   });
+  it('treats rich Ozon descriptions as inert text and excludes markup', () => {
+    const {doc,url,state} = fixture();
+    state('webDescription', {description:'<p>First <strong>bold</strong></p><script>window.injected = true</script><p>Second</p><iframe src="https://evil.example/"></iframe>'});
+    const p = parseOzonProduct(doc,url)!;
+    expect(p.description).toContain('First bold');
+    expect(p.description).toContain('Second');
+    expect(p.description).not.toContain('window.injected');
+    expect(p.description).not.toContain('iframe');
+  });
   it('does not infer card price from schema.org standard offer', () => {
     const {doc,url} = fixture();
     doc.querySelector('[id^="state-webPrice-"]')?.remove();

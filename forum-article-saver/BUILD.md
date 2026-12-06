@@ -11,8 +11,11 @@ npm run zip           # (опционально) dist/forum-article-saver-<ве�
 
 Инструменты сборки: WXT (Vite), TypeScript, Preact. Код минифицируется стандартным Vite/esbuild.
 Сторонний код в сборке: `preact` (интерфейс) и `@mozilla/readability` (выделение основного текста страницы;
-версии зафиксированы в `package-lock.json`). Предупреждения «Unsafe assignment to innerHTML» относятся
-к внутренностям этих двух библиотек; в коде самого расширения `innerHTML` не используется.
+версии зафиксированы в `package-lock.json`). HTML-операции в Readability заменены на разбор
+в изолированном DOMParser; неиспользуемый канал Preact `dangerouslySetInnerHTML` отключён
+на этапе сборки. Обработка HTML описаний товаров тоже использует изолированный DOMParser.
+Логика преобразования зафиксирована в `scripts/harden-vendor-dom.mjs`, а Mozilla lint
+запускается в CI. После обновления библиотек необходимы повторные браузерные тесты и проверка AMO.
 
 Проверка: `npm run typecheck && npm test` (юнит-тесты), `npm run e2e` (нужен Chromium).
 
