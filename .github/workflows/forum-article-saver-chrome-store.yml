@@ -57,6 +57,7 @@ jobs:
       - name: Validate, build and package Chrome extension
         if: steps.version.outputs.release == 'true'
         run: |
+          python3 -m unittest -v scripts/test_chrome_webstore_v2.py
           npm ci
           npm audit --omit=dev --audit-level=high
           npm run typecheck
