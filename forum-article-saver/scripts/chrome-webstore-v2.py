@@ -58,15 +58,36 @@ def decide(status, version):
     return "upload"
 
 
+def get_token():
+    """Use a signed OAuth JWT from the JSON key, without IAM token impersonation."""
+    token = os.environ.get("CHROME_WEBSTORE_ACCESS_TOKEN")
+    if token:
+        return token
+    raw = os.environ.get("CHROME_WEBSTORE_SERVICE_ACCOUNT_JSON")
+    if not raw:
+        raise RuntimeError("Missing Chrome Web Store service-account credentials")
+    try:
+        from google.oauth2 import service_account
+        from google.auth.transport.requests import Request
+        info = json.loads(raw)
+        credentials = service_account.Credentials.from_service_account_info(
+            info, scopes=["https://www.googleapis.com/auth/chromewebstore"]
+        )
+        credentials.refresh(Request())
+    except (ValueError, KeyError, TypeError) as error:
+        raise RuntimeError("Service account JSON is invalid") from None
+    if not credentials.token:
+        raise RuntimeError("Google did not issue an OAuth access token")
+    return credentials.token
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--file", required=True)
     parser.add_argument("--mode", choices=["check", "submit"], default="check")
     args = parser.parse_args()
     version = package_version(args.file)
-    token = os.environ.get("CHROME_WEBSTORE_ACCESS_TOKEN")
-    if not token:
-        raise RuntimeError("Missing Chrome Web Store access token")
+    token = get_token()
     before = request(BASE + ":fetchStatus", token)
     decision = decide(before, version)
     print(f"Chrome Web Store: package {version}; action {decision}")
