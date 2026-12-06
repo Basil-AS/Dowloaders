@@ -11,7 +11,7 @@ spec.loader.exec_module(module)
 def status(published="3.9.2", submitted=None, taken_down=False):
     return {
         "publishedItemRevisionStatus": {"distributionChannels": [{"crxVersion": published}]},
-        "submittedItemRevisionStatus": {"distributionChannels": [{"crxVersion": submitted}]} if submitted else {},
+        "submittedItemRevisionStatus": {"state": "PENDING_REVIEW", "distributionChannels": [{"crxVersion": submitted}]} if submitted else {},
         "takenDown": taken_down,
     }
 
@@ -22,6 +22,11 @@ class ChromeStoreReleaseTests(unittest.TestCase):
 
     def test_skip_already_submitted(self):
         self.assertEqual(module.decide(status(submitted="3.13.1"), "3.13.1"), "skip")
+
+    def test_ignore_historical_cancelled_submission(self):
+        data = status(submitted="3.8.0")
+        data["submittedItemRevisionStatus"]["state"] = "CANCELLED"
+        self.assertEqual(module.decide(data, "3.13.1"), "upload")
 
     def test_submit_newer_version(self):
         self.assertEqual(module.decide(status(), "3.13.1"), "upload")
