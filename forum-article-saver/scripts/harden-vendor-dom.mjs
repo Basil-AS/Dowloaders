@@ -42,7 +42,7 @@ export function hardenedVendorDom() {
       // still includes its unused raw-HTML branch; remove that branch safely.
       for (const chunk of Object.values(bundle)) {
         if (chunk.type !== 'chunk' || !chunk.code.includes('dangerouslySetInnerHTML')) continue;
-        const dangerousAssignment = /([A-Za-z_$][\\w$]*)\\.innerHTML\\s*=\\s*([A-Za-z_$][\\w$]*)\\.__html/g;
+        const dangerousAssignment = /([A-Za-z_$][\w$]*)\.innerHTML\s*=\s*([A-Za-z_$][\w$]*)\.__html/g;
         const updated = chunk.code.replace(dangerousAssignment, "(function(){throw new Error('Raw HTML rendering is disabled')})()");
         if (updated === chunk.code && chunk.code.includes('.__html')) {
           throw new Error('Unknown Preact raw-HTML assignment in ' + chunk.fileName);
