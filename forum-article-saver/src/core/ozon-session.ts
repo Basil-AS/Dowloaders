@@ -252,13 +252,18 @@ export function installOzonRecording(refreshBadge: (tabId?: number) => Promise<v
         if (!tab?.url || safeOzonListingUrl(tab.url) !== source) return { ok: false };
         const queued = new Set(pendingListings.map(x => x.sessionId + ':' + x.sku));
         const recorded = new Set(s.products.map(p => p.sku));
+        const acceptedSkus: string[] = [];
         for (const c of m.candidates!.slice(0, MAX_BATCH)) {
           if (pendingListings.length >= MAX_PENDING || seenListings.size >= MAX_LISTING_REQUESTS) break;
           if (!c || !Number.isSafeInteger(c.position) || c.position < 1 || c.position > 10000) continue;
           if (typeof c.sku !== 'string' || typeof c.url !== 'string' || ozonSku(c.url) !== c.sku || new URL(c.url).origin !== new URL(source).origin) continue;
           const key = s.id + ':' + c.sku;
-          if (seenListings.has(key) || queued.has(key) || recorded.has(c.sku)) continue;
+          if (seenListings.has(key) || queued.has(key) || recorded.has(c.sku)) {
+            acceptedSkus.push(c.sku);
+            continue;
+          }
           seenListings.add(key);
+          acceptedSkus.push(c.sku);
           pendingListings.push({ sessionId: s.id, tabId, sku: c.sku, url: c.url, listingType: kind, listingUrl: source, position: c.position });
           queued.add(key);
         }
@@ -268,7 +273,7 @@ export function installOzonRecording(refreshBadge: (tabId?: number) => Promise<v
           drainingJob = task;
           void task.finally(() => { if (drainingJob === task) drainingJob = null; }).catch(() => {});
         }
-        return { ok: true };
+        return { ok: true, acceptedSkus };
       })().then(reply, e => reply({ ok: false, error: String(e) }));
       return true;
     }
