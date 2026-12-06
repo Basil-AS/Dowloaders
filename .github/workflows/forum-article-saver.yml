@@ -90,5 +90,5 @@ jobs:
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
             --title "Forum & Article Saver ${VERSION}" \
-            --notes "3.13.1: Fix Ozon filtered category capture for tileGridDesktop, retain safe numeric filter facets, live listing progress with queue/discovery/error counts and manual rescan, prevent lost batches under backpressure. Browser updates via AMO require Mozilla approval." \
+            --notes "3.13.2: Harden Ozon HTML parsing, switch Readability HTML reparsing to inert DOM, disable unused raw-HTML rendering in Preact, and require zero AMO validation warnings. Ozon listing capture and live progress retained. Browser updates require store approval." \
             --latest
