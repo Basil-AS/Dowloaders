@@ -73,7 +73,7 @@ export function OzonPanel({ tabId, lang, format, onFormat }: Props) {
     setStatus(manual ? l('Файл готов. Нажмите «Скачать» ниже.', 'File ready. Tap Download below.')
       : l('Экспорт запущен; запись сохранена локально', 'Export started; recording retained locally'));
   };
-  const run = async (type: 'fas/ozon-start' | 'fas/ozon-stop' | 'fas/ozon-add' | 'fas/ozon-clear' | 'fas/ozon-listing-mode', replace = false, enabled = wantListing) => {
+  const run = async (type: 'fas/ozon-start' | 'fas/ozon-stop' | 'fas/ozon-add' | 'fas/ozon-clear' | 'fas/ozon-listing-mode' | 'fas/ozon-listing-rescan', replace = false, enabled = wantListing) => {
     setBusy(true); setStatus('');
     try {
       const r = await browser.runtime.sendMessage({ type, tabId: typeof tabId === 'number' ? tabId : undefined, replace, enabled }) as { session?: OzonSession | null; error?: string };
@@ -155,9 +155,26 @@ export function OzonPanel({ tabId, lang, format, onFormat }: Props) {
           if (session?.active) void run('fas/ozon-listing-mode', false, enabled);
         }}/><i /></span>
     </div>
-    {!!session?.active && !!session.listingEnabled && !!session.listingStats?.attempted && (
-      <p class="muted small num">{l('Выдача', 'Listing')}: {session.listingStats.added} {l('сохранено', 'saved')} · {session.listingStats.attempted}/120 {l('запросов', 'requests')}{session.listingStats.failed ? ' · ' + session.listingStats.failed + ' ' + l('ошибок', 'failed') : ''}</p>
-    )}
+    {!!session?.active && <div class="ozon-summary" role="status" aria-live="polite">
+      <p class="small"><strong>{!session.listingEnabled
+        ? l('Запись активна · сбор выдачи выключен', 'Recording · listing collection off')
+        : session.listingStats?.phase === 'collecting' ? l('● Собираем товары', '● Collecting products')
+        : session.listingStats?.phase === 'scanning' ? l('◌ Ищем товары на странице', '◌ Scanning current listing')
+        : session.listingStats?.phase === 'limit' ? l('Лимит запросов исчерпан', 'Request limit reached')
+        : l('● Ожидаем новые товары при прокрутке', '● Waiting for new products on scroll')}</strong></p>
+      <p class="muted small num">{l('Сохранено', 'Saved')}: <strong>{session.products.length}</strong>
+        {' · '}{l('Обнаружено', 'Discovered')}: {session.listingStats?.discovered ?? 0}
+        {' · '}{l('В очереди', 'Queued')}: {session.listingStats?.queued ?? 0}</p>
+      <p class="muted small num">{l('Запросы', 'Requests')}: {session.listingStats?.attempted ?? 0}/120
+        {' · '}{l('Ошибки', 'Errors')}: {session.listingStats?.failed ?? 0}</p>
+      {!!listingPage && !!session.listingEnabled && <div class="actions">
+        <button class="btn" type="button" disabled={busy} onClick={() => void run('fas/ozon-listing-rescan')}>
+          {l('Повторно проверить страницу', 'Scan page again')}
+        </button>
+      </div>}
+      {!!listingPage && !!session.listingEnabled && (session.listingStats?.discovered ?? 0) === 0 &&
+        <p class="muted small">{l('Если счётчик равен нулю, прокрутите страницу с товарами. Проверьте разрешение доступа к Ozon.', 'If zero, scroll the product listing and check Ozon access permission.')}</p>}
+    </div>}
     <div class="row"><label for="ozon-format">{l('Формат', 'Format')}</label><select id="ozon-format" class="field" value={format} onChange={e => onFormat(e.currentTarget.value === 'json' ? 'json' : 'md')}><option value="md">Markdown</option><option value="json">JSON</option></select></div>
     {session?.active ? <>
       <div class="actions"><button class="btn primary" disabled={busy} onClick={() => void run('fas/ozon-stop')}>{l('Стоп и скачать', 'Stop & download')}</button>{product && <button class="btn" disabled={busy} onClick={() => void run('fas/ozon-add')}>{l('Обновить товар', 'Refresh product')}</button>}</div>
@@ -170,6 +187,6 @@ export function OzonPanel({ tabId, lang, format, onFormat }: Props) {
       },e=>setStatus(String((e as Error).message ?? e)));
     }}>{l('Копировать готовый текст','Copy prepared text')}</button>}
     {session?.lastError && <p class="warn small">{session.lastError}</p>}
-    {status && <p class="muted small" role="status">{status}</p>}
+    {status && <p class="muted small" role="status" aria-live="polite">{status}</p>}
   </section>;
 }
