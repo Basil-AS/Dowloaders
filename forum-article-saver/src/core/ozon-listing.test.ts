@@ -77,6 +77,23 @@ describe('Ozon targeted listing detection', () => {
     expect(scanOzonListing(d,new URL('https://www.ozon.ru/')).candidates).toEqual([]);
     expect(scanOzonListing(doc('<a href="/product/x-5555/">suggestion</a>'),new URL('https://www.ozon.ru/search/')).foundResults).toBe(false);
   });
+  it('finds category products inside the tileGridDesktop widget seen in the December 2026 HAR', () => {
+    const listing = doc(`<nav><a href="/product/other-1111/">navigation</a></nav>
+      <div data-widget="tileGridDesktop">
+        <a href="/product/tsifrovoe-pianino-roland-fp-30x-bk-1761844433/?at=tracking">Roland</a>
+        <a href="/product/tsifrovoe-pianino-roland-fp-30x-bk-1761844433/">duplicate</a>
+        <section data-widget="recommendations"><a href="/product/unrelated-2222/">recommendation</a></section>
+        <a href="/product/digital-piano-3333/">Another piano</a>
+      </div>`);
+    const result = scanOzonListing(listing, new URL('https://www.ozon.ru/category/tsifrovoe-fortepiano-13923/?currency_price=70000.000%3B120000.000&keyssize=59466&keysweight=59463'));
+    expect(result.foundResults).toBe(true);
+    expect(result.candidates.map(c => c.sku)).toEqual(['1761844433', '3333']);
+    expect(result.candidates[0]!.url).toBe('https://www.ozon.ru/product/tsifrovoe-pianino-roland-fp-30x-bk-1761844433/');
+  });
+  it('retains numeric Ozon category facets but excludes sensitive or tracking parameters', () => {
+    const source = 'https://www.ozon.ru/category/tsifrovoe-fortepiano-13923/?currency_price=70000.000%3B120000.000&keyssize=59466&keysweight=59463&token=secret&address=private';
+    expect(safeOzonListingUrl(source)).toBe('https://www.ozon.ru/category/tsifrovoe-fortepiano-13923/?currency_price=70000.000%3B120000.000&keyssize=59466&keysweight=59463');
+  });
   it('discovers later virtual-scroll rows beyond the first 24, within a hard scan cap', () => {
     const links = Array.from({ length: 40 }, (_, i) =>
       '<a href="/product/iron-' + (10000+i) + '/">Item ' + i + '</a>').join('');
