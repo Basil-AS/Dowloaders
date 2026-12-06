@@ -77,20 +77,13 @@ jobs:
             echo 'ready=false' >> "$GITHUB_OUTPUT"
             echo 'Chrome Web Store upload skipped: add CHROME_WEBSTORE_SERVICE_ACCOUNT_JSON to GitHub Actions secrets.' >> "$GITHUB_STEP_SUMMARY"
           fi
-      - name: Obtain short-lived Google service account token
+      - name: Install Google OAuth service-account client
         if: steps.credentials.outputs.ready == 'true'
-        id: google
-        uses: google-github-actions/auth@v3
-        with:
-          credentials_json: ${{ secrets.CHROME_WEBSTORE_SERVICE_ACCOUNT_JSON }}
-          token_format: access_token
-          access_token_scopes: https://www.googleapis.com/auth/chromewebstore
-          create_credentials_file: false
-          export_environment_variables: false
+        run: python3 -m pip install --disable-pip-version-check 'google-auth[requests]>=2.0,<3.0'
       - name: Check existing version and submit only when authorized
         if: steps.credentials.outputs.ready == 'true'
         env:
-          CHROME_WEBSTORE_ACCESS_TOKEN: ${{ steps.google.outputs.access_token }}
+          CHROME_WEBSTORE_SERVICE_ACCOUNT_JSON: ${{ secrets.CHROME_WEBSTORE_SERVICE_ACCOUNT_JSON }}
           VERSION: ${{ steps.version.outputs.version }}
           EVENT: ${{ github.event_name }}
           PUBLISH_MANUALLY: ${{ inputs.publish }}
