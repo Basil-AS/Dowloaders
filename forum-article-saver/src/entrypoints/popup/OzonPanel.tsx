@@ -2,6 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { browser } from 'wxt/browser';
 import { OZON_ORIGINS, formatOzonProducts, missingFields, type OzonFormat, type OzonProduct } from '../../core/ozon';
 import { getOzonSession, type OzonSession } from '../../core/ozon-session';
+import { OzonBackgroundUnavailable, sendOzonControl } from '../../core/ozon-background';
 import { ozonListingType, type OzonListingType } from '../../core/ozon-listing';
 import { readOzonTab, revealOzonDetails } from '../../core/pipeline';
 import { saveBlob } from '../../core/run';
@@ -22,6 +23,7 @@ export function OzonPanel({ tabId, lang, format, onFormat }: Props) {
   const [product, setProduct] = useState<OzonProduct | null | undefined>(undefined);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('');
+  const [backgroundUnavailable, setBackgroundUnavailable] = useState(false);
   const [retryCopy, setRetryCopy] = useState<string | null>(null);
   const mobile = isFirefoxAndroid(navigator.userAgent);
   const [listingPage, setListingPage] = useState<OzonListingType | null>(null);
@@ -74,14 +76,32 @@ export function OzonPanel({ tabId, lang, format, onFormat }: Props) {
       : l('Экспорт запущен; запись сохранена локально', 'Export started; recording retained locally'));
   };
   const run = async (type: 'fas/ozon-start' | 'fas/ozon-stop' | 'fas/ozon-add' | 'fas/ozon-clear' | 'fas/ozon-listing-mode' | 'fas/ozon-listing-rescan', replace = false, enabled = wantListing) => {
-    setBusy(true); setStatus('');
+    setBusy(true); setStatus(''); setBackgroundUnavailable(false);
     try {
-      const r = await browser.runtime.sendMessage({ type, tabId: typeof tabId === 'number' ? tabId : undefined, replace, enabled }) as { session?: OzonSession | null; error?: string };
-      if (r?.error || !r) throw new Error(r?.error ?? 'Background unavailable');
-      const s = r.session ?? null; setSession(s);
-      if (type === 'fas/ozon-stop' && s) exportSession(s);
-    } catch (e) { setStatus((e as Error).message); }
-    finally { setBusy(false); }
+      const r = await sendOzonControl(
+        { sendMessage: msg => browser.runtime.sendMessage(msg) },
+        { type, tabId: typeof tabId === 'number' ? tabId : undefined, replace, enabled },
+      ) as { session?: OzonSession | null; error?: string };
+      if (r.error) throw new Error(r.error);
+      const next = r.session ?? null;
+      setSession(next);
+      if (type === 'fas/ozon-stop' && next) exportSession(next);
+    } catch (e) {
+      // The command might have succeeded before Firefox lost the reply.
+      // Re-read local state; never automatically run start/stop twice.
+      if (e instanceof OzonBackgroundUnavailable) {
+        setBackgroundUnavailable(true);
+        const latest = await getOzonSession().catch(() => null);
+        setSession(latest);
+        setStatus(latest?.active && type === 'fas/ozon-start'
+          ? l('Запись активна. Переподключение к обработчику не удалось; попробуйте открыть расширение снова.',
+              'Recording is active. The background connection was lost; reopen the extension.')
+          : l('Фоновый обработчик расширения недоступен. Перезапустите расширение и откройте страницу Ozon снова.',
+              'Extension background is unavailable. Restart the extension and reopen the Ozon page.'));
+      } else {
+        setStatus((e as Error).message ?? String(e));
+      }
+    } finally { setBusy(false); }
   };
   const start = async () => {
     const replace = !!session?.products.length;
@@ -189,5 +209,9 @@ export function OzonPanel({ tabId, lang, format, onFormat }: Props) {
     }}>{l('Копировать готовый текст','Copy prepared text')}</button>}
     {session?.lastError && <p class="warn small">{session.lastError}</p>}
     {status && <p class="muted small" role="status" aria-live="polite">{status}</p>}
+    {backgroundUnavailable && <button class="btn" type="button" disabled={busy}
+      onClick={() => browser.runtime.reload()}>
+      {l('Перезапустить расширение', 'Restart extension')}
+    </button>}
   </section>;
 }

@@ -217,6 +217,10 @@ export function installOzonRecording(refreshBadge: (tabId?: number) => Promise<v
       replace?: boolean; enabled?: boolean; sourceUrl?: string;
       candidates?: OzonListingCandidate[]; foundResults?: boolean; candidateCount?: number;
     };
+    if (m.type === 'fas/ozon-health') {
+      reply(true);
+      return;
+    }
     if (m.type === 'fas/ozon-observed') {
       const product = m.product;
       if (!m.sessionId || !product || sender.frameId !== 0 || !sender.tab || ozonSku(sender.url) !== product.sku || ozonSku(product.url) !== product.sku) {
