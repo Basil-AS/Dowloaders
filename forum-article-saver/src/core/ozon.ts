@@ -124,10 +124,11 @@ function readable(doc: Document, value: unknown): string | null {
   const s = str(value);
   if (!s) return null;
   if (!/<[a-z][\s\S]*>/i.test(s)) return s;
-  const el = doc.createElement('template'); el.innerHTML = s;
-  el.content.querySelectorAll('script,style,iframe').forEach(n => n.remove());
-  el.content.querySelectorAll('br,p,li,div').forEach(n => n.append('\n'));
-  return str(el.content.textContent);
+  // Parse as an inert document. Never assign remote product description markup to innerHTML.
+  const parsed = new DOMParser().parseFromString(s, 'text/html');
+  parsed.body.querySelectorAll('script,style,iframe').forEach(n => n.remove());
+  parsed.body.querySelectorAll('br,p,li,div').forEach(n => n.append('\n'));
+  return str(parsed.body.textContent);
 }
 function headingSection(doc: Document, labels: RegExp): string | null {
   const roots = doc.querySelectorAll('[id^="section-description"], [data-widget="webDescription"], [data-widget="webProductDescription"], [data-widget="webCharacteristics"], [data-widget="webProductCharacteristics"]');
