@@ -300,7 +300,7 @@ export function installOzonRecording(refreshBadge: (tabId?: number) => Promise<v
           if (m.enabled && (s.listingStats?.attempted ?? 0) >= MAX_LISTING_REQUESTS) throw new Error('Listing request limit reached for this recording');
           await write({ ...s, listingEnabled: !!m.enabled, listingStats: { attempted: 0, added: 0, failed: 0, ...s.listingStats, phase: m.enabled ? 'scanning' : 'paused', queued: m.enabled ? pendingListings.length : 0 } });
         });
-        if (m.enabled) { await capture(m.tabId, true); await scanOpenListings(); }
+        if (m.enabled) { consecutiveFailures = 0; await capture(m.tabId, true); await scanOpenListings(); }
         else {
           pendingListings.length = 0;
           watchedListings.clear();
@@ -311,6 +311,9 @@ export function installOzonRecording(refreshBadge: (tabId?: number) => Promise<v
         const s = await getOzonSession();
         if (!s?.active || !s.listingEnabled) throw new Error('Enable listing collection first');
         watchedListings.clear();
+        // Retry failed discoveries as well; persisted products are still deduplicated.
+        seenListings.clear();
+        consecutiveFailures = 0;
         await updateListingProgress(s.id, { phase: 'scanning' });
         await capture(m.tabId, true);
       } else if (m.type === 'fas/ozon-clear') {
