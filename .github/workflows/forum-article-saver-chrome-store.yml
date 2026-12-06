@@ -2,7 +2,9 @@ name: forum-article-saver-chrome-store
 on:
   push:
     branches: [main]
-    paths: ['forum-article-saver/package.json']
+    paths:
+      - 'forum-article-saver/package.json'
+      - '.github/workflows/forum-article-saver-chrome-store.yml'
   workflow_dispatch:
     inputs:
       publish:
@@ -48,10 +50,12 @@ jobs:
             fi
             OLD=$(git show "$BEFORE:forum-article-saver/package.json" | node -pe "JSON.parse(require('fs').readFileSync(0,'utf8')).version")
             if [[ "$OLD" == "$VERSION" ]]; then
-              echo 'Version unchanged: nothing to publish'
-              echo 'release=false' >> "$GITHUB_OUTPUT"
+              echo 'Version unchanged: perform a read-only API smoke test'
+              echo 'version_bump=false' >> "$GITHUB_OUTPUT"
+              echo 'release=true' >> "$GITHUB_OUTPUT"
               exit 0
             fi
+            echo 'version_bump=true' >> "$GITHUB_OUTPUT"
           fi
           echo 'release=true' >> "$GITHUB_OUTPUT"
       - name: Validate, build and package Chrome extension
@@ -86,10 +90,11 @@ jobs:
           CHROME_WEBSTORE_SERVICE_ACCOUNT_JSON: ${{ secrets.CHROME_WEBSTORE_SERVICE_ACCOUNT_JSON }}
           VERSION: ${{ steps.version.outputs.version }}
           EVENT: ${{ github.event_name }}
+          VERSION_BUMP: ${{ steps.version.outputs.version_bump }}
           PUBLISH_MANUALLY: ${{ inputs.publish }}
         run: |
           set -euo pipefail
           MODE=check
-          if [[ "$EVENT" == push || "$PUBLISH_MANUALLY" == true ]]; then MODE=submit; fi
+          if [[ ( "$EVENT" == push && "$VERSION_BUMP" == true ) || "$PUBLISH_MANUALLY" == true ]]; then MODE=submit; fi
           python3 scripts/chrome-webstore-v2.py --file "dist/forum-article-saver-${VERSION}-chrome.zip" --mode "$MODE"
           echo "Chrome Web Store API V2 operation complete (mode: $MODE). Store review can still be pending." >> "$GITHUB_STEP_SUMMARY"
