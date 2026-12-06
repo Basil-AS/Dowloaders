@@ -1,11 +1,12 @@
 import { defineConfig } from 'wxt';
 import preact from '@preact/preset-vite';
+import { hardenedVendorDom } from './scripts/harden-vendor-dom.mjs';
 
 export default defineConfig({
   zip: { excludeSources: ['releases/**', 'PLAN-*.md'] },
   srcDir: 'src',
   outDir: 'dist',
-  vite: () => ({ plugins: [preact()] }),
+  vite: () => ({ plugins: [preact(), hardenedVendorDom()] }),
   hooks: {
     // runtime-скрипт тянет за собой host_permissions из matches (<all_urls>) — убираем: к страницам доступ только через activeTab.
     // Остаётся доступ к GitHub API и сырым файлам: запросы идут только через фон и только на эти два хоста.
