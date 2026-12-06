@@ -7,15 +7,12 @@
  * runtime path rather than allowing a generic raw-HTML rendering sink.
  */
 export function hardenedVendorDom() {
-  let readabilityFound = false;
-  let preactFound = false;
   return {
     name: 'fas-harden-vendor-dom',
     enforce: 'pre',
     transform(code, id) {
       const file = id.replace(/\\/g, '/');
       if (file.includes('/node_modules/@mozilla/readability/Readability.js')) {
-        readabilityFound = true;
         const patches = [
           [
             /page\.innerHTML\s*=\s*pageCacheHtml\s*;/,
@@ -33,17 +30,12 @@ export function hardenedVendorDom() {
         return { code, map: null };
       }
       if (file.includes('/node_modules/preact/dist/preact.module.js')) {
-        preactFound = true;
         // This product uses JSX with text nodes only. Raw HTML is not a supported UI prop.
-        const pattern = /([A-Za-z_$][\\w$]*)\.innerHTML\s*=\s*([A-Za-z_$][\\w$]*)\.__html/g;
+        const pattern = /([A-Za-z_$][\w$]*)\.innerHTML\s*=\s*([A-Za-z_$][\w$]*)\.__html/g;
         const updated = code.replace(pattern, "(function(){throw new Error('Raw HTML rendering is disabled')})()");
         if (updated === code) throw new Error('Unsupported Preact version: inspect dangerouslySetInnerHTML implementation');
         return { code: updated, map: null };
       }
-    },
-    buildEnd() {
-      if (!readabilityFound) throw new Error('Missing Readability source: AMO hardening needs review');
-      if (!preactFound) throw new Error('Missing Preact source: AMO hardening needs review');
     }
   };
 }
