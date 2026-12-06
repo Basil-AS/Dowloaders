@@ -46,6 +46,8 @@ export function ozonListingType(value: string | URL | undefined): OzonListingTyp
  */
 const RESULT_ROOTS = [
   '[data-widget="searchResultsV2"]',
+  // Ozon category pages (December 2026 HAR) render the primary catalog as tileGridDesktop.
+  '[data-widget="tileGridDesktop"]',
   '[data-widget="catalogResults"]',
   '[data-widget="catalogResultsV2"]',
   '[data-widget="sellerProducts"]',
