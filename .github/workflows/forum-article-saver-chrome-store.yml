@@ -1,0 +1,102 @@
+name: forum-article-saver-chrome-store
+on:
+  push:
+    branches: [main]
+    paths: ['forum-article-saver/package.json']
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: 'Upload and submit to Chrome Web Store (false = authenticated dry run)'
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: fas-chrome-web-store
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: forum-article-saver
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: forum-article-saver/package-lock.json
+      - name: Confirm version bump before automatic upload
+        id: version
+        env:
+          BEFORE: ${{ github.event.before }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          VERSION=$(node -p "require('./package.json').version")
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          if [[ "$EVENT" == push ]]; then
+            if ! git cat-file -e "$BEFORE:forum-article-saver/package.json" 2>/dev/null; then
+              echo 'No trusted previous version: skip automatic publishing'
+              echo 'release=false' >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            OLD=$(git show "$BEFORE:forum-article-saver/package.json" | node -pe "JSON.parse(require('fs').readFileSync(0,'utf8')).version")
+            if [[ "$OLD" == "$VERSION" ]]; then
+              echo 'Version unchanged: nothing to publish'
+              echo 'release=false' >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          fi
+          echo 'release=true' >> "$GITHUB_OUTPUT"
+      - name: Validate, build and package Chrome extension
+        if: steps.version.outputs.release == 'true'
+        run: |
+          python3 -m unittest -v scripts/test_chrome_webstore_v2.py
+          npm ci
+          npm audit --omit=dev --audit-level=high
+          npm run typecheck
+          npm test
+          npm run build
+          npm run zip
+          python3 scripts/verify-release.py
+      - name: Detect configured Chrome Web Store credentials
+        if: steps.version.outputs.release == 'true'
+        id: credentials
+        env:
+          SERVICE_ACCOUNT_JSON: ${{ secrets.CHROME_WEBSTORE_SERVICE_ACCOUNT_JSON }}
+        run: |
+          if [[ -n "$SERVICE_ACCOUNT_JSON" ]]; then
+            echo 'ready=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'ready=false' >> "$GITHUB_OUTPUT"
+            echo 'Chrome Web Store upload skipped: add CHROME_WEBSTORE_SERVICE_ACCOUNT_JSON to GitHub Actions secrets.' >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Obtain short-lived Google service account token
+        if: steps.credentials.outputs.ready == 'true'
+        id: google
+        uses: google-github-actions/auth@v3
+        with:
+          credentials_json: ${{ secrets.CHROME_WEBSTORE_SERVICE_ACCOUNT_JSON }}
+          token_format: access_token
+          access_token_scopes: https://www.googleapis.com/auth/chromewebstore
+          create_credentials_file: false
+          export_environment_variables: false
+      - name: Check existing version and submit only when authorized
+        if: steps.credentials.outputs.ready == 'true'
+        env:
+          CHROME_WEBSTORE_ACCESS_TOKEN: ${{ steps.google.outputs.access_token }}
+          VERSION: ${{ steps.version.outputs.version }}
+          EVENT: ${{ github.event_name }}
+          PUBLISH_MANUALLY: ${{ inputs.publish }}
+        run: |
+          set -euo pipefail
+          MODE=check
+          if [[ "$EVENT" == push || "$PUBLISH_MANUALLY" == true ]]; then MODE=submit; fi
+          python3 scripts/chrome-webstore-v2.py --file "dist/forum-article-saver-${VERSION}-chrome.zip" --mode "$MODE"
+          echo "Chrome Web Store API V2 operation complete (mode: $MODE). Store review can still be pending." >> "$GITHUB_STEP_SUMMARY"
