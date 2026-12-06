@@ -159,6 +159,7 @@ export function OzonPanel({ tabId, lang, format, onFormat }: Props) {
       <p class="small"><strong>{!session.listingEnabled
         ? l('Запись активна · сбор выдачи выключен', 'Recording · listing collection off')
         : session.listingStats?.phase === 'collecting' ? l('● Собираем товары', '● Collecting products')
+        : session.listingStats?.phase === 'scanning' && session.listingStats?.foundResults === false ? l('Выдача не найдена в разметке страницы', 'Listing widget not found on page')
         : session.listingStats?.phase === 'scanning' ? l('◌ Ищем товары на странице', '◌ Scanning current listing')
         : session.listingStats?.phase === 'limit' ? l('Лимит запросов исчерпан', 'Request limit reached')
         : l('● Ожидаем новые товары при прокрутке', '● Waiting for new products on scroll')}</strong></p>
