@@ -1,0 +1,77 @@
+name: Cleanup merged branches
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/cleanup-merged-branches.yml']
+  pull_request:
+    types: [closed]
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+  pull-requests: read
+concurrency:
+  group: cleanup-merged-branches
+  cancel-in-progress: false
+jobs:
+  prune:
+    if: github.event_name != 'pull_request' || github.event.pull_request.merged == true
+    runs-on: ubuntu-latest
+    steps:
+      - name: Remove only merged or fully integrated branches
+        uses: actions/github-script@v8
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            const defaultBranch = context.payload.repository.default_branch;
+            const branches = await github.paginate(github.rest.repos.listBranches, {owner, repo, per_page: 100});
+            const prs = await github.paginate(github.rest.pulls.list, {owner, repo, state: 'all', per_page: 100});
+            const isLocal = p => p.head.repo?.full_name === `${owner}/${repo}`;
+            const openHeads = new Set(prs.filter(p => p.state === 'open' && isLocal(p)).map(p => p.head.ref));
+            const mergedHeads = new Map();
+            for (const p of prs) {
+              if (p.merged_at && isLocal(p)) {
+                if (!mergedHeads.has(p.head.ref)) mergedHeads.set(p.head.ref, new Set());
+                mergedHeads.get(p.head.ref).add(p.head.sha);
+              }
+            }
+            const deleted = [], retained = [], failed = [];
+            for (const branch of branches) {
+              const name = branch.name;
+              if (name === defaultBranch || branch.protected || openHeads.has(name)) {
+                retained.push(`${name} (default/protected/open PR)`);
+                continue;
+              }
+              try {
+                const comparison = await github.rest.repos.compareCommits({
+                  owner, repo, base: defaultBranch, head: name
+                });
+                const integrated = comparison.data.ahead_by === 0;
+                const prMergedAtTip = mergedHeads.get(name)?.has(branch.commit.sha) ?? false;
+                if (!integrated && !prMergedAtTip) {
+                  retained.push(`${name} (unique commits or no merged PR)`);
+                  continue;
+                }
+                // Ref might have advanced since the list was fetched; verify the
+                // exact tip again immediately before deletion.
+                const current = await github.rest.repos.getBranch({owner, repo, branch: name});
+                if (current.data.commit.sha !== branch.commit.sha) {
+                  retained.push(`${name} (moved during scan)`);
+                  continue;
+                }
+                await github.rest.git.deleteRef({owner, repo, ref: `heads/${name}`});
+                deleted.push(name);
+              } catch (e) {
+                failed.push(`${name}: ${e.message}`);
+              }
+            }
+            const lines = [
+              '## Branch cleanup',
+              `Removed: **${deleted.length}**; retained: **${retained.length}**; errors: **${failed.length}**`,
+              '### Deleted', ...deleted.map(n => `- \`${n}\``),
+              '### Retained', ...retained.map(n => `- \`${n}\``),
+              '### Errors', ...failed.map(n => `- \`${n}\``),
+            ];
+            await core.summary.addRaw(lines.join('\n') + '\n').write();
+            core.info(lines.join('\n'));
+            if (failed.length) core.setFailed('One or more branches could not be processed; see summary.');
