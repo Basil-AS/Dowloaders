@@ -23,6 +23,15 @@ export function safeOzonListingUrl(value: string | URL): string | null {
     const term = u.searchParams.get('text');
     if (term) params.set('text', term.slice(0, 200));
   }
+  // Retain only non-identifying catalog filters so separate filtered result sets
+  // are not conflated. Ozon uses currency_price and keys<facet> numeric IDs.
+  for (const [key, value] of u.searchParams) {
+    if (key === 'currency_price' && /^\\d+(?:\\.\\d+)?;\\d+(?:\\.\\d+)?$/.test(value)) {
+      params.set(key, value);
+    } else if (/^keys[a-z0-9_]{1,48}$/i.test(key) && /^\\d{1,12}(?:[;,]\\d{1,12})*$/.test(value)) {
+      params.set(key, value);
+    }
+  }
   const page = u.searchParams.get('page');
   if (page && /^\d{1,4}$/.test(page)) params.set('page', page);
   u.search = params.toString();
