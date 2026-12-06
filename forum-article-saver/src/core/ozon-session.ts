@@ -14,7 +14,7 @@ export interface OzonSession {
   lastError: string | null;
   /** Backward compatible: earlier recordings have no listingEnabled property. */
   listingEnabled?: boolean;
-  listingStats?: { attempted: number; added: number; failed: number; discovered?: number; queued?: number; phase?: 'waiting' | 'scanning' | 'collecting' | 'paused' | 'limit'; lastError?: string };
+  listingStats?: { attempted: number; added: number; failed: number; discovered?: number; queued?: number; foundResults?: boolean; phase?: 'waiting' | 'scanning' | 'collecting' | 'paused' | 'limit'; lastError?: string };
 }
 
 export async function getOzonSession(): Promise<OzonSession | null> {
@@ -47,7 +47,9 @@ export function installOzonRecording(refreshBadge: (tabId?: number) => Promise<v
   const updateListingProgress = (id: string, patch: Partial<NonNullable<OzonSession['listingStats']>>) => serialize(async () => {
     const s = await getOzonSession();
     if (!s?.active || s.id !== id) return;
-    await write({ ...s, listingStats: { attempted: 0, added: 0, failed: 0, ...s.listingStats, ...patch } });
+    const previous = s.listingStats;
+    if (previous && Object.entries(patch).every(([key, value]) => previous[key as keyof typeof previous] === value)) return;
+    await write({ ...s, listingStats: { attempted: 0, added: 0, failed: 0, ...previous, ...patch } });
   });
 
   const serialize = <T>(fn: () => Promise<T>): Promise<T> => {
@@ -232,7 +234,7 @@ export function installOzonRecording(refreshBadge: (tabId?: number) => Promise<v
         const s = await getOzonSession();
         if (!s?.active || !s.listingEnabled || s.id !== m.sessionId) return { ok: false };
         const discovered = Math.max(s.listingStats?.discovered ?? 0, Math.min(10000, Math.max(0, Math.trunc(m.candidateCount ?? 0))));
-        await updateListingProgress(s.id, { discovered, phase: pendingListings.length || draining ? 'collecting' : 'scanning' });
+        await updateListingProgress(s.id, { discovered, foundResults: !!m.foundResults, phase: pendingListings.length || draining ? 'collecting' : 'scanning' });
         return { ok: true };
       })().then(reply, () => reply({ ok: false }));
       return true;
