@@ -63,7 +63,7 @@ export function installOzonRecording(refreshBadge: (tabId?: number) => Promise<v
     if (products !== s.products || s.lastError !== null) {
       const wasAdded = products.length > s.products.length && product.captureSource?.kind === 'listing';
       const listingStats = wasAdded
-        ? { attempted: s.listingStats?.attempted ?? 0, added: (s.listingStats?.added ?? 0) + 1, failed: s.listingStats?.failed ?? 0, lastError: s.listingStats?.lastError }
+        ? { ...s.listingStats, attempted: s.listingStats?.attempted ?? 0, added: (s.listingStats?.added ?? 0) + 1, failed: s.listingStats?.failed ?? 0 }
         : s.listingStats;
       await write({ ...s, products, listingStats, lastError: null });
       await refreshBadge(tabId).catch(() => {});
@@ -272,7 +272,7 @@ export function installOzonRecording(refreshBadge: (tabId?: number) => Promise<v
       })().then(reply, e => reply({ ok: false, error: String(e) }));
       return true;
     }
-    if (!['fas/ozon-start', 'fas/ozon-stop', 'fas/ozon-add', 'fas/ozon-clear', 'fas/ozon-listing-mode'].includes(m.type ?? '')) return;
+    if (!['fas/ozon-start', 'fas/ozon-stop', 'fas/ozon-add', 'fas/ozon-clear', 'fas/ozon-listing-mode', 'fas/ozon-listing-rescan'].includes(m.type ?? '')) return;
     if (!sender.url?.startsWith(browser.runtime.getURL('/'))) { reply({ error: 'Forbidden' }); return; }
     const run = async () => {
       if (m.type === 'fas/ozon-start') {
@@ -307,6 +307,12 @@ export function installOzonRecording(refreshBadge: (tabId?: number) => Promise<v
           const tabs = await browser.tabs.query({});
           for (const tab of tabs) if (tab.id != null && ozonListingType(tab.url)) void stopOzonListingTab(tab.id).catch(() => {});
         }
+      } else if (m.type === 'fas/ozon-listing-rescan') {
+        const s = await getOzonSession();
+        if (!s?.active || !s.listingEnabled) throw new Error('Enable listing collection first');
+        watchedListings.clear();
+        await updateListingProgress(s.id, { phase: 'scanning' });
+        await capture(m.tabId, true);
       } else if (m.type === 'fas/ozon-clear') {
         await serialize(async () => {
           const s = await getOzonSession();
