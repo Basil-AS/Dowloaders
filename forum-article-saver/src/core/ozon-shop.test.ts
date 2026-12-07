@@ -22,9 +22,15 @@ function shopFixture(): { page:Document; url:URL } {
   }));
   page.body.append(state);
   const info = page.createElement('section');
-  info.textContent = 'Premium магазин Это крупный магазин, который прошёл специальную проверку. ' +
-    'Покупатели высоко оценивают качество товаров Заказов 477 K ' +
-    'Работает с Ozon 2 года Средняя оценка товаров 4,9 из 5 Количество отзывов 193 K';
+  // Ozon renders these as distinct leaf spans: textContent of their
+  // parent would merge labels with values without whitespace.
+  info.innerHTML = '<div><span>Premium магазин</span>' +
+    '<span>Это крупный магазин, который прошёл специальную проверку.</span>' +
+    '<span>Покупатели высоко оценивают качество товаров</span></div>' +
+    '<div><span>Заказов</span><span>477 K</span></div>' +
+    '<div><span>Работает с Ozon</span><span>2 года</span></div>' +
+    '<div><span>Средняя оценка товаров</span><span>4,9 из 5</span></div>' +
+    '<div><span>Количество отзывов</span><span>193 K</span></div>';
   page.body.append(info);
   return {page,url:new URL('https://www.ozon.ru/seller/sample-retail/?session=PRIVATE_TOKEN')};
 }
