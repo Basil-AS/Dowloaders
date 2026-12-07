@@ -97,6 +97,7 @@ const iso = (value: unknown): string => {
  */
 export function archiveChatConversation(
   source: unknown, visible: Item[], lang: Lang, expectedId?: string,
+  onProgress?: (done:number,total:number)=>void,
 ): Item[] | null {
   const top = object(source);
   const conversation = object(top.conversation ?? top.data ?? source);
@@ -106,7 +107,11 @@ export function archiveChatConversation(
     const byId=new Map(visible.filter(x=>!!x.id).map(x=>[x.id,x]));
     const out:Item[]=[];
     const seen=new Set<string>();
+    let processed=0;
+    const total=conversation.messages.length;
     for(const entry of conversation.messages) {
+      processed++;
+      if(processed===1||processed%32===0||processed===total)onProgress?.(processed,total);
       const row=object(entry);
       const msg=object(row.message??entry);
       if(!isPublicTurn(msg))continue;
@@ -173,7 +178,10 @@ export function archiveChatConversation(
     };
   };
 
+  let processed=0;
   for (const id of chain) {
+    processed++;
+    if(processed===1||processed%32===0||processed===chain.length)onProgress?.(processed,chain.length);
     const row = make(id, false);
     if (row) { archived.add(row.id); result.push(row); previousId = row.id; }
   }

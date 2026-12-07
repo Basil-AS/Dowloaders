@@ -1,3 +1,4 @@
+import { withWork } from './active-work';
 import { browser } from 'wxt/browser';
 import { aliKind, aliPageKey, aliProductId, aliStoreId, mergeAliProducts, mergeAliSellers,
   type AliCapture, type AliProduct, type AliSeller, type AliCollectionSummary, type AliFetchResult } from './aliexpress';
@@ -99,7 +100,10 @@ export function installAliRecording(refreshBadge:(tabId?:number)=>Promise<void>)
     const old=jobs.get(jobKey);if(old)return old;
     const job=(async()=>{
       try{
-        const data=await readAliTab(tabId,s.includeListing,s.id);
+        const kind=aliKind(url);
+        if(!kind)return;
+        const data=await withWork({site:'AliExpress',tabId,kind,item:aliProductId(url)??aliStoreId(url)??''},
+          ()=>readAliTab(tabId,s.includeListing,s.id));
         const current=await browser.tabs.get(tabId).catch(()=>undefined);
         if(data&&aliPageKey(current?.url)===key)await put(s.id,data,current!.url!,tabId);
       }catch{/* Page closed, blocked, or permission missing. Manual refresh remains available. */}
@@ -150,7 +154,7 @@ export function installAliRecording(refreshBadge:(tabId?:number)=>Promise<void>)
         });
         if(!permit)continue;
         let result:AliFetchResult;
-        try{result=await fetchAliTab(tabId,task.url)??{error:'No document response'};}
+        try{result=await withWork({site:'AliExpress',tabId,kind:task.kind,item:aliProductId(task.url)??aliStoreId(task.url)??''},()=>fetchAliTab(tabId,task.url))??{error:'No document response'};}
         catch(e){result={error:'AliExpress tab/document unavailable ('+((e as Error)?.name==='InjectError'?'content script injection':'browser messaging')+')'};}
         const data=result.capture;
         const product=data?.products[0];

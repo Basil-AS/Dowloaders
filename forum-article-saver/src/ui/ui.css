@@ -348,3 +348,7 @@ html[data-mobile="true"] .mobile-tab-picker .field {width:100%;min-width:0;max-w
 .workspace-tabs a[aria-current] { background:var(--accent-soft); color:var(--accent); font-weight:650; }
 .opt.monitoring > nav, .opt.monitoring section:not(#monitor) { display:none; }
 .opt.monitoring > div { grid-column:1 / -1; }
+
+.active-work { display:grid; gap:5px; border-bottom:1px solid var(--line); padding:7px 0; overflow-wrap:anywhere; }
+.active-work .work-item { padding-inline-start:8px; }
+.active-work .link { font-size:inherit; }

@@ -4,7 +4,7 @@ import { browser } from 'wxt/browser';
 import { runPool } from './http';
 import { createContentMessenger, InjectError } from './content-messaging';
 import { CONTENT_FILE, type Action, type DetectResult, type Msg, type RunResult } from './messages';
-import { history, loadSettings, toExtractOptions } from './settings';
+import { loadSettings, toExtractOptions } from './settings';
 import type { ExtractOptions, Settings } from './types';
 import { resolveActiveWebTabId } from './tab-target';
 
@@ -41,19 +41,8 @@ export async function runOnTab(tabId: number, action: Action, settings?: Setting
       metaHeader: s.metaHeader,
       fallback: fallback ?? s.generic,
       theme: s.theme,
+      recordHistory: s.history,
     });
-    // Android only prepared a link; it has not confirmed the user saved it.
-    if (res.ok && !res.manualDownload && s.history && res.filename) {
-      await history.add({
-        ts: Date.now(),
-        title: res.title ?? '',
-        url: res.url ?? '',
-        site: res.site ?? '',
-        filename: res.filename,
-        count: res.count ?? 0,
-        format: res.format ?? s.format,
-      });
-    }
     return res;
   } catch (e) {
     return { ok: false, unsupported: e instanceof InjectError, error: (e as Error).message ?? String(e) };

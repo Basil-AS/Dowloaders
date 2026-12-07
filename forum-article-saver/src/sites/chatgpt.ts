@@ -67,7 +67,7 @@ export function visibleMessages(doc: Document, url: URL, o: ExtractOptions): Ite
 }
 
 /** Bounded sweep of the conversation scroller; restore exact position even on failure. */
-async function sweep(ctx:Ctx,o:ExtractOptions,progress:(p:{done:number;total:number})=>void):Promise<{items:Item[];partial:boolean}>{
+async function sweep(ctx:Ctx,o:ExtractOptions,progress:(p:{done:number;total:number;current?:string})=>void):Promise<{items:Item[];partial:boolean}>{
   const {doc,url}=ctx;
   const first=visibleMessages(doc,url,o);
   const root=doc.querySelector<HTMLElement>('[data-app-action-timeline-scroll], [data-swipable-detail-body], main [class*="overflow-y-auto"]');
@@ -82,7 +82,7 @@ async function sweep(ctx:Ctx,o:ExtractOptions,progress:(p:{done:number;total:num
     for(let i=0;i<180;i++){
       if(Date.now()>deadline){partial=true;break;}
       for(const row of visibleMessages(doc,url,o))collected.set(row.id,row);
-      progress({done:i+1,total:Math.max(i+2,Math.ceil((max()-min())/Math.max(1,root.clientHeight*.65)))});
+      progress({done:collected.size,total:0,current:o.lang==='ru'?'Прокрутка: найдено сообщений '+collected.size:'Scrolling: '+collected.size+' messages found'});
       if(pos>=max()-5)break;
       root.scrollTop=Math.min(max(),pos+Math.max(100,root.clientHeight*.65));
       await sleep(140);
@@ -105,7 +105,8 @@ export const chatgpt:SiteAdapter={
   async extract(ctx,o,progress):Promise<ParsedDoc>{
     const target = chatTarget(ctx.url);
     if (!target) throw new Error('Not a ChatGPT conversation');
-    progress({done:0,total:3});
+    const l=(r:string,e:string)=>o.lang==='ru'?r:e;
+    progress({done:0,total:0,current:l('Загрузка истории · страница 1','Loading history · page 1')});
     const visible = visibleMessages(ctx.doc,ctx.url,o);
     let source = 'DOM';
     let items: Item[] | null = null;
@@ -114,27 +115,26 @@ export const chatgpt:SiteAdapter={
     try {
       const archive = await loadCurrentChat(ctx,target,(page,total)=>{
         // Unknown number of cursor pages; explicitly report downloaded turns.
-        progress({done:total,total:total+1});
+        progress({done:total,total:0,current:l('Загружено записей: ','Records loaded: ')+total+' · '+l('страниц: ','pages: ')+page});
       });
-      if (archive) items = publicMessageTree(archive.payload,visible,o.lang,target.shared ? undefined : target.id);
+      if (archive) items = publicMessageTree(archive.payload,visible,o.lang,target.shared ? undefined : target.id,(done,total)=>progress({done,total,current:l('Обработка записи сообщения ','Processing message record ')+done+'/'+total}));
       if (items?.length) source = archive?.source==='modern' ? 'ChatGPT API (full history)' : 'Current conversation';
     } catch (e) {
       // If page 2+ failed, the user must never get a silently truncated file.
       if(e instanceof IncompleteChatError)throw e;
       // An unavailable endpoint is still eligible for bounded DOM fallback.
     }
-    progress({done:1,total:3});
-
     let partial = false;
     if (!items) {
-      const captured = await sweep(ctx,o,p => progress({done:p.done,total:p.total}));
+      progress({done:0,total:0,current:l('Чтение сообщений со страницы','Reading messages from the page')});
+      const captured = await sweep(ctx,o,progress);
       items = captured.items;
       partial = captured.partial;
     }
     if (!items.length) throw new Error(o.lang==='ru'
       ? 'Сообщения не найдены. Откройте переписку и дождитесь её загрузки.'
       : 'No messages found. Open a conversation and wait for it to load.');
-    progress({done:2,total:3});
+    progress({done:items.length,total:0,current:l('Подготовка файла · сообщений: ','Preparing file · messages: ')+items.length});
 
     const warnings: string[] = [];
     if (source === 'DOM') warnings.push(o.lang==='ru'
@@ -148,7 +148,7 @@ export const chatgpt:SiteAdapter={
       ['Источник',source], ['Сообщений',String(items.length-branches)],
       ...(branches ? [['Вариантов ответа',String(branches)] as [string,string]] : []),
     ];
-    progress({done:3,total:3});
+    progress({done:items.length,total:0,current:l('Сообщений обработано: ','Messages processed: ')+items.length});
     return {
       id: target.id, site: 'chatgpt.com', kind: 'conversation',
       title: chatgpt.pageTitle!(ctx) ?? 'ChatGPT',

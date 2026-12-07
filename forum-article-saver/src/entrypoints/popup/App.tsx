@@ -1,3 +1,4 @@
+import { ActiveWorkPanel } from './ActiveWorkPanel';
 import { aliKind } from '../../core/aliexpress';
 import { AliPanel } from './AliPanel';
 import { cacheStatsLabel, summarizePages, type PageMeta } from '../../core/page-cache';
@@ -10,7 +11,7 @@ import { buildFilename } from '../../core/filename';
 import { EXT, FORMAT_LABEL, FORMATS } from '../../core/format';
 import { count, type Key } from '../../core/i18n';
 import type { Action, DetectResult, Msg, RunResult, TabPhase } from '../../core/messages';
-import type { DocKind, ExtractOptions } from '../../core/types';
+import type { DocKind, ExtractOptions, Progress } from '../../core/types';
 import { IconCopy, IconDownload, IconGear, IconTheme } from '../../ui/icons';
 import { Radios } from '../../ui/Radios';
 import { fmtWhen, useHistory, useSettings } from '../../ui/hooks';
@@ -60,7 +61,7 @@ export function App() {
   const [paused, setPaused] = useState<{ action: Action; done: number; skippable: boolean } | null>(null);
   const [mobileReady, setMobileReady] = useState(false);
   const [copyRetry, setCopyRetry] = useState<string | null>(null);
-  const [prog, setProg] = useState<{ done: number; total: number } | null>(null);
+  const [prog, setProg] = useState<Progress | null>(null);
   const [topicCache,setTopicCache]=useState<{pages:number;scopes:string[]}|null>(null);
   const [cacheNote,setCacheNote]=useState('');
   const own = useRef(false); // этот popup сам ждёт ответа runOnTab
@@ -86,7 +87,7 @@ export function App() {
     if (typeof tabId !== 'number') return;
     const onMsg = (raw: unknown, sender: { tab?: { id?: number } }) => {
       const m = raw as Msg;
-      if (m.type === 'fas/progress' && m.progress.total && sender.tab?.id === tabId) setProg(m.progress);
+      if (m.type === 'fas/progress' && sender.tab?.id === tabId) setProg(m.progress);
     };
     browser.runtime.onMessage.addListener(onMsg as never);
     return () => browser.runtime.onMessage.removeListener(onMsg as never);
@@ -99,7 +100,7 @@ export function App() {
       if (!ph || own.current) return;
       if (ph.kind === 'run') {
         setStatus({ kind: 'run', text: tr('p_saving') });
-        setProg({ done: ph.done ?? 0, total: ph.total ?? 0 });
+        setProg({ done: ph.done ?? 0, total: ph.total ?? 0,current:ph.current });
       }
       else if (ph.kind === 'ready') {
         setMobileReady(true);
@@ -285,7 +286,7 @@ export function App() {
             if(!Number.isSafeInteger(next))return;
             setSite(undefined);setOzonPage(false);setAliPage(false);setMode(undefined);
             setMobileReady(false);setCopyRetry(null);setTargetOrigin(null);
-            setStatus({kind:'idle',text:''});setTabId(next);
+            setStatus({kind:'idle',text:''});setProg(null);setPaused(null);setTabId(next);
           }}>
           {typeof tabId!=='number'&&<option value="">—</option>}
           {tabsList.map(t=><option value={t.id} title={t.url}>{t.title}</option>)}
@@ -306,6 +307,7 @@ export function App() {
         }}>{lang==='ru'?'Разрешить доступ к сайту':'Allow access to this site'}</button>
       )}
 
+      <ActiveWorkPanel ru={lang==='ru'}/>
       {ozonPage && <OzonPanel tabId={tabId} lang={lang} format={s.format === 'json' ? 'json' : 'md'} onFormat={format => patch({ format })} />}
 
       {aliPage && <AliPanel tabId={tabId} lang={lang} format={s.format==='json'?'json':'md'} onFormat={format=>patch({format})}/>}
@@ -422,7 +424,7 @@ export function App() {
         }}>{lang === 'ru' ? 'Копировать готовый текст' : 'Copy prepared text'}</button>
       </section>}
       <div class="status" aria-live="polite" hidden={!running && !status.text}>
-        {running && (
+        {running && !!prog?.total && (
           <div class="progress" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
             <i style={{ width: `${pct}%` }} />
           </div>
@@ -433,6 +435,7 @@ export function App() {
             {running && prog && prog.total > 0 && <span class="num"> · {tr('p_progress', { done: prog.done, total: prog.total })}</span>}
           </p>
         )}
+        {running && prog?.current && <p class="muted small">{prog.current}</p>}
         {paused && (
           <div class="paused" role="group" aria-label={tr('p_pausedTitle')}>
             <p class="faint small">{tr('p_pausedHint')}</p>

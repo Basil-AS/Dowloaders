@@ -115,6 +115,8 @@ export interface Progress {
   total: number;
   /** Идёт вынужденная пауза (мс): сайт попросил подождать. */
   waitMs?: number;
+  /** Localized stage/item label; total=0 means unknown. */
+  current?: string;
 }
 export type ProgressFn = (p: Progress) => void;
 
