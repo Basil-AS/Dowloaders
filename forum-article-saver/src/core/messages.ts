@@ -7,6 +7,9 @@ export type Action = 'download' | 'copy';
 
 export type Msg =
   | { type: 'fas/ping' }
+  | { type: 'fas/ali-read'; includeListing: boolean; watchId?: string }
+  | { type: 'fas/ali-copy'; format: OzonFormat }
+  | { type: 'fas/ali-details' }
   | { type: 'fas/ozon-read'; watchId?: string }
   | { type: 'fas/ozon-seller-read' }
   | { type: 'fas/ozon-copy'; format: OzonFormat }

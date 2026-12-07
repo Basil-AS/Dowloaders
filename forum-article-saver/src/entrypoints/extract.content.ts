@@ -1,3 +1,4 @@
+import { copyAliPage, createAliWatcher, readAliPage, revealAliDetails } from '../core/aliexpress-content';
 import { pageCache } from '../core/page-cache-client';
 import { createOzonListingWatcher, fetchOzonListingProduct } from '../core/ozon-listing-content';
 import { ozonListingType } from '../core/ozon-listing';
@@ -88,6 +89,9 @@ export default defineContentScript({
     g.__fasOzonListingStop?.();
     const listingWatcher = createOzonListingWatcher();
     g.__fasOzonListingStop = listingWatcher.stop;
+    g.__fasAliStop?.();
+    const aliWatcher = createAliWatcher();
+    g.__fasAliStop = aliWatcher.stop;
     let busy = false;
     const ctx = (clear = false): Ctx => ({ url: new URL(location.href), doc: document, fetch: makeGated(clear), bgFetch, cache, pageCache });
 
@@ -98,6 +102,12 @@ export default defineContentScript({
         sendResponse(true);
         return;
       }
+      if (msg.type === 'fas/ali-read') {
+        void readAliPage(msg.includeListing).then(c=>{if(msg.watchId)aliWatcher.watch(msg.watchId,msg.includeListing,c);sendResponse(c);},()=>sendResponse(null));
+        return true;
+      }
+      if(msg.type==='fas/ali-copy'){void copyAliPage(msg.format).then(sendResponse);return true;}
+      if(msg.type==='fas/ali-details'){sendResponse(revealAliDetails());return;}
       if (msg.type === 'fas/ozon-read') {
         void waitForOzonProduct().then(p => { if (p && msg.watchId) ozonWatcher.watch(msg.watchId, p); sendResponse(p); }, () => sendResponse(null));
         return true;
