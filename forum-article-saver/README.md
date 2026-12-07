@@ -1,4 +1,4 @@
-# Forum & Article Saver · 3.13.5
+# Forum & Article Saver · 3.14.0
 
 Расширение Manifest V3 для сохранения статей, форумных тем, комментариев и страниц GitHub в **TXT, Markdown и JSON**.
 
@@ -6,9 +6,9 @@
 
 ## Скачать готовые архивы
 
-- [Chrome / Chromium / Orion (попробовать первым)](https://github.com/Basil-AS/Dowloaders/releases/download/fas-v3.13.5/forum-article-saver-3.13.5-chrome.zip)
-- [Firefox MV3](https://github.com/Basil-AS/Dowloaders/releases/download/fas-v3.13.5/forum-article-saver-3.13.5-firefox.zip)
-- [Исходники сборки для AMO](https://github.com/Basil-AS/Dowloaders/releases/download/fas-v3.13.5/forum-article-saver-3.13.5-sources.zip)
+- [Chrome / Chromium / Orion (попробовать первым)](https://github.com/Basil-AS/Dowloaders/releases/download/fas-v3.14.0/forum-article-saver-3.14.0-chrome.zip)
+- [Firefox MV3](https://github.com/Basil-AS/Dowloaders/releases/download/fas-v3.14.0/forum-article-saver-3.14.0-firefox.zip)
+- [Исходники сборки для AMO](https://github.com/Basil-AS/Dowloaders/releases/download/fas-v3.14.0/forum-article-saver-3.14.0-sources.zip)
 
 Обычный Chrome устанавливает ZIP после распаковки через `chrome://extensions` → режим разработчика → «Загрузить распакованное». Firefox может загрузить ZIP как **временное расширение** через `about:debugging`; постоянная установка требует подписи AMO.
 
@@ -28,12 +28,20 @@ npm run zip
 python3 scripts/verify-release.py
 ```
 
-Результаты: `dist/forum-article-saver-3.13.5-{chrome,firefox,sources}.zip`. Для E2E тестов нужен Chromium (`npm run e2e`); инструкция для проверки ревьюерами: [BUILD.md](BUILD.md).
+Результаты: `dist/forum-article-saver-3.14.0-{chrome,firefox,sources}.zip`. Для E2E тестов нужен Chromium (`npm run e2e`); инструкция для проверки ревьюерами: [BUILD.md](BUILD.md).
 
 После успешных CI-проверок push в **main** GitHub Actions публикует три проверенных ZIP в [GitHub Releases](https://github.com/Basil-AS/Dowloaders/releases), без дублирования бинарных сборок в Git. Проверки PR публикуют только временные Actions artifacts и не изменяют `main`.
 
 **Предупреждение:** ZIP для Firefox не является подписанным XPI. Для автоматического обновления в Firefox используется отдельный [релизный workflow](../.github/workflows/forum-article-saver-release.yml), который требует AMO API secrets.
 
+
+## AliExpress.ru: товары, магазины и запись
+
+Откройте карточку товара, страницу магазина или поиск на aliexpress.ru. В popup доступны JSON/Markdown, копирование (также Alt+Shift+C), скачивание и независимая запись с числовым бейджем. В карточке сохраняются цена, цена с купоном, старая цена, скидка, условия купонов, срок акции, остаток, отдельно показанная площадкой таможенная пошлина, рейтинг, число покупок и отзывов, распределение оценок, выбранный SKU и параметры варианта, описание, характеристики, категории и отображаемые способы/сроки/цена доставки. Отсутствие пошлины или купона в DOM не означает нулевую сумму. Цена с купоном является условной.
+
+Магазины связаны с товарами по ID в URL и экспортируются один раз: название, статус official/top, описание топ-статуса, рейтинг продавца в процентах, рейтинг товаров, число доставленных заказов, отзывы, подписчики, ассортимент, дата регистрации, возраст на дату снимка, средняя отправка, распределение оценок — если доступны. «Подгрузить подробности» перечитывает страницу и может один раз загрузить публичную страницу текущего магазина обычным same-origin GET; при 403/429 повторных запросов не выполняет. В противном случае откройте магазин вручную.
+
+При включении «Собирать из выдачи» сохраняются только уже загруженные карточки **основной** выдачи и каталога магазина. Это неполные записи (source=listing); открытие карточки обогащает их (source=product). Не запрашивает автоматически все товары из поиска и не листает страницы. Поздно подгруженные данные на открытых страницах перечитываются с ограниченной частотой, разные SKU не смешиваются. Ozon и AliExpress имеют отдельные записи; при одновременной записи глобальный бейдж показывает сумму, а на вкладках площадок — их собственные количества.
 
 ## Ozon: экспорт карточек и запись товаров (экспериментально)
 
