@@ -5,6 +5,10 @@ export type OzonFormat = 'md' | 'json';
 export interface OzonSeller {
   name: string | null;
   url: string | null;
+  /** Public store identity, when exposed by Ozon. */
+  sellerId?: string | null;
+  subscribersCount?: number | null;
+  subscribersText?: string | null;
   rating: number | null;
   orders: string | null;
   tenure: string | null;
@@ -25,6 +29,14 @@ export interface OzonDelivery {
   global: boolean | null;
   /** A snapshot of availability/pricing, not a promise for every destination. */
   locationDependent: true;
+}
+export interface OzonVariant {
+  aspect: string;
+  value: string;
+  sku: string;
+  price: number | null;
+  available: boolean | null;
+  selected: boolean;
 }
 export interface OzonBreadcrumb {
   /** Visual navigation order, including a possible brand/filter at the end. */
@@ -58,6 +70,9 @@ export interface OzonProduct {
   description: string | null;
   composition: string | null;
   characteristics: { name: string; values: string[] }[];
+  variants?: OzonVariant[];
+  /** Other sellers and faster offers; not the number of purchases. */
+  alternativeOffersCount?: number | null;
   seller: OzonSeller | null;
   /** Product purchases and questions are not the same as merchant orders or reviews. */
   purchasesCount?: number | null;
@@ -244,6 +259,30 @@ export function parseOzonProduct(doc: Document, url: URL, now = new Date()): Ozo
   const sellerAnchor = doc.querySelector('[data-widget="webCurrentSeller"] a[href*="/seller/"], [data-widget="webCurrentSeller"] a[href*="/shop/"]');
   const sellerName = text(obj(cell.centerBlock).title) ?? str(sellerAnchor?.textContent);
   const sellerDetails = extractSellerDetails(doc, seller);
+  const badge = obj(obj(seller.header).badge);
+  const subscriberLabel = text(obj(badge.subscribed).text) ?? text(obj(badge.unsubscribed).text);
+  const subscriberAction = obj(obj(obj(obj(badge.subscribed).common).action).params);
+  const sellerId = subscriberAction.sellerId;
+  const aspects = widget(doc, 'webAspects');
+  const variants: OzonVariant[] = [];
+  const variantsSeen = new Set<string>();
+  for (const aspect of arr(aspects.aspects).map(obj)) {
+    const aspectName = text(aspect.aspectName);
+    if (!aspectName) continue;
+    for (const entry of arr(aspect.variants).map(obj).slice(0, 60)) {
+      const vsku = str(entry.sku) ?? (typeof entry.sku === 'number' ? String(entry.sku) : null);
+      const data = obj(entry.data);
+      const value = text(data.searchableText) ?? text(data.title);
+      if (!vsku || !/^\d{5,20}$/.test(vsku) || !value || value.length > 100) continue;
+      const key = aspectName + ':' + vsku;
+      if (variantsSeen.has(key)) continue;
+      variantsSeen.add(key);
+      variants.push({aspect:aspectName,sku:vsku,value,price:numeric(entry.price),
+        available:entry.availability === 'inStock' ? true : entry.availability === 'outOfStock' ? false : null,
+        selected: entry.active === true,
+      });
+    }
+  }
   const deliveries = extractDelivery(doc);
   const productCounts = extractProductCounts(doc);
   const factors = arr(seller.trustFactors).map(obj);
@@ -266,12 +305,17 @@ export function parseOzonProduct(doc: Document, url: URL, now = new Date()): Ozo
     brand: str(obj(p.brand).name) ?? str(p.brand),
     description, composition: composition ?? (compositionSpec ? [...compositionSpec[1]].join(', ') : null),
     characteristics: [...specs].map(([name, values]) => ({ name, values: [...values] })),
+    variants,
+    alternativeOffersCount: count(widget(doc, 'webBestSeller').count),
     ...productCounts,
     deliveries,
     globalDelivery: deliveries.some(d => d.global === true) ? true : null,
     breadcrumbs, categoryPath: breadcrumbs.map(crumb => crumb.name),
     seller: sellerName ? {
       name: sellerName, url: cleanUrl(obj(obj(cell.common).action).link, url) ?? cleanUrl(sellerAnchor?.getAttribute('href'), url),
+      sellerId: sellerId == null ? null : /^\d+$/.test(String(sellerId)) ? String(sellerId) : null,
+      subscribersCount: sellerDetails.subscribersCount ?? null,
+      subscribersText: sellerDetails.subscribersText ?? subscriberLabel,
       rating: rating(text(obj(seller.rating).title)),
       orders: sellerDetails.orders ?? text(factors.find(f => /^(заказы|заказов|orders)$/i.test(text(f.title) ?? ''))?.badge),
       tenure: sellerDetails.tenure ?? (tenureCandidate && tenurePattern.test(tenureCandidate) ? tenureCandidate : tenureText && tenurePattern.test(tenureText) ? tenureText : null),
@@ -313,6 +357,8 @@ export function mergeOzonProduct(old: OzonProduct | undefined, next: OzonProduct
     description: next.description ?? old.description,
     composition: next.composition ?? old.composition,
     characteristics: [...specs.values()],
+    variants: next.variants?.length ? next.variants : old.variants,
+    alternativeOffersCount: next.alternativeOffersCount ?? old.alternativeOffersCount,
     breadcrumbs: next.breadcrumbs?.length ? next.breadcrumbs : old.breadcrumbs,
     categoryPath: next.categoryPath?.length ? next.categoryPath : old.categoryPath,
     captureSource: next.captureSource ?? old.captureSource,
@@ -333,30 +379,30 @@ function sellerKey(s: OzonSeller, namesWithUrls: Map<string, Set<string>>): stri
   const key = s.url ?? (alternatives?.size === 1 ? [...alternatives][0]! : null);
   return key ? 'url:' + key : 'name:' + name;
 }
-function sellerIndex(products: readonly OzonProduct[]): { idFor: (s: OzonSeller) => string; sellers: Map<string,OzonSeller> } {
+function sellerIndex(products: readonly OzonProduct[], profiles: readonly OzonSeller[] = []): { idFor: (s: OzonSeller) => string; sellers: Map<string,OzonSeller> } {
   const namesWithUrls = new Map<string, Set<string>>();
-  for (const p of products) {
-    if (!p.seller?.url) continue;
-    const name = (p.seller.name ?? '').trim().toLocaleLowerCase('ru-RU');
+  const all = [...products.map(p => p.seller).filter((s): s is OzonSeller => !!s), ...profiles];
+  for (const seller of all) {
+    if (!seller.url) continue;
+    const name = (seller.name ?? '').trim().toLocaleLowerCase('ru-RU');
     const entries = namesWithUrls.get(name) ?? new Set<string>();
-    entries.add(p.seller.url);
+    entries.add(seller.url);
     namesWithUrls.set(name, entries);
   }
   const idFor = (s: OzonSeller) => sellerKey(s, namesWithUrls);
   const sellers = new Map<string, OzonSeller>();
-  for (const p of products) {
-    if (!p.seller) continue;
-    const id = idFor(p.seller);
+  for (const seller of all) {
+    const id = idFor(seller);
     const previous = sellers.get(id);
     sellers.set(id, previous ? {
       ...previous,
-      ...Object.fromEntries(Object.entries(p.seller).filter(([,v]) => v !== null && v !== undefined && v !== '')),
-    } as OzonSeller : p.seller);
+      ...Object.fromEntries(Object.entries(seller).filter(([,v]) => v !== null && v !== undefined && v !== '')),
+    } as OzonSeller : seller);
   }
   return { idFor, sellers };
 }
-export function formatOzonProducts(products: OzonProduct[], format: OzonFormat): string {
-  const registry = sellerIndex(products);
+export function formatOzonProducts(products: OzonProduct[], format: OzonFormat, profiles: readonly OzonSeller[] = []): string {
+  const registry = sellerIndex(products, profiles);
   if (format === 'json') {
     // v2 export is normalized: seller-specific facts are stored once in sellers.
     // The local session model remains compatible with previously recorded products.
@@ -381,6 +427,8 @@ export function formatOzonProducts(products: OzonProduct[], format: OzonFormat):
     '- Premium: ' + (s.premium === null || s.premium === undefined ? '—' : s.premium ? 'да' : 'нет'),
     '- Статус магазина: ' + esc(s.premiumDescription ?? '—'),
     '- Рейтинг продавца: ' + value(s.rating),
+    '- ID магазина Ozon: ' + esc(s.sellerId ?? '—'),
+    '- Подписчиков: ' + esc(s.subscribersText ?? '—'),
     '- Заказов: ' + esc(s.orders ?? '—'),
     '- Заказов (число): ' + value(s.ordersCount),
     '- Работает с Ozon: ' + esc(s.tenure ?? '—'),
@@ -398,6 +446,8 @@ export function formatOzonProducts(products: OzonProduct[], format: OzonFormat):
     '- Купили товар: ' + value(p.purchasesCount),
     '- Вопросов о товаре: ' + value(p.questionsCount),
     '- Бренд: ' + esc(p.brand ?? '—'),
+    '- Альтернативных предложений: ' + value(p.alternativeOffersCount),
+    ...(p.variants?.length ? ['- Варианты:', ...p.variants.map(v => '  ' + esc(v.aspect) + ': ' + esc(v.value) + ' (SKU ' + v.sku + (v.selected ? ', выбран' : '') + ')')] : []),
     '- Категории: ' + esc((p.categoryPath?.length ? p.categoryPath : p.breadcrumbs?.map(c => c.name) ?? []).join(' → ') || '—'),
     ...(p.breadcrumbs?.length ? ['- Навигация:', ...p.breadcrumbs.map(c => '  ' + c.position + '. [' + esc(c.name) + '](' + c.url + ')' + (c.kind === 'filter' ? ' (фильтр)' : ''))] : []),
     ...(p.captureSource ? ['- Собрано из выдачи: ' + p.captureSource.listingType + ', позиция ' + p.captureSource.position, '- URL выдачи: ' + p.captureSource.listingUrl] : []),
