@@ -1,11 +1,11 @@
 import { browser } from 'wxt/browser';
-import { ozonSku, type OzonProduct } from './ozon';
+import { ozonSku, type OzonProduct, type OzonSeller } from './ozon';
 import { ozonListingType, safeOzonListingUrl, type OzonListingCandidate, type OzonListingType } from './ozon-listing';
 import { upsertOzonProduct } from './ozon-session-model';
 import { DEFAULT_SETTINGS, loadSettings } from './settings';
 import type { OzonOptions } from './types';
 export { upsertOzonProduct } from './ozon-session-model';
-import { fetchOzonListingTab, readOzonTab, stopOzonListingTab, watchOzonListingTab } from './pipeline';
+import { fetchOzonListingTab, readOzonSellerTab, readOzonTab, stopOzonListingTab, watchOzonListingTab } from './pipeline';
 
 export interface OzonSession {
   id: string;
@@ -13,6 +13,8 @@ export interface OzonSession {
   startedAt: string;
   stoppedAt: string | null;
   products: OzonProduct[];
+  /** Public merchant profiles captured from opened Ozon seller pages. */
+  sellers?: OzonSeller[];
   lastError: string | null;
   /** Backward compatible: earlier recordings have no listingEnabled property. */
   listingEnabled?: boolean;
@@ -70,6 +72,16 @@ export function installOzonRecording(refreshBadge: (tabId?: number) => Promise<v
       await refreshBadge(tabId).catch(() => {});
     }
     return true;
+  });
+  const putSeller = (id: string, seller: OzonSeller): Promise<void> => serialize(async () => {
+    const s = await getOzonSession();
+    if (!s?.active || s.id !== id || !seller.url) return;
+    const before = s.sellers ?? [];
+    const index = before.findIndex(x => x.url === seller.url || (x.sellerId && seller.sellerId && x.sellerId === seller.sellerId));
+    const next = index < 0 ? [...before,seller] : before.map((x,i) => i === index ? {
+      ...x, ...Object.fromEntries(Object.entries(seller).filter(([,v]) => v !== null && v !== undefined && v !== '')),
+    } as OzonSeller : x);
+    if (JSON.stringify(next) !== JSON.stringify(before)) await write({ ...s, sellers: next });
   });
   const fail = (id: string, error: unknown) => serialize(async () => {
     const s = await getOzonSession();
@@ -166,6 +178,16 @@ export function installOzonRecording(refreshBadge: (tabId?: number) => Promise<v
     if (!tab?.url || (!force && tab.status === 'loading')) return;
     const listingUrl = safeOzonListingUrl(tab.url);
     if (listingUrl) {
+      // A store overview has unique public reputation facts that do not
+      // appear in individual product documents. Capture it even when
+      // automatic listing-product collection is turned off.
+      if (ozonListingType(tab.url) === 'seller') {
+        try {
+          const seller = await readOzonSellerTab(tabId);
+          const current = await browser.tabs.get(tabId).catch(() => undefined);
+          if (seller?.url && safeOzonListingUrl(current?.url ?? '') === listingUrl) await putSeller(s.id,seller);
+        } catch { /* Seller profile can be incomplete or unavailable. */ }
+      }
       if (!s.listingEnabled) return;
       const key = s.id + ':' + listingUrl;
       if (watchedListings.get(tabId) === key) return;
@@ -295,7 +317,7 @@ export function installOzonRecording(refreshBadge: (tabId?: number) => Promise<v
           nextRequestAt = 0;
           await write({
             id: crypto.randomUUID(), active: true, startedAt: new Date().toISOString(), stoppedAt: null,
-            products: [], lastError: null, listingEnabled: !!m.enabled,
+            products: [], sellers: [], lastError: null, listingEnabled: !!m.enabled,
             listingStats: { attempted: 0, added: 0, failed: 0, discovered: 0, queued: 0, phase: m.enabled ? 'scanning' : 'paused' }, 
           });
         });
