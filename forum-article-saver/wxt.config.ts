@@ -33,17 +33,17 @@ export default defineConfig({
   },
   manifest: {
     name: 'Forum & Article Saver',
-    description: 'Экспорт статей, форумов, GitHub, ChatGPT, Ozon и AliExpress в TXT, Markdown, JSON и HTML. Запись товаров и ZIP.',
+    description: 'Экспорт статей, форумов, GitHub, ChatGPT, Ozon, AliExpress и Wildberries. TXT, Markdown, JSON, HTML, запись товаров и ZIP.',
     version: '3.16.1',
     // Только activeTab: расширение трогает страницу лишь по клику / хоткею / из меню.
     optional_permissions: ['notifications'],
     permissions: ['alarms', 'activeTab', 'scripting', 'storage', 'contextMenus', 'clipboardWrite'],
     // Нужно только для режима «все вкладки» (запрашивается по кнопке).
-    optional_host_permissions: ['https://ozon.ru/*', 'https://*.ozon.ru/*', 'https://aliexpress.ru/*', 'https://www.aliexpress.ru/*', '<all_urls>'],
+    optional_host_permissions: ['https://ozon.ru/*', 'https://*.ozon.ru/*', 'https://aliexpress.ru/*', 'https://www.aliexpress.ru/*', 'https://www.wildberries.ru/*', 'https://wildberries.ru/*', '<all_urls>'],
     commands: {
       'ozon-copy': {
         suggested_key: { default: 'Alt+Shift+C' },
-        description: 'Копировать товары Ozon или AliExpress',
+        description: 'Копировать товары Ozon, AliExpress или WB',
       },
       'save-page': {
         suggested_key: { default: 'Alt+Shift+S' },

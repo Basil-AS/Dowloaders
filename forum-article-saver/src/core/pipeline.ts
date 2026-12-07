@@ -1,3 +1,4 @@
+import type { WbReadResult } from './wildberries-content';
 import type { AliCapture, AliFormat, AliFetchResult } from './aliexpress';
 import type { OzonFormat, OzonProduct, OzonSeller } from './ozon';
 import { browser } from 'wxt/browser';
@@ -14,6 +15,8 @@ const send = createContentMessenger({
   inject: tabId => browser.scripting.executeScript({ target: { tabId }, files: [CONTENT_FILE] }),
 }, CONTENT_FILE).send;
 
+export const readWbTab=(tabId:number,includeListing=true,watchId?:string,expand=false,expected?:string)=>send<WbReadResult>(tabId,{type:'fas/wb-read',includeListing,watchId,expand,expected});
+export const copyWbTab=(tabId:number,format:AliFormat)=>send<{ok:boolean;error?:string}>(tabId,{type:'fas/wb-copy',format});
 export const readAliTab = (tabId:number,includeListing=true,watchId?:string,loadStore=false) => send<AliCapture|null>(tabId,{type:'fas/ali-read',includeListing,watchId,loadStore});
 export const copyAliTab = (tabId:number,format:AliFormat) => send<{ok:boolean;error?:string}>(tabId,{type:'fas/ali-copy',format});
 export const fetchAliTab = (tabId:number,url:string) => send<AliFetchResult>(tabId,{type:'fas/ali-fetch',url});

@@ -9,7 +9,7 @@ import { WATCH_PREFIX, WATCH_INTERVAL_KEY, WATCH_INTERVALS, DEFAULT_WATCH_MINUTE
 
 function Trend({points,label}:{points:PricePoint[];label:string}) {
   const latest=points.at(-1);
-  const valid = points.filter(p=>p.price!=null && p.currency===latest?.currency && p.source===latest?.source);
+  const valid = points.filter(p=>p.price!=null && p.currency===latest?.currency && p.source===latest?.source && p.variantId===latest?.variantId && p.selectedOption===latest?.selectedOption);
   if (valid.length<2) return null;
   const min = Math.min(...valid.map(p=>p.price!)), max = Math.max(...valid.map(p=>p.price!));
   const first = valid[0]!.at, span = valid.at(-1)!.at-first;
@@ -38,7 +38,7 @@ export function WatchPanel({ru}:{ru:boolean}) {
     async function refresh() {
       const current=++revision;
       try{
-        const [watches,config]=await Promise.all([listWatches(),browser.storage.local.get([WATCH_INTERVAL_KEY,'priceBlock:Ozon','priceBlock:AliExpress'])]);
+        const [watches,config]=await Promise.all([listWatches(),browser.storage.local.get([WATCH_INTERVAL_KEY,'priceBlock:Ozon','priceBlock:AliExpress','priceBlock:Wildberries'])]);
         if(current!==revision)return;
         setItems(watches.sort((a,b)=>a.title.localeCompare(b.title)));
         setMinutes(defaultWatchMinutes(config[WATCH_INTERVAL_KEY]));
@@ -93,14 +93,14 @@ export function WatchPanel({ru}:{ru:boolean}) {
       </div>
     </div>
     <p class="muted small">{items.length ? l('Автопроверки при работающем браузере. Последние 180 замеров на товар.','Automatic checks while the browser is running. Last 180 observations per product.')
-      : l('Откройте карточку Ozon или AliExpress.ru и нажмите «Следить за ценой» в расширении.','Open an Ozon or AliExpress.ru product and choose Track price in the extension.')}</p>
+      : l('Откройте карточку Ozon, AliExpress.ru или Wildberries и нажмите «Следить за ценой» в расширении.','Open an Ozon, AliExpress.ru or Wildberries product and choose Track price in the extension.')}</p>
     {error && <p role="alert">{error}</p>}
     {items.map(w=>{
       const p=w.points.at(-1);
       const interval=watchMinutes(w,minutes);
       const blocked=Number(blocks['priceBlock:'+w.market])||0;
       const next=Math.max(w.next,blocked);
-      const comparable=w.points.filter(x=>x.currency===p?.currency && x.source===p?.source && x.price!=null);
+      const comparable=w.points.filter(x=>x.currency===p?.currency && x.source===p?.source && x.variantId===p?.variantId && x.selectedOption===p?.selectedOption && x.price!=null);
       const offers=(s:PricePoint)=>[s.dutyRub!=null?l('Пошлина площадки ','Marketplace duty ')+(s.dutyApproximate?'≈ ':'')+money(s.dutyRub,'RUB'):'',
         s.customs?.estimate? (s.customs.scope==='unknown'?l('При ввозе ','If imported '):l('Расчёт ','Estimate '))+
           (s.customs.estimate.lowerBound?l('от ','from '):'≈ ')+money(s.customs.estimate.amountRub,'RUB'):'',
@@ -109,7 +109,8 @@ export function WatchPanel({ru}:{ru:boolean}) {
         s.currency==='RUB'&&s.price!=null&&s.dutyRub!=null?l('Цена + пошлина площадки ','Price + marketplace duty ')+money(s.price+s.dutyRub,'RUB'):'',
         s.original!=null?l('До скидки ','Original ')+money(s.original,s.currency):'',
         s.discount!=null?'−'+s.discount+'%':'',s.card!=null?l('По карте ','Card ')+money(s.card,s.currency):'',
-        s.coupon!=null?l('С купоном ','With coupon ')+money(s.coupon,s.currency):'',...s.terms,
+        s.coupon!=null?l('С купоном ','With coupon ')+money(s.coupon,s.currency):'',
+        s.wallet!=null?l('WB Кошелёк ','WB Wallet ')+money(s.wallet,s.currency):'',s.selectedOption??'',s.delivery?l('Доставка ','Delivery ')+s.delivery:'',s.warehouse??'',...s.terms,
         s.offer?l('Анонс: ','Upcoming: ')+s.offer:''].filter(Boolean).join(' · ');
       return <article class="watch-item" key={w.id}><div class="watch-top"><div><span class="faint">{w.market} · {w.id.split(':').slice(1).join(' / ')}</span>
         <h3><a href={w.url} target="_blank" rel="noreferrer">{w.title}</a></h3></div>
@@ -134,7 +135,7 @@ export function WatchPanel({ru}:{ru:boolean}) {
             <button class="btn sm" disabled={!w.points.length} onClick={()=>exportHistory('csv',[w])}>CSV</button>
             <button class="btn sm" disabled={!w.points.length} onClick={()=>exportHistory('json',[w])}>JSON</button>
           </div><ul class="hist-list">
-        {w.points.slice().reverse().map(s=><li key={s.at}>{date(s.at)} · {s.source==='page'?l('Вкладка','Tab'):l('Фоновая проверка','Background check')} · <b>{money(s.price,s.currency)}</b><div class="muted small">{offers(s)}</div></li>)}</ul></details>
+        {w.points.slice().reverse().map(s=><li key={s.at}>{date(s.at)} · {s.source==='page'?l('Вкладка','Tab'):s.source==='browser'?l('Браузер WB','WB browser'):l('Фоновая проверка','Background check')} · <b>{money(s.price,s.currency)}</b><div class="muted small">{offers(s)}</div></li>)}</ul></details>
       </article>;
     })}
     <details id="customs" ref={calculatorRef} class="customs-tools" onToggle={e=>{if(e.currentTarget.open)setCalculator(prev=>prev??{id:'',revision:0});}}>

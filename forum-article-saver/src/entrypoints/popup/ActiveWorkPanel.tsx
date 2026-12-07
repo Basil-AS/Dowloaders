@@ -17,11 +17,11 @@ export function ActiveWorkPanel({ru}:{ru:boolean}) {
   },[]);
   if(!work)return null;
   const l=(r:string,e:string)=>ru?r:e;
-  const marketRows=(['Ozon','AliExpress'] as const).flatMap(site=>{
-    const count=site==='Ozon'?work.recordings.ozon:work.recordings.ali;
+  const marketRows=(['Ozon','AliExpress','Wildberries'] as const).flatMap(site=>{
+    const count=site==='Ozon'?work.recordings.ozon:site==='AliExpress'?work.recordings.ali:work.recordings.wb;
     const items=work.marketplace.filter(x=>x.site===site);
     if(count<0&&!items.length)return [];
-    const paused=site==='Ozon'?work.pauses.ozon:work.pauses.ali;
+    const paused=site==='Ozon'?work.pauses.ozon:site==='AliExpress'?work.pauses.ali:work.pauses.wb;
     return [{site,count,items,paused}];
   });
   if(!marketRows.length&&!work.tabs.length)return null;

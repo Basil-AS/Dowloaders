@@ -1,5 +1,5 @@
 import { browser } from 'wxt/browser';
-import { captureWb,wbKind,wbPageKey,wbProductId,wbStoreId,wbStoreUrl,mergeWbProducts,mergeWbSellers,type WbCapture,type WbProduct,type WbSeller } from './wildberries';
+import { wbKind,wbPageKey,wbProductId,wbStoreId,wbStoreUrl,mergeWbProducts,mergeWbSellers,type WbCapture,type WbProduct,type WbSeller } from './wildberries';
 import { readWbTab } from './pipeline';
 import { renderWbDocument,isWbHelperTab,WB_BLOCK } from './wildberries-rendered';
 import { logDiagnostic } from './diagnostics';
@@ -32,7 +32,7 @@ export function applyWbCapture(s:WbSession,c:WbCapture,tabId:number):WbSession{
   };
   if(s.includeListing)for(const p of products)if(p.source==='listing')add(p.url,'product',false);
   for(const p of products)if(p.source==='product'){
-    add(p.url,'product',true);
+    add(p.url,'product',p.detailsLevel==='expanded');
     if(p.sellerId)add(wbStoreUrl(p.sellerId),'store',sellers.some(x=>x.id===p.sellerId&&x.source==='store'));
   }
   for(const seller of sellers)add(seller.url,'store',seller.source==='store');
@@ -50,7 +50,7 @@ export function installWbRecording(refreshBadge:(tabId?:number)=>Promise<void>){
     if(products.length||sellers.length){
       const next=applyWbCapture(s,{...c,products,sellers},tabId);
       await write(next);
-      if(next.products.length>s.products.length)void logDiagnostic({site:'Wildberries',stage:'discover',code:'OK',tabId,discovered:next.products.length-s.products.length,catalog:c.catalog==='brand'?'category':c.catalog??undefined});
+      if(next.products.length>s.products.length)void logDiagnostic({site:'Wildberries',stage:'discover',code:'OK',tabId,discovered:next.products.length-s.products.length,catalog:c.catalog??undefined});
       await refreshBadge(tabId).catch(()=>{});
     }
     return true;
@@ -76,7 +76,7 @@ export function installWbRecording(refreshBadge:(tabId?:number)=>Promise<void>){
       for(;;){
         const s=await getWbSession();
         if(!s?.active||s.paused)return;
-        const task=s.tasks.find(t=>t.state==='pending'&&(t.kind==='store'||s.includeListing));
+        const task=s.tasks.find(t=>t.state==='pending');
         if(!task)return;
         const allowed=async()=>{
           const now=await getWbSession();return !!now?.active&&!now.paused&&now.id===s.id&&now.tasks.some(t=>t.url===task.url&&t.state==='pending');
@@ -97,7 +97,7 @@ export function installWbRecording(refreshBadge:(tabId?:number)=>Promise<void>){
           void logDiagnostic({site:'Wildberries',stage:'queue-result',code,item:item??undefined,tabId:task.tabId});
           if(valid&&c){
             const next=applyWbCapture(current,{...c,products:task.kind==='product'&&product?[product]:[],sellers:task.kind==='store'&&seller?[seller]:c.sellers.filter(x=>x.id===product?.sellerId)},task.tabId);
-            await write({...next,failures:0,lastError:null});
+            await write({...next,tasks:next.tasks.map(t=>t.url===task.url?{...t,state:'done',error:undefined}:t),failures:0,lastError:null});
             await refreshBadge(task.tabId).catch(()=>{});
             return false;
           }

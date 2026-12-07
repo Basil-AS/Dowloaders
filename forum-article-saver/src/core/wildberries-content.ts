@@ -6,6 +6,8 @@ function blocked():boolean{
   // Restriction text only in an explicit challenge or page-level title, not a
   // product description or user-generated review.
   const title=document.title;
+  const body=!document.querySelector('.product-page,.catalog-page')?document.body?.innerText?.trim()??'':'';
+  if(body.length<1500&&/^(?:HTTP\s*)?(?:403|429)\b|\b(?:too many requests|access denied|доступ ограничен|подтвердите, что вы не робот)\b/i.test(body))return true;
   return /(?:проверка безопасности|подтвердите, что вы не робот|доступ ограничен|access denied|too many requests|captcha)/i.test(title)||
     !!document.querySelector('iframe[src*="captcha"], form[action*="captcha"], [data-testid="captcha"]');
 }

@@ -1,3 +1,5 @@
+import { readWbPage,createWbWatcher,copyWbPage } from '../core/wildberries-content';
+import { wbPageKey } from '../core/wildberries';
 import { aliPageKey } from '../core/aliexpress';
 import { copyAliPage, createAliWatcher, fetchAliDocument, readAliPage, readRenderedAliPage, revealAliDetails } from '../core/aliexpress-content';
 import { pageCache } from '../core/page-cache-client';
@@ -93,6 +95,9 @@ export default defineContentScript({
     g.__fasAliStop?.();
     const aliWatcher = createAliWatcher();
     g.__fasAliStop = aliWatcher.stop;
+    g.__fasWbStop?.();
+    const wbWatcher=createWbWatcher();
+    g.__fasWbStop=wbWatcher.stop;
     let busy = false;
     const ctx = (clear = false): Ctx => ({ url: new URL(location.href), doc: document, fetch: makeGated(clear), bgFetch, cache, pageCache });
 
@@ -103,6 +108,15 @@ export default defineContentScript({
         sendResponse(true);
         return;
       }
+      if(msg.type==='fas/wb-read'){
+        const key=wbPageKey(location.href);
+        void readWbPage(msg.includeListing,msg.expand,msg.expected).then(r=>{
+          if(msg.watchId&&key&&wbPageKey(location.href)===key)wbWatcher.watch(msg.watchId,msg.includeListing,r.capture);
+          sendResponse(r);
+        },()=>sendResponse({error:'DETAILS_MISSING'}));
+        return true;
+      }
+      if(msg.type==='fas/wb-copy'){void copyWbPage(msg.format).then(sendResponse);return true;}
       if (msg.type === 'fas/ali-read') {
         const key=aliPageKey(location.href);
         void readAliPage(msg.includeListing,msg.loadStore).then(c=>{

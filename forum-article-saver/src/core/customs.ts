@@ -1,3 +1,4 @@
+import type { WbProduct } from './wildberries';
 import type { AliProduct } from './aliexpress';
 import type { OzonProduct } from './ozon';
 
@@ -167,11 +168,12 @@ export function customsWeight(specs: readonly Characteristic[] = []): CustomsWei
   return null;
 }
 
-export function customsInput(p: OzonProduct | AliProduct) {
+export function customsInput(p: OzonProduct | AliProduct | WbProduct) {
   const ali = 'skuId' in p ? p : null;
   const ozon = 'cardPrice' in p ? p : null;
-  const quoteRub = ozon?.customsPayment?.amountRub ?? ali?.customsPayment ?? null;
-  const quoteApproximate = ozon?.customsPayment?.approximate ?? ali?.customsApproximate ?? null;
+  const wb='walletPrice' in p?p:null;
+  const quoteRub = ozon?.customsPayment?.amountRub ?? ali?.customsPayment ?? wb?.customsPayment ?? null;
+  const quoteApproximate = ozon?.customsPayment?.approximate ?? ali?.customsApproximate ?? wb?.customsApproximate ?? null;
   const origin = ali?.selectedOptions?.find(s => /^(?:отправка из|откуда отправка|страна отправления|ships from|ship from)$/i.test(s.name.trim()))?.value?.trim();
   const scope: CustomsScope = quoteRub != null || ozon?.globalDelivery === true ? 'international'
     : origin && /^(?:россия|рф|russia|russian federation|ru)$/i.test(origin) ? 'domestic'
