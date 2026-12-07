@@ -111,71 +111,7 @@ export function parseCbrRate(xml: string, requestDate: string, fetchedAt = Date.
 type Characteristic = {name:string; values?:string[]; value?:string};
 const unit = '(кг|kg|г|гр\\.?|g|грамм(?:а|ов)?|килограмм(?:а|ов)?)';
 const unitTail = new RegExp('\\s*(?:[,:(]\\s*' + unit + '\\s*\\)?|\\s+' + unit + ')\\s*$', 'i');
-const quantity = new RegExp('^(\\d+(?:[.,]\\d+)?)\\s*(?:' + unit + ')?
-const grams = /^(?:г|гр\.?|g|грамм(?:а|ов)?)$/i;
-const normalize = (s:string) => s.replace(/[\u00a0\u202f\u2009]/g,' ').replace(/\s+/g,' ').trim();
-/** Only named product characteristics, never arbitrary page text, dimensions or variant capacities. */
-export function customsWeight(specs: readonly Characteristic[] = []): CustomsWeight | null {
-  const weights: CustomsWeight[] = [];
-  for (const spec of specs) {
-    if (typeof spec.name !== 'string') continue;
-    const label = normalize(spec.name);
-    const suffix = label.match(unitTail);
-    const labelUnit = suffix?.[1] ?? suffix?.[2];
-    const name = label.replace(unitTail,'').trim();
-    const kind = /^(?:вес (?:посылки|брутто|с упаковкой|в упаковке|упаковки товара|товара с упаковкой|товара в упаковке)|масса (?:брутто|посылки|с упаковкой|в упаковке)|gross weight|package weight|shipping weight|weight with packaging)$/i.test(name)
-      ? 'gross' : /^(?:вес(?: товара| нетто)?|масса(?: товара| нетто)?|net weight|item weight|product weight|weight)$/i.test(name) ? 'product' : null;
-    if (!kind) continue;
-    for (const value of spec.values ?? (spec.value == null ? [] : [spec.value])) {
-      if (typeof value !== 'string') continue;
-      const match = normalize(value).match(quantity);
-      const valueUnit = match?.[2];
-      if (!match || (!valueUnit && !labelUnit) || (valueUnit && labelUnit && grams.test(valueUnit) !== grams.test(labelUnit))) continue;
-      const kg = Number(match[1]!.replace(',','.')) / (grams.test(valueUnit ?? labelUnit ?? '') ? 1000 : 1);
-      if (Number.isFinite(kg) && kg > 0 && kg <= 100000) weights.push({kg,kind,label});
-    }
-  }
-  for (const kind of ['gross','product'] as const) {
-    const matches = weights.filter(w => w.kind === kind);
-    if (matches.length) return matches.every(w => Math.abs(w.kg - matches[0]!.kg) < 1e-8) ? matches[0]! : null;
-  }
-  return null;
-}
-
-export function customsInput(p: OzonProduct | AliProduct) {
-  const ali = 'skuId' in p ? p : null;
-  const ozon = 'cardPrice' in p ? p : null;
-  const quoteRub = ozon?.customsPayment?.amountRub ?? ali?.customsPayment ?? null;
-  const quoteApproximate = ozon?.customsPayment?.approximate ?? ali?.customsApproximate ?? null;
-  const origin = ali?.selectedOptions?.find(s => /^(?:отправка из|откуда отправка|страна отправления|ships from|ship from)$/i.test(s.name.trim()))?.value?.trim();
-  const scope: CustomsScope = quoteRub != null || ozon?.globalDelivery === true ? 'international'
-    : origin && /^(?:россия|рф|russia|russian federation|ru)$/i.test(origin) ? 'domestic'
-    : origin && /^(?:китай|china|cn|турция|turkey|tr|hong kong|гонконг|hk|казахстан|kazakhstan|kz|оаэ|uae|united arab emirates)$/i.test(origin) ? 'international'
-    : 'unknown';
-  return {
-    priceRub: p.currency === 'RUB' && Number.isFinite(p.price) && p.price! >= 0 ? p.price : null,
-    weight: customsWeight(p.characteristics),
-    scope, quoteRub, quoteApproximate,
-    // Ozon domestic/unknown cards are not treated as imports. AliExpress unknown origin is conditional.
-    automatic: scope === 'international' || (!!ali && scope === 'unknown'),
-  };
-}
-export type CustomsInput = ReturnType<typeof customsInput>;
-export function customsEstimate(input: CustomsInput, rate: CustomsRate | null) {
-  // Do not silently use the old regime after the planned e-commerce transition.
-  if (!rate || !validRate(rate,rate.requestDate) || rate.requestDate >= RU_CUSTOMS_RULES.reviewBefore || input.priceRub == null) return null;
-  const result = estimateRuCustomsPayment(input.priceRub,rate.rubPerEur,input.weight?.kg);
-  if (!result) return null;
-  return { amountRub:result.totalRub ?? result.valueOnlyRub, lowerBound:input.weight?.kind !== 'gross',
-    feeRub:result.feeRub, dutyEur:result.dutyEur, rulesVersion:RU_CUSTOMS_RULES.version };
-}
-export function customsSnapshot(input: CustomsInput, rate: CustomsRate | null) {
-  return { priceRub:input.priceRub, weight:input.weight, scope:input.scope,
-    rate:input.automatic ? rate : null,
-    estimate:input.automatic ? customsEstimate(input,rate) : null };
-}
-export type CustomsSnapshot = ReturnType<typeof customsSnapshot>;
-, 'i');
+const quantity = new RegExp('^(\\d+(?:[.,]\\d+)?)\\s*(?:' + unit + ')?$', 'i');
 const grams = /^(?:г|гр\.?|g|грамм(?:а|ов)?)$/i;
 const normalize = (s:string) => s.replace(/[\u00a0\u202f\u2009]/g,' ').replace(/\s+/g,' ').trim();
 /** Only named product characteristics, never arbitrary page text, dimensions or variant capacities. */
