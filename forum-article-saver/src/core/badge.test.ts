@@ -2,11 +2,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   session: { active: false, products: [] as { sku: string }[] },
+  aliSession:{active:false,products:[] as {id:string}[]},
   setBadgeText: vi.fn(async (_args: { tabId?: number; text: string | null }) => {}),
   setBadgeBackgroundColor: vi.fn(async () => {}),
   setTitle: vi.fn(async () => {}),
-  query: vi.fn(async () => [{ id: 3, url: 'https://www.ozon.ru/product/item-123/' }, { id: 5, url: 'https://4pda.to/forum/' }]),
-  get: vi.fn(async (id: number) => ({ id, url: 'https://www.ozon.ru/product/item-123/' })),
+  query: vi.fn(async () => [{ id: 3, url: 'https://www.ozon.ru/product/item-123/' }, { id: 5, url: 'https://4pda.to/forum/' },{id:7,url:'https://aliexpress.ru/item/123456789.html'}]),
+  get: vi.fn(async (id: number) => ({ id, url: id===7?'https://aliexpress.ru/item/123456789.html':'https://www.ozon.ru/product/item-123/' })),
   onChanged: { addListener: vi.fn() },
   onRemoved: { addListener: vi.fn() },
   onUpdated: { addListener: vi.fn() },
@@ -25,12 +26,14 @@ vi.mock('wxt/browser', () => ({
 vi.mock('./ozon-session', () => ({
   getOzonSession: async () => ({ ...mocks.session, id: 'test' }),
 }));
+vi.mock('./aliexpress-session',()=>({getAliSession:async()=>({...mocks.aliSession,id:'ali-test'})}));
 import { syncRecordingBadge, setBadge } from './badge';
 
 describe('Firefox toolbar badge inheritance', () => {
   beforeEach(async () => {
     mocks.session.active = false;
     mocks.session.products = [];
+    mocks.aliSession.active=false;mocks.aliSession.products=[];
     await syncRecordingBadge();
     vi.clearAllMocks();
   });
@@ -47,6 +50,16 @@ describe('Firefox toolbar badge inheritance', () => {
     expect(mocks.setBadgeText).not.toHaveBeenCalledWith({ tabId: 3, text: undefined });
   });
 
+  it('counts both independent sessions and keeps each marketplace tab counter',async()=>{
+    mocks.session.active=true;mocks.session.products=[{sku:'1'}];
+    mocks.aliSession.active=true;mocks.aliSession.products=[{id:'100'},{id:'200'}];
+    await syncRecordingBadge(7);
+    expect(mocks.setBadgeText).toHaveBeenCalledWith({text:'3'});
+    expect(mocks.setBadgeText).toHaveBeenCalledWith({tabId:3,text:'1'});
+    expect(mocks.setBadgeText).toHaveBeenCalledWith({tabId:7,text:'2'});
+    mocks.aliSession.active=false;await syncRecordingBadge();
+    expect(mocks.setBadgeText).toHaveBeenCalledWith({text:'1'});
+  });
   it('removes tab overrides when recording stops', async () => {
     mocks.session.active = true;
     mocks.session.products = [{ sku: '1' }];

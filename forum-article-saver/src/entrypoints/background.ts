@@ -1,6 +1,8 @@
+import { installAliRecording } from '../core/aliexpress-session';
+import { aliKind } from '../core/aliexpress';
 import { installPageCache } from '../core/page-cache-handler';
 import { browser } from 'wxt/browser';
-import { copyOzonTab, runOnTab } from '../core/pipeline';
+import { copyAliTab, copyOzonTab, runOnTab } from '../core/pipeline';
 import { badgeProgress, installBadge, setBadge, syncRecordingBadge } from '../core/badge';
 import { installOzonRecording } from '../core/ozon-session';
 import { loadSettings } from '../core/settings';
@@ -69,6 +71,7 @@ async function saveTab(tabId: number | undefined) {
 
 export default defineBackground(() => {
   installOzonRecording(syncRecordingBadge);
+  installAliRecording(syncRecordingBadge);
   installBadge();
   installPageCache();
   const createMenu = async () => {
@@ -107,7 +110,9 @@ export default defineBackground(() => {
     if (cmd === 'ozon-copy') {
       if (tabId == null) return;
       const s = await loadSettings();
-      const r = await copyOzonTab(tabId, s.format === 'json' ? 'json' : 'md').catch(() => ({ ok: false }));
+      const tab = await browser.tabs.get(tabId).catch(()=>undefined);
+      const copy=aliKind(tab?.url??tab?.pendingUrl)?copyAliTab:copyOzonTab;
+      const r = await copy(tabId, s.format === 'json' ? 'json' : 'md').catch(() => ({ ok: false }));
       await setBadge(tabId, r.ok ? '✓' : '!', r.ok ? '#2f7d32' : '#b3261e', 4000);
       return;
     }
