@@ -9,6 +9,7 @@ import { saveBlob } from '../../core/run';
 import { copyTextToClipboard } from '../../core/clipboard';
 import { isFirefoxAndroid } from '../../core/platform';
 import { loadSettings, watchSettings } from '../../core/settings';
+import { estimateRuCustomsPayment, RU_CUSTOMS_RULES } from '../../core/ozon-customs';
 import type { Lang } from '../../core/types';
 
 interface Props {
@@ -31,6 +32,9 @@ export function OzonPanel({ tabId, lang, format, onFormat }: Props) {
   const [wantListing, setWantListing] = useState(false);
   const [queueLimit, setQueueLimit] = useState(192);
   const [sellerProfile, setSellerProfile] = useState<OzonSeller | null>(null);
+  const [customsRate, setCustomsRate] = useState('');
+  const [customsParcelWeight, setCustomsParcelWeight] = useState('');
+  const [customsDeclaredRub, setCustomsDeclaredRub] = useState('');
   useEffect(() => {
     let alive = true;
     void loadSettings().then(s => { if (alive) setQueueLimit(s.ozon.queueLimit); }).catch(() => {});
@@ -82,6 +86,12 @@ export function OzonPanel({ tabId, lang, format, onFormat }: Props) {
   }, [tabId]);
 
   const money = (v: number | null) => v === null ? '—' : v.toLocaleString(lang === 'ru' ? 'ru-RU' : 'en-US') + (product?.currency === 'RUB' ? ' ₽' : product?.currency ? ' ' + product.currency : '');
+  const rub = (v: number) => v.toLocaleString(lang === 'ru' ? 'ru-RU' : 'en-US') + ' ₽';
+  const customsPrice = customsDeclaredRub.trim() || (product?.currency === 'RUB' && product.price != null ? String(product.price) : '');
+  const customsCalc = product && customsRate.trim() && customsPrice.trim()
+    ? estimateRuCustomsPayment(Number(customsPrice), Number(customsRate),
+        customsParcelWeight.trim() ? Number(customsParcelWeight) : null)
+    : null;
   const exportSession = (s: OzonSession) => {
     if (!s.products.length && !(s.sellers?.length)) { setStatus(l('Нет собранных данных', 'No recorded data')); return; }
     const stamp = s.startedAt.replace(/[:.]/g, '-').slice(0, 19);
@@ -166,6 +176,7 @@ export function OzonPanel({ tabId, lang, format, onFormat }: Props) {
       <div class="ozon-summary">
         <h3 class="ozon-title">{product.title}</h3>
         <p class="muted small num">#{product.sku} · {money(product.cardPrice ?? product.price)}</p>
+        {product.customsPayment && <p class="muted small">{l('Таможенный платёж Ozon', 'Ozon customs surcharge')}: ~{rub(product.customsPayment.amountRub)}</p>}
         {!!product.categoryPath?.length && <p class="muted small">{product.categoryPath.join(' › ')}</p>}
       </div>
       <details class="ozon-meta">
@@ -177,7 +188,35 @@ export function OzonPanel({ tabId, lang, format, onFormat }: Props) {
         <p class="muted small">{l('Средний рейтинг товаров продавца', 'Seller product average')}: {product.seller?.productAverageRating ?? '—'} · {l('Купили товар', 'Product purchases')}: {product.purchasesCount ?? '—'}</p>
         <p class="muted small">{l('Доставка', 'Delivery')}: {product.deliveries?.length ? product.deliveries.map(d => [d.method,d.etaText,d.costText].filter(Boolean).join(' · ')).join('; ') : '—'}</p>
         <p class="muted small">{l('Международная доставка', 'International shipping')}: {product.globalDelivery === true ? l('да', 'yes') : l('не установлено', 'unknown')}</p>
+        {product.customsPayment && <p class="muted small">{l('Оценка Ozon, не окончательная сумма', 'Ozon estimate, not the final payment')}{product.currency === 'RUB' && product.price != null ? ' · ' + l('Цена + доплата', 'Price plus surcharge') + ': ' + rub(product.price + product.customsPayment.amountRub) : ''}</p>}
         <p class="muted small">{l('Характеристик', 'Specifications')}: {product.characteristics.length} · {l('Нет данных', 'Missing')}: {missingFields(product).length}</p>
+      </details>
+      <details class="ozon-meta">
+        <summary>{l('Калькулятор таможни (РФ)', 'Customs estimate (Russia)')}</summary>
+        <p class="muted small">{l('Расчёт для всей посылки по справке Ozon. Итог зависит от курса евро на таможне, веса и условий заказа; расчёт не заменяет сумму Ozon.', 'Estimate for the whole parcel, not a checkout quote. The customs-date EUR rate, weight and order conditions may change the result.')}</p>
+        <div class="row">
+          <label for="ozon-customs-price">{l('Стоимость посылки, ₽', 'Parcel declared value, RUB')}</label>
+          <input id="ozon-customs-price" class="field" type="number" min="0" step="0.01"
+            placeholder={product.currency === 'RUB' && product.price != null ? String(product.price) : ''}
+            value={customsDeclaredRub} onInput={e => setCustomsDeclaredRub(e.currentTarget.value)} />
+        </div>
+        <div class="row">
+          <label for="ozon-customs-rate">{l('Курс EUR/RUB', 'EUR/RUB rate')}</label>
+          <input id="ozon-customs-rate" class="field" type="number" min="0.01" step="0.01"
+            value={customsRate} onInput={e => setCustomsRate(e.currentTarget.value)} />
+        </div>
+        <div class="row">
+          <label for="ozon-customs-weight">{l('Вес посылки с упаковкой, кг', 'Parcel gross weight, kg')}</label>
+          <input id="ozon-customs-weight" class="field" type="number" min="0" step="0.01"
+            value={customsParcelWeight} onInput={e => setCustomsParcelWeight(e.currentTarget.value)} />
+        </div>
+        {customsCalc && <p class="muted small" role="status">
+          {customsCalc.totalRub !== null
+            ? l('Расчётная пошлина и сбор', 'Estimated duty and fee') + ': ' + rub(customsCalc.totalRub)
+            : l('Только по стоимости (вес не введён): от', 'Value-based lower bound (weight not entered): from') + ' ' + rub(customsCalc.valueOnlyRub)}
+          {customsCalc.totalRub !== null && customsCalc.feeRub !== null ? ' · ' + l('сбор', 'fee') + ' ' + rub(customsCalc.feeRub) : ''}
+        </p>}
+        <p class="muted small">{l('Порог', 'Limit')}: {RU_CUSTOMS_RULES.valueLimitEur} € / {RU_CUSTOMS_RULES.weightLimitKg} {l('кг', 'kg')}. <a href={RU_CUSTOMS_RULES.sourceUrl} target="_blank" rel="noopener noreferrer">{l('Правила Ozon', 'Ozon rules')}</a></p>
       </details>
       <div class="actions">
         <button class="btn primary" disabled={busy} onClick={() => void current('copy')}>{l('Копировать', 'Copy')}</button>
@@ -190,6 +229,7 @@ export function OzonPanel({ tabId, lang, format, onFormat }: Props) {
       <p class="muted small">Premium: {sellerProfile.premium ? l('да', 'yes') : '—'} · ★ {sellerProfile.rating ?? '—'}</p>
       <p class="muted small">{l('Заказов', 'Orders')}: {sellerProfile.orders ?? '—'} · {l('Отзывы магазина', 'Store reviews')}: {sellerProfile.reviewCountText ?? '—'}</p>
       <p class="muted small">{l('Работает с Ozon', 'On Ozon')}: {sellerProfile.tenure ?? '—'} · {l('Средний рейтинг товаров', 'Product average rating')}: {sellerProfile.productAverageRating ?? '—'}</p>
+      {sellerProfile.verifiedBrands && <p class="muted small">{l('Проверенные бренды магазина', 'Store verified brands')}: {sellerProfile.verifiedBrands.length ? sellerProfile.verifiedBrands.join(', ') : '—'}</p>}
     </details>}
     <div class="row">
       <label for="ozon-collect-listings">{l('Собирать из выдачи', 'Collect listing results')}</label>
