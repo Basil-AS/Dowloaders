@@ -83,7 +83,7 @@ export function extractSellerDetails(doc: Document, current: unknown): Partial<O
 const methodRe = /Курьерской службой партнёра|Курьерской службой|Пункты выдачи Ozon|Пункт выдачи Ozon|Постаматы Ozon|Доставка курьером|Курьером|Самовывоз|Почта России|Ozon pickup points|Courier delivery/i;
 const dateRe = /(?:(?:с|до)\s+)?\d{1,2}\s+(?:января|февраля|марта|апреля|мая|июня|июля|августа|сентября|октября|ноября|декабря)(?:\s+\d{4})?|(?:завтра|послезавтра|сегодня)/i;
 const costRe = /Входит в заказ|Бесплатно|Free delivery|Included in order|\b\d[\d\s\u202f]*\s*₽/i;
-const globalRe = /\bOzon Global\b|доставка из-за рубежа|товар из-за рубежа|международная доставка|international delivery/i;
+const globalRe = /\bOzon Global\b|(?:условия\s+)?доставк[аи]\s+из-за\s+рубежа|товар из-за рубежа|международная доставка|international delivery/i;
 function deliveryFromText(s: string): OzonDelivery | null {
   const method = s.match(methodRe)?.[0] ?? null;
   const eta = s.match(dateRe)?.[0] ?? null;
