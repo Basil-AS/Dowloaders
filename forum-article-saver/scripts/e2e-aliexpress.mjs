@@ -1,7 +1,7 @@
 // Real extension lifecycle against synthetic public documents, not the live marketplace.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { launch, openPopup, cleanup } from './harness.mjs';
+import { launchLocal, openPopup, cleanup } from './harness.mjs';
 const origin='https://aliexpress.ru';
 const ids=['5550000000001','5550000000004','5550000000005'];
 const sku='5550000000002',storeId='5550000003',shop=origin+'/store/'+storeId;
@@ -24,19 +24,18 @@ function detail(i){
 }
 const storeHtml='<html><body>'+state([{widgetId:'bx/SnowShopContext/1.21.0',props:{name:'Sample store',sellerId:'123456789',shopCreateDate:'09.11.2022',sellerStats:{sellerRating:91.49,deliveredOrdersCount:'4542',reviewsCount:3631,productsRating:4.7,averageShippingTimeDays:1}}}])+'</body></html>';
 const cards=ids.map(id=>'<a href="'+item(id)+'"><div>51 517 ₽</div><h2>Sample phone</h2><div>4.7</div></a>').join('');
-const ctx=await launch();
 let blocked=true;
 const requests=[];
+const handle=({url:u,headers})=>{
+  const productId=u.pathname.match(/^\/item\/(\d+)\.html$/)?.[1];
+  if(productId||u.pathname.startsWith('/store/'))requests.push({path:u.pathname,at:Date.now(),type:headers['sec-fetch-dest']==='document'?'document':'fetch'});
+  if(blocked&&productId===ids[1])return {status:429,headers:{'retry-after':'1'},body:'Rate limited'};
+  const html=productId?detail(productId):u.pathname.startsWith('/store/')?storeHtml:
+    '<html><body>'+e('SnowSearchProductFeed_List__grid',cards)+'<aside><a href="'+item('5550000000999')+'">Recommendation</a></aside></body></html>';
+  return {status:200,body:html};
+};
+const {ctx,close}=await launchLocal({extraHosts:{'aliexpress.ru':handle}});
 try{
-  await ctx.route(origin+'/**',route=>{
-    const u=new URL(route.request().url());
-    const productId=u.pathname.match(/^\/item\/(\d+)\.html$/)?.[1];
-    if(productId||u.pathname.startsWith('/store/'))requests.push({path:u.pathname,at:Date.now(),type:route.request().resourceType()});
-    if(blocked&&productId===ids[1])return route.fulfill({status:429,headers:{'retry-after':'1'},contentType:'text/html',body:'Rate limited'});
-    const html=productId?detail(productId):u.pathname.startsWith('/store/')?storeHtml:
-      '<html><body>'+e('SnowSearchProductFeed_List__grid',cards)+'<aside><a href="'+item('5550000000999')+'">Recommendation</a></aside></body></html>';
-    return route.fulfill({status:200,contentType:'text/html; charset=utf-8',body:html});
-  });
   const {pop}=await openPopup(ctx,search);
   await pop.locator('section[aria-label="AliExpress"]').waitFor();
   await pop.locator('#ali-format').selectOption('json');
@@ -44,14 +43,22 @@ try{
   assert.equal(await pop.getByRole('button',{name:'Копировать',exact:true}).count(),0,'listing must not silently export incomplete previews');
   assert.equal(await pop.getByRole('button',{name:'Скачать',exact:true}).count(),0);
   await pop.getByRole('button',{name:'Начать запись'}).click();
-  await pop.waitForFunction(async()=>{const s=(await chrome.storage.local.get('aliSession')).aliSession;return s?.paused&&s.products.length===3&&s.tasks?.some(t=>t.state==='failed');},null,{timeout:25000});
+  const readSession=()=>pop.evaluate(async()=>(await chrome.storage.local.get('aliSession')).aliSession);
+  const waitState=async(predicate,label,timeout=30000)=>{
+    const end=Date.now()+timeout;let s;
+    while(Date.now()<end){s=await readSession();if(predicate(s))return s;await pop.waitForTimeout(200);}
+    throw Error(label+': '+JSON.stringify({paused:s?.paused,error:s?.lastError,tasks:s?.tasks?.map(t=>({url:t.url,state:t.state,error:t.error})),requests}));
+  };
+  const paused=await waitState(s=>s?.paused&&s.products.length===3&&s.tasks?.some(t=>t.state==='failed'),'Expected pause after second product');
+  assert.match(paused.lastError??'',/HTTP 429/,JSON.stringify({tasks:paused.tasks,requests}));
+  assert.equal(paused.products.filter(p=>p.source==='product').length,1,'first product must be fully parsed before pause');
   assert.equal(requests.filter(r=>r.path.includes(ids[2])).length,0,'must not continue after 429');
   assert.equal(requests.filter(r=>r.path.includes(ids[0])).length,1);
   assert.equal(requests.filter(r=>r.path.includes(ids[1])).length,1);
   await pop.waitForTimeout(1400);
   blocked=false;
   await pop.getByRole('button',{name:'Продолжить / повторить'}).click();
-  await pop.waitForFunction(async()=>{const s=(await chrome.storage.local.get('aliSession')).aliSession;return s?.products.length===3&&s.products.every(p=>p.source==='product')&&s.tasks?.length===4&&s.tasks.every(t=>t.state==='done')&&s.sellers?.[0]?.joinedAt==='2022-11-09';},null,{timeout:30000});
+  await waitState(s=>s?.products.length===3&&s.products.every(p=>p.source==='product')&&s.tasks?.length===4&&s.tasks.every(t=>t.state==='done')&&s.sellers?.[0]?.joinedAt==='2022-11-09','Expected complete product and store queue');
   assert.equal(requests.filter(r=>r.path===new URL(shop).pathname).length,1,'each unique seller read once');
   assert.equal(requests.filter(r=>r.path.includes('5550000000999')).length,0,'recommendations outside grid excluded');
   assert.equal(requests.filter(r=>r.type==='document').length,0,'no manual product navigation required');
@@ -67,4 +74,4 @@ try{
   assert.doesNotMatch(JSON.stringify(json),/PRIVATE_USER/);
   await pop.waitForFunction(async()=>await chrome.action.getBadgeText({})==='');
   console.log('✓ AliExpress automatic full listing enrichment, seller deduplication, 429 pause/resume, pacing, badge and JSON export');
-}finally{await ctx.close();cleanup();}
+}finally{await close();cleanup();}

@@ -151,7 +151,7 @@ export function installAliRecording(refreshBadge:(tabId?:number)=>Promise<void>)
         if(!permit)continue;
         let result:AliFetchResult;
         try{result=await fetchAliTab(tabId,task.url)??{error:'No document response'};}
-        catch{result={error:'AliExpress tab/document unavailable'};}
+        catch(e){result={error:'AliExpress tab/document unavailable ('+((e as Error)?.name==='InjectError'?'content script injection':'browser messaging')+')'};}
         const data=result.capture;
         const product=data?.products[0];
         const seller=data?.sellers[0];

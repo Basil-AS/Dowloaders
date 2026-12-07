@@ -27,9 +27,10 @@ const DISC = { number: 4, title: 'Как настроить?', body: 'Вопро
 const enc1251 = s => Buffer.from([...s].map(c => { const n = c.charCodeAt(0); return n >= 0x410 && n <= 0x44f ? n - 0x410 + 0xc0 : n < 128 ? n : 63; }));
 const pdaPage = n => `<html><body><table class="ipbtable" data-post="${n}"><tr><td class="row2" id="ph-${n}-d2">01.01.24, 10:00</td><td><span class="normalname"><a>user${n}</a></span><a title="Ссылка на это сообщение">${n}</a></td><td><div class="postcolor">message ${n}</div></td></tr></table></body></html>`;
 
-export async function startMock(dir) {
+export async function startMock(dir, extra = {}) {
+  const hosts = [...new Set([...HOSTS, ...Object.keys(extra)])];
   fs.mkdirSync(dir, { recursive: true });
-  const san = HOSTS.map(h => `DNS:${h}`).join(',');
+  const san = hosts.map(h => `DNS:${h}`).join(',');
   execSync(`openssl req -x509 -newkey rsa:2048 -nodes -keyout ${path.join(dir, 'k.pem')} -out ${path.join(dir, 'c.pem')} -days 2 -subj "/CN=mock" -addext "subjectAltName=${san}" 2>/dev/null`);
 
   /** Всё, чем тесты управляют и что проверяют. */
@@ -46,6 +47,11 @@ export async function startMock(dir) {
     let body = '';
     req.on('data', c => (body += c));
     req.on('end', () => {
+      if (Object.hasOwn(extra, host)) {
+        const response = extra[host]({ url: u, method: req.method, headers: req.headers });
+        if (!response) return text(404, 'Unknown test route');
+        return text(response.status ?? 200, response.body ?? '', response.contentType ?? 'text/html; charset=utf-8', response.headers ?? {});
+      }
       if (host === 'github.com') {
         const disc = /\/discussions\/4/.test(u.pathname);
         return text(200, `<!doctype html><html><head><meta charset="utf-8"><title>${u.pathname} · o/r</title></head><body>${disc ? '<h1><bdi>Как настроить?</bdi></h1><div class="item"><a data-hovercard-type="user">ann</a><relative-time datetime="2024-05-01T10:00:00Z"></relative-time><div class="markdown-body"><p>Вопрос со страницы</p></div></div>' : '<h1>GitHub mock</h1>'}</body></html>`, 'text/html; charset=utf-8');
@@ -91,5 +97,5 @@ export async function startMock(dir) {
   });
   await new Promise(r => server.listen(0, '127.0.0.1', r));
   const port = server.address().port;
-  return { st, port, resolverRules: HOSTS.map(h => `MAP ${h} 127.0.0.1:${port}`).join(', '), close: () => server.close() };
+  return { st, port, resolverRules: hosts.map(h => `MAP ${h} 127.0.0.1:${port}`).join(', '), close: () => server.close() };
 }
