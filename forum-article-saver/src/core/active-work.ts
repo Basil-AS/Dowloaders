@@ -4,6 +4,7 @@ export interface MarketplaceWork {
   tabId: number;
   kind: 'product' | 'store' | 'listing';
   item: string;
+  title?: string;
   position?: number;
 }
 const current = new Map<number, MarketplaceWork>();

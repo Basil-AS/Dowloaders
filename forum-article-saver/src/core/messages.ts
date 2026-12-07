@@ -49,6 +49,7 @@ export type TabPhase = { site?: string } & (
 export interface WorkOverview {
   marketplace: (import('./active-work').MarketplaceWork & {id:number})[];
   recordings: { ozon: number; ali: number };
+  pauses: { ozon: boolean; ali: boolean };
   tabs: {tabId:number;phase:TabPhase}[];
 }
 

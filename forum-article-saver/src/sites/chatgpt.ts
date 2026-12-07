@@ -114,7 +114,7 @@ export const chatgpt:SiteAdapter={
     // contain only the last few messages. Never require ID overlap with DOM.
     try {
       const archive = await loadCurrentChat(ctx,target,(page,total)=>{
-        // Unknown number of cursor pages; explicitly report downloaded turns.
+        // The API does not expose a total until pagination is complete.
         progress({done:total,total:0,current:l('Загружено записей: ','Records loaded: ')+total+' · '+l('страниц: ','pages: ')+page});
       });
       if (archive) items = publicMessageTree(archive.payload,visible,o.lang,target.shared ? undefined : target.id,(done,total)=>progress({done,total,current:l('Обработка записи сообщения ','Processing message record ')+done+'/'+total}));

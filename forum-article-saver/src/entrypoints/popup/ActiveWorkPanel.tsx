@@ -21,17 +21,18 @@ export function ActiveWorkPanel({ru}:{ru:boolean}) {
     const count=site==='Ozon'?work.recordings.ozon:work.recordings.ali;
     const items=work.marketplace.filter(x=>x.site===site);
     if(count<0&&!items.length)return [];
-    return [{site,count,items}];
+    const paused=site==='Ozon'?work.pauses.ozon:work.pauses.ali;
+    return [{site,count,items,paused}];
   });
   if(!marketRows.length&&!work.tabs.length)return null;
   return <section class="active-work" aria-label={l('Активные задачи','Active tasks')}>
     <p class="small"><strong>{l('Активные задачи','Active tasks')}</strong></p>
-    {marketRows.map(({site,count,items})=><div key={site} class="small">
+    {marketRows.map(({site,count,items,paused})=><div key={site} class="small">
       <b>{site}</b>{count>=0?' · '+l('собрано ','saved ')+count:''}
-      {!items.length&&<span class="muted"> · {l('ожидание карточок / пауза','waiting for cards / paused')}</span>}
+      {!items.length&&<span class="muted"> · {paused?l('пауза','paused'):l('ожидание карточок','waiting for cards')}</span>}
       {items.slice(0,3).map(w=><div class="muted work-item" key={w.id}>
         {w.kind==='product'?l('Товар','Product'):w.kind==='store'?l('Магазин','Store'):l('Выдача','Listing')}
-        {w.item?' #'+w.item:''}{w.position?' · '+l('позиция ','result ')+w.position:''}
+        {w.item?' #'+w.item:''}{w.title?' · '+w.title:''}{w.position?' · '+l('позиция ','result ')+w.position:''}
         {' · '}<button class="link" onClick={()=>void browser.tabs.update(w.tabId,{active:true}).catch(()=>{})}>{l('вкладка','tab')} {w.tabId}</button>
       </div>)}
       {items.length>3&&<div class="muted">{l('И ещё ','And ')}{items.length-3}{l(' задач',' more')}</div>}

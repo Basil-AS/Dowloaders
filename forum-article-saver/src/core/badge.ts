@@ -9,6 +9,8 @@ type Market = 'ozon' | 'ali';
 const marketOf=(url?:string):Market|undefined=>isOzonPage(url)?'ozon':aliKind(url)?'ali':undefined;
 let queue: Promise<unknown> = Promise.resolve();
 let ozonCount=-1,aliCount=-1;
+let initialized=false;
+let ozonPaused=false,aliPaused=false;
 const revisions = new Map<number, number>();
 const recordingTabs = new Map<number,Market>();
 const enqueue = (fn: () => Promise<void>): Promise<void> => {
@@ -22,6 +24,7 @@ const clearTab = async (tabId: number) => {
 };
 const countFor=(market:Market|undefined)=>market==='ozon'?ozonCount:market==='ali'?aliCount:-1;
 export const recordingCounts=()=>({ozon:ozonCount,ali:aliCount});
+export const recordingPauses=()=>({ozon:ozonPaused,ali:aliPaused});
 
 async function paint(tabId:number,market:Market) {
   const count=countFor(market);
@@ -44,7 +47,11 @@ export function syncRecordingBadge(sourceTabId?:number,sourceMarket?:Market):Pro
     const [s,a]=await Promise.all([getOzonSession(),getAliSession()]);
     const o=s?.active?s.products.length:-1;
     const al=a?.active?a.products.filter(p=>p.source==='product').length:-1;
-    if(o===ozonCount&&al===aliCount&&sourceTabId==null)return;
+    ozonPaused=!!(s?.active&&!s.listingEnabled&&s.listingStats?.phase==='paused'&&s.lastError);
+    aliPaused=!!(a?.active&&a.paused);
+    const first=!initialized;
+    if(!first&&o===ozonCount&&al===aliCount&&sourceTabId==null)return;
+    initialized=true;
     ozonCount=o;aliCount=al;
     const active=o>=0||al>=0;
     await browser.action.setBadgeBackgroundColor({color:'#b3261e'}).catch(()=>{});
@@ -57,6 +64,7 @@ export function syncRecordingBadge(sourceTabId?:number,sourceMarket?:Market):Pro
       present.add(tab.id);
       const market=tab.url?marketOf(tab.url):recordingTabs.get(tab.id)??(tab.id===sourceTabId?sourceMarket:undefined);
       if(market&&countFor(market)>=0)await paint(tab.id,market);
+      else if(first&&market&&!recordingTabs.has(tab.id))await clearTab(tab.id);
       else await forget(tab.id);
     }
     if(sourceTabId!=null&&!present.has(sourceTabId)){

@@ -154,7 +154,8 @@ export function installAliRecording(refreshBadge:(tabId?:number)=>Promise<void>)
         });
         if(!permit)continue;
         let result:AliFetchResult;
-        try{result=await withWork({site:'AliExpress',tabId,kind:task.kind,item:aliProductId(task.url)??aliStoreId(task.url)??''},()=>fetchAliTab(tabId,task.url))??{error:'No document response'};}
+        try{result=await withWork({site:'AliExpress',tabId,kind:task.kind,item:aliProductId(task.url)??aliStoreId(task.url)??'',
+          title:latest.products.find(p=>p.url===task.url)?.title?.slice(0,100)},()=>fetchAliTab(tabId,task.url))??{error:'No document response'};}
         catch(e){result={error:'AliExpress tab/document unavailable ('+((e as Error)?.name==='InjectError'?'content script injection':'browser messaging')+')'};}
         const data=result.capture;
         const product=data?.products[0];

@@ -5,7 +5,7 @@ import { aliKind } from '../core/aliexpress';
 import { installPageCache } from '../core/page-cache-handler';
 import { browser } from 'wxt/browser';
 import { copyAliTab, copyOzonTab, runOnTab } from '../core/pipeline';
-import { badgeCount, badgeProgress, installBadge, recordingCounts, setBadge, syncRecordingBadge } from '../core/badge';
+import { badgeCount, badgeProgress, installBadge, recordingCounts, recordingPauses, setBadge, syncRecordingBadge } from '../core/badge';
 import { installOzonRecording } from '../core/ozon-session';
 import { history, loadSettings } from '../core/settings';
 import { resolveLang, t } from '../core/i18n';
@@ -185,7 +185,7 @@ export default defineBackground(() => {
     }
     if(msg.type==='fas/work'){
       if(!sender.url?.startsWith(browser.runtime.getURL('/')))return;
-      void ready.then(()=>sendResponse({marketplace:listWork(),recordings:recordingCounts(),
+      void ready.then(()=>sendResponse({marketplace:listWork(),recordings:recordingCounts(),pauses:recordingPauses(),
         tabs:[...phases.entries()].filter(([,p])=>p.kind==='run'||p.kind==='paused'||p.kind==='ready').map(([tabId,phase])=>({tabId,phase}))} satisfies WorkOverview));
       return true;
     }
