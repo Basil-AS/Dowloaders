@@ -1,3 +1,4 @@
+import { installPriceWatch } from "../background/price-watch";
 import { installAliRecording } from '../core/aliexpress-session';
 import { aliKind } from '../core/aliexpress';
 import { installPageCache } from '../core/page-cache-handler';
@@ -70,6 +71,7 @@ async function saveTab(tabId: number | undefined) {
 }
 
 export default defineBackground(() => {
+  installPriceWatch();
   installOzonRecording(syncRecordingBadge);
   installAliRecording(syncRecordingBadge);
   installBadge();

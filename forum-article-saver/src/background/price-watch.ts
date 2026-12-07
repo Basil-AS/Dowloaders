@@ -1,0 +1,120 @@
+import { browser } from 'wxt/browser';
+import { DOMParser as WorkerParser } from 'linkedom/worker';
+import { parseOzonProduct } from '../core/ozon';
+import { parseAliProduct } from '../core/aliexpress';
+import { listWatches } from '../core/watch-storage';
+import { fell, INTERVAL, pricePoint, WATCH_PREFIX, watchTarget, type Watch, type Product } from '../core/price-watch';
+
+const alarm = 'price-watch';
+const key = (id: string) => WATCH_PREFIX + id;
+async function getWatch(id: string): Promise<Watch | undefined> {
+  return (await browser.storage.local.get(key(id)))[key(id)] as Watch | undefined;
+}
+async function readProduct(url: string) {
+  const res = await fetch(url, { credentials: 'omit', redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(15000) });
+  if (!res.ok) throw Error('HTTP ' + res.status);
+  if (!res.headers.get('content-type')?.includes('text/html') || !res.body) throw Error('HTML');
+  const reader = res.body.getReader(), decoder = new TextDecoder();
+  let html = '', size = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > 8_000_000) { await reader.cancel(); throw Error('HTML > 8 MB'); }
+      html += decoder.decode(value, {stream:true});
+    }
+  } finally { reader.releaseLock(); }
+  const doc = new WorkerParser().parseFromString(html + decoder.decode(), 'text/html') as unknown as Document;
+  const u = new URL(url);
+  const p = parseAliProduct(doc,u) ?? parseOzonProduct(doc,u);
+  if (!p || watchTarget(p.url)?.id !== watchTarget(url)?.id ||
+      p.price == null && ('cardPrice' in p ? p.cardPrice : p.couponPrice) == null) throw Error('NO_PRICE');
+  return p;
+}
+
+export function installPriceWatch() {
+  let pending = Promise.resolve();
+  function serial<T>(work: () => Promise<T>) {
+    const next = pending.then(work);
+    pending = next.then(() => {}, () => {});
+    return next;
+  }
+  async function check(id: string) {
+    const w = await getWatch(id);
+    if (!w || w.next > Date.now()) return;
+    const origin = new URL(w.url).origin;
+    const blockedKey = 'priceBlock:' + w.market;
+    const blocked = Number((await browser.storage.local.get(blockedKey))[blockedKey]) || 0;
+    if (blocked > Date.now()) return;
+    const at = Date.now();
+    const previous = w.points.at(-1);
+    let drop = false;
+    try {
+      if (!await browser.permissions.contains({ origins: [origin+'/*'] })) throw Error('PERMISSION');
+      const p = await readProduct(w.url);
+      const point = pricePoint(p,at,'public');
+      drop = fell(previous,point);
+      w.points.push(point);
+      w.points = w.points.slice(-180);
+      w.title = p.title;
+      w.error = '';
+    } catch (e) {
+      w.error = e instanceof Error ? e.message : 'FETCH';
+      if (/^HTTP (401|403|429)$/.test(w.error)) await browser.storage.local.set({[blockedKey]:at+INTERVAL});
+    }
+    w.checked = at;
+    w.next = at + INTERVAL;
+    await browser.storage.local.set({[key(id)]:w});
+    if (drop && w.notify && await browser.permissions.contains({permissions:['notifications']})) {
+      const last = w.points.at(-1)!;
+      await browser.notifications.create(key(id),{ type:'basic', iconUrl:browser.runtime.getURL('/icons/96.png'),
+        title:w.title, message:previous!.price+' → '+last.price+' '+last.currency });
+    }
+  }
+  let running = false;
+  async function sweep() {
+    if (running) return;
+    running = true;
+    try {
+      const watches = await listWatches();
+      const blocks = await browser.storage.local.get(['priceBlock:AliExpress','priceBlock:Ozon']);
+      const due = watches.filter(w => w.next <= Date.now() && !(Number(blocks['priceBlock:'+w.market]) > Date.now()))
+        .sort((a,b) => a.next-b.next).slice(0,8);
+      for (const [i,w] of due.entries()) {
+        if (i) await new Promise(resolve => setTimeout(resolve,2000));
+        await serial(() => check(w.id));
+      }
+    } finally { running = false; }
+  }
+  async function schedule() {
+    if (!await browser.alarms.get(alarm)) await browser.alarms.create(alarm,{periodInMinutes:5});
+    await sweep();
+  }
+  browser.alarms.onAlarm.addListener(a => { if (a.name === alarm) return sweep(); });
+  browser.runtime.onStartup.addListener(schedule);
+  browser.runtime.onInstalled.addListener(schedule);
+  void schedule();
+  browser.runtime.onMessage.addListener((msg,sender,reply) => {
+    if (msg?.type !== 'price-watch' || !sender.url?.startsWith(browser.runtime.getURL('/'))) return;
+    serial(async () => {
+      if (msg.action === 'add') {
+        const p = msg.product as Product;
+        const t = watchTarget(p.url);
+        if (!t || !await browser.permissions.contains({origins:[new URL(t.url).origin+'/*']})) throw Error('PERMISSION');
+        if (await getWatch(t.id)) return;
+        const point = pricePoint(p);
+        const hasPrice = [point.price,point.card,point.coupon].some(v=>v!=null);
+        const w: Watch = {...t,title:p.title,points:hasPrice?[point]:[],next:0,
+          checked:point.at,error:hasPrice?'':'NO_PRICE',notify:false};
+        await browser.storage.local.set({[key(t.id)]:w});
+      } else {
+        const w = await getWatch(msg.id);
+        if (!w) return;
+        if (msg.action === 'remove') await browser.storage.local.remove(key(w.id));
+        if (msg.action === 'notify') await browser.storage.local.set({[key(w.id)]:{...w,notify:msg.enabled === true}});
+      }
+    }).then(()=>reply({ok:true}),e=>reply({error:String(e)}));
+    return true;
+  });
+}

@@ -64,6 +64,7 @@ export interface OzonProduct {
   currency: string | null;
   cardPrice: number | null;
   cardPriceLabel: string | null;
+  couponTerms?: string[];
   price: number | null;
   originalPrice: number | null;
   available: boolean | null;
@@ -169,7 +170,7 @@ function readable(doc: Document, value: unknown): string | null {
   if (!s) return null;
   if (!/<[a-z][\s\S]*>/i.test(s)) return s;
   // Parse as an inert document. Never assign remote product description markup to innerHTML.
-  const parsed = new DOMParser().parseFromString(s, 'text/html');
+  const parsed = new (doc.defaultView?.DOMParser ?? DOMParser)().parseFromString(s, 'text/html');
   parsed.body.querySelectorAll('script,style,iframe').forEach(n => n.remove());
   parsed.body.querySelectorAll('br,p,li,div').forEach(n => n.append('\n'));
   return str(parsed.body.textContent);
@@ -302,6 +303,8 @@ export function parseOzonProduct(doc: Document, url: URL, now = new Date()): Ozo
   const compositionSpec = [...specs.entries()].find(([k]) => /^(состав|ингредиенты|ingredients|composition)$/i.test(k));
   return {
     sku, title, url: canonical && ozonSku(canonical) === sku ? canonical : cleanUrl(url.href, url)!, capturedAt: now.toISOString(),
+    couponTerms: [...new Set(Array.from(doc.querySelectorAll('[data-widget="webCoupon"], [data-widget="webCoupons"], [data-widget="webPrice"] [class*="oupon"]'))
+      .map(el => compact(el.textContent ?? '').slice(0,240)).filter(text => /купон|промокод/i.test(text)))].slice(0,8),
     currency: str(offer.priceCurrency) ?? (str(pr.cardPrice ?? pr.price)?.includes('₽') || visibleCard ? 'RUB' : null),
     cardPrice: numeric(pr.cardPrice) ?? numeric(visibleCard?.[1]), cardPriceLabel: str(obj(pr.lexemes).withOzonCard) ?? str(visibleCard?.[2]),
     price: numeric(pr.price) ?? numeric(visibleRegular) ?? numeric(offer.price), originalPrice: numeric(pr.originalPrice),

@@ -1,0 +1,62 @@
+import { expect,it,vi } from 'vitest';
+import type { Watch } from '../core/price-watch';
+
+const mock = vi.hoisted(()=>{
+  const data:Record<string,unknown> = {};
+  const register=()=>({addListener:vi.fn()});
+  return {
+    data,alarms:{get:vi.fn(),create:vi.fn(),onAlarm:register()},
+    runtime:{getURL:(p:string)=>'chrome-extension://test'+p,onMessage:register(),onStartup:register(),onInstalled:register()},
+    notifications:{create:vi.fn()},permissions:{contains:vi.fn(async()=>true)},
+    storage:{local:{
+      getKeys:async()=>Object.keys(data),
+      get:async(keys:string|string[])=>Object.fromEntries((typeof keys==='string'?[keys]:keys).map(k=>[k,structuredClone(data[k])])),
+      set:async(values:Record<string,unknown>)=>Object.assign(data,structuredClone(values)),
+      remove:async(k:string)=>{delete data[k];}
+    }}
+  };
+});
+vi.mock('wxt/browser',()=>({browser:mock}));
+import { installPriceWatch } from './price-watch';
+
+it('restores a due watch, deduplicates simultaneous alarms and preserves history on restriction',async()=>{
+  installPriceWatch();
+  await vi.waitFor(()=>expect(mock.alarms.create).toHaveBeenCalled());
+  const message=mock.runtime.onMessage.addListener.mock.calls[0]![0];
+  const send=(msg:object)=>new Promise(resolve=>message({type:'price-watch',...msg},{url:mock.runtime.getURL('/popup.html')},resolve));
+  const product={sku:'123',url:'https://www.ozon.ru/product/phone-123/',title:'Phone',price:1200,currency:'RUB',cardPrice:null,originalPrice:null};
+  await send({action:'add',product});
+  await send({action:'add',product});
+  const id='ozon:123',key='priceWatch:'+id;
+  const watch=()=>mock.data[key] as Watch;
+  expect(watch().points).toHaveLength(1);
+  await send({action:'notify',id,enabled:true});
+  const tick=()=>mock.alarms.onAlarm.addListener.mock.calls[0]![0]({name:'price-watch'});
+  let price=1150;
+  const request=vi.fn(async()=>new Response('<html><body><script type="application/ld+json">'+JSON.stringify({
+    '@type':'Product',sku:'123',name:'Phone',offers:{price,priceCurrency:'RUB'}
+  })+'</script></body></html>',{headers:{'content-type':'text/html'}}));
+  vi.stubGlobal('fetch',request);
+  try {
+    await Promise.all([tick(),tick()]);
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(watch().points.at(-1)?.price).toBe(1150);
+    expect(mock.notifications.create).not.toHaveBeenCalled();
+    await tick();
+    expect(request).toHaveBeenCalledTimes(1);
+    watch().next=0;
+    price=1000;
+    await mock.runtime.onStartup.addListener.mock.calls[0]![0]();
+    expect(mock.notifications.create).toHaveBeenCalledTimes(1);
+    watch().next=0;
+    request.mockResolvedValueOnce(new Response('',{status:429}));
+    await tick();
+    expect(watch().error).toBe('HTTP 429');
+    expect(watch().points.map(p=>p.price)).toEqual([1200,1150,1000]);
+    watch().next=0;
+    await tick();
+    expect(request).toHaveBeenCalledTimes(3);
+    await send({action:'remove',id});
+    expect(watch()).toBeUndefined();
+  } finally {vi.unstubAllGlobals();}
+});
