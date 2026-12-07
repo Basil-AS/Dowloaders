@@ -1,3 +1,4 @@
+import { fetchWbMetadata } from './wildberries-metadata';
 import { browser } from 'wxt/browser';
 import { captureWb,wbKind,wbPageKey,wbProductId,formatWb,type WbCapture } from './wildberries';
 import { copyTextToClipboard } from './clipboard';
@@ -39,6 +40,11 @@ export async function readWbPage(includeListing=true,expand=false,expected?:stri
         if(c?.products[0]?.detailsLevel==='expanded'){last=c;break;}
       }
     }
+  }
+  if(expand&&kind==='product'&&last.products[0]&&(!last.products[0].description||last.products[0].detailsLevel!=='expanded')){
+    const enriched=await fetchWbMetadata(last.products[0]);
+    if(wbPageKey(location.href)!==key)return {error:'NAVIGATED'};
+    if(enriched)last={...last,products:[enriched]};
   }
   return {capture:last};
 }

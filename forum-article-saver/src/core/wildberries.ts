@@ -74,6 +74,7 @@ export interface WbProduct {
   sellerId:string|null;sellerName:string|null;sellerRating:number|null;
   rating:number|null;ratingsCount:number|null;questionsCount:number|null;
   delivery:string|null;warehouse:string|null;returnPolicy:string|null;description:string|null;
+  available?:boolean|null;deliveryCostRub?:number|null;deliveryCostLabel?:string|null;promotionDeadline?:string|null;metadataSource?:'panel'|'cdn';
   characteristics:WbCharacteristic[];detailsLevel:'listing'|'summary'|'expanded';
   categories:{name:string;url:string}[];brandUrl:string|null;imageUrls:string[];
   promotions:string[];originalBadge:boolean|null;selectedOption:string|null;variantId:string|null;
@@ -156,7 +157,7 @@ export function parseWbSeller(doc:Document,u:URL):WbSeller|null{
   const sold=num(metric(/товаров продано/i));
   const buyout=num(metric(/заказов выкуплено/i));
   return {id,url:wbStoreUrl(id),name,rating:rating(text(root,part('linkRating'))??text(root,part('linkLeft'))),
-    ratingsCount:count(text(root,part('linkFeedbacks'))??text(root,part('linkRow'))),soldCount:sold,buyoutPercent:buyout!=null&&buyout<=100?buyout:null,
+    ratingsCount:count(text(root,part('linkFeedbacks'))),soldCount:sold,buyoutPercent:buyout!=null&&buyout<=100?buyout:null,
     tenure:metric(/на Wildberries/i),premium:text(root)?.includes('Премиум')?true:null,source:'store'};
 }
 export function parseWbProduct(doc:Document,u:URL):WbProduct|null{
@@ -193,14 +194,21 @@ export function parseWbProduct(doc:Document,u:URL):WbProduct|null{
     const map=new Map(p.characteristics.map(x=>[x.name,x]));
     for(const c of expanded.characteristics)map.set(c.name,c);
     p.characteristics=[...map.values()];p.description=expanded.description;
-    if(expanded.description||expanded.characteristics.length>0)p.detailsLevel='expanded';
+    if(expanded.description||expanded.characteristics.length>0){p.detailsLevel='expanded';p.metadataSource='panel';}
   }
   const bread=root.querySelector(part('breadcrumbsContainer'));
   p.categories=bread?categoryLinks(bread,u):[];
   p.originalBadge=text(root,part('originalMark'))==='Оригинал'?true:null;
   p.promotions=uniq([text(root,test('product-promo-panel')),...[...root.querySelectorAll(part('priceBlock'))].slice(0,8).flatMap(x=>[...x.querySelectorAll('.mo-badge')].map(b=>text(b)))]);
   const returns=[...root.querySelectorAll('[class*="return"],[class*="Return"],[class*="refund"],[class*="Refund"]')].map(x=>text(x)).find(t=>t&&/возврат/i.test(t)&&t.length<200);
-  p.returnPolicy=returns??null;
+  const advantages=[...root.querySelectorAll(part('advantagesListItem'))].map(x=>text(x));
+  p.returnPolicy=returns??advantages.find(t=>t&&/возврат/i.test(t))??null;
+  p.promotionDeadline=text(root,part('promoTimer'));
+  const basket=root.querySelector(test('add-to-basket-button'));
+  p.available=basket&&!basket.hasAttribute('disabled')&&basket.getAttribute('aria-disabled')!=='true'?true:null;
+  const cost=text(root,part('deliveryCost'))??advantages.find(t=>t&&/бесплатн.{0,15}доставк|доставк.{0,15}бесплатн/i.test(t))??null;
+  p.deliveryCostLabel=cost;
+  p.deliveryCostRub=cost?(/бесплатн/i.test(cost)?0:money(cost)):null;
   p.selectedOption=text(root,part('productLineParam'));
   try{const reviewUrl=new URL(href(root.querySelector(test('product-header-reviews')),u));const size=reviewUrl.searchParams.get('size');if(/^\d{3,15}$/.test(size??''))p.variantId=size;}catch{/* absent */}
   const variants=root.querySelector(test('cardtype:colors'));
@@ -260,7 +268,7 @@ export function mergeWbProducts(before:WbProduct[],next:WbProduct[]):WbProduct[]
       const expanded=old.detailsLevel==='expanded'&&p.detailsLevel!=='expanded';
       map.set(p.id,{...p,listingPrice:p.listingPrice??old.listingPrice,categories:p.categories.length?p.categories:old.categories,
         imageUrls:uniq([...p.imageUrls,...old.imageUrls]),description:p.description??old.description,
-        characteristics:expanded?old.characteristics:p.characteristics,detailsLevel:expanded?'expanded':p.detailsLevel});
+        characteristics:expanded?old.characteristics:p.characteristics,metadataSource:p.metadataSource??old.metadataSource,detailsLevel:expanded?'expanded':p.detailsLevel});
     }else map.set(p.id,p);
   }
   return [...map.values()];
@@ -283,9 +291,9 @@ export function formatWb(products:WbProduct[],sellers:WbSeller[],format:'md'|'js
     row('WB Кошелёк, ₽',p.walletPrice),row('Старая цена, ₽',p.originalPrice),row('Скидка, %',p.discountPercent),
     row('Пошлина площадки, ₽',p.customsPayment),row('Цена + пошлина, ₽',p.price!=null&&p.customsPayment!=null?p.price+p.customsPayment:null),
     row('Рейтинг',p.rating),row('Оценок',p.ratingsCount),row('Вопросов',p.questionsCount),row('Доставка',p.delivery),
-    row('Склад',p.warehouse),row('Возврат',p.returnPolicy),row('Продавец',p.sellerName),row('ID продавца',p.sellerId),
+    row('Склад',p.warehouse),row('Стоимость доставки, ₽',p.deliveryCostRub),row('Условия доставки',p.deliveryCostLabel),row('Доступен',p.available),row('Возврат',p.returnPolicy),row('Продавец',p.sellerName),row('ID продавца',p.sellerId),
     row('Рейтинг продавца',p.sellerRating),row('Оригинал',p.originalBadge),row('Вариант',p.selectedOption),row('ID варианта',p.variantId),
-    row('Акции',p.promotions.join('; ')),row('Категории',p.categories.map(x=>x.name).join(' → ')),row('Источник',p.detailsLevel),row('Замер',p.observedAt)];
+    row('Акции',p.promotions.join('; ')),row('Срок акции',p.promotionDeadline),row('Источник характеристик',p.metadataSource),row('Категории',p.categories.map(x=>x.name).join(' → ')),row('Источник',p.detailsLevel),row('Замер',p.observedAt)];
   return ['# Wildberries','',...products.flatMap(p=>['## '+esc(p.title),p.url,...fields(p).filter((x):x is string=>!!x),
     ...p.characteristics.map(c=>'- '+esc(c.name)+': '+esc(c.values.join('; '))),...(p.description?['','### Описание',esc(p.description)]:[]),
     ...p.imageUrls.map(x=>'- Фото: '+x),...p.variants.map(x=>'- Вариант: '+x.url),'']),

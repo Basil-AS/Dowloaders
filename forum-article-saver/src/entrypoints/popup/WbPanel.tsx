@@ -96,7 +96,7 @@ export function WbPanel({tabId,lang,format,onFormat}:Props){
       {session&&<button class="btn" onClick={()=>download(session,'wildberries-recording')}>{l('Скачать запись','Download recording')}</button>}
       {session&&<button class="link" disabled={busy} onClick={()=>ask(l('Удалить собранные товары, продавцов и очередь?','Delete products, sellers and queue?'),()=>void command('fas/wb-clear'))}>{l('Очистить запись','Clear recording')}</button>}
     </div>}
-    {progress&&<p class="small muted">{l('Карточки прочитаны: ','Products read: ')}<b>{progress.productsRead}/{progress.discovered}</b> · {l('Полные: ','Expanded: ')}{progress.expanded} · {l('Продавцы: ','Sellers: ')}{progress.storesRead}<br/>
+    {progress&&<p class="small muted">{l('Карточки прочитаны: ','Products read: ')}<b>{progress.productsRead}/{progress.discovered}</b> · {l('Расширенные: ','Expanded: ')}{progress.expanded} · {l('Продавцы: ','Sellers: ')}{progress.storesRead}<br/>
       {l('Ожидают: ','Pending: ')}{progress.pending} · {l('Ошибки: ','Errors: ')}{progress.failed} · {progress.phase==='paused'?l('Пауза','Paused'):progress.phase==='collecting'?l('Сбор','Collecting'):progress.phase==='stopped'?l('Остановлено','Stopped'):l('Ожидание','Waiting')}
       {progress.lastError&&<span> · {progress.lastError}</span>}</p>}
     {status&&<p class="small muted" role="status">{status}</p>}

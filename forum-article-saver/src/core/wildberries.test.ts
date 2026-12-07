@@ -47,7 +47,7 @@ it('captures only primary grid and deduplicates all four catalog kinds; upgrades
   expect(mergeWbProducts([full],preview)).toEqual([full]);
 });
 it('extracts store metrics without treating a recommendation as a seller item',()=>{
-  const d=doc('<div class="catalog-page--seller"><div class="catalog-page__seller-details"><h2>Sample Store</h2><div class="linkRow--x"><span class="linkRating--x">4,9</span>826 034 оценки Премиум‑продавец</div><div class="badge--x"><b class="badgeValue--x">5 893 816</b><span class="badgeName--x">товаров продано</span></div><div class="badge--x"><b class="badgeValue--x">92%</b><span class="badgeName--x">заказов выкуплено</span></div><div class="badge--x"><b class="badgeValue--x">5 лет 6 мес</b><span class="badgeName--x">на Wildberries</span></div></div>'+grid(tile(cream))+'</div>');
+  const d=doc('<div class="catalog-page--seller"><div class="catalog-page__seller-details"><h2>Sample Store</h2><div class="linkRow--x"><span class="linkRating--x">4,9</span><span class="linkFeedbacks--x">826 034 оценки</span> Премиум‑продавец</div><div class="badge--x"><b class="badgeValue--x">5 893 816</b><span class="badgeName--x">товаров продано</span></div><div class="badge--x"><b class="badgeValue--x">92%</b><span class="badgeName--x">заказов выкуплено</span></div><div class="badge--x"><b class="badgeValue--x">5 лет 6 мес</b><span class="badgeName--x">на Wildberries</span></div></div>'+grid(tile(cream))+'</div>');
   const u=new URL('https://www.wildberries.ru/seller/236845');
   expect(parseWbSeller(d,u)).toMatchObject({id:'236845',rating:4.9,ratingsCount:826034,soldCount:5893816,buyoutPercent:92,tenure:'5 лет 6 мес',premium:true,source:'store'});
   expect(captureWb(d,u)?.products[0]?.sellerId).toBe('236845');
