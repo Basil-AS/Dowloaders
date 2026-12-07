@@ -201,7 +201,20 @@ export function parseOzonSellerPage(doc: Document, pageUrl: URL): OzonSeller | n
   const premiumIcon = badges.some(b => /premium/i.test(text(b.leftIcon) ?? ''));
   // These labels are unique to the public shop summary. Take only the
   // matched value, never arbitrary enclosing HTML or nearby address strings.
-  const body = (doc.body?.textContent ?? '').replace(/\s+/g, ' ').slice(0, 50000);
+  // Adjacent DOM spans often render visually separated but textContent
+  // concatenates their values (e.g. "Работает с Ozon2 года").
+  // Read only short rendered leaf labels to preserve the real boundaries.
+  const leaves: string[] = [];
+  let length = 0;
+  for (const element of doc.body?.querySelectorAll('span,div,p,li') ?? []) {
+    if (element.childElementCount) continue;
+    const value = (element.textContent ?? '').replace(/\s+/g, ' ').trim();
+    if (!value || value.length > 200) continue;
+    leaves.push(value);
+    length += value.length + 1;
+    if (length > 50000) break;
+  }
+  const body = leaves.join(' ');
   const label = (pattern: RegExp): string | null => body.match(pattern)?.[1]?.trim() ?? null;
   const tenure = label(/Работает с\s+Ozon\s+(\d{1,3}\s*(?:лет|год[а-я]*|месяц[а-я]*|дн[а-я]*))/i);
   const orders = label(/(?:^|\s)Заказов\s+(\d+(?:[.,]\d+)?\s*(?:K|к|тыс\.?|млн\.?)?)(?=\s|$)/i)
