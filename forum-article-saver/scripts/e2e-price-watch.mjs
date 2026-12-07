@@ -35,7 +35,9 @@ try {
   price=1050;
   await check();
   await snapshotCount(3);
-  assert.match(await item.locator('.watch-price').innerText(),/1\s?050/);
+  const stored = await options.evaluate(async key=>(await chrome.storage.local.get(key))[key].points.at(-1), key);
+  assert.equal(stored.price,1050);
+  await item.locator('.watch-price').filter({hasText:/1\s?050/}).waitFor();
   await item.locator('svg').waitFor();
   status=429;
   await check();
