@@ -1,1 +1,16 @@
 dist/
+# Local browsing captures and credentials are never source assets.
+*.har
+*.har.gz
+*.har.zip
+*.cookies.json
+*.headers.json
+*.private.html
+*.private.json
+*.private.txt
+.env
+.env.*
+!.env.example
+browser-profile/
+playwright-report/
+test-results/
