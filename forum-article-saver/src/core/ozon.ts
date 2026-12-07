@@ -193,13 +193,39 @@ export function parseOzonProduct(doc: Document, url: URL, now = new Date()): Ozo
     const set = specs.get(label) ?? new Set<string>(); vv.forEach(v => set.add(v)); specs.set(label, set);
   };
   arr(p.additionalProperty).forEach(v => { const o = obj(v); add(o.name, o.value); });
-  for (const name of ['webShortCharacteristics', 'webCharacteristics', 'webProductCharacteristics']) {
-    arr(widget(doc, name).characteristics).forEach(v => {
-      const o = obj(v); add(rich(obj(o.title).textRs) ?? text(o.title) ?? o.name, o.values ?? o.value);
-    });
-  }
-  for (const dl of doc.querySelectorAll('[id^="section-characteristics"] dl, [data-widget="webCharacteristics"] dl, [data-widget="webProductCharacteristics"] dl')) {
-    add(dl.querySelector('dt')?.textContent, Array.from(dl.querySelectorAll('dd')).map(el => el.textContent));
+  const addNested = (value: unknown, depth = 0): void => {
+    if (depth > 6) return;
+    if (Array.isArray(value)) { value.slice(0, 1000).forEach(v => addNested(v, depth + 1)); return; }
+    const node = obj(value);
+    if (!Object.keys(node).length) return;
+    const label = rich(obj(node.title).textRs) ?? text(node.title) ?? text(node.name) ?? text(node.label);
+    // Only structured specifications: no generic JSON dumps, analytics or user state.
+    if (label && (node.values !== undefined || node.value !== undefined || node.valueText !== undefined)) {
+      add(label, node.values ?? node.value ?? node.valueText);
+    }
+    for (const key of ['characteristics', 'groups', 'sections', 'list', 'items', 'properties']) {
+      if (key in node) addNested(node[key], depth + 1);
+    }
+  };
+  for (const name of [
+    'webShortCharacteristics', 'webCharacteristics', 'webProductCharacteristics',
+    'webFullCharacteristics', 'webProductSpecs', 'webSpecs',
+  ]) addNested(widget(doc, name));
+  const characteristicSelector = [
+    '[id^="section-characteristics"]',
+    '[data-widget="webCharacteristics"]',
+    '[data-widget="webProductCharacteristics"]',
+    '[data-widget="webFullCharacteristics"]',
+    '[data-widget="webProductSpecs"]',
+  ].join(', ');
+  for (const root of doc.querySelectorAll(characteristicSelector)) {
+    for (const dl of root.querySelectorAll('dl')) {
+      add(dl.querySelector('dt')?.textContent, Array.from(dl.querySelectorAll('dd')).map(el => el.textContent));
+    }
+    for (const row of root.querySelectorAll('table tr')) {
+      const headers = row.querySelectorAll('th, td');
+      if (headers.length >= 2) add(headers[0]?.textContent, Array.from(headers).slice(1).map(el => el.textContent));
+    }
   }
   const desc = widget(doc, 'webDescription'), desc2 = widget(doc, 'webProductDescription');
   // A collapsed "Show more" button is not a real description.
