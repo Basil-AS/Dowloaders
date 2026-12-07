@@ -63,18 +63,24 @@ export function extractSellerDetails(doc: Document, current: unknown): Partial<O
     ?? visible(body, /Количество отзывов\s+(\d[\d\s.,\u202f]*\s*(?:K|к|тыс\.?|млн\.?)?)(?=\s|$)/i);
   const average = metric(factors, /(?:средняя\s+оценка\s+товаров|average product rating)/i)
     ?? visible(body, /Средняя оценка товаров\s+([0-5](?:[.,]\d+)?\s+из\s+5)/i);
+  const premiumIcon = text(obj(obj(obj(seller.sellerCell).centerBlock).titleIcon).icon);
   const isPremium = typeof seller.isPremium === 'boolean' ? seller.isPremium :
     typeof seller.premium === 'boolean' ? seller.premium :
-    /(?:Premium магазин|Премиум магазин|Premium seller)/i.test(body) ? true : null;
+    /premium/i.test(premiumIcon ?? '') || /(?:Premium магазин|Премиум магазин|Premium seller)/i.test(body) ? true : null;
+  const header = obj(obj(seller.header).badge);
+  const followers = text(obj(header.subscribed).text) ?? text(obj(header.unsubscribed).text);
+
   const premiumDescription = body.match(/Это крупный магазин[^.!?]{0,180}(?:\.|!|\?)?\s*(?:Покупатели высоко оценивают[^.!?]{0,180}(?:\.|!|\?)?)?/i)?.[0]?.trim() ?? null;
   return {
     premium: isPremium, premiumDescription,
     orders: orders ?? null, ordersCount: metricCount(orders),
     tenure: tenure ?? null, reviewCount: metricCount(reviews),
     reviewCountText: reviews ?? null, productAverageRating: score(average),
+    subscribersCount: metricCount(followers), subscribersText: followers,
+
   };
 }
-const methodRe = /Пункты выдачи Ozon|Пункт выдачи Ozon|Постаматы Ozon|Доставка курьером|Курьером|Самовывоз|Почта России|Ozon pickup points|Courier delivery/i;
+const methodRe = /Курьерской службой партнёра|Курьерской службой|Пункты выдачи Ozon|Пункт выдачи Ozon|Постаматы Ozon|Доставка курьером|Курьером|Самовывоз|Почта России|Ozon pickup points|Courier delivery/i;
 const dateRe = /(?:(?:с|до)\s+)?\d{1,2}\s+(?:января|февраля|марта|апреля|мая|июня|июля|августа|сентября|октября|ноября|декабря)(?:\s+\d{4})?|(?:завтра|послезавтра|сегодня)/i;
 const costRe = /Входит в заказ|Бесплатно|Free delivery|Included in order|\b\d[\d\s\u202f]*\s*₽/i;
 const globalRe = /\bOzon Global\b|доставка из-за рубежа|товар из-за рубежа|международная доставка|international delivery/i;
@@ -86,7 +92,7 @@ function deliveryFromText(s: string): OzonDelivery | null {
   if (!method && !eta && !costText && !isGlobal) return null;
   return {
     method, etaText: eta, costText,
-    cost: costText?.includes('₽') ? metricCount(costText) : null,
+    cost: costText?.includes('₽') ? Number(costText.replace(/[\u00a0\u202f\u2009\s₽]/g, '')) || null : null,
     includedInOrder: /входит в заказ|included in order/i.test(costText ?? '') ? true : null,
     free: /бесплатно|free delivery/i.test(costText ?? '') ? true : null,
     global: isGlobal,
@@ -133,12 +139,85 @@ export function extractDelivery(doc: Document): OzonDelivery[] {
     const key = [candidate.method,candidate.etaText,candidate.costText,candidate.global].join('|');
     if (!seen.has(key)) { seen.add(key); result.push(candidate); }
   }
+  // Ozon currently renders delivery cards under webPdpGrid, even when
+  // state-webDelivery is literally "{}". Parse just the small visible
+  // method/estimate/cost card, not the surrounding account/destination UI.
+  for (const root of doc.querySelectorAll('[data-widget="webPdpGrid"]')) {
+    if (result.length >= 12) break;
+    const rootText = (root.textContent ?? '').replace(/\s+/g,' ');
+    const global = globalRe.test(rootText);
+    if (!/доставк|пункты выдачи|курьерск|pickup|courier/i.test(rootText)) continue;
+    for (const node of root.querySelectorAll('span,div')) {
+      if (result.length >= 12) break;
+      if (node.childElementCount > 0) continue;
+      const label = (node.textContent ?? '').replace(/\s+/g,' ').trim();
+      if (label.length > 65 || !methodRe.test(label)) continue;
+      let card: Element | null = node;
+      for (let depth=0; depth < 6 && card && card !== root; depth++,card=card.parentElement) {
+        const part = (card.textContent ?? '').replace(/\s+/g,' ').trim();
+        if (part.length > 260) break;
+        if (!methodRe.test(part) || !dateRe.test(part) || !costRe.test(part)) continue;
+        const candidate = deliveryFromText(part);
+        if (!candidate || !candidate.method) continue;
+        if (global) candidate.global = true;
+        const key = [candidate.method,candidate.etaText,candidate.costText].join('|');
+        if (!seen.has(key)) { seen.add(key);result.push(candidate); }
+        break;
+      }
+    }
+  }
   return result;
 }
 export function extractProductCounts(doc: Document): { purchasesCount: number | null; questionsCount: number | null } {
   const roots = doc.querySelectorAll('[data-widget="webSingleProductScore"], [data-widget="webReviewProductScore"], [data-widget="webProductStats"], [id^="state-webProductStats-"]');
   const body = Array.from(roots).map(x => x.textContent ?? '').join(' ').replace(/\s+/g, ' ');
   const purchases = visible(body, /(?:Купили|Покупок|Покупатели купили)\s+(\d[\d\s.,\u202f]*\s*(?:K|к|тыс\.?|млн\.?)?)(?=\s|$)/i);
-  const questions = visible(body, /(?:Вопросов|Вопросы)\s+(\d[\d\s.,\u202f]*\s*(?:K|к|тыс\.?|млн\.?)?)(?=\s|$)/i);
+  const questionText = text(state(doc, 'webQuestionCount').text)
+    ?? Array.from(doc.querySelectorAll('[data-widget="webQuestionCount"]')).map(x => x.textContent ?? '').join(' ');
+  const questions = visible(body + ' ' + questionText, /(?:Вопросов|Вопросы|\d+\s+вопросов?)(?:\s*[:–—]?\s*(\d[\d\s.,\u202f]*\s*(?:K|к|тыс\.?|млн\.?)?))?/i)
+    ?? questionText.match(/(\d[\d\s.,\u202f]*\s*(?:K|к|тыс\.?|млн\.?)?)\s+вопрос(?:ов|а)?/i)?.[1] ?? null;
   return { purchasesCount: metricCount(purchases), questionsCount: metricCount(questions) };
+}
+
+/** Merchant profile page: separate source for public shop reputation, not product ratings.
+ * Parse explicit sellerTransparency state and exact public metric labels.
+ * Never export arbitrary user-profile, tracking, address or HTML data.
+ */
+export function parseOzonSellerPage(doc: Document, pageUrl: URL): OzonSeller | null {
+  if (pageUrl.protocol !== 'https:' ||
+      !(pageUrl.hostname === 'ozon.ru' || pageUrl.hostname.endsWith('.ozon.ru')) ||
+      !/^\/seller\/[a-z0-9_-]+\/?$/i.test(pageUrl.pathname)) return null;
+  const profile = state(doc,'sellerTransparency');
+  const name = text(profile.title);
+  if (!name || name.length > 160) return null;
+  const badges = arr(profile.badges).map(obj);
+  const iconText = (icon: RegExp): string | null => {
+    const badge = badges.find(b => icon.test(text(b.leftIcon) ?? ''));
+    return badge ? text(badge.text) : null;
+  };
+  const ratingText = iconText(/star/i);
+  const ordersBadge = iconText(/box|order/i);
+  const reviewBadge = iconText(/speech|review/i);
+  const premiumIcon = badges.some(b => /premium/i.test(text(b.leftIcon) ?? ''));
+  // These labels are unique to the public shop summary. Take only the
+  // matched value, never arbitrary enclosing HTML or nearby address strings.
+  const body = (doc.body?.textContent ?? '').replace(/\s+/g, ' ').slice(0, 50000);
+  const label = (pattern: RegExp): string | null => body.match(pattern)?.[1]?.trim() ?? null;
+  const tenure = label(/Работает с\s+Ozon\s+(\d{1,3}\s*(?:лет|год[а-я]*|месяц[а-я]*|дн[а-я]*))/i);
+  const orders = label(/(?:^|\s)Заказов\s+(\d+(?:[.,]\d+)?\s*(?:K|к|тыс\.?|млн\.?)?)(?=\s|$)/i)
+    ?? ordersBadge?.match(/(\d+(?:[.,]\d+)?\s*(?:K|к|тыс\.?|млн\.?)?)/i)?.[1] ?? null;
+  const reviews = label(/Количество отзывов\s+(\d+(?:[.,]\d+)?\s*(?:K|к|тыс\.?|млн\.?)?)(?=\s|$)/i)
+    ?? reviewBadge?.match(/(\d+(?:[.,]\d+)?\s*(?:K|к|тыс\.?|млн\.?)?)/i)?.[1] ?? null;
+  const average = label(/Средняя оценка товаров\s+([0-5](?:[.,]\d+)?\s+из\s+5)/i);
+  const premiumText = body.match(/Это крупный магазин[^.!?]{0,180}[.!?]?\s*Покупатели высоко оценивают[^.!?]{0,160}[.!?]?/i)?.[0]?.trim() ?? null;
+  const canonical = new URL(pageUrl.pathname.endsWith('/') ? pageUrl.pathname : pageUrl.pathname + '/', pageUrl.origin).href;
+  const sellerId = arr(profile.buttons).map(obj).map(b => obj(b.favoriteButton).id)
+    .find(v => (typeof v === 'string' || typeof v === 'number') && /^\d+$/.test(String(v)));
+  return {
+    name, url:canonical, sellerId: sellerId == null ? null : String(sellerId),
+    rating:score(ratingText), orders, ordersCount:metricCount(orders),
+    tenure, reviewCount:metricCount(reviews), reviewCountText:reviews,
+    productAverageRating:score(average), premium:premiumIcon || /Premium магазин/i.test(body) ? true : null,
+    premiumDescription:premiumText,
+  };
 }
