@@ -1,3 +1,4 @@
+import { WatchButton } from '../../ui/WatchButton';
 import { useEffect, useState } from 'preact/hooks';
 import { browser } from 'wxt/browser';
 import { OZON_ORIGINS, formatOzonProducts, missingFields, type OzonFormat, type OzonProduct, type OzonSeller } from '../../core/ozon';
@@ -175,6 +176,7 @@ export function OzonPanel({ tabId, lang, format, onFormat }: Props) {
     ) : <>
       <div class="ozon-summary">
         <h3 class="ozon-title">{product.title}</h3>
+      <WatchButton product={product} ru={lang==="ru"}/>
         <p class="muted small num">#{product.sku} · {money(product.cardPrice ?? product.price)}</p>
         {product.customsPayment && <p class="muted small">{l('Таможенный платёж Ozon', 'Ozon customs surcharge')}: ~{rub(product.customsPayment.amountRub)}</p>}
         {!!product.categoryPath?.length && <p class="muted small">{product.categoryPath.join(' › ')}</p>}

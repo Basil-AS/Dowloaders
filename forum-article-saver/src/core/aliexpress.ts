@@ -111,7 +111,7 @@ export interface AliProduct {
   id:string; skuId:string|null; url:string; title:string; capturedAt:string;
   source:'product'|'listing'; currency:'RUB'|null; price:number|null; couponPrice:number|null;
   originalPrice:number|null; discountPercent:number|null; couponAmount:number|null;
-  couponTerms:string|null; promotionText:string|null; promoRemainingText:string|null;
+  plannedOffer?:string|null; couponTerms:string|null; promotionText:string|null; promoRemainingText:string|null;
   stockCount:number|null; stockSource:'promotion'|'offer'|null; customsPayment:number|null; customsApproximate:boolean|null;
   unitText:string|null; rating:number|null; ordersCount:number|null; ordersApproximate:boolean;
   ordersText:string|null; reviewCount:number|null; reviewCountApproximate:boolean;
@@ -234,6 +234,12 @@ export function parseAliProduct(doc:Document,url:URL,now=new Date()):AliProduct|
     const promo=t(priceRoot,'HazeProductPrice_SnowPrice__flashSale');
     r.promoRemainingText=short(t(priceRoot,'HazeProductPrice_SnowPrice__flashSaleTimer'),40);
     r.promotionText=short(promo.replace(/\d{1,4}:\d{2}:\d{2}/g,'').trim(),100);
+    // Keep the advertised date and amount together, separate from today's price.
+    const dated = Array.from(priceRoot.querySelectorAll('span,div,p'))
+      .map(el => txt(el)).filter(value => value.length <= 240 && /₽/.test(value) &&
+        /(?:с|от)\s+\d{1,2}(?:[./]\d{1,2}|\s+(?:январ|феврал|март|апрел|мая|июн|июл|август|сентябр|октябр|ноябр|декабр))|будет стоить|цена с \d/i.test(value))
+      .sort((a,b) => a.length-b.length);
+    r.plannedOffer = dated[0] ?? null;
     r.stockCount=exactCount(t(priceRoot,'HazeProductPrice_SnowPrice__blockPromoTags').match(/Осталось\s+(\d[\d ]*)\s*шт/i)?.[1]);
     if(r.stockCount!==null)r.stockSource='promotion';
   }

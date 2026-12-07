@@ -1,4 +1,5 @@
 import { defineConfig } from 'wxt';
+import { fileURLToPath } from 'node:url';
 import preact from '@preact/preset-vite';
 import { hardenedVendorDom } from './scripts/harden-vendor-dom.mjs';
 
@@ -6,7 +7,13 @@ export default defineConfig({
   zip: { excludeSources: ['releases/**', 'PLAN-*.md'] },
   srcDir: 'src',
   outDir: 'dist',
-  vite: () => ({ plugins: [preact(), hardenedVendorDom()] }),
+  vite: ({browser}) => ({
+    plugins: [preact(), hardenedVendorDom()],
+    // Firefox MV3 runs its background in a DOM-capable event page.
+    resolve: { alias: browser === 'firefox' ? {
+      'linkedom/worker': fileURLToPath(new URL('./src/background/native-dom.ts', import.meta.url))
+    } : undefined }
+  }),
   hooks: {
     // runtime-скрипт тянет за собой host_permissions из matches (<all_urls>) — убираем: к страницам доступ только через activeTab.
     // Остаётся доступ к GitHub API и сырым файлам: запросы идут только через фон и только на эти два хоста.
@@ -27,9 +34,10 @@ export default defineConfig({
   manifest: {
     name: 'Forum & Article Saver',
     description: 'Экспорт статей, форумов, GitHub, ChatGPT, Ozon и AliExpress в TXT, Markdown, JSON и HTML. Запись товаров и ZIP.',
-    version: '3.14.1',
+    version: '3.15.0',
     // Только activeTab: расширение трогает страницу лишь по клику / хоткею / из меню.
-    permissions: ['activeTab', 'scripting', 'storage', 'contextMenus', 'clipboardWrite'],
+    optional_permissions: ['notifications'],
+    permissions: ['alarms', 'activeTab', 'scripting', 'storage', 'contextMenus', 'clipboardWrite'],
     // Нужно только для режима «все вкладки» (запрашивается по кнопке).
     optional_host_permissions: ['https://ozon.ru/*', 'https://*.ozon.ru/*', 'https://aliexpress.ru/*', 'https://www.aliexpress.ru/*', '<all_urls>'],
     commands: {

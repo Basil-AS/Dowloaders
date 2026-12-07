@@ -1,3 +1,4 @@
+import { WatchButton } from '../../ui/WatchButton';
 import { useEffect, useState } from 'preact/hooks';
 import { browser } from 'wxt/browser';
 import { ALI_ORIGINS, formatAli, type AliCapture, type AliFormat } from '../../core/aliexpress';
@@ -82,6 +83,7 @@ export function AliPanel({tabId,lang,format,onFormat}:Props){
     {page===undefined?<p class="muted small">{l('Проверка страницы…','Detecting page…')}</p>:page===null?<p class="muted small">{l('Откройте товар, магазин или поиск AliExpress.ru','Open an AliExpress.ru product, store or search')}</p>:null}
     {p&&<div class="ozon-summary">
       <h3 class="ozon-title">{p.title}</h3>
+      <WatchButton product={p} ru={lang==="ru"}/>
       <p class="num"><strong>{rub(p.price)}</strong>{p.couponPrice!==null?' · '+l('с купоном','with coupon')+' '+rub(p.couponPrice):''}</p>
       <p class="muted small">★ {num(p.rating)} · {l('купили','sold')} {num(p.ordersCount)} · {num(p.reviewCount)} {l('отзывов','reviews')}</p>
       {p.customsPayment!==null&&<p class="muted small">{l('Пошлина','Customs')}: ≈{rub(p.customsPayment)}{p.couponPrice!==null?' · '+l('с купоном + пошлина','coupon + duty')+' '+rub(p.couponPrice+p.customsPayment):''}</p>}

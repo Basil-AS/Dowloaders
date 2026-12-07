@@ -1,3 +1,4 @@
+import { WatchPanel } from './WatchPanel';
 import { CachePanel } from './CachePanel';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
@@ -28,6 +29,12 @@ function Setting(props: { label: string; hint?: string; stack?: boolean; childre
 export function Options() {
   const { s, lang, patch, tr, replace } = useSettings();
   const hist = useHistory();
+  const [monitor,setMonitor] = useState(location.hash === '#monitor');
+  useEffect(() => {
+    const change = () => setMonitor(location.hash === '#monitor');
+    window.addEventListener('hashchange',change);
+    return () => window.removeEventListener('hashchange',change);
+  },[]);
   const [saved, setSaved] = useState(false);
   const [note, setNote] = useState('');
   const [resetArmed, confirmReset] = useConfirm();
@@ -91,10 +98,14 @@ export function Options() {
 
   const version = browser.runtime.getManifest().version;
   return (
-    <div class="opt">
+    <div class={`opt${monitor ? ' monitoring' : ''}`}>
       <header class="opt-head">
-        <h1>{tr('o_title')}</h1>
+        <h1>{monitor ? 'Forum & Article Saver' : tr('o_title')}</h1>
         <span class={`saved${saved ? ' on' : ''}`} role="status">{saved ? tr('o_saved') : ''}</span>
+        <div class="workspace-tabs">
+          <a href="#appearance" aria-current={!monitor?'page':undefined}>{lang==='ru'?'Настройки':'Settings'}</a>
+          <a href="#monitor" aria-current={monitor?'page':undefined}>{lang==='ru'?'Мониторинг цен':'Price watch'}</a>
+        </div>
       </header>
 
       <nav aria-label={tr('o_title')}>
@@ -105,6 +116,7 @@ export function Options() {
       </nav>
 
       <div>
+        {monitor && <WatchPanel ru={lang==="ru"}/>}
         <section id="appearance">
           <h2>{tr('o_appearance')}</h2>
           <Setting label={tr('o_theme')}>
