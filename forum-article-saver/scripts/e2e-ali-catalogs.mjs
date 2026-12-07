@@ -31,7 +31,7 @@ const {ctx,close}=await launchLocal({extraHosts:{'aliexpress.ru':({url:u})=>{
 }}});
 try{
   const {page,pop}=await openPopup(ctx,shop+'?g=true&page=1');
-  await pop.getByText('Каталог магазина: 1 товаров загружено',{exact:true}).waitFor();
+  await pop.getByText('Каталог магазина · товаров: 1',{exact:true}).waitFor();
   await pop.locator('#ali-listing').check();
   await pop.getByRole('button',{name:'Начать запись'}).click();
   const waitProducts=(p,n)=>waitForValue(p,async n=>{
@@ -50,7 +50,7 @@ try{
   await waitProducts(pop,3);
   const cat=await openPopup(ctx,searchCategory);
   await cat.pop.locator('section[aria-label="AliExpress"]').waitFor();
-  await cat.pop.getByText('Категория: 3 товаров загружено',{exact:true}).waitFor();
+  await cat.pop.getByText('Категория',{exact:true}).waitFor();
   await waitProducts(cat.pop,5);
   await cat.page.evaluate(html=>document.querySelector('#fixture-grid').insertAdjacentHTML('beforeend',html),card(ids[5]));
   await waitProducts(cat.pop,6);

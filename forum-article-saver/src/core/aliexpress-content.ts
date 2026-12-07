@@ -13,7 +13,6 @@ export async function fetchAliDocument(value:string):Promise<AliFetchResult>{
   const canonical=aliPageKey(target);
   if(!canonical)return {error:'Invalid AliExpress document',diagnostic:{code:'IDENTITY_MISMATCH'}};
   const clean=new URL(canonical);const request=new URL(clean.pathname+clean.search,source.origin);
-  const key=aliPageKey(source);
   const abort=new AbortController();const timer=setTimeout(()=>abort.abort(),12000);
   try{
     const response=await fetch(request.href,{method:'GET',credentials:'same-origin',cache:'no-store',redirect:'follow',signal:abort.signal});
@@ -36,7 +35,9 @@ export async function fetchAliDocument(value:string):Promise<AliFetchResult>{
       }
       html+=decoder.decode();
     }finally{reader.releaseLock();}
-    if(aliPageKey(location.href)!==key)return {error:'Source tab navigated',diagnostic:{code:'NAVIGATED'}};
+    // The response is bound to the exact requested product/store above.
+    // Moving between catalogs in the same SPA document does not invalidate it.
+    if(location.origin!==source.origin||!aliKind(location.href))return {error:'Source tab navigated',diagnostic:{code:'NAVIGATED'}};
     const doc=new DOMParser().parseFromString(html,'text/html');
     const result=inspectAliDocument(doc,request);
     return {...result,diagnostic:{...result.diagnostic!,status:response.status,bytes:size}};

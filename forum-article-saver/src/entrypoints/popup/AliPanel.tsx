@@ -111,7 +111,7 @@ export function AliPanel({tabId,lang,format,onFormat}:Props){
       <p class="muted small">{l('Подписчики','Followers')}: {num(store.subscribers)} · {l('Товаров','Products')}: {num(store.productCount)} · {l('Отправка, дней','Dispatch, days')}: {num(store.averageShippingDays)}</p>
       <button class="link" type="button" onClick={()=>void browser.tabs.create({url:store.url})}>{l('Открыть магазин','Open store')}</button>
     </details>}
-    {page&&page.kind!=='product'&&<p class="muted small">{listingSource==='store'?l('Каталог магазина','Store catalog'):listingSource==='category'?l('Категория','Category'):l('Поиск','Search')}: {page.products.length} {l('товаров загружено','items loaded')}.</p>}
+    {page&&page.kind!=='product'&&<p class="muted small">{listingSource==='store'?l('Каталог магазина','Store catalog'):listingSource==='category'?l('Категория','Category'):l('Поиск','Search')}{!session?.active?' · '+l('товаров: ','items: ')+page.products.length:''}</p>}
     {p&&<div class="actions">
       <button class="btn primary" disabled={busy} onClick={()=>void current('copy')}>{l('Копировать','Copy')}</button>
       <button class="btn" disabled={busy} onClick={()=>void current('download')}>{l('Скачать','Download')}</button>
