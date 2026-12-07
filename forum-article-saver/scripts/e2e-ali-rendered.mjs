@@ -1,6 +1,6 @@
 // Synthetic SSR shell + normal browser hydration. No live marketplace traffic.
 import assert from 'node:assert/strict';
-import {launchLocal,openPopup,cleanup} from './harness.mjs';
+import {launchLocal,openPopup,cleanup, waitForValue } from './harness.mjs';
 const origin='https://aliexpress.ru',search=origin+'/wholesale?SearchText=fixture';
 const ids=['5550000000001','5550000000002'];
 const sku='12000000000000001';
@@ -29,7 +29,7 @@ try{
   const {page,pop}=await openPopup(ctx,search);
   await pop.locator('#ali-listing').check();
   await pop.getByRole('button',{name:'Начать запись'}).click();
-  await pop.waitForFunction(async()=>{
+  await waitForValue(pop,async()=>{
     const s=(await chrome.storage.local.get('aliSession')).aliSession;
     return s?.products.length===2&&s.products.every(p=>p.source==='product'&&p.price===1234)&&s.tasks.every(t=>t.state==='done');
   },null,{timeout:45000});
@@ -42,7 +42,7 @@ try{
   assert.equal(page.url(),search,'source tab must remain unchanged');
   assert.equal(requests.filter(r=>r.dest!=='document').length,1,'only first HTML shell is fetched');
   assert.deepEqual(requests.filter(r=>r.dest==='document').map(r=>r.id),ids);
-  await pop.waitForFunction(async()=>!(await chrome.tabs.query({})).some(t=>t.url?.includes('/item/')),null,{timeout:5000});
+  await waitForValue(pop,async()=>!(await chrome.tabs.query({})).some(t=>t.url?.includes('/item/')),null,{timeout:5000});
   const debug=pop.locator('details.debug-panel');
   assert.equal(await debug.evaluate(e=>e.open),false,'diagnostics must be collapsed initially');
   await debug.locator('summary').click();

@@ -1,6 +1,6 @@
 // Real packaged extension, three independent content-script jobs, no live websites.
 import assert from 'node:assert/strict';
-import {launch,openPopup,cleanup} from './harness.mjs';
+import {launch,openPopup,cleanup, waitForValue } from './harness.mjs';
 const ctx=await launch();
 const ozon='https://www.ozon.ru';
 const ali='https://aliexpress.ru';
@@ -46,7 +46,7 @@ try{
     al.pop.getByRole('button',{name:'Начать запись'}).click(),
     ch.pop.getByRole('button',{name:/^(Сохранить как|Save as)/}).click(),
   ]);
-  await ch.pop.waitForFunction(async({ozId,aliId,chId})=>{
+  await waitForValue(ch.pop,async({ozId,aliId,chId})=>{
     const w=await chrome.runtime.sendMessage({type:'fas/work'});
     return w?.marketplace.some(x=>x.site==='Ozon'&&x.item===ozId)&&
       w.marketplace.some(x=>x.site==='AliExpress'&&x.item===aliId)&&
@@ -57,16 +57,16 @@ try{
   const badge=await ch.pop.evaluate(tabId=>chrome.action.getBadgeText({tabId}),chId);
   assert.equal(badge,'…');
   o.release();a.release();
-  await oz.pop.waitForFunction(async()=> (await chrome.storage.local.get('ozonSession')).ozonSession?.products.length===1,null,{timeout:6000});
-  await al.pop.waitForFunction(async()=> (await chrome.storage.local.get('aliSession')).aliSession?.products.some(p=>p.source==='product'),null,{timeout:6000});
+  await waitForValue(oz.pop,async()=> (await chrome.storage.local.get('ozonSession')).ozonSession?.products.length===1,null,{timeout:6000});
+  await waitForValue(al.pop,async()=> (await chrome.storage.local.get('aliSession')).aliSession?.products.some(p=>p.source==='product'),null,{timeout:6000});
   await oz.pop.getByRole('button',{name:'Стоп и скачать'}).click();
-  await oz.pop.waitForFunction(async()=> (await chrome.storage.local.get('ozonSession')).ozonSession?.active===false,null,{timeout:6000});
+  await waitForValue(oz.pop,async()=> (await chrome.storage.local.get('ozonSession')).ozonSession?.active===false,null,{timeout:6000});
   assert.equal(await ch.pop.evaluate(tabId=>chrome.action.getBadgeText({tabId}),chId),badge,'Ozon stop must not clear ChatGPT badge');
   assert.equal(await al.pop.evaluate(async()=> (await chrome.storage.local.get('aliSession')).aliSession.active),true);
   // Close the initiating popup before the chat finishes.
   await ch.pop.close();
   c.release();
   await dl;
-  await al.pop.waitForFunction(async()=> (await chrome.storage.local.get('history')).history?.some(e=>e.url==='https://chatgpt.com/c/87654321'),null,{timeout:10000});
+  await waitForValue(al.pop,async()=> (await chrome.storage.local.get('history')).history?.some(e=>e.url==='https://chatgpt.com/c/87654321'),null,{timeout:10000});
   console.log('OK: three concurrent real content jobs, active product IDs, isolated badge, independent recording stop and history after popup closure');
 }finally{o.release();a.release();c.release();await ctx.close();cleanup();}
