@@ -5,10 +5,9 @@ import { getOzonSession } from './ozon-session';
 import { badgeCount, isOzonPage } from './badge-format';
 export { badgeCount, badgeProgress, isOzonPage } from './badge-format';
 
-/** One writer for the action badge, with tab-local overrides for non-Ozon exports. */
+/** One writer for the action badge, with tab-local overrides for other exports. */
 let queue: Promise<unknown> = Promise.resolve();
 let recording = false;
-let count = -1;
 let ozonCount=-1,aliCount=-1;
 let activeMode='';
 const revisions = new Map<number, number>();
@@ -43,7 +42,7 @@ export function syncRecordingBadge(sourceTabId?: number): Promise<void> {
       }
     }
     recording = active;
-    count = next;activeMode=mode;ozonCount=o;aliCount=al;
+    activeMode=mode;ozonCount=o;aliCount=al;
     if (active) {
       const label = badgeCount(next);
       await browser.action.setBadgeBackgroundColor({ color: '#b3261e' });

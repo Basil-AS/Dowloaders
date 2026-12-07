@@ -89,9 +89,9 @@ function widget(doc: Document, name: string): Dict {
   return {};
 }
 export interface AliSeller {
-  storeId: string; url: string; sellerId: string|null; name: string;
+  storeId: string; url: string; sellerId: string|null; name: string; aliases:string[];
   official: boolean|null; top: boolean|null; topDescription: string|null;
-  joinedAt: string|null; tenureText:string|null; countryCode:string|null;
+  joinedAt: string|null; ageDays:number|null; tenureText:string|null; countryCode:string|null;
   sellerRatingPercent:number|null; productRating:number|null;
   deliveredOrders:number|null; ordersPeriodText:string|null;
   reviewsCount:number|null; reviewsLabel:string|null;
@@ -107,21 +107,23 @@ export interface AliProduct {
   source:'product'|'listing'; currency:'RUB'|null; price:number|null; couponPrice:number|null;
   originalPrice:number|null; discountPercent:number|null; couponAmount:number|null;
   couponTerms:string|null; promotionText:string|null; promoRemainingText:string|null;
-  stockCount:number|null; customsPayment:number|null; customsApproximate:boolean|null;
+  stockCount:number|null; stockSource:'promotion'|'offer'|null; customsPayment:number|null; customsApproximate:boolean|null;
   unitText:string|null; rating:number|null; ordersCount:number|null; ordersApproximate:boolean;
   ordersText:string|null; reviewCount:number|null; reviewCountApproximate:boolean;
+  ratingsDistribution:{stars:number;count:number}[]; coupons:{amount:number|null;minimumOrder:number|null;terms:string|null;expiresText:string|null}[];
   brand:string|null; description:string|null; characteristics:{name:string;value:string}[];
   selectedOptions:{name:string;value:string}[];
   breadcrumbs:string[]; deliveries:AliDelivery[]; storeId:string|null;
 }
 export interface AliCapture {
   kind:AliKind; pageKey:string; products:AliProduct[]; sellers:AliSeller[];
+  storeEnrichment?:'loaded'|'unavailable'|'rate-limited';
 }
 function emptyProduct(id:string,skuId:string|null,title:string,source:AliProduct['source'],now:string):AliProduct {
   return {id,skuId,url:productUrl(id,skuId),title,capturedAt:now,source,currency:null,price:null,
     couponPrice:null,originalPrice:null,discountPercent:null,couponAmount:null,couponTerms:null,
-    promotionText:null,promoRemainingText:null,stockCount:null,customsPayment:null,customsApproximate:null,unitText:null,
-    rating:null,ordersCount:null,ordersApproximate:false,ordersText:null,reviewCount:null,reviewCountApproximate:false,
+    promotionText:null,promoRemainingText:null,stockCount:null,stockSource:null,customsPayment:null,customsApproximate:null,unitText:null,
+    rating:null,ordersCount:null,ordersApproximate:false,ordersText:null,reviewCount:null,reviewCountApproximate:false,ratingsDistribution:[],coupons:[],
     brand:null,description:null,characteristics:[],selectedOptions:[],breadcrumbs:[],deliveries:[],storeId:null};
 }
 function dateIso(v:unknown):string|null {
@@ -161,8 +163,10 @@ function getSeller(doc:Document,url:URL,now:string,kind:AliKind):AliSeller|null{
   const topDescription=short(context.description,250);
   const official=norm(shop.shopType)==='official'||domTags.some(s=>/^(official|официальный)$/i.test(s))?true:null;
   const top=domTags.some(s=>/в топе|top/i.test(s))||/топ\s+\d+%/i.test(topDescription??'')?true:null;
-  return {storeId:id,url:storeUrl(id),sellerId:digits(shop.sellerId??context.id),name:title,official,top,topDescription,
-    joinedAt:dateIso(shop.shopCreateDate),
+  const joinedAt=dateIso(shop.shopCreateDate);
+  const ageDays=joinedAt?Math.floor((Date.parse(now)-Date.parse(joinedAt+'T00:00:00Z'))/86400000):null;
+  return {storeId:id,url:storeUrl(id),sellerId:digits(shop.sellerId??context.id),name:title,aliases:[title],official,top,topDescription,
+    joinedAt,ageDays:ageDays!==null&&ageDays>=0?ageDays:null,
     tenureText:short(norm(order?.description).match(/за\s+\d+\s+(?:год[а-я]*|лет|месяц[а-я]*)/i)?.[0],100),
     countryCode:/^[A-Z]{2}$/.test(norm(shop.countryCode))?norm(shop.countryCode):null,
     sellerRatingPercent:score(ss.sellerRating,100)??score(positive.percentages,100)??score(percentLabel,100),
@@ -178,14 +182,14 @@ function descriptionText(root:Element|null):string|null{
   if(!root)return null;
   // Text only: avoid serializing HTML, scripts, iframe content or tracking URLs.
   const chunks:string[]=[];let total=0;
-  const walk=(n:Node)=>{
-    if(total>=150000)return;
+  const walk=(n:Node,depth=0)=>{
+    if(total>=150000||depth>64)return;
     if(n.nodeType===3){const v=n.textContent??'';chunks.push(v);total+=v.length;return;}
     if(n.nodeType!==1)return;
     const e=n as Element;
     if(/^(SCRIPT|STYLE|IFRAME|NOSCRIPT|BUTTON|FORM|INPUT|TEXTAREA|VIDEO|SVG)$/i.test(e.tagName))return;
     if(/^(P|DIV|LI|BR|H[1-6]|TR|SECTION)$/i.test(e.tagName))chunks.push('\n');
-    for(const child of e.childNodes)walk(child);
+    for(const child of e.childNodes)walk(child,depth+1);
     if(/^(P|DIV|LI|H[1-6]|TR|SECTION)$/i.test(e.tagName))chunks.push('\n');
   };
   walk(root);const out=chunks.join('').slice(0,150000).replace(/[^\S\n]+/g,' ').replace(/ *\n */g,'\n').replace(/\n{3,}/g,'\n\n').trim();
@@ -221,10 +225,11 @@ export function parseAliProduct(doc:Document,url:URL,now=new Date()):AliProduct|
     r.promoRemainingText=short(t(priceRoot,'HazeProductPrice_SnowPrice__flashSaleTimer'),40);
     r.promotionText=short(promo.replace(/\d{1,4}:\d{2}:\d{2}/g,'').trim(),100);
     r.stockCount=exactCount(t(priceRoot,'HazeProductPrice_SnowPrice__blockPromoTags').match(/Осталось\s+(\d[\d ]*)\s*шт/i)?.[1]);
+    if(r.stockCount!==null)r.stockSource='promotion';
   }
   r.price??=money(pr.formattedActivityPrice)??money(pr.formattedPrice);
   r.originalPrice??=money(pr.formattedPrice)!==r.price?money(pr.formattedPrice):null;
-  r.stockCount??=stateMatchesSku?exactCount(obj(p.quantity).totalCount):null;
+  if(r.stockCount===null&&stateMatchesSku){r.stockCount=exactCount(obj(p.quantity).totalCount);if(r.stockCount!==null)r.stockSource='offer';}
   const customs=t(doc,'HazeProductPrice_HazeProductPrice__customsFee');
   if(/таможенн/i.test(customs)){
     r.customsPayment=money(customs);r.customsApproximate=r.customsPayment!==null?/[≈~]|примерн/i.test(customs):null;
@@ -238,6 +243,24 @@ export function parseAliProduct(doc:Document,url:URL,now=new Date()):AliProduct|
   const reviews=countLabel(reviewText);
   r.reviewCount=reviews.count??(obj(p.rating).middle!=null?exactCount(p.reviews):null);
   r.reviewCountApproximate=reviews.approximate;
+  // Match explicitly active stars with the corresponding displayed counts.
+  for(const section of all(doc,'GlowReviewsProductRating_AdditionalSection__additionalSection')){
+    const groups=all(section,'GlowReviewsProductRating_StarGroup__starGroup');
+    const values=all(section,'GlowReviewsProductRating_GradeCount__gradeCountValue');
+    if(groups.length!==5||values.length!==5)continue;
+    const dist=groups.map((g,i)=>({stars:all(g,'GlowReviewsProductRating_StarGroup__starActive').length,count:exactCount(txt(values[i]))}));
+    if(new Set(dist.map(x=>x.stars)).size===5&&dist.every(x=>x.stars>=1&&x.stars<=5&&x.count!==null)){
+      r.ratingsDistribution=dist as {stars:number;count:number}[];break;
+    }
+  }
+  for(const card of all(doc,'haze-coupon_HazeCoupon__container').slice(0,30)){
+    const terms=short(t(card,'haze-coupon_HazeCoupon__description'),250);
+    const amount=money(t(card,'haze-coupon_HazeCoupon__priceText'));
+    const expiresText=short(t(card,'haze-coupon_HazeCoupon__timeText'),100)??short(t(card,'haze-coupon_HazeCoupon__timer'),100);
+    const minimumOrder=terms&&/при заказе от/i.test(terms)?money(terms):null;
+    const coupon={amount,minimumOrder,terms,expiresText};
+    if(amount!==null&&!r.coupons.some(x=>JSON.stringify(x)===JSON.stringify(coupon)))r.coupons.push(coupon);
+  }
   const orders=countLabel(t(doc,'HazeProductDescription_HazeProductDescription__buyCounter')||obj(p.tradeInfo).formatTradeCount);
   r.ordersCount=exactCount(obj(p.tradeInfo).tradeCount)??orders.count;
   r.ordersApproximate=exactCount(obj(p.tradeInfo).tradeCount)===null&&orders.approximate;r.ordersText=orders.label;
@@ -302,10 +325,12 @@ export function captureAli(doc:Document,url:URL,includeListing=false,now=new Dat
 const productKey=(p:AliProduct)=>p.id+':'+(p.skuId??'');
 export function mergeAliProducts(previous:AliProduct[], incoming:AliProduct[]):AliProduct[]{
   const map=new Map(previous.map(p=>[productKey(p),p]));
+  const fullIds=new Set(previous.filter(p=>p.source==='product').map(p=>p.id));
   for(const p of incoming){
     const key=productKey(p),old=map.get(key);
     if(old?.source==='product'&&p.source==='listing')continue;
-    if(p.source==='listing'&&!p.skuId&&[...map.values()].some(x=>x.id===p.id&&x.source==='product'))continue;
+    if(p.source==='listing'&&!p.skuId&&fullIds.has(p.id))continue;
+    if(p.source==='product')fullIds.add(p.id);
     if(p.source==='product'&&p.skuId&&map.get(p.id+':')?.source==='listing')map.delete(p.id+':');
     // Keep only stable enrichment; do not carry old price, coupon, duty or delivery onto a new snapshot.
     map.set(key,old?{...p,description:p.description??old.description,characteristics:p.characteristics.length?p.characteristics:old.characteristics,
@@ -317,12 +342,19 @@ export function mergeAliSellers(previous:AliSeller[],incoming:AliSeller[]):AliSe
   const map=new Map(previous.map(s=>[s.storeId,s]));
   for(const s of incoming){
     const old=map.get(s.storeId);
-    map.set(s.storeId,old?{...old,...Object.fromEntries(Object.entries(s).filter(([,v])=>v!==null&&v!==undefined&&(!Array.isArray(v)||v.length>0)))} as AliSeller:s);
+    map.set(s.storeId,old?{...old,...Object.fromEntries(Object.entries(s).filter(([,v])=>v!==null&&v!==undefined&&(!Array.isArray(v)||v.length>0))),
+      name:old.joinedAt&&!s.joinedAt?old.name:s.name,aliases:[...new Set([...(old.aliases??[old.name]),...(s.aliases??[s.name])])],
+    } as AliSeller:s);
   }
   return [...map.values()];
 }
 export function formatAli(products:AliProduct[],sellers:AliSeller[],format:AliFormat):string{
-  if(format==='json')return JSON.stringify({schemaVersion:1,marketplace:'aliexpress.ru',exportedAt:new Date().toISOString(),sellers,products},null,2);
+  if(format==='json')return JSON.stringify({schemaVersion:1,marketplace:'aliexpress.ru',exportedAt:new Date().toISOString(),sellers,
+    products:products.map(p=>({...p,priceWithCustoms:p.price!==null&&p.customsPayment!==null?p.price+p.customsPayment:null,
+      couponPriceWithCustoms:p.couponPrice!==null&&p.customsPayment!==null?p.couponPrice+p.customsPayment:null,
+      missingFields:[p.price===null?'price':null,p.rating===null?'rating':null,p.ordersCount===null?'ordersCount':null,
+        p.reviewCount===null?'reviewCount':null,!p.description?'description':null,!p.characteristics.length?'characteristics':null,
+        !p.deliveries.length?'deliveries':null,!p.storeId?'storeId':null].filter(Boolean)}))},null,2);
   const esc=(v:unknown)=>String(v??'—').replace(/[\\*_<>|\u0060\[\]]/g,'\\$&').replace(/[\r\n]+/g,' ');
   const rub=(v:number|null)=>v===null?'—':v.toLocaleString('ru-RU')+' ₽';
   const count=(v:number|null,a=false)=>v===null?'—':(a?'≈ ':'')+v.toLocaleString('ru-RU');
@@ -330,7 +362,7 @@ export function formatAli(products:AliProduct[],sellers:AliSeller[],format:AliFo
     '## Магазины ('+sellers.length+')',''];
   for(const s of sellers)out.push('### '+esc(s.name),'- ID: '+s.storeId,'- URL: '+s.url,
     '- Статус: '+[s.official?'официальный':null,s.top?'в топе':null,s.topDescription].filter(Boolean).join(' · '),
-    '- На AliExpress с: '+esc(s.joinedAt)+'; '+esc(s.tenureText),
+    '- На AliExpress с: '+esc(s.joinedAt)+'; '+esc(s.tenureText),'- Возраст магазина (дней на дату снимка): '+esc(s.ageDays),
     '- Страна/регион магазина: '+esc(s.countryCode),'- Рейтинг продавца: '+(s.sellerRatingPercent??'—')+'%',
     '- Рейтинг товаров: '+esc(s.productRating),'- Доставленных заказов: '+count(s.deliveredOrders),
     '- Период заказов: '+esc(s.ordersPeriodText),'- Отзывы: '+count(s.reviewsCount)+'; '+esc(s.reviewsLabel),
@@ -341,11 +373,13 @@ export function formatAli(products:AliProduct[],sellers:AliSeller[],format:AliFo
     '- Источник: '+(p.source==='product'?'карточка':'выдача (неполные данные)')+'; '+p.capturedAt,
     '- Цена: '+rub(p.price),'- С купоном: '+rub(p.couponPrice),'- Купон: '+rub(p.couponAmount)+'; '+esc(p.couponTerms),
     '- Старая цена: '+rub(p.originalPrice),'- Скидка: '+(p.discountPercent===null?'—':p.discountPercent+'%'),
-    '- Акция: '+esc(p.promotionText)+'; остаток времени: '+esc(p.promoRemainingText)+'; остаток товара: '+esc(p.stockCount),
+    '- Акция: '+esc(p.promotionText)+'; остаток времени: '+esc(p.promoRemainingText)+'; остаток ('+esc(p.stockSource)+'): '+esc(p.stockCount),
+    ...(p.coupons??[]).map(c=>'- Купон '+rub(c.amount)+', минимум заказа: '+rub(c.minimumOrder)+'; '+esc(c.terms)+'; '+esc(c.expiresText)),
     '- Таможенная пошлина (оценка AliExpress): '+rub(p.customsPayment),
     ...(p.customsPayment!==null&&p.price!==null?['- Цена + пошлина (без доставки): '+rub(p.price+p.customsPayment)]:[]),
     ...(p.customsPayment!==null&&p.couponPrice!==null?['- С купоном + пошлина (без доставки): '+rub(p.couponPrice+p.customsPayment)]:[]),
     '- Рейтинг: '+esc(p.rating),'- Купили: '+count(p.ordersCount,p.ordersApproximate),'- Отзывы: '+count(p.reviewCount,p.reviewCountApproximate),
+    ...(p.ratingsDistribution??[]).map(x=>'- '+x.stars+' ★: '+count(x.count)),
     '- Магазин (ID): '+esc(p.storeId),'- Бренд: '+esc(p.brand),'- Категории: '+esc(p.breadcrumbs.join(' → ')),
     '','#### Доставка','',...(p.deliveries.length?p.deliveries.map(d=>'- '+esc(d.method)+'; '+esc(d.etaText)+'; '+esc(d.priceText)) : ['- Нет данных']),
     '','#### Выбранная комплектация','',...p.selectedOptions.map(x=>'- '+esc(x.name)+': '+esc(x.value)),
