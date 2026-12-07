@@ -7,7 +7,6 @@ https://github.com/bol-van/zapret/discussions/200
 https://gitingest.com/
 
 https://ntc.party/t/%D0%B5%D1%81%D0%BB%D0%B8-%D0%BE%D0%BF%D1%8F%D1%82%D1%8C-%D0%BF%D0%B5%D1%80%D0%B5%D1%81%D1%82%D0%B0%D0%BB-%D0%B3%D1%80%D1%83%D0%B7%D0%B8%D1%82%D1%8C%D1%81%D1%8F-youtube-%D0%B8%D0%BB%D0%B8-%D0%B5%D0%B3%D0%BE-%D0%B2%D0%B8%D0%B4%D0%B5%D0%BE/10529
-https://www.bettercap.org/project/introduction/
 
 ## Расширение для Chrome и Firefox (`forum-article-saver/`)
 
@@ -62,10 +61,6 @@ npm run shots          # скриншоты интерфейса (4 вариан
 ### Ozon (с версии 3.7.0)
 
 Экспорт карточек товаров в Markdown/JSON, горячая клавиша Alt+Shift+C и запись товаров при переходах между вкладками. Подробности — в [README расширения](forum-article-saver/README.md#ozon-экспорт-карточек-и-запись-товаров-экспериментально).
-
-## ALT-X KeepAlive (`altx-keepalive/`)
-
-Расширение для Chrome и Firefox: держит сессию на `update.altx-soft.ru` активной, пока открыта вкладка сайта (отключает клиентский 30-минутный таймер и по расписанию продлевает сессию обычным запросом). Версия 2.0: WXT + TypeScript + Preact, светлая и тёмная темы и язык по умолчанию из браузера, расписание через `alarms`, журнал, e2e на локальном HTTPS-макете сайта. Описание, установка и сборки: [`altx-keepalive/README.md`](altx-keepalive/README.md), готовые архивы: [`altx-keepalive/releases/`](altx-keepalive/releases/).
 
 ### ChatGPT (3.8.0, экспериментально)
 
