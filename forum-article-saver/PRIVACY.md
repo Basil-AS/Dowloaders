@@ -105,3 +105,9 @@ When requested, the extension reads only explicitly selected public product, sto
 При работающем браузере оно запрашивает публичный HTML по сохранённой ссылке без cookie.
 До 180 последних замеров на товар хранятся локально. Разрешение на системные
 уведомления запрашивается при включении уведомлений. Удаление товара удаляет его историю.
+
+### Local diagnostics and AliExpress rendering / Локальная диагностика и загрузка AliExpress
+
+When user-enabled AliExpress collection receives an incomplete public HTML shell, it may load the requested product in an inactive temporary browser tab and read public rendered fields. It does not navigate the user's original tab, replay private APIs, or bypass verification. A local bounded diagnostic log (200 events) records fixed event codes, public product/store IDs, status codes, timings, field-presence flags and transient tab IDs. No cookies, tokens, account details, search URLs, HTML or chat contents are included. Users can copy, export or clear the log via the collapsed Diagnostics & logs section. Nothing is sent to the developer.
+
+При включённом пользователем сборе AliExpress неполный HTML-каркас может быть дочитан в отдельной временной неактивной вкладке обычным браузером. Исходная вкладка не перенаправляется, проверки доступа не обходятся. Локальный журнал из 200 событий содержит только фиксированные коды, публичные ID товаров/магазинов, статусы, время и признаки наличия полей. Cookies, токены, данные аккаунта, поисковые URL, HTML и текст чатов не записываются. Журнал можно скопировать, выгрузить или очистить в разделе «Диагностика и логи». Данные разработчику не отправляются.

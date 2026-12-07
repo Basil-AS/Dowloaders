@@ -352,3 +352,7 @@ html[data-mobile="true"] .mobile-tab-picker .field {width:100%;min-width:0;max-w
 .active-work { display:grid; gap:5px; border-bottom:1px solid var(--line); padding:7px 0; overflow-wrap:anywhere; }
 .active-work .work-item { padding-inline-start:8px; }
 .active-work .link { font-size:inherit; }
+
+.debug-panel { border-top:1px solid var(--line); padding-top:6px; }
+.debug-panel>summary { color:var(--fg-2); font-size:11px; }
+.debug-events { max-height:148px; overflow:auto; overflow-wrap:anywhere; display:grid; gap:4px; }

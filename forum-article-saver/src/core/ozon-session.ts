@@ -1,3 +1,4 @@
+import { logDiagnostic } from './diagnostics';
 import { withWork } from './active-work';
 import { browser } from 'wxt/browser';
 import { ozonSku, type OzonProduct, type OzonSeller } from './ozon';
@@ -124,12 +125,14 @@ export function installOzonRecording(refreshBadge: (tabId?: number) => Promise<v
           const latest=await getOzonSession();
           const source=await browser.tabs.get(job.tabId).catch(()=>undefined);
           if(stopping||!latest?.active||!latest.listingEnabled||latest.id!==job.sessionId||safeOzonListingUrl(source?.url??'')!==job.listingUrl)continue;
+          await logDiagnostic({site:'Ozon',stage:'request',code:'RUN',item:job.sku,tabId:job.tabId});
           const res = await withWork({site:'Ozon',tabId:job.tabId,kind:'product',item:job.sku,position:job.position},
             ()=>fetchOzonListingTab(job.tabId,job.url));
           if (!res?.product || res.product.sku !== job.sku) throw new Error(res?.error ?? 'Ozon detail was not available');
           // Navigation during fetch must not write a stale listing's product.
           const current = await browser.tabs.get(job.tabId).catch(() => undefined);
           if (safeOzonListingUrl(current?.url ?? '') !== job.listingUrl) continue;
+          await logDiagnostic({site:'Ozon',stage:'queue-result',code:'OK',item:job.sku,tabId:job.tabId});
           consecutiveFailures = 0;
           await put(job.sessionId, {
             ...res.product,
@@ -141,6 +144,7 @@ export function installOzonRecording(refreshBadge: (tabId?: number) => Promise<v
         } catch (e) {
           const msg = String((e as Error).message ?? e).slice(0, 180);
           const rateLimited = /\b(?:HTTP\s*)?(?:403|429)\b/.test(msg);
+          await logDiagnostic({site:'Ozon',stage:'queue-result',code:rateLimited?'BLOCKED':'FAILED',item:job.sku,tabId:job.tabId});
           consecutiveFailures++;
           const halted = rateLimited || consecutiveFailures >= (await ozonOptions()).failureLimit;
           await serialize(async () => {

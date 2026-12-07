@@ -1,3 +1,4 @@
+import { logDiagnostic } from './diagnostics';
 import { isAliHelperTab, renderAliDocument } from './aliexpress-rendered';
 import { withWork } from './active-work';
 import { browser } from 'wxt/browser';
@@ -164,7 +165,9 @@ export function installAliRecording(refreshBadge:(tabId?:number)=>Promise<void>)
         };
         const attempt=async():Promise<AliFetchResult>=>{
           if(task.kind!=='product'||!latest.renderedProducts){
+            const started=Date.now();
             const result=await fetchAliTab(tabId,task.url)??{error:'No document response',diagnostic:{code:'TAB_UNAVAILABLE'} as const};
+            await logDiagnostic({site:'AliExpress',stage:'html',item:itemId,tabId,durationMs:Date.now()-started,code:result.diagnostic?.code??(result.capture?'OK':'FAILED'),detail:result.diagnostic});
             if(result.diagnostic?.code!=='HTML_SHELL'||result.blocked)return result;
             const switched=await serialize(async()=>{
               const current=await getAliSession();
@@ -186,7 +189,11 @@ export function installAliRecording(refreshBadge:(tabId?:number)=>Promise<void>)
             if(!permitted)return {error:'AliExpress: сбор остановлен',diagnostic:{code:'CANCELLED'}};
           }
           if(!await stillAllowed())return {error:'AliExpress: сбор остановлен',diagnostic:{code:'CANCELLED'}};
-          return renderAliDocument(tabId,task.url,stillAllowed);
+          await logDiagnostic({site:'AliExpress',stage:'render-start',code:'RUN',item:itemId,tabId});
+          const started=Date.now();
+          const rendered=await renderAliDocument(tabId,task.url,stillAllowed);
+          await logDiagnostic({site:'AliExpress',stage:'render-result',item:itemId,tabId,durationMs:Date.now()-started,code:rendered.diagnostic?.code??(rendered.capture?'OK':'FAILED'),detail:rendered.diagnostic});
+          return rendered;
         };
         let result:AliFetchResult;
         try{
@@ -195,7 +202,7 @@ export function installAliRecording(refreshBadge:(tabId?:number)=>Promise<void>)
         }catch{
           result={error:'AliExpress: не удалось связаться с вкладкой',diagnostic:{code:'TAB_UNAVAILABLE'}};
         }
-        if(result.diagnostic?.code==='CANCELLED')return;
+        if(result.diagnostic?.code==='CANCELLED'){await logDiagnostic({site:'AliExpress',stage:'queue-result',code:'CANCELLED',item:itemId,tabId});return;}
         const data=result.capture;
         const product=data?.products[0];
         const seller=data?.sellers[0];
@@ -204,6 +211,7 @@ export function installAliRecording(refreshBadge:(tabId?:number)=>Promise<void>)
           (task.kind==='product'?!!product&&hasAliDetails(product)&&product.id===aliProductId(task.url)&&
             (!expectedSku||product.skuId===expectedSku):!!seller&&seller.storeId===aliStoreId(task.url));
         if(!valid&&!result.error)result={error:'AliExpress: данные не соответствуют запрошенной карточке',diagnostic:{code:'IDENTITY_MISMATCH'}};
+        await logDiagnostic({site:'AliExpress',stage:'queue-result',item:itemId,tabId,code:valid?'OK':result.diagnostic?.code??'FAILED',detail:result.diagnostic});
         const halted=await serialize(async()=>{
           const current=await getAliSession();if(!current?.active||current.id!==s.id)return true;
           const item=current.tasks?.find(t=>t.url===task.url);

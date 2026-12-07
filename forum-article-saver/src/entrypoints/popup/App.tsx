@@ -1,3 +1,4 @@
+import { DiagnosticsPanel } from './DiagnosticsPanel';
 import { ActiveWorkPanel } from './ActiveWorkPanel';
 import { aliKind } from '../../core/aliexpress';
 import { AliPanel } from './AliPanel';
@@ -474,6 +475,7 @@ export function App() {
       <footer class="foot">
         <button class="link" disabled={running} onClick={allTabs} title={tr('p_allTabsHint')}>{tr('p_allTabs')}</button>
       </footer>
+      <DiagnosticsPanel ru={lang==='ru'}/>
     </main>
   );
 }

@@ -1,3 +1,4 @@
+import { clearDiagnostics, logDiagnostic, readDiagnostics } from '../core/diagnostics';
 import { listWork } from '../core/active-work';
 import { installPriceWatch } from "../background/price-watch";
 import { installAliRecording } from '../core/aliexpress-session';
@@ -170,6 +171,7 @@ export default defineBackground(() => {
       const id=sender.tab.id;
       void ready.then(()=>{
         const phase={...msg.phase,site:msg.phase.site??phases.get(id)?.site};
+        void logDiagnostic({site:'Export',stage:'phase',tabId:id,code:phase.kind==='run'?'RUN':phase.kind==='done'?'DONE':phase.kind==='paused'?'PAUSED':phase.kind==='ready'?'READY':'FAILED'});
         if(phase.kind==='done'){
           phases.delete(id);
           void setBadge(id,'✓','#2f7d32',4000);
@@ -182,6 +184,11 @@ export default defineBackground(() => {
         }
         persist();
       });
+    }
+    if(msg.type==='fas/debug-read'||msg.type==='fas/debug-clear'){
+      if(!sender.url?.startsWith(browser.runtime.getURL('/')))return;
+      void (msg.type==='fas/debug-read'?readDiagnostics():clearDiagnostics().then(()=>true)).then(sendResponse,()=>sendResponse(null));
+      return true;
     }
     if(msg.type==='fas/work'){
       if(!sender.url?.startsWith(browser.runtime.getURL('/')))return;

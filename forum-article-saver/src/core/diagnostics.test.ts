@@ -1,0 +1,20 @@
+import { beforeEach,expect,it,vi } from 'vitest';
+const store=vi.hoisted(()=>({data:{} as Record<string,unknown>}));
+vi.mock('wxt/browser',()=>({browser:{runtime:{getManifest:()=>({version:'test'})},storage:{local:{
+  get:async(k:string)=>({[k]:store.data[k]}),set:async(v:Record<string,unknown>)=>Object.assign(store.data,v),remove:async(k:string)=>{delete store.data[k];}
+}}}}));
+import {clearDiagnostics,logDiagnostic,readDiagnostics,sanitizeDiagnostic} from './diagnostics';
+beforeEach(async()=>{await clearDiagnostics();});
+it('strips URLs, free text, credentials and arbitrary response data',()=>{
+  const e=sanitizeDiagnostic({site:'AliExpress',stage:'html',code:'HTML_SHELL',item:'https://aliexpress.ru/?token=SECRET',detail:{code:'HTML_SHELL',status:200,bytes:480000,skeleton:true,raw:'SECRET'} as never,html:'SECRET'} as never);
+  expect(e).toMatchObject({site:'AliExpress',detail:{code:'HTML_SHELL',status:200,skeleton:true}});
+  expect(JSON.stringify(e)).not.toContain('SECRET');
+  expect(e?.item).toBeUndefined();
+});
+it('serializes parallel events, caps at 200, and clears',async()=>{
+  await Promise.all(Array.from({length:220},(_,i)=>logDiagnostic({site:i%2?'AliExpress':'Ozon',stage:'queue-result',code:'OK',item:String(1000+i)})));
+  const report=await readDiagnostics();
+  expect(report.events).toHaveLength(200);
+  expect(report.events[0]?.item).toBe('1020');
+  await clearDiagnostics();expect((await readDiagnostics()).events).toEqual([]);
+});

@@ -12,6 +12,8 @@ export type Msg =
   | { type: 'fas/ali-details' }
   | { type: 'fas/ali-fetch'; url:string }
   | { type: 'fas/ali-rendered-read'; url:string }
+  | { type: 'fas/debug-read' }
+  | { type: 'fas/debug-clear' }
   | { type: 'fas/ozon-read'; watchId?: string }
   | { type: 'fas/ozon-seller-read' }
   | { type: 'fas/ozon-copy'; format: OzonFormat }
