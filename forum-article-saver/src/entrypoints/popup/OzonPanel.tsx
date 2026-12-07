@@ -8,6 +8,7 @@ import { readOzonTab, revealOzonDetails } from '../../core/pipeline';
 import { saveBlob } from '../../core/run';
 import { copyTextToClipboard } from '../../core/clipboard';
 import { isFirefoxAndroid } from '../../core/platform';
+import { loadSettings, watchSettings } from '../../core/settings';
 import type { Lang } from '../../core/types';
 
 interface Props {
@@ -28,6 +29,13 @@ export function OzonPanel({ tabId, lang, format, onFormat }: Props) {
   const mobile = isFirefoxAndroid(navigator.userAgent);
   const [listingPage, setListingPage] = useState<OzonListingType | null>(null);
   const [wantListing, setWantListing] = useState(false);
+  const [queueLimit, setQueueLimit] = useState(192);
+  useEffect(() => {
+    let alive = true;
+    void loadSettings().then(s => { if (alive) setQueueLimit(s.ozon.queueLimit); }).catch(() => {});
+    const stop = watchSettings(s => { if (alive) setQueueLimit(s.ozon.queueLimit); });
+    return () => { alive = false; stop(); };
+  }, []);
   useEffect(() => {
     let alive = true;
     void getOzonSession().then(s => {
@@ -158,6 +166,11 @@ export function OzonPanel({ tabId, lang, format, onFormat }: Props) {
         <summary>{l('Данные товара', 'Product details')}</summary>
         <p class="muted small">{product.cardPriceLabel ?? l('Льготная цена', 'Discounted price')}: {money(product.cardPrice)} · {l('Обычная', 'Regular')}: {money(product.price)}</p>
         <p class="muted small">★ {product.rating ?? '—'} · {product.reviewCount ?? '—'} {l('отзывов', 'reviews')} · {product.seller?.name ?? '—'}</p>
+        <p class="muted small">{l('Магазин', 'Seller')}: {product.seller?.name ?? '—'}{product.seller?.premium === true ? ' · Premium' : ''}</p>
+        <p class="muted small">{l('Заказов магазина', 'Seller orders')}: {product.seller?.orders ?? '—'} · {l('Работает с Ozon', 'On Ozon')}: {product.seller?.tenure ?? '—'} · {l('Отзывов о магазине', 'Seller reviews')}: {product.seller?.reviewCountText ?? '—'}</p>
+        <p class="muted small">{l('Средний рейтинг товаров продавца', 'Seller product average')}: {product.seller?.productAverageRating ?? '—'} · {l('Купили товар', 'Product purchases')}: {product.purchasesCount ?? '—'}</p>
+        <p class="muted small">{l('Доставка', 'Delivery')}: {product.deliveries?.length ? product.deliveries.map(d => [d.method,d.etaText,d.costText].filter(Boolean).join(' · ')).join('; ') : '—'}</p>
+        <p class="muted small">{l('Международная доставка', 'International shipping')}: {product.globalDelivery === true ? l('да', 'yes') : l('не установлено', 'unknown')}</p>
         <p class="muted small">{l('Характеристик', 'Specifications')}: {product.characteristics.length} · {l('Нет данных', 'Missing')}: {missingFields(product).length}</p>
       </details>
       <div class="actions">
@@ -175,18 +188,18 @@ export function OzonPanel({ tabId, lang, format, onFormat }: Props) {
           if (session?.active) void run('fas/ozon-listing-mode', false, enabled);
         }}/><i /></span>
     </div>
+    <p class="muted small"><button class="link" type="button" onClick={() => void browser.runtime.openOptionsPage()}>{l('Настроить очередь и скорость', 'Configure queue and pacing')}</button></p>
     {!!session?.active && <div class="ozon-summary" role="status" aria-live="polite">
       <p class="small"><strong>{!session.listingEnabled
         ? l('Запись активна · сбор выдачи выключен', 'Recording · listing collection off')
         : session.listingStats?.phase === 'collecting' ? l('● Собираем товары', '● Collecting products')
         : session.listingStats?.phase === 'scanning' && session.listingStats?.foundResults === false ? l('Выдача не найдена в разметке страницы', 'Listing widget not found on page')
         : session.listingStats?.phase === 'scanning' ? l('◌ Ищем товары на странице', '◌ Scanning current listing')
-        : session.listingStats?.phase === 'limit' ? l('Лимит запросов исчерпан', 'Request limit reached')
         : l('● Ожидаем новые товары при прокрутке', '● Waiting for new products on scroll')}</strong></p>
       <p class="muted small num">{l('Сохранено', 'Saved')}: <strong>{session.products.length}</strong>
         {' · '}{l('Обнаружено', 'Discovered')}: {session.listingStats?.discovered ?? 0}
-        {' · '}{l('В очереди', 'Queued')}: {session.listingStats?.queued ?? 0}</p>
-      <p class="muted small num">{l('Запросы', 'Requests')}: {session.listingStats?.attempted ?? 0}/120
+        {' · '}{l('В очереди', 'Queued')}: {session.listingStats?.queued ?? 0}/{queueLimit}</p>
+      <p class="muted small num">{l('Запросы', 'Requests')}: {session.listingStats?.attempted ?? 0}
         {' · '}{l('Ошибки', 'Errors')}: {session.listingStats?.failed ?? 0}</p>
       {!!listingPage && !!session.listingEnabled && <div class="actions">
         <button class="btn" type="button" disabled={busy} onClick={() => void run('fas/ozon-listing-rescan')}>

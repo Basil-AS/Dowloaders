@@ -2,6 +2,8 @@ import { browser } from 'wxt/browser';
 import { ozonSku, type OzonProduct } from './ozon';
 import { ozonListingType, safeOzonListingUrl, type OzonListingCandidate, type OzonListingType } from './ozon-listing';
 import { upsertOzonProduct } from './ozon-session-model';
+import { DEFAULT_SETTINGS, loadSettings } from './settings';
+import type { OzonOptions } from './types';
 export { upsertOzonProduct } from './ozon-session-model';
 import { fetchOzonListingTab, readOzonTab, stopOzonListingTab, watchOzonListingTab } from './pipeline';
 
@@ -27,11 +29,8 @@ type ListingJob = {
   listingType: OzonListingType; listingUrl: string; position: number;
 };
 
-/** Intentional, conservative MVP limits until the 4.0 IndexedDB queue lands. */
-const MAX_LISTING_REQUESTS = 120;
-const MAX_PENDING = 48;
-const MAX_BATCH = 24;
-const REQUEST_INTERVAL_MS = 1800;
+/** Settings live in sync storage; imported values are clamped by sanitizeSettings. */
+const ozonOptions = async (): Promise<OzonOptions> => (await loadSettings().catch(() => DEFAULT_SETTINGS)).ozon;
 
 export function installOzonRecording(refreshBadge: (tabId?: number) => Promise<void>) {
   let writeQueue: Promise<unknown> = Promise.resolve();
@@ -98,7 +97,6 @@ export function installOzonRecording(refreshBadge: (tabId?: number) => Promise<v
           const latest = await getOzonSession();
           if (!latest?.active || !latest.listingEnabled || latest.id !== job.sessionId) return false;
           const attempted = latest.listingStats?.attempted ?? 0;
-          if (attempted >= MAX_LISTING_REQUESTS) return false;
           await write({
             ...latest,
             listingStats: { ...latest.listingStats, attempted: attempted + 1, added: latest.listingStats?.added ?? 0, failed: latest.listingStats?.failed ?? 0 },
@@ -108,7 +106,7 @@ export function installOzonRecording(refreshBadge: (tabId?: number) => Promise<v
         if (!allowed) continue;
         const wait = nextRequestAt - Date.now();
         if (wait > 0) await new Promise(resolve => setTimeout(resolve, wait));
-        nextRequestAt = Date.now() + REQUEST_INTERVAL_MS;
+        nextRequestAt = Date.now() + (await ozonOptions()).requestIntervalMs;
         try {
           const res = await fetchOzonListingTab(job.tabId, job.url);
           if (!res?.product || res.product.sku !== job.sku) throw new Error(res?.error ?? 'Ozon detail was not available');
@@ -127,7 +125,7 @@ export function installOzonRecording(refreshBadge: (tabId?: number) => Promise<v
           const msg = String((e as Error).message ?? e).slice(0, 180);
           const rateLimited = /\b(?:HTTP\s*)?(?:403|429)\b/.test(msg);
           consecutiveFailures++;
-          const halted = rateLimited || consecutiveFailures >= 3;
+          const halted = rateLimited || consecutiveFailures >= (await ozonOptions()).failureLimit;
           await serialize(async () => {
             const latest = await getOzonSession();
             if (!latest?.active || latest.id !== job.sessionId) return;
@@ -135,7 +133,7 @@ export function installOzonRecording(refreshBadge: (tabId?: number) => Promise<v
               ...latest,
               listingEnabled: halted ? false : latest.listingEnabled,
               lastError: halted
-                ? (rateLimited ? 'Ozon ограничил запросы: сбор выдачи приостановлен' : 'Три ошибки подряд: сбор выдачи приостановлен')
+                ? (rateLimited ? 'Ozon ограничил запросы: сбор выдачи приостановлен' : 'Повторные ошибки (' + consecutiveFailures + '): сбор выдачи приостановлен')
                 : latest.lastError,
               listingStats: {
                 ...latest.listingStats,
@@ -155,7 +153,7 @@ export function installOzonRecording(refreshBadge: (tabId?: number) => Promise<v
       const s = await getOzonSession();
       if (s?.active && s.listingEnabled) await updateListingProgress(s.id, {
         queued: pendingListings.length,
-        phase: (s.listingStats?.attempted ?? 0) >= MAX_LISTING_REQUESTS ? 'limit' : 'waiting',
+        phase: 'waiting',
       });
     }
   };
@@ -253,14 +251,14 @@ export function installOzonRecording(refreshBadge: (tabId?: number) => Promise<v
       void (async () => {
         const s = await getOzonSession();
         if (!s?.active || !s.listingEnabled || s.id !== m.sessionId) return { ok: false };
-        if ((s.listingStats?.attempted ?? 0) >= MAX_LISTING_REQUESTS) return { ok: false };
         const tab = await browser.tabs.get(tabId).catch(() => undefined);
         if (!tab?.url || safeOzonListingUrl(tab.url) !== source) return { ok: false };
+        const options = await ozonOptions();
         const queued = new Set(pendingListings.map(x => x.sessionId + ':' + x.sku));
         const recorded = new Set(s.products.map(p => p.sku));
         const acceptedSkus: string[] = [];
-        for (const c of m.candidates!.slice(0, MAX_BATCH)) {
-          if (pendingListings.length >= MAX_PENDING || seenListings.size >= MAX_LISTING_REQUESTS) break;
+        for (const c of m.candidates!.slice(0, options.batchSize)) {
+          if (pendingListings.length >= options.queueLimit) break;
           if (!c || !Number.isSafeInteger(c.position) || c.position < 1 || c.position > 10000) continue;
           if (typeof c.sku !== 'string' || typeof c.url !== 'string' || ozonSku(c.url) !== c.sku || new URL(c.url).origin !== new URL(source).origin) continue;
           const key = s.id + ':' + c.sku;
@@ -308,7 +306,6 @@ export function installOzonRecording(refreshBadge: (tabId?: number) => Promise<v
         await serialize(async () => {
           const s = await getOzonSession();
           if (!s?.active) throw new Error('Start recording first');
-          if (m.enabled && (s.listingStats?.attempted ?? 0) >= MAX_LISTING_REQUESTS) throw new Error('Listing request limit reached for this recording');
           await write({ ...s, listingEnabled: !!m.enabled, listingStats: { attempted: 0, added: 0, failed: 0, ...s.listingStats, phase: m.enabled ? 'scanning' : 'paused', queued: m.enabled ? pendingListings.length : 0 } });
         });
         if (m.enabled) { consecutiveFailures = 0; await capture(m.tabId, true); await scanOpenListings(); }

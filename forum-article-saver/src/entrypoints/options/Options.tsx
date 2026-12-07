@@ -7,7 +7,7 @@ import { buildFilename } from '../../core/filename';
 import { EXT, FORMAT_LABEL, FORMATS } from '../../core/format';
 import { saveBlob } from '../../core/run';
 import { count, type Key } from '../../core/i18n';
-import type { ImageMode, Settings, Theme } from '../../core/types';
+import type { ImageMode, OzonOptions, Settings, Theme } from '../../core/types';
 import { Radios } from '../../ui/Radios';
 import { fmtWhen, useConfirm, useHistory, useSettings } from '../../ui/hooks';
 
@@ -62,6 +62,14 @@ export function Options() {
     </Setting>
   );
 
+  const ozonNumber = (key: keyof OzonOptions, titleRu: string, titleEn: string, min: number, max: number) => (
+    <Setting label={lang === 'ru' ? titleRu : titleEn} for={`o-ozon-${key}`}>
+      <input id={`o-ozon-${key}`} class="field" type="number" min={min} max={max}
+        value={s.ozon[key]}
+        onChange={e => set({ ozon: { ...s.ozon, [key]: Number(e.currentTarget.value) } })} />
+    </Setting>
+  );
+
   const preview = buildFilename(s.filenameTemplate, { title: lang === 'ru' ? 'Заголовок статьи' : 'Article title', site: 'habr.com', id: '1021392', count: 249 }, EXT[s.format]);
   const addToken = (tok: string) => {
     const el = tpl.current;
@@ -93,6 +101,7 @@ export function Options() {
         {([['appearance', 'o_appearance'], ['content', 'o_content'], ['files', 'o_files'], ['network', 'o_network'], ['github', 'o_github'], ['data', 'o_data'], ['cache', 'o_cache'], ['about', 'o_about']] as [string, Key][]).map(([id, k]) => (
           <a href={`#${id}`}>{tr(k)}</a>
         ))}
+        <a href="#ozon">Ozon</a>
       </nav>
 
       <div>
@@ -150,6 +159,20 @@ export function Options() {
           <h2>{tr('o_network')}</h2>
           {number('concurrency', 'o_concurrency', 'o_concurrencyHint', 1, 8)}
           {number('delayMs', 'o_delay', undefined, 0, 5000)}
+        </section>
+
+        <section id="ozon">
+          <h2>Ozon</h2>
+          <p class="muted">{lang === 'ru'
+            ? 'Сбор товаров из поиска, категорий и страниц продавцов. Параметры применяются к следующим запросам без перезапуска. Одновременно выполняется только один запрос; при 403/429 сбор приостанавливается.'
+            : 'Capture products from search, categories and seller listings. Changes apply to subsequent requests without restarting. Only one request runs at a time; 403/429 pauses collection.'}</p>
+          {ozonNumber('queueLimit', 'Размер очереди товаров', 'Pending product queue', 48, 512)}
+          {ozonNumber('batchSize', 'Товаров в одной порции', 'Products per batch', 8, 48)}
+          {ozonNumber('requestIntervalMs', 'Пауза между запросами (мс)', 'Delay between requests (ms)', 1200, 10000)}
+          {ozonNumber('failureLimit', 'Ошибок подряд до остановки', 'Consecutive errors before pause', 1, 5)}
+          <p class="hint">{lang === 'ru'
+            ? 'По умолчанию: очередь 192, порция 24, интервал 1800 мс, 3 ошибки. Ограничения на суммарное число запросов нет. Доступные данные продавца, доставки и товара сохраняются без данных вашего аккаунта.'
+            : 'Default: queue 192, batch 24, 1800 ms interval, 3 errors. No total request quota. Available seller, shipping and product data are saved without account information.'}</p>
         </section>
 
         <section id="github">
