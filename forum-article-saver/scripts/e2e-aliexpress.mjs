@@ -41,6 +41,8 @@ try{
   await pop.locator('section[aria-label="AliExpress"]').waitFor();
   await pop.locator('#ali-format').selectOption('json');
   assert.equal(await pop.locator('#ali-listing').isChecked(),true);
+  assert.equal(await pop.getByRole('button',{name:'Копировать',exact:true}).count(),0,'listing must not silently export incomplete previews');
+  assert.equal(await pop.getByRole('button',{name:'Скачать',exact:true}).count(),0);
   await pop.getByRole('button',{name:'Начать запись'}).click();
   await pop.waitForFunction(async()=>{const s=(await chrome.storage.local.get('aliSession')).aliSession;return s?.paused&&s.products.length===3&&s.tasks?.some(t=>t.state==='failed');},null,{timeout:25000});
   assert.equal(requests.filter(r=>r.path.includes(ids[2])).length,0,'must not continue after 429');

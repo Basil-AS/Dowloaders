@@ -78,8 +78,9 @@ export async function readAliPage(includeListing: boolean,loadStore=false): Prom
 }
 export async function copyAliPage(format:AliFormat):Promise<{ok:boolean;error?:string}>{
   try{
-    const c=await readAliPage(true);
-    if(!c||(!c.products.length&&!c.sellers.length))return {ok:false,error:'AliExpress: no public product/store data'};
+    if(aliKind(location.href)!=='product')return {ok:false,error:'Start recording to collect the listing or store'};
+    const c=await readAliPage(false);
+    if(!c||!c.products.length)return {ok:false,error:'AliExpress: no public product/store data'};
     await copyTextToClipboard(formatAli(c.products,c.sellers,format));
     return {ok:true};
   }catch(e){return {ok:false,error:String((e as Error).message??e)};}
