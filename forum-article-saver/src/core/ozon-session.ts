@@ -27,8 +27,7 @@ type ListingJob = {
   listingType: OzonListingType; listingUrl: string; position: number;
 };
 
-/** Intentional, conservative MVP limits until the 4.0 IndexedDB queue lands. */
-const MAX_LISTING_REQUESTS = 120;
+/** Bounded queue and conservative pacing; no artificial per-recording request cap. */
 const MAX_PENDING = 48;
 const MAX_BATCH = 24;
 const REQUEST_INTERVAL_MS = 1800;
@@ -98,7 +97,6 @@ export function installOzonRecording(refreshBadge: (tabId?: number) => Promise<v
           const latest = await getOzonSession();
           if (!latest?.active || !latest.listingEnabled || latest.id !== job.sessionId) return false;
           const attempted = latest.listingStats?.attempted ?? 0;
-          if (attempted >= MAX_LISTING_REQUESTS) return false;
           await write({
             ...latest,
             listingStats: { ...latest.listingStats, attempted: attempted + 1, added: latest.listingStats?.added ?? 0, failed: latest.listingStats?.failed ?? 0 },
@@ -155,7 +153,7 @@ export function installOzonRecording(refreshBadge: (tabId?: number) => Promise<v
       const s = await getOzonSession();
       if (s?.active && s.listingEnabled) await updateListingProgress(s.id, {
         queued: pendingListings.length,
-        phase: (s.listingStats?.attempted ?? 0) >= MAX_LISTING_REQUESTS ? 'limit' : 'waiting',
+        phase: 'waiting',
       });
     }
   };
@@ -253,14 +251,13 @@ export function installOzonRecording(refreshBadge: (tabId?: number) => Promise<v
       void (async () => {
         const s = await getOzonSession();
         if (!s?.active || !s.listingEnabled || s.id !== m.sessionId) return { ok: false };
-        if ((s.listingStats?.attempted ?? 0) >= MAX_LISTING_REQUESTS) return { ok: false };
         const tab = await browser.tabs.get(tabId).catch(() => undefined);
         if (!tab?.url || safeOzonListingUrl(tab.url) !== source) return { ok: false };
         const queued = new Set(pendingListings.map(x => x.sessionId + ':' + x.sku));
         const recorded = new Set(s.products.map(p => p.sku));
         const acceptedSkus: string[] = [];
         for (const c of m.candidates!.slice(0, MAX_BATCH)) {
-          if (pendingListings.length >= MAX_PENDING || seenListings.size >= MAX_LISTING_REQUESTS) break;
+          if (pendingListings.length >= MAX_PENDING) break;
           if (!c || !Number.isSafeInteger(c.position) || c.position < 1 || c.position > 10000) continue;
           if (typeof c.sku !== 'string' || typeof c.url !== 'string' || ozonSku(c.url) !== c.sku || new URL(c.url).origin !== new URL(source).origin) continue;
           const key = s.id + ':' + c.sku;
@@ -308,7 +305,6 @@ export function installOzonRecording(refreshBadge: (tabId?: number) => Promise<v
         await serialize(async () => {
           const s = await getOzonSession();
           if (!s?.active) throw new Error('Start recording first');
-          if (m.enabled && (s.listingStats?.attempted ?? 0) >= MAX_LISTING_REQUESTS) throw new Error('Listing request limit reached for this recording');
           await write({ ...s, listingEnabled: !!m.enabled, listingStats: { attempted: 0, added: 0, failed: 0, ...s.listingStats, phase: m.enabled ? 'scanning' : 'paused', queued: m.enabled ? pendingListings.length : 0 } });
         });
         if (m.enabled) { consecutiveFailures = 0; await capture(m.tabId, true); await scanOpenListings(); }
