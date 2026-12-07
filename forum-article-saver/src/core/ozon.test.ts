@@ -128,6 +128,42 @@ describe('Ozon product extraction', () => {
       {name:'Напряжение',values:['220 В']},
     ]));
   });
+  it('captures real-style variant options, offer count and number of product questions', () => {
+    const {doc,url,state}=fixture();
+    state('webAspects',{aspects:[{aspectName:'Цвет',variants:[
+      {sku:'5987907020',price:104245,availability:'inStock',active:true,data:{searchableText:'Blue'}},
+      {sku:'5987907021',price:105200,availability:'outOfStock',data:{searchableText:'Red'}},
+    ]}]});
+    state('webBestSeller',{count:'21'});
+    state('webQuestionCount',{text:'176 вопросов'});
+    const p=parseOzonProduct(doc,url)!;
+    expect(p.variants).toEqual([
+      {aspect:'Цвет',sku:'5987907020',value:'Blue',price:104245,available:true,selected:true},
+      {aspect:'Цвет',sku:'5987907021',value:'Red',price:105200,available:false,selected:false},
+    ]);
+    expect(p.alternativeOffersCount).toBe(21);
+    expect(p.questionsCount).toBe(176);
+    const json=JSON.parse(formatOzonProducts([p],'json'));
+    expect(json.products[0].variants).toHaveLength(2);
+  });
+  it('reads shop Premium icon, public subscriber count and lifetime orders from product widget state', () => {
+    const {doc,url,state}=fixture();
+    doc.querySelector('[id^="state-webCurrentSeller-"]')?.remove();
+    state('webCurrentSeller',{
+      sellerCell:{
+        centerBlock:{title:{text:'Sample Retail'},titleIcon:{icon:'ic_m_multicolor_premium_plus'}},
+        common:{action:{link:'/seller/sample-retail/'}},
+      },
+      rating:{title:{text:'4.9'}},
+      header:{badge:{subscribed:{text:'166 K подписчиков'}}},
+      trustFactors:[{title:{text:'Заказы'},badge:{text:'478 K'}}],
+    });
+    const p=parseOzonProduct(doc,url)!;
+    expect(p.seller).toMatchObject({
+      name:'Sample Retail',url:'https://www.ozon.ru/seller/sample-retail/',
+      premium:true,subscribersCount:166000,ordersCount:478000,orders:'478 K',
+    });
+  });
   it('does not infer international shipping unless explicitly marked in shipping widget', () => {
     const {doc,url}=fixture();
     const d=doc.createElement('div'); d.setAttribute('data-widget','webDelivery');
