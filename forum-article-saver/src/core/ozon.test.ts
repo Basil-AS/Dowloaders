@@ -102,6 +102,28 @@ describe('Ozon product extraction', () => {
     expect(p.purchasesCount).toBe(1300);
     expect(p.questionsCount).toBe(12);
   });
+  it('integrates displayed customs quote into product, export and price-change merge', () => {
+    const {doc,url}=fixture(examples[0]);
+    const surcharge=doc.createElement('div');
+    surcharge.setAttribute('data-widget','webIconWithText');
+    surcharge.innerHTML='<a href="/modal/customs-duty?product_id=2608376481&at=PRIVATE_TOKEN">' +
+      '<span>~4\u202f132\u202f₽ доплата за\u00a0таможенный\u00a0платёж</span></a>';
+    doc.body.append(surcharge);
+    const p=parseOzonProduct(doc,url)!;
+    expect(p.customsPayment).toMatchObject({
+      amountRub:4132, approximate:true, detailsUrl:'https://www.ozon.ru/modal/customs-duty?product_id=2608376481',
+    });
+    expect(p.globalDelivery).toBe(true);
+    const json=JSON.parse(formatOzonProducts([p],'json'));
+    expect(json.products[0].customsPayment.amountRub).toBe(4132);
+    expect(json.products[0].seller).toBeUndefined();
+    expect(JSON.stringify(json)).not.toContain('PRIVATE_TOKEN');
+    const md=formatOzonProducts([p],'md');
+    expect(md).toContain('Доплата за таможенный платёж');
+    expect(md).toContain('4\u00a0132');
+    const next={...p,price:p.price!+1,customsPayment:null};
+    expect(mergeOzonProduct(p,next).customsPayment).toBeNull();
+  });
   it('deduplicates sellers across products while preserving distinct product ratings', () => {
     const a=fixture(examples[0]), b=fixture(examples[0]);
     const one=parseOzonProduct(a.doc,a.url)!;
