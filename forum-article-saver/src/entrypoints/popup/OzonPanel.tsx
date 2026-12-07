@@ -231,6 +231,14 @@ export function OzonPanel({ tabId, lang, format, onFormat }: Props) {
       <p class="muted small">{l('Работает с Ozon', 'On Ozon')}: {sellerProfile.tenure ?? '—'} · {l('Средний рейтинг товаров', 'Product average rating')}: {sellerProfile.productAverageRating ?? '—'}</p>
       {sellerProfile.verifiedBrands && <p class="muted small">{l('Проверенные бренды магазина', 'Store verified brands')}: {sellerProfile.verifiedBrands.length ? sellerProfile.verifiedBrands.join(', ') : '—'}</p>}
     </details>}
+    {listingPage === 'seller' && session?.active && <button class="btn" type="button" disabled={busy}
+      onClick={() => {
+        if (typeof tabId !== 'number') return;
+        void readOzonSellerTab(tabId).then(s => { setSellerProfile(s); return run('fas/ozon-add'); },
+          e => setStatus(String((e as Error).message ?? e)));
+      }}>
+      {l('Обновить данные магазина', 'Refresh store details')}
+    </button>}
     <div class="row">
       <label for="ozon-collect-listings">{l('Собирать из выдачи', 'Collect listing results')}</label>
       <span class="switch"><input id="ozon-collect-listings" type="checkbox" role="switch" checked={wantListing}
