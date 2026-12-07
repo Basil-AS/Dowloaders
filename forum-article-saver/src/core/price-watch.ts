@@ -4,7 +4,7 @@ import { ozonSku, type OzonProduct } from './ozon';
 
 export const WATCH_PREFIX = 'priceWatch:';
 export const WATCH_INTERVAL_KEY = 'priceWatchIntervalMinutes';
-export const DEFAULT_WATCH_MINUTES = 11 * 60;
+export const DEFAULT_WATCH_MINUTES = 660 as const;
 // Existing marketplace protection cooldown is independent of the chosen frequency.
 export const INTERVAL = DEFAULT_WATCH_MINUTES * 60_000;
 export const WATCH_INTERVALS = [30,60,180,360,660,720,1440,2880,10080,0] as const;

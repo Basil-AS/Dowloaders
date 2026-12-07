@@ -117,3 +117,5 @@ When user-enabled AliExpress collection receives an incomplete public HTML shell
 If the dated Bank of Russia XML endpoint is unavailable, the extension fetches only public currency JSON from www.cbr-xml-daily.ru, without credentials, product data, account information or search queries. The origin of the cached official rate is identified in local observations. No remote script is executed. Manual rate and parcel inputs are temporary.
 
 При недоступности XML ЦБ расширение читает публичный JSON курсов с www.cbr-xml-daily.ru без cookies, данных товара, аккаунта или поиска. Источник курса сохраняется локально; удалённый JavaScript не выполняется. Ручные значения используются только в текущем расчёте.
+
+Price monitoring intervals are stored locally. Users can export their retained price observations as CSV or JSON for a single product or all products. Export is generated locally, without uploading monitoring history to a server. / Интервалы мониторинга сохраняются локально. Историю цен можно выгрузить в CSV и JSON по товару или целиком; данные не отправляются на сервер.
