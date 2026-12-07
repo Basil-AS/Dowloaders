@@ -1,4 +1,5 @@
 // Read only product-specific public data from the currently loaded Ozon document.
+import { extractDelivery, extractProductCounts, extractSellerDetails } from './ozon-details';
 export const OZON_ORIGINS = ['https://ozon.ru/*', 'https://*.ozon.ru/*'];
 export type OzonFormat = 'md' | 'json';
 export interface OzonSeller {
@@ -7,6 +8,22 @@ export interface OzonSeller {
   rating: number | null;
   orders: string | null;
   tenure: string | null;
+  premium?: boolean | null;
+  ordersCount?: number | null;
+  reviewCount?: number | null;
+  reviewCountText?: string | null;
+  productAverageRating?: number | null;
+}
+export interface OzonDelivery {
+  method: string | null;
+  etaText: string | null;
+  costText: string | null;
+  cost: number | null;
+  includedInOrder: boolean | null;
+  free: boolean | null;
+  global: boolean | null;
+  /** A snapshot of availability/pricing, not a promise for every destination. */
+  locationDependent: true;
 }
 export interface OzonBreadcrumb {
   /** Visual navigation order, including a possible brand/filter at the end. */
@@ -41,6 +58,12 @@ export interface OzonProduct {
   composition: string | null;
   characteristics: { name: string; values: string[] }[];
   seller: OzonSeller | null;
+  /** Product purchases and questions are not the same as merchant orders or reviews. */
+  purchasesCount?: number | null;
+  questionsCount?: number | null;
+  deliveries?: OzonDelivery[];
+  /** Explicit international/Ozon Global marker only; absent means unknown. */
+  globalDelivery?: boolean | null;
   /** Optional for older recordings and pages without a breadcrumb widget. */
   breadcrumbs?: OzonBreadcrumb[];
   categoryPath?: string[];
@@ -192,6 +215,9 @@ export function parseOzonProduct(doc: Document, url: URL, now = new Date()): Ozo
     ?? null;
   const seller = widget(doc, 'webCurrentSeller'), cell = obj(seller.sellerCell);
   const sellerName = text(obj(cell.centerBlock).title);
+  const sellerDetails = extractSellerDetails(doc, seller);
+  const deliveries = extractDelivery(doc);
+  const productCounts = extractProductCounts(doc);
   const factors = arr(seller.trustFactors).map(obj);
   const tenureFactor = factors.find(f => /на ozon|на озон|на площадке|срок работы/i.test(text(f.title) ?? ''));
   const tenurePattern = /(?:\b\d{1,4}\s*(?:год[а-я]*|лет|месяц[а-я]*|дн[а-я]*|years?|months?|days?)|\b(?:19|20)\d{2}\b)/i;
@@ -212,12 +238,20 @@ export function parseOzonProduct(doc: Document, url: URL, now = new Date()): Ozo
     brand: str(obj(p.brand).name) ?? str(p.brand),
     description, composition: composition ?? (compositionSpec ? [...compositionSpec[1]].join(', ') : null),
     characteristics: [...specs].map(([name, values]) => ({ name, values: [...values] })),
+    ...productCounts,
+    deliveries,
+    globalDelivery: deliveries.some(d => d.global === true) ? true : null,
     breadcrumbs, categoryPath: breadcrumbs.map(crumb => crumb.name),
     seller: sellerName ? {
       name: sellerName, url: cleanUrl(obj(obj(cell.common).action).link, url),
       rating: rating(text(obj(seller.rating).title)),
-      orders: text(factors.find(f => /^(заказы|orders)$/i.test(text(f.title) ?? ''))?.badge),
-      tenure: tenureCandidate && tenurePattern.test(tenureCandidate) ? tenureCandidate : tenureText && tenurePattern.test(tenureText) ? tenureText : null,
+      orders: sellerDetails.orders ?? text(factors.find(f => /^(заказы|заказов|orders)$/i.test(text(f.title) ?? ''))?.badge),
+      tenure: sellerDetails.tenure ?? (tenureCandidate && tenurePattern.test(tenureCandidate) ? tenureCandidate : tenureText && tenurePattern.test(tenureText) ? tenureText : null),
+      premium: sellerDetails.premium ?? null,
+      ordersCount: sellerDetails.ordersCount ?? null,
+      reviewCount: sellerDetails.reviewCount ?? null,
+      reviewCountText: sellerDetails.reviewCountText ?? null,
+      productAverageRating: sellerDetails.productAverageRating ?? null,
     } : null,
   };
 }
@@ -226,7 +260,12 @@ export function missingFields(p: OzonProduct): string[] {
   return [
     p.cardPrice === null && 'cardPrice', p.price === null && 'price', p.rating === null && 'rating',
     p.reviewCount === null && 'reviewCount', !p.description && 'description', !p.composition && 'composition',
-    !p.characteristics.length && 'characteristics', !p.breadcrumbs?.length && 'breadcrumbs', !p.seller?.name && 'seller', p.seller?.rating == null && 'seller.rating', !p.seller?.tenure && 'seller.tenure',
+    !p.characteristics.length && 'characteristics', !p.breadcrumbs?.length && 'breadcrumbs',
+    !p.seller?.name && 'seller', p.seller?.rating == null && 'seller.rating', !p.seller?.tenure && 'seller.tenure',
+    !p.seller?.orders && 'seller.orders', p.seller?.premium == null && 'seller.premium',
+    p.seller?.reviewCount == null && 'seller.reviewCount', p.seller?.productAverageRating == null && 'seller.productAverageRating',
+    !p.deliveries?.length && 'deliveries', p.globalDelivery == null && 'globalDelivery',
+    p.purchasesCount == null && 'purchasesCount', p.questionsCount == null && 'questionsCount',
   ].filter((v): v is string => typeof v === 'string');
 }
 
@@ -236,7 +275,10 @@ export function mergeOzonProduct(old: OzonProduct | undefined, next: OzonProduct
   const specs = new Map(old.characteristics.map(c => [c.name, c]));
   next.characteristics.forEach(c => specs.set(c.name, c));
   const seller = next.seller && old.seller?.name === next.seller.name
-    ? { ...next.seller, tenure: next.seller.tenure ?? old.seller.tenure } : next.seller ?? old.seller;
+    ? {
+      ...old.seller,
+      ...Object.fromEntries(Object.entries(next.seller).filter(([, value]) => value !== null && value !== undefined && value !== '')),
+    } as OzonSeller : next.seller ?? old.seller;
   return {
     ...next,
     description: next.description ?? old.description,
@@ -245,6 +287,10 @@ export function mergeOzonProduct(old: OzonProduct | undefined, next: OzonProduct
     breadcrumbs: next.breadcrumbs?.length ? next.breadcrumbs : old.breadcrumbs,
     categoryPath: next.categoryPath?.length ? next.categoryPath : old.categoryPath,
     captureSource: next.captureSource ?? old.captureSource,
+    deliveries: next.deliveries?.length ? next.deliveries : old.deliveries,
+    globalDelivery: next.globalDelivery ?? old.globalDelivery,
+    purchasesCount: next.purchasesCount ?? old.purchasesCount,
+    questionsCount: next.questionsCount ?? old.questionsCount,
     seller,
   };
 }
