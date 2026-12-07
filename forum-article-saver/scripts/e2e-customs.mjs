@@ -31,7 +31,11 @@ try {
   const options=await ctx.newPage({viewport:{width:1280,height:800}});
   await options.goto(optionsUrl+'#monitor');
   const item=options.locator('.watch-item');
-  await item.getByRole('link',{name:'Рассчитать пошлину'}).click();
+  assert.equal(await options.locator('#customs').evaluate(e=>e.open),false);
+  assert.equal(await options.locator('#customs-rate').count(),0,'do not fetch or mount calculator until opened');
+  await item.getByRole('button',{name:'Рассчитать пошлину'}).click();
+  assert.equal(new URL(options.url()).hash,'#monitor');
+  await item.waitFor();
   const calc=options.locator('#customs');
   await calc.waitFor();
   await calc.getByText('Курс не получен.',{exact:false}).waitFor();
@@ -70,8 +74,9 @@ try {
   const cached=await options.evaluate(async()=>(await chrome.storage.local.get('customs:cbr-rate'))['customs:cbr-rate']);
   assert.equal(cached.provider,'cbr-xml-daily');
   const before=mirror;
+  await options.getByRole('link',{name:'Настройки',exact:true}).click();
   await options.getByRole('link',{name:'Мониторинг цен',exact:true}).click();
-  await options.getByRole('link',{name:'Таможня',exact:true}).click();
+  await options.locator('#customs > summary').click();
   await options.locator('#customs').getByText(/ЦБ РФ через JSON-резерв/).waitFor();
   assert.equal(mirror,before,'same-day valid rate should be reused');
   console.log('OK: customs workspace, offline manual estimate, JSON fallback, daily cache, 320px layout and watch prefill');

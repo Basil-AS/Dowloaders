@@ -366,13 +366,21 @@ html[data-mobile="true"] .mobile-tab-picker .field {width:100%;min-width:0;max-w
 .fas-confirm-actions .btn { flex:0 1 auto; min-height:32px; padding-inline:12px; }
 
 
-/* Standalone calculator workspace: never allow native select option width to
-   affect the grid. Long titles are also shortened in the option itself. */
-.opt.customs-workspace > nav, .opt.customs-workspace section:not(#customs) { display:none; }
-.opt.customs-workspace > div { grid-column:1 / -1; min-width:0; width:100%; }
+/* Inline calculator: keep all native controls bounded even with long product titles. */
+.customs-tools { margin-top:20px; padding-top:14px; border-top:1px solid var(--line); min-width:0; scroll-margin-top:16px; }
+.customs-tools > summary { cursor:pointer; color:var(--accent); font-weight:550; }
+.customs-tools[open] > summary { margin-bottom:12px; }
+.watch-toolbar { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; padding:10px 0; min-width:0; }
+.watch-frequency,.watch-export-all,.watch-history-export { display:flex; align-items:center; flex-wrap:wrap; gap:6px; min-width:0; max-width:100%; }
+.watch-frequency label { font-size:12px; color:var(--fg-2); }
+.watch-frequency select { max-width:100%; min-width:0; }
+.watch-history-export { margin-top:8px; }
+.watch-top > div { min-width:0; flex:1 1 200px; }
+.watch-item { min-width:0; }
+
 .opt > div { min-width:0; }
 .opt .workspace-tabs { min-width:0; max-width:100%; }
-.opt .customs-page { width:100%; max-width:760px; min-width:0; margin-inline:auto; }
+.opt .customs-page { width:100%; max-width:760px; min-width:0; }
 .customs-form { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; margin-top:18px; }
 .customs-field { display:grid; grid-template-columns:minmax(0,1fr); align-content:start; gap:5px; min-width:0; }
 .customs-wide { grid-column:1 / -1; }

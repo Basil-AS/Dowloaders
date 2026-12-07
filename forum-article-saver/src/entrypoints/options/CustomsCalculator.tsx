@@ -68,8 +68,7 @@ export function CustomsCalculator({ru,initialId=''}:{ru:boolean;initialId?:strin
   }
   useEffect(()=>{void loadRate();},[]);
   const badInput=(price.trim()&&priceValue===null)||(weight.trim()&&weightValue===null)||(manualRate!==null&&manualRate.trim()&&rateValue===null);
-  return <section id="customs" class="customs-page">
-    <h2>{l('Калькулятор таможни','Customs calculator')}</h2>
+  return <div class="customs-page">
     <p class="muted small">{l('Ввоз одной посылки в РФ','One parcel imported into Russia')} · {RU_CUSTOMS_RULES.valueLimitEur} € / {RU_CUSTOMS_RULES.weightLimitKg} {l('кг','kg')}</p>
     <div class="customs-form">
       <div class="customs-wide customs-field">
@@ -118,5 +117,5 @@ export function CustomsCalculator({ru,initialId=''}:{ru:boolean;initialId?:strin
       {' · '}<a href={RU_CUSTOMS_RULES.sourceUrl} target="_blank" rel="noreferrer">{l('Правила','Rules')}</a>
       {' · '}<a href="https://www.cbr.ru/development/SXML/" target="_blank" rel="noreferrer">{l('ЦБ РФ','CBR')}</a>
       {' · '}<a href="https://www.cbr-xml-daily.ru/" target="_blank" rel="noreferrer">{l('Курсы ЦБ РФ в XML и JSON, API','CBR rates in XML and JSON, API')}</a></p>
-  </section>;
+  </div>;
 }
