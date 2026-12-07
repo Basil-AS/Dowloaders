@@ -240,7 +240,8 @@ export function parseOzonProduct(doc: Document, url: URL, now = new Date()): Ozo
     ?? readable(doc, desc.composition ?? desc.ingredients ?? desc2.composition ?? desc2.ingredients)
     ?? null;
   const seller = widget(doc, 'webCurrentSeller'), cell = obj(seller.sellerCell);
-  const sellerName = text(obj(cell.centerBlock).title);
+  const sellerAnchor = doc.querySelector('[data-widget="webCurrentSeller"] a[href*="/seller/"], [data-widget="webCurrentSeller"] a[href*="/shop/"]');
+  const sellerName = text(obj(cell.centerBlock).title) ?? str(sellerAnchor?.textContent);
   const sellerDetails = extractSellerDetails(doc, seller);
   const deliveries = extractDelivery(doc);
   const productCounts = extractProductCounts(doc);
@@ -269,7 +270,7 @@ export function parseOzonProduct(doc: Document, url: URL, now = new Date()): Ozo
     globalDelivery: deliveries.some(d => d.global === true) ? true : null,
     breadcrumbs, categoryPath: breadcrumbs.map(crumb => crumb.name),
     seller: sellerName ? {
-      name: sellerName, url: cleanUrl(obj(obj(cell.common).action).link, url),
+      name: sellerName, url: cleanUrl(obj(obj(cell.common).action).link, url) ?? cleanUrl(sellerAnchor?.getAttribute('href'), url),
       rating: rating(text(obj(seller.rating).title)),
       orders: sellerDetails.orders ?? text(factors.find(f => /^(заказы|заказов|orders)$/i.test(text(f.title) ?? ''))?.badge),
       tenure: sellerDetails.tenure ?? (tenureCandidate && tenurePattern.test(tenureCandidate) ? tenureCandidate : tenureText && tenurePattern.test(tenureText) ? tenureText : null),
