@@ -1,4 +1,4 @@
-import type { ExtractOptions, GithubOptions, Settings } from './types';
+import type { ExtractOptions, GithubOptions, OzonOptions, Settings } from './types';
 import { resolveLang } from './i18n';
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -22,6 +22,7 @@ export const DEFAULT_SETTINGS: Settings = {
   history: true,
   forumCache: false,
   github: { state: 'all', include: '', exclude: '', maxFileKb: 100, maxItems: 1000 },
+  ozon: { queueLimit: 192, batchSize: 24, requestIntervalMs: 1800, failureLimit: 3 },
 };
 
 export const MAX_HISTORY = 50;
@@ -45,6 +46,23 @@ function sanitizeGithub(g: Partial<GithubOptions> | undefined): GithubOptions {
     exclude: String(g?.exclude ?? d.exclude).slice(0, 4000),
     maxFileKb: num(g?.maxFileKb, d.maxFileKb, 1, 5000),
     maxItems: num(g?.maxItems, d.maxItems, 10, 5000),
+  };
+}
+
+function sanitizeOzon(value: Partial<OzonOptions> | undefined): OzonOptions {
+  const d = DEFAULT_SETTINGS.ozon;
+  const bounded = (input: unknown, fallback: number, min: number, max: number) => {
+    if (input === null || input === undefined || input === '') return fallback;
+    const n = Number(input);
+    return Number.isFinite(n) ? Math.min(max, Math.max(min, Math.round(n))) : fallback;
+  };
+  const queueLimit = bounded(value?.queueLimit, d.queueLimit, 48, 512);
+  return {
+    queueLimit,
+    batchSize: Math.min(queueLimit, bounded(value?.batchSize, d.batchSize, 8, 48)),
+    // Never disable throttling, even with malformed imported settings.
+    requestIntervalMs: bounded(value?.requestIntervalMs, d.requestIntervalMs, 1200, 10000),
+    failureLimit: bounded(value?.failureLimit, d.failureLimit, 1, 5),
   };
 }
 
@@ -73,6 +91,7 @@ export function sanitizeSettings(s: Partial<Settings>): Settings {
     delayMs: num(s.delayMs, d.delayMs, 0, 5000),
     filenameTemplate: (s.filenameTemplate ?? '').trim() || d.filenameTemplate,
     github: sanitizeGithub(s.github),
+    ozon: sanitizeOzon(s.ozon),
   };
 }
 
