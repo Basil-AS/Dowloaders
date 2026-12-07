@@ -1,0 +1,46 @@
+// Synthetic SSR shell + normal browser hydration. No live marketplace traffic.
+import assert from 'node:assert/strict';
+import {launchLocal,openPopup,cleanup} from './harness.mjs';
+const origin='https://aliexpress.ru',search=origin+'/wholesale?SearchText=fixture';
+const ids=['5550000000001','5550000000002'];
+const sku='12000000000000001';
+const url=id=>origin+'/item/'+id+'.html?sku_id='+sku;
+const requests=[];
+const shell=id=>{
+  const data={widgets:[{widgetId:'bx/GlowAsyncProductContextWidget/0.16.0',props:{id,activeSkuId:sku,name:'Rendered phone '+id,price:null,description:'',characteristics:[],delivery:null}}],extParams:{cookie:'PRIVATE_COOKIE_DO_NOT_LOG'}};
+  const hydrated='<div class="HazeProductPrice_SnowPrice__container__fixture"><span class="HazeProductPrice_SnowPrice__mainM__fixture">1 234 ₽</span></div>';
+  return '<html><head><title>Rendered phone '+id+'</title></head><body><h1 class="HazeProductDescription_HazeProductDescription__name__fixture">Rendered phone '+id+'</h1><div id="shell" class="HazeProductPrice_Skeleton__root__fixture"></div><script id="__AER_DATA__" type="application/json">'+JSON.stringify(data)+'</script><script>setTimeout(()=>{document.getElementById("shell").outerHTML='+JSON.stringify(hydrated)+';},400)</script></body></html>';
+};
+const {ctx,close}=await launchLocal({extraHosts:{'aliexpress.ru':({url:u,headers})=>{
+  const id=u.pathname.match(/^\/item\/(\d+)\.html$/)?.[1];
+  if(id){
+    requests.push({id,dest:headers['sec-fetch-dest']??''});
+    return {status:200,body:shell(id)};
+  }
+  return {status:200,body:'<html><body><div class="SnowSearchProductFeed_List__grid__fixture">'+ids.map(id=>'<a href="'+url(id)+'"><h2>Rendered phone '+id+'</h2><div>1 100 ₽</div></a>').join('')+'</div></body></html>'};
+}}});
+try{
+  const {page,pop}=await openPopup(ctx,search);
+  await pop.locator('#ali-listing').check();
+  await pop.getByRole('button',{name:'Начать запись'}).click();
+  await pop.waitForFunction(async()=>{
+    const s=(await chrome.storage.local.get('aliSession')).aliSession;
+    return s?.products.length===2&&s.products.every(p=>p.source==='product'&&p.price===1234)&&s.tasks.every(t=>t.state==='done');
+  },null,{timeout:45000});
+  const session=await pop.evaluate(async()=>(await chrome.storage.local.get('aliSession')).aliSession);
+  assert.equal(session.renderedProducts,true);
+  assert.equal(session.paused,false);
+  assert.equal(page.url(),search,'source tab must remain unchanged');
+  assert.equal(requests.filter(r=>r.dest!=='document').length,1,'only first HTML shell is fetched');
+  assert.deepEqual(requests.filter(r=>r.dest==='document').map(r=>r.id),ids);
+  await pop.waitForFunction(async()=>!(await chrome.tabs.query({})).some(t=>t.url?.includes('/item/')),null,{timeout:5000});
+  const debug=pop.locator('details.debug-panel');
+  assert.equal(await debug.evaluate(e=>e.open),false,'diagnostics must be collapsed initially');
+  await debug.locator('summary').click();
+  await debug.getByText('HTML_SHELL',{exact:false}).waitFor();
+  const report=await pop.evaluate(()=>chrome.runtime.sendMessage({type:'fas/debug-read'}));
+  assert.ok(report.events.some(e=>e.code==='HTML_SHELL'&&e.detail?.status===200&&e.detail?.skeleton===true));
+  assert.equal(report.events.filter(e=>e.stage==='render-result'&&e.code==='OK').length,2);
+  assert.doesNotMatch(JSON.stringify(report),/PRIVATE_COOKIE|SearchText|extParams/);
+  console.log('OK: HAR-shaped shell detected; both hydrated products saved, helper tabs closed, local log available');
+}finally{await close();cleanup();}

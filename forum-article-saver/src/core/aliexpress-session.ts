@@ -163,10 +163,11 @@ export function installAliRecording(refreshBadge:(tabId?:number)=>Promise<void>)
           const item=current?.tasks?.find(t=>t.url===task.url);
           return !stopping&&!!current?.active&&current.id===s.id&&!current.paused&&!!item&&allowed(current,item);
         };
+        const useRendered=!!latest.renderedProducts;
         const attempt=async():Promise<AliFetchResult>=>{
-          if(task.kind!=='product'||!latest.renderedProducts){
+          if(task.kind!=='product'||!useRendered){
             const started=Date.now();
-            const result=await fetchAliTab(tabId,task.url)??{error:'No document response',diagnostic:{code:'TAB_UNAVAILABLE'} as const};
+            const result:AliFetchResult=await fetchAliTab(tabId,task.url)??{error:'No document response',diagnostic:{code:'TAB_UNAVAILABLE'}};
             await logDiagnostic({site:'AliExpress',stage:'html',item:itemId,tabId,durationMs:Date.now()-started,code:result.diagnostic?.code??(result.capture?'OK':'FAILED'),detail:result.diagnostic});
             if(result.diagnostic?.code!=='HTML_SHELL'||result.blocked)return result;
             const switched=await serialize(async()=>{

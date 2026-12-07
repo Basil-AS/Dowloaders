@@ -418,7 +418,12 @@ export function hasAliDetails(p:AliProduct|undefined):boolean {
 /** Inspect only public field presence and identity. Never export raw HTML or widget state. */
 export function inspectAliDocument(doc:Document,url:URL):AliFetchResult{
   const kind=aliKind(url);
-  if(/captcha|access denied|проверка безопасности|подтвердите, что вы|verify you are human/i.test(doc.title))
+  const title=doc.title;
+  // Browser navigation cannot expose HTTP status to the parser; recognize
+  // explicit server error pages without scraping or replaying verification.
+  if(/^(?:HTTP\s*)?(?:429\b|too many requests\b|403\b|forbidden\b)/i.test(title.trim()))
+    return {error:'AliExpress: сервер ограничил доступ',blocked:true,diagnostic:{code:'VERIFICATION'}};
+  if(/captcha|access denied|проверка безопасности|подтвердите, что вы|verify you are human/i.test(title))
     return {error:'AliExpress verification required',blocked:true,diagnostic:{code:'VERIFICATION'}};
   if(!kind||kind==='listing'||!pageMatches(doc,url,kind))return {error:'AliExpress document identity mismatch',diagnostic:{code:'IDENTITY_MISMATCH'}};
   const context=kind==='product'?widget(doc,'GlowAsyncProductContextWidget'):widget(doc,'SnowShopContext');

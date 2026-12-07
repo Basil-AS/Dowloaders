@@ -140,4 +140,6 @@ it('recognizes the HTTP 200 SSR shell found in all three December 8 HAR response
   expect(inspectAliDocument(doc,new URL('https://aliexpress.ru/item/'+productId+'.html?sku_id=999'))).toMatchObject({diagnostic:{code:'SKU_MISMATCH'}});
   doc.title='Captcha';
   expect(inspectAliDocument(doc,url)).toMatchObject({blocked:true,diagnostic:{code:'VERIFICATION'}});
+  doc.title='429 Too Many Requests';
+  expect(inspectAliDocument(doc,url)).toMatchObject({blocked:true,diagnostic:{code:'VERIFICATION'}});
 });

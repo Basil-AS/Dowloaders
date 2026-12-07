@@ -45,7 +45,7 @@ export async function renderAliDocument(sourceTabId:number,value:string,allowed:
       await wait(650);
     }
     if(last?.capture)return last;
-    return fail(last?.diagnostic?.code??'TAB_UNAVAILABLE','AliExpress: карточка не загрузилась в браузере');
+    return last?{...last,error:'AliExpress: карточка не загрузилась в браузере'}:fail('TAB_UNAVAILABLE','AliExpress: карточка не загрузилась в браузере');
   }catch{return fail('TAB_UNAVAILABLE','AliExpress: не удалось прочитать фоновую вкладку');}
   finally{
     if(id!=null){
