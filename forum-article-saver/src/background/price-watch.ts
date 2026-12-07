@@ -5,10 +5,11 @@ import { DOMParser as WorkerParser } from 'linkedom/worker';
 import { parseOzonProduct } from '../core/ozon';
 import { parseAliProduct } from '../core/aliexpress';
 import { listWatches } from '../core/watch-storage';
-import { fell, INTERVAL, pricePoint, WATCH_PREFIX, watchTarget, type Watch, type Product } from '../core/price-watch';
+import { fell, INTERVAL, pricePoint, WATCH_PREFIX, WATCH_INTERVAL_KEY, defaultWatchMinutes, isWatchMinutes, watchMinutes, nextWatchCheck, watchTarget, type Watch, type Product } from '../core/price-watch';
 
 const alarm = 'price-watch';
 const key = (id: string) => WATCH_PREFIX + id;
+async function readDefaultMinutes(){return defaultWatchMinutes((await browser.storage.local.get(WATCH_INTERVAL_KEY))[WATCH_INTERVAL_KEY]);}
 async function getWatch(id: string): Promise<Watch | undefined> {
   return (await browser.storage.local.get(key(id)))[key(id)] as Watch | undefined;
 }
@@ -53,6 +54,8 @@ export function installPriceWatch() {
   async function check(id: string) {
     const w = await getWatch(id);
     if (!w || w.next > Date.now()) return;
+    const minutes=watchMinutes(w,await readDefaultMinutes());
+    if(minutes===0)return;
     const origin = new URL(w.url).origin;
     const blockedKey = 'priceBlock:' + w.market;
     const blocked = Number((await browser.storage.local.get(blockedKey))[blockedKey]) || 0;
@@ -74,7 +77,7 @@ export function installPriceWatch() {
       if (w.error === 'VERIFICATION' || /^HTTP (401|403|429)$/.test(w.error)) await browser.storage.local.set({[blockedKey]:at+INTERVAL});
     }
     w.checked = at;
-    w.next = at + INTERVAL;
+    w.next = nextWatchCheck(at,minutes);
     await browser.storage.local.set({[key(id)]:w});
     if (drop && w.notify && await browser.permissions.contains({permissions:['notifications']})) {
       const last = w.points.at(-1)!;
@@ -88,8 +91,9 @@ export function installPriceWatch() {
     running = true;
     try {
       const watches = await listWatches();
-      const blocks = await browser.storage.local.get(['priceBlock:AliExpress','priceBlock:Ozon']);
-      const due = watches.filter(w => w.next <= Date.now() && !(Number(blocks['priceBlock:'+w.market]) > Date.now()))
+      const blocks = await browser.storage.local.get(['priceBlock:AliExpress','priceBlock:Ozon',WATCH_INTERVAL_KEY]);
+      const fallback=defaultWatchMinutes(blocks[WATCH_INTERVAL_KEY]);
+      const due = watches.filter(w => watchMinutes(w,fallback)!==0 && w.next <= Date.now() && !(Number(blocks['priceBlock:'+w.market]) > Date.now()))
         .sort((a,b) => a.next-b.next).slice(0,8);
       for (const [i,w] of due.entries()) {
         if (i) await new Promise(resolve => setTimeout(resolve,2000));
@@ -109,7 +113,7 @@ export function installPriceWatch() {
     if (msg?.type !== 'price-watch' || !sender.url?.startsWith(browser.runtime.getURL('/'))) return;
     if (msg.action === 'customs-rate' || msg.action === 'customs-preview') {
       void (async () => {
-        if (msg.action === 'customs-rate') return {rate:await getCbrRate()};
+        if (msg.action === 'customs-rate') return {rate:await getCbrRate(msg.refresh===true)};
         const p=msg.product as Product;
         if (!p || !watchTarget(p.url)) throw Error('NO_PRODUCT');
         const input=customsInput(p);
@@ -118,7 +122,30 @@ export function installPriceWatch() {
       return true;
     }
     serial(async () => {
-      if (msg.action === 'add' || msg.action === 'snapshot') {
+      if(msg.action==='default-interval'){
+        const minutes=msg.minutes;
+        if(!isWatchMinutes(minutes))throw Error('INVALID_INTERVAL');
+        const previous=await readDefaultMinutes();
+        if(minutes===previous)return;
+        const values:Record<string,unknown>={[WATCH_INTERVAL_KEY]:minutes};
+        // One serialized write, preserving all observations and rate-limit blocks.
+        for(const w of await listWatches()){
+          const next=watchMinutes(w,minutes);
+          if(next!==watchMinutes(w,previous))values[key(w.id)]={...w,next:nextWatchCheck(w.checked,next)};
+        }
+        await browser.storage.local.set(values);
+      }else if(msg.action==='item-interval'){
+        const minutes=msg.minutes;
+        if(minutes!==null&&!isWatchMinutes(minutes))throw Error('INVALID_INTERVAL');
+        if(typeof msg.id!=='string')throw Error('NO_WATCH');
+        const w=await getWatch(msg.id);
+        if(!w)throw Error('NO_WATCH');
+        const fallback=await readDefaultMinutes();
+        const updated:Watch={...w,intervalMinutes:minutes};
+        const next=watchMinutes(updated,fallback);
+        if(next!==watchMinutes(w,fallback))updated.next=nextWatchCheck(w.checked,next);
+        await browser.storage.local.set({[key(w.id)]:updated});
+      }else if (msg.action === 'add' || msg.action === 'snapshot') {
         const p = msg.product as Product;
         const t = watchTarget(p.url);
         if (!t || !await browser.permissions.contains({origins:[new URL(t.url).origin+'/*']})) throw Error('PERMISSION');

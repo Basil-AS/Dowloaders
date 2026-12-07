@@ -92,5 +92,5 @@ jobs:
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
             --title "Forum & Article Saver ${VERSION}" \
-            --notes "3.16.0: Unified customs and price history, independent parallel parsing, rendered AliExpress cards, local diagnostics, compact confirmations, updated dependencies. Chrome and Firefox builds; store approval may be pending." \
+            --notes "3.16.1: AliExpress store catalogs and filtered categories; responsive inline customs calculator with rate fallback; configurable price-check intervals and CSV/JSON history exports. Chrome and Firefox builds; store approval may be pending." \
             --latest

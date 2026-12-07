@@ -2,7 +2,7 @@ import { describe,it,expect } from 'vitest';
 import { DOMParser as WorkerParser } from 'linkedom/worker';
 import { parseOzonProduct } from './ozon';
 import { parseAliProduct } from './aliexpress';
-import { watchTarget,pricePoint,fell } from './price-watch';
+import { watchTarget,pricePoint,fell,defaultWatchMinutes,watchMinutes,nextWatchCheck,isWatchMinutes } from './price-watch';
 
 const ozon = 'https://www.ozon.ru/product/phone-123456/';
 const ali = 'https://aliexpress.ru/item/123456.html?sku_id=22';
@@ -33,4 +33,16 @@ describe('price monitoring',()=>{
     expect(pricePoint({...parseAliProduct(d,new URL(ali))!,customsPayment:0,customsApproximate:false})).toMatchObject({dutyRub:0,dutyApproximate:false});
     expect(parseAliProduct(d,new URL(ali.replace('22','23')))).toBeNull();
   });
+});
+
+it('preserves the legacy 11-hour default, validates presets and supports inherited/paused intervals',()=>{
+  expect(defaultWatchMinutes(undefined)).toBe(660);
+  expect(defaultWatchMinutes('30')).toBe(660);
+  expect(isWatchMinutes(1)).toBe(false);
+  expect(watchMinutes({},60)).toBe(60);
+  expect(watchMinutes({intervalMinutes:null},60)).toBe(60);
+  expect(watchMinutes({intervalMinutes:30},660)).toBe(30);
+  expect(watchMinutes({intervalMinutes:0},60)).toBe(0);
+  expect(nextWatchCheck(1000,30)).toBe(1801000);
+  expect(nextWatchCheck(1000,0)).toBe(0);
 });

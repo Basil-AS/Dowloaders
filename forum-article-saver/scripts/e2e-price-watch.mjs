@@ -1,6 +1,7 @@
 // Exercise the packaged MV3 worker with the product tab closed.
 import assert from 'node:assert/strict';
-import { launchLocal, openPopup, optionsUrl, cleanup } from './harness.mjs';
+import { readFile } from 'node:fs/promises';
+import { launchLocal, openPopup, optionsUrl, cleanup, waitForValue } from './harness.mjs';
 
 const url = 'https://www.ozon.ru/product/watch-123456/';
 const key = 'priceWatch:ozon:123456';
@@ -41,6 +42,44 @@ try {
   assert.equal(stored.price,1050,JSON.stringify(served));
   await item.locator('.watch-price').filter({hasText:/1\s?050/}).waitFor();
   await item.locator('svg').waitFor();
+  const interval=options.locator('#watch-default-interval');
+  const itemInterval=item.locator('select');
+  await interval.selectOption('30');
+  await waitForValue(options,async key=>{
+    const d=await chrome.storage.local.get([key,'priceWatchIntervalMinutes']);
+    return d.priceWatchIntervalMinutes===30&&d[key].next-d[key].checked===30*60000;
+  },key);
+  await itemInterval.selectOption('60');
+  await waitForValue(options,async key=>{
+    const w=(await chrome.storage.local.get(key))[key];return w.intervalMinutes===60&&w.next-w.checked===60*60000;
+  },key);
+  await options.reload();
+  await item.waitFor();
+  await waitForValue(options,()=>document.querySelector('#watch-default-interval')?.value==='30'&&document.querySelector('.watch-item select')?.value==='60');
+  await itemInterval.selectOption('default');
+  await waitForValue(options,async key=>{
+    const w=(await chrome.storage.local.get(key))[key];return w.intervalMinutes===null&&w.next-w.checked===30*60000;
+  },key);
+  const save=async button=>{
+    const pending=options.waitForEvent('download');
+    await button.click();
+    const d=await pending;
+    return {name:d.suggestedFilename(),text:await readFile(await d.path(),'utf8')};
+  };
+  const full=await save(options.locator('.watch-export-all').getByRole('button',{name:'JSON',exact:true}));
+  assert.match(full.name,/\.json$/);
+  const report=JSON.parse(full.text);
+  assert.equal(report.defaultIntervalMinutes,30);
+  assert.equal(report.items.length,1);
+  assert.equal(report.items[0].points.length,3);
+  assert.equal(report.items[0].points.at(-1).price,1050);
+  const allCsv=await save(options.locator('.watch-export-all').getByRole('button',{name:'CSV',exact:true}));
+  assert.match(allCsv.name,/\.csv$/);
+  assert.equal(allCsv.text.trim().split('\r\n').length,4);
+  await item.locator('summary').click();
+  const csv=await save(item.locator('.watch-history-export').getByRole('button',{name:'CSV',exact:true}));
+  assert.equal(csv.text,allCsv.text);
+  assert.ok(csv.text.includes('marketplace_duty_rub')&&csv.text.includes('calculated_customs_rub'));
   status=429;
   await check();
   await item.getByText(/HTTP 429/).waitFor();

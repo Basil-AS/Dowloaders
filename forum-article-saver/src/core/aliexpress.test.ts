@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Window } from 'happy-dom';
-import { aliKind, aliProductId, captureAli, formatAli, hasAliDetails, inspectAliDocument, mergeAliProducts, mergeAliSellers, parseAliProduct } from './aliexpress';
+import { aliKind, aliListingSource, aliPageKey, aliProductId, aliStoreId, captureAli, formatAli, hasAliDetails, inspectAliDocument, mergeAliProducts, mergeAliSellers, parseAliProduct } from './aliexpress';
 
 const productId='5550000000001', sku='5550000000002', storeId='5550000003';
 const url=new URL('https://aliexpress.ru/item/'+productId+'.html?sku_id='+sku+'&spm=PRIVATE_TOKEN');
@@ -142,4 +142,64 @@ it('recognizes the HTTP 200 SSR shell found in all three December 8 HAR response
   expect(inspectAliDocument(doc,url)).toMatchObject({blocked:true,diagnostic:{code:'VERIFICATION'}});
   doc.title='429 Too Many Requests';
   expect(inspectAliDocument(doc,url)).toMatchObject({blocked:true,diagnostic:{code:'VERIFICATION'}});
+});
+
+
+describe('AliExpress store and SEO category catalogs (December 2026 public DOM shape)',()=>{
+  const category='https://aliexpress.ru/category/327/mobile-phones/f/model=nubia-z80-ultra';
+  const store='https://aliexpress.ru/store/1102423707';
+  const card=(id:string)=>'<a class="RedSeoProductFeed_List__universalSnippetLink__fixture" href="/item/'+id+'.html?shpMethod=free&sku_id='+sku+'"><div data-type="PartWrap-Text">51 432 ₽ с купоном</div><div data-type="PartWrap-Text">51 517 ₽</div><div data-type="PartWrap-Text">4.7</div><div data-type="PartWrap-Text">1 602 купили</div><div data-type="PartWrap-Text">Sample smartphone '+id+'</div><div data-type="PartWrap-Text">до 10 дней, бесплатно</div></a>';
+  it('accepts SEO filter paths and encoded names, preserving page identity but not tracking',()=>{
+    expect(aliKind(category)).toBe('listing');
+    expect(aliListingSource(category)).toBe('category');
+    expect(aliKind('https://aliexpress.ru/category/327/mobile-phones/f/%D0%9D%D1%83%D0%B1%D0%B8%D1%8F')).toBe('listing');
+    expect(aliKind('https://aliexpress.ru/category/327/mobile-phones/f/%2Fprivate')).toBeNull();
+    expect(aliKind('https://aliexpress.ru/category/327/mobile-phones/f/%XX')).toBeNull();
+    expect(aliKind('https://aliexpress.ru.example/category/327/mobile-phones')).toBeNull();
+    const key=aliPageKey(category+'?brandValueIds=1609-23954&pvid=SECRET&g=y&page=1&searchInfo=SECRET&spm=SECRET');
+    expect(key).toContain('brandValueIds=1609-23954');
+    expect(key).not.toContain('SECRET');
+    expect(key).not.toBe(aliPageKey(category+'?brandValueIds=1609-23954&g=y&page=2'));
+    expect(aliKind(store+'?g=true&page=1')).toBe('store');
+    expect(aliListingSource(store)).toBe('store');
+    expect(aliPageKey(store+'?g=true&page=1&spm=SECRET')).not.toBe(aliPageKey(store+'?g=true&page=2'));
+    expect(aliStoreId(store+'?g=true&page=2')).toBe('1102423707');
+    expect(aliPageKey(store+'?g=true&page=1&spm=SECRET')).not.toContain('SECRET');
+    expect(aliListingSource('https://aliexpress.ru/wholesale?SearchText=phone')).toBe('search');
+  });
+  it('collects six category cards including coupon and SKU while excluding other grids',()=>{
+    const doc=new Window().document as unknown as Document;
+    doc.head.innerHTML='<link rel="canonical" href="'+category+'">';
+    const ids=Array.from({length:6},(_,i)=>String(5550000000100+i));
+    const grid='<div class="red-snippet_RedSnippet__grid__fixture RedSeoProductFeed_List__grid__fixture RedSeoProductFeed_List__redGrid__fixture">'+ids.map(card).join('')+card(ids[0]!)+'</div>';
+    doc.body.innerHTML=grid+el('SnowSearchProductFeed_List__grid',card('5550000000900'))+'<aside>'+card('5550000000901')+'</aside>';
+    const c=captureAli(doc,new URL(category+'?page=1'),true)!;
+    expect(c.products.map(p=>p.id)).toEqual(ids);
+    expect(c.products[0]).toMatchObject({source:'listing',skuId:sku,title:'Sample smartphone '+ids[0],price:51517,couponPrice:51432,rating:4.7,ordersCount:1602,storeId:null});
+    expect(captureAli(doc,new URL(category),false)?.products).toEqual([]);
+    expect(captureAli(doc,new URL(category.replace('/327/','/328/')),true)).toBeNull();
+    expect(captureAli(doc,new URL('https://aliexpress.ru/category/327/mobile-phones/f/%D0%9D%D1%83%D0%B1%D0%B8%D1%8F'),true)?.products.length).toBe(6);
+    doc.head.innerHTML='<link rel="canonical" href="https://aliexpress.ru/category/327/mobile-phones">';
+    expect(captureAli(doc,new URL(category),true)?.products.length).toBe(6);
+    doc.body.innerHTML=el('SnowSearchProductFeed_List__grid',card(ids[0]!));
+    expect(captureAli(doc,new URL(category),true)?.products.length).toBe(1);
+  });
+  it('collects 20 store products and one seller, keeps store identity across pages and upgrades previews',()=>{
+    const doc=new Window().document as unknown as Document;
+    doc.head.innerHTML='<link rel="canonical" href="'+store+'">';
+    const ids=Array.from({length:20},(_,i)=>String(5550000000200+i));
+    doc.body.innerHTML=el('CustomSearchProductFeed_List__grid',ids.map(card).join(''))+el('RedSeoProductFeed_List__grid',card('5550000000999'));
+    data(doc,[{widgetId:'bx/SnowShopContext/1.21.0',props:{id:'7312975',name:'Sample Store',shopUrl:store,shopCreateDate:'09.11.2022',shopType:'official',sellerStats:{sellerRating:91.49,reviewsCount:3631}}}]);
+    const a=captureAli(doc,new URL(store+'?g=true&page=1'),true)!;
+    expect(a.products.map(p=>p.id)).toEqual(ids);
+    expect(a.products.every(p=>p.storeId==='1102423707')).toBe(true);
+    expect(a.sellers[0]).toMatchObject({storeId:'1102423707',name:'Sample Store',joinedAt:'2022-11-09',url:store});
+    expect(captureAli(doc,new URL(store),false)?.products).toEqual([]);
+    const grid=doc.querySelector('[class*="CustomSearchProductFeed_List__grid__"]')!;
+    grid.innerHTML=card(ids[0]!)+card('5550000000500');
+    const b=captureAli(doc,new URL(store+'?g=true&page=2'),true)!;
+    expect(b.pageKey).not.toBe(a.pageKey);
+    expect(mergeAliProducts(a.products,b.products)).toHaveLength(21);
+    expect(mergeAliSellers(a.sellers,b.sellers)).toHaveLength(1);
+  });
 });

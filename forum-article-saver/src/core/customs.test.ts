@@ -1,5 +1,5 @@
 import { describe,expect,it } from 'vitest';
-import { customsWeight,customsInput,customsSnapshot,parseCbrRate,moscowDate,estimateRuCustomsPayment } from './customs';
+import { customsWeight,customsInput,customsSnapshot,parseCbrRate,parseCbrMirrorRate,moscowDate,estimateRuCustomsPayment } from './customs';
 import { parseOzonProduct } from './ozon';
 import { parseAliProduct } from './aliexpress';
 import { pricePoint } from './price-watch';
@@ -51,4 +51,17 @@ describe('common customs model',()=>{
     expect(customsSnapshot(customsInput(p),newRate).estimate).toBeNull();
     expect(estimateRuCustomsPayment(21000,100,40)?.totalRub).toBe(2489);
   });
+});
+
+it('uses the applicable CBR mirror rate rather than tomorrow’s announced value',()=>{
+  const at=Date.parse('2026-12-08T14:00:00Z');
+  const data={Date:'2026-12-09T00:00:00+03:00',PreviousDate:'2026-12-08T00:00:00+03:00',Timestamp:'2026-12-08T16:30:00+03:00',Valute:{EUR:{CharCode:'EUR',Nominal:1,Value:101.25,Previous:100.25}}};
+  const parse=(d:unknown,day=date)=>parseCbrMirrorRate(JSON.stringify(d),day,at);
+  expect(parse(data)).toMatchObject({rubPerEur:100.25,effectiveDate:date,source:'cbr',provider:'cbr-xml-daily'});
+  expect(parse(data,'2026-12-09')?.rubPerEur).toBe(101.25);
+  expect(parse({...data,Date:'2026-12-10T00:00:00+03:00'})).toBeNull();
+  expect(parse({...data,Timestamp:'2026-12-01T00:00:00+03:00'})).toBeNull();
+  expect(parse({...data,PreviousDate:'2026-12-09T00:00:00+03:00'})).toBeNull();
+  expect(parse({...data,Valute:{EUR:{...data.Valute.EUR,Previous:'100.25'}}})).toBeNull();
+  expect(parseCbrMirrorRate('callback('+JSON.stringify(data)+')',date,at)).toBeNull();
 });

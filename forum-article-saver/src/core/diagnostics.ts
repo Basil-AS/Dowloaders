@@ -1,13 +1,13 @@
 import { browser } from 'wxt/browser';
-import { ALI_READ_CODES,type AliReadDiagnostic } from './aliexpress';
+import { ALI_READ_CODES,type AliReadDiagnostic, type AliListingSource } from './aliexpress';
 const KEY='fasDiagnosticLog',LIMIT=200;
 const SITES=['AliExpress','Ozon','Export'] as const;
-const STAGES=['html','render-start','render-result','queue-result','phase','request'] as const;
+const STAGES=['html','render-start','render-result','queue-result','phase','request','discover'] as const;
 const EXTRA_CODES=['OK','FAILED','PAUSED','DONE','RUN','READY','BLOCKED','CANCELLED','MESSAGING'] as const;
 type Code=AliReadDiagnostic['code']|typeof EXTRA_CODES[number];
 export interface DiagnosticInput {
   site:typeof SITES[number];stage:typeof STAGES[number];code:Code;
-  item?:string;tabId?:number;durationMs?:number;detail?:AliReadDiagnostic;
+  item?:string;tabId?:number;durationMs?:number;detail?:AliReadDiagnostic;catalog?:AliListingSource;discovered?:number;
 }
 interface Event extends DiagnosticInput{at:number}
 const int=(n:unknown,max:number):n is number=>typeof n==='number'&&Number.isSafeInteger(n)&&n>=0&&n<=max;
@@ -18,6 +18,8 @@ export function sanitizeDiagnostic(input:DiagnosticInput,at=Date.now()):Event|nu
   if(typeof input.item==='string'&&/^(?:1_)?\d{3,20}$/.test(input.item))e.item=input.item;
   if(int(input.tabId,2**31-1))e.tabId=input.tabId;
   if(int(input.durationMs,3600000))e.durationMs=input.durationMs;
+  if(input.catalog==='search'||input.catalog==='category'||input.catalog==='store')e.catalog=input.catalog;
+  if(int(input.discovered,100000))e.discovered=input.discovered;
   const d=input.detail;
   if(d&&ALI_READ_CODES.includes(d.code)){
     e.detail={code:d.code};

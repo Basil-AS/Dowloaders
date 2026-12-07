@@ -29,9 +29,9 @@ function Setting(props: { label: string; hint?: string; stack?: boolean; childre
 export function Options() {
   const { s, lang, patch, tr, replace } = useSettings();
   const hist = useHistory();
-  const [monitor,setMonitor] = useState(location.hash === '#monitor');
+  const [monitor,setMonitor]=useState(location.hash==='#monitor');
   useEffect(() => {
-    const change = () => setMonitor(location.hash === '#monitor');
+    const change = () => setMonitor(location.hash==='#monitor');
     window.addEventListener('hashchange',change);
     return () => window.removeEventListener('hashchange',change);
   },[]);

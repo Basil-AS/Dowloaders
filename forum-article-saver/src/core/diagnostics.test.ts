@@ -18,3 +18,9 @@ it('serializes parallel events, caps at 200, and clears',async()=>{
   expect(report.events[0]?.item).toBe('1020');
   await clearDiagnostics();expect((await readDiagnostics()).events).toEqual([]);
 });
+
+it('records only known catalog kinds and numeric discovery counts',()=>{
+  expect(sanitizeDiagnostic({site:'AliExpress',stage:'discover',code:'OK',catalog:'category',discovered:6})).toMatchObject({catalog:'category',discovered:6});
+  const invalid=sanitizeDiagnostic({site:'AliExpress',stage:'discover',code:'OK',catalog:'SECRET',discovered:-1} as never);
+  expect(invalid?.catalog).toBeUndefined();expect(invalid?.discovered).toBeUndefined();
+});

@@ -3,7 +3,24 @@ import { aliPageKey, aliProductId, type AliProduct } from './aliexpress';
 import { ozonSku, type OzonProduct } from './ozon';
 
 export const WATCH_PREFIX = 'priceWatch:';
-export const INTERVAL = 11 * 60 * 60 * 1000;
+export const WATCH_INTERVAL_KEY = 'priceWatchIntervalMinutes';
+export const DEFAULT_WATCH_MINUTES = 660 as const;
+// Existing marketplace protection cooldown is independent of the chosen frequency.
+export const INTERVAL = DEFAULT_WATCH_MINUTES * 60_000;
+export const WATCH_INTERVALS = [30,60,180,360,660,720,1440,2880,10080,0] as const;
+export type WatchMinutes = typeof WATCH_INTERVALS[number];
+export function isWatchMinutes(value:unknown):value is WatchMinutes {
+  return typeof value==='number' && WATCH_INTERVALS.some(n=>n===value);
+}
+export function defaultWatchMinutes(value:unknown):WatchMinutes {
+  return isWatchMinutes(value)?value:DEFAULT_WATCH_MINUTES;
+}
+export function watchMinutes(w:Pick<Watch,'intervalMinutes'>,fallback:WatchMinutes):WatchMinutes {
+  return isWatchMinutes(w.intervalMinutes)?w.intervalMinutes:fallback;
+}
+export function nextWatchCheck(checked:number,minutes:WatchMinutes):number {
+  return minutes===0?0:checked+minutes*60_000;
+}
 export type Product = OzonProduct | AliProduct;
 
 export function watchTarget(value: string) {
@@ -40,6 +57,8 @@ export type PricePoint = ReturnType<typeof pricePoint>;
 export interface Watch {
   id: string; url: string; title: string; market: string; points: PricePoint[];
   next: number; checked: number; error: string; notify: boolean;
+  /** Null/absent inherits the global frequency; 0 pauses automatic checks. */
+  intervalMinutes?: WatchMinutes | null;
 }
 export function fell(previous: PricePoint | undefined, current: PricePoint) {
   return !!previous && previous.source === current.source && !!current.currency && previous.currency === current.currency &&
