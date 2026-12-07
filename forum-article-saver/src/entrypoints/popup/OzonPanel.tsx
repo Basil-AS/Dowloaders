@@ -282,7 +282,7 @@ export function OzonPanel({ tabId, lang, format, onFormat }: Props) {
         setRetryCopy(null);setStatus(l('Скопировано','Copied'));
       },e=>setStatus(String((e as Error).message ?? e)));
     }}>{l('Копировать готовый текст','Copy prepared text')}</button>}
-    {session?.lastError && <p class="warn small">{session.lastError}</p>}
+    {session?.active && session.lastError && <p class="warn small">{session.lastError}</p>}
     {status && <p class="muted small" role="status" aria-live="polite">{status}</p>}
     {backgroundUnavailable && <button class="btn" type="button" disabled={busy}
       onClick={() => browser.runtime.reload()}>

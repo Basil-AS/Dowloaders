@@ -17,6 +17,7 @@ describe('price monitoring',()=>{
   it('reads the regular price, bank offer and coupon separately in the worker DOM',()=>{
     const schema = {'@type':'Product',sku:'123456',name:'Phone',description:'<p>Text</p>',offers:{price:1000,priceCurrency:'RUB'}};
     const p=parseOzonProduct(doc('<script type="application/ld+json">'+JSON.stringify(schema)+'</script><div data-widget="webPrice">900 ₽ С Ozon Картой</div><div data-widget="webCoupon">Купон 50 ₽</div>'),new URL(ozon))!;
+    expect(pricePoint({...p,customsPayment:{amountRub:3100,approximate:true,displayedText:'≈ 3100 ₽',detailsUrl:null,source:'ozon-product-page'}})).toMatchObject({dutyRub:3100,dutyApproximate:true});
     const point=pricePoint(p,10,'public');
     expect(point).toMatchObject({price:1000,card:900,terms:['Купон 50 ₽']});
     expect(fell(point,{...point,card:800})).toBe(false);
@@ -29,6 +30,7 @@ describe('price monitoring',()=>{
     const d=doc('<script id="__AER_DATA__" type="application/json">'+JSON.stringify(widget)+'</script>'+
       '<div class="HazeProductPrice_SnowPrice__container__x"><span class="HazeProductPrice_SnowPrice__mainM__x">1 200 ₽</span><span>С 15 декабря будет стоить 990 ₽</span></div>');
     expect(pricePoint(parseAliProduct(d,new URL(ali))!)).toMatchObject({price:1200,coupon:null,offer:'С 15 декабря будет стоить 990 ₽'});
+    expect(pricePoint({...parseAliProduct(d,new URL(ali))!,customsPayment:0,customsApproximate:false})).toMatchObject({dutyRub:0,dutyApproximate:false});
     expect(parseAliProduct(d,new URL(ali.replace('22','23')))).toBeNull();
   });
 });

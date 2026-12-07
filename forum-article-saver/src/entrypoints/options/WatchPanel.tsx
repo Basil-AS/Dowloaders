@@ -50,7 +50,8 @@ export function WatchPanel({ru}:{ru:boolean}) {
     {items.map(w=>{
       const p=w.points.at(-1);
       const comparable=w.points.filter(x=>x.currency===p?.currency && x.price!=null);
-      const offers=(s:PricePoint)=>[s.original!=null?l('До скидки ','Original ')+money(s.original,s.currency):'',
+      const offers=(s:PricePoint)=>[s.dutyRub!=null?l('Пошлина ','Customs duty ')+(s.dutyApproximate?'≈ ':'')+money(s.dutyRub,'RUB'):'',
+        s.original!=null?l('До скидки ','Original ')+money(s.original,s.currency):'',
         s.discount!=null?'−'+s.discount+'%':'',s.card!=null?l('По карте ','Card ')+money(s.card,s.currency):'',
         s.coupon!=null?l('С купоном ','With coupon ')+money(s.coupon,s.currency):'',...s.terms,
         s.offer?l('Анонс: ','Upcoming: ')+s.offer:''].filter(Boolean).join(' · ');

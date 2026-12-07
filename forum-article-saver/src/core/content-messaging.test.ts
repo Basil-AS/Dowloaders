@@ -37,6 +37,21 @@ describe('content messaging', () => {
     expect(sendMessage).toHaveBeenCalledTimes(2);
     expect(executeScript).not.toHaveBeenCalled();
   });
+  it('recovers a product read after the pinged document is replaced', async () => {
+    const sendMessage = vi.fn().mockResolvedValueOnce(true)
+      .mockRejectedValueOnce(Error('Could not establish connection. Receiving end does not exist.'))
+      .mockResolvedValueOnce(false).mockResolvedValueOnce(true).mockResolvedValueOnce({sku:'123'});
+    const inject = vi.fn();
+    const m = createContentMessenger({sendMessage,inject}, '/extract.js');
+    expect(await m.send(5,{type:'fas/ozon-read'})).toEqual({sku:'123'});
+    expect(inject).toHaveBeenCalledTimes(1);
+  });
+  it('never replays a copy when the receiver disconnects', async () => {
+    const sendMessage = vi.fn().mockResolvedValueOnce(true).mockRejectedValueOnce(Error('Receiving end does not exist.'));
+    const m = createContentMessenger({sendMessage,inject:vi.fn()}, '/extract.js');
+    await expect(m.send(5,{type:'fas/ozon-copy',format:'md'})).rejects.toThrow('Receiving end');
+    expect(sendMessage).toHaveBeenCalledTimes(2);
+  });
   it('reports a real injection failure', async () => {
     const sendMessage = vi.fn(async () => { throw new Error('missing'); });
     const executeScript = vi.fn(async () => { throw new Error('Extensions don’t work on the browser’s internal pages.'); });

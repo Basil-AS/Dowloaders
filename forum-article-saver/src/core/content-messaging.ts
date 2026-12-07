@@ -38,9 +38,11 @@ export function createContentMessenger(api: ContentMessagingApi, contentFile: st
       } catch (e) {
         throw new InjectError((e as Error).message ?? String(e));
       }
-      if (!(await ping(tabId))) {
-        throw new InjectError('Content script did not respond after injection (check extension site permissions)');
+      for (const delay of [0, 40, 120]) {
+        if (delay) await new Promise(resolve => setTimeout(resolve, delay));
+        if (await ping(tabId)) return;
       }
+      throw new InjectError('Content script did not respond after injection (check extension site permissions)');
     })();
     injecting.set(tabId, job);
     try {
@@ -53,7 +55,16 @@ export function createContentMessenger(api: ContentMessagingApi, contentFile: st
   return {
     async send<T>(tabId: number, msg: Msg): Promise<T> {
       await ensure(tabId);
-      const result = await api.sendMessage(tabId, msg);
+      let result: unknown;
+      try {
+        result = await api.sendMessage(tabId, msg);
+      } catch (error) {
+        // Navigation can discard the document between the ping and the read.
+        const recoverable = ['fas/detect', 'fas/ali-read', 'fas/ozon-read', 'fas/ozon-seller-read', 'fas/ozon-listing-watch'].includes(msg.type);
+        if (!recoverable || !/receiving end does not exist/i.test(String(error))) throw error;
+        await ensure(tabId);
+        result = await api.sendMessage(tabId, msg);
+      }
       if (result === undefined) throw new Error('No response from content script (browser messaging API)');
       return result as T;
     },
