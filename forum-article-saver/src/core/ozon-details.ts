@@ -179,6 +179,33 @@ export function extractProductCounts(doc: Document): { purchasesCount: number | 
   return { purchasesCount: metricCount(purchases), questionsCount: metricCount(questions) };
 }
 
+/** Public merchant verification section in the already-open store popup.
+ * Read only the immediately associated cellList; never scrape generic
+ * brand carousels, search results, legal contact blocks or raw page state.
+ */
+export function extractOzonVerifiedBrands(doc: Document): string[] | null {
+  for (const header of doc.querySelectorAll('[data-widget="textWidget"], [data-widget="textBlock"]')) {
+    if ((header.textContent ?? '').replace(/\s+/g, ' ').trim().toLowerCase() !== 'проверенные бренды магазина') continue;
+    let sibling = header.nextElementSibling;
+    for (let i = 0; sibling && i < 3; i++, sibling = sibling.nextElementSibling) {
+      if (sibling.getAttribute('data-widget') !== 'cellList') continue;
+      const seen = new Set<string>();
+      const brands: string[] = [];
+      for (const span of sibling.querySelectorAll('span')) {
+        if (span.childElementCount || brands.length >= 100) continue;
+        const name = (span.textContent ?? '').replace(/\s+/g, ' ').trim();
+        if (!name || name.length > 80 || !/[\p{L}]/u.test(name)) continue;
+        const key = name.toLocaleLowerCase('ru-RU');
+        if (seen.has(key)) continue;
+        seen.add(key);
+        brands.push(name);
+      }
+      return brands;
+    }
+  }
+  return null;
+}
+
 /** Merchant profile page: separate source for public shop reputation, not product ratings.
  * Parse explicit sellerTransparency state and exact public metric labels.
  * Never export arbitrary user-profile, tracking, address or HTML data.
@@ -232,5 +259,6 @@ export function parseOzonSellerPage(doc: Document, pageUrl: URL): OzonSeller | n
     tenure, reviewCount:metricCount(reviews), reviewCountText:reviews,
     productAverageRating:score(average), premium:premiumIcon || /Premium магазин/i.test(body) ? true : null,
     premiumDescription:premiumText,
+    verifiedBrands: extractOzonVerifiedBrands(doc),
   };
 }
