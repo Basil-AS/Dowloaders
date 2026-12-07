@@ -17,7 +17,7 @@ export function AliPanel({tabId,lang,format,onFormat}:Props){
   const [prepared,setPrepared]=useState<string|null>(null);
   const rub=(n:number|null|undefined)=>n==null?'—':n.toLocaleString(ru?'ru-RU':'en-US')+' ₽';
   const num=(n:number|null|undefined)=>n==null?'—':n.toLocaleString(ru?'ru-RU':'en-US');
-  const read=async()=>typeof tabId==='number'?readAliTab(tabId,true):null;
+  const read=async(loadStore=false)=>typeof tabId==='number'?readAliTab(tabId,true,undefined,loadStore):null;
   useEffect(()=>{
     let alive=true;setPage(undefined);setStatus('');
     void read().then(p=>{if(alive)setPage(p);},e=>{if(alive){setPage(null);setStatus(String((e as Error).message??e));}});
@@ -60,13 +60,18 @@ export function AliPanel({tabId,lang,format,onFormat}:Props){
         await revealAliDetails(tabId);
         await new Promise(resolve=>setTimeout(resolve,1200));
       }
-      const c=await read();setPage(c);
+      const c=await read(action==='details');setPage(c);
       if(!c||(!c.products.length&&!c.sellers.length))throw Error(l('Данные ещё не загружены','No loaded public data'));
       if(action==='copy'){
         const v=formatAli(c.products,c.sellers,format);
         try{await copyTextToClipboard(v);setStatus(l('Скопировано','Copied'));}catch{setPrepared(v);}
       }else if(action==='download')download(c,'aliexpress-'+(c.kind==='product'?c.products[0]?.id??'product':c.sellers[0]?.storeId??'listing'));
-      else if(session?.active)await command('fas/ali-add');
+      else {
+        if(session?.active)await command('fas/ali-add');
+        if(c.storeEnrichment==='rate-limited')setStatus(l('AliExpress ограничил запросы к магазину. Откройте магазин вручную.','AliExpress limited store requests. Open the store manually.'));
+        else if(c.storeEnrichment==='unavailable')setStatus(l('Данные магазина не загрузились. Откройте магазин вручную.','Store details unavailable. Open the store manually.'));
+        else setStatus(l('Данные обновлены','Data refreshed'));
+      }
     }catch(e){setStatus(String((e as Error).message??e));}
     finally{setBusy(false);}
   };
@@ -90,9 +95,10 @@ export function AliPanel({tabId,lang,format,onFormat}:Props){
     </div>}
     {store&&<details class="ozon-meta"><summary>{l('Магазин','Store')}: {store.name}</summary>
       <p class="muted small">{[store.official?'Official':null,store.top?l('в топе','Top'):null,store.topDescription].filter(Boolean).join(' · ')}</p>
-      <p class="muted small">{l('С','Since')}: {store.joinedAt??store.tenureText??'—'} · {l('Рейтинг продавца','Seller rating')}: {num(store.sellerRatingPercent)}%</p>
+      <p class="muted small">{l('С','Since')}: {store.joinedAt??store.tenureText??'—'}{store.ageDays!=null?' ('+Math.floor(store.ageDays/365.2425)+' '+l('лет','years')+')':''} · {l('Рейтинг продавца','Seller rating')}: {num(store.sellerRatingPercent)}%</p>
       <p class="muted small">★ {num(store.productRating)} · {l('Заказы','Orders')}: {num(store.deliveredOrders)} · {l('Отзывы','Reviews')}: {num(store.reviewsCount)}</p>
       <p class="muted small">{l('Подписчики','Followers')}: {num(store.subscribers)} · {l('Товаров','Products')}: {num(store.productCount)} · {l('Отправка, дней','Dispatch, days')}: {num(store.averageShippingDays)}</p>
+      <button class="link" type="button" onClick={()=>void browser.tabs.create({url:store.url})}>{l('Открыть магазин','Open store')}</button>
     </details>}
     {page&&page.kind!=='product'&&<p class="muted small">{l('В выдаче загружено','Loaded listing items')}: {page.products.length}. {l('Открывайте карточки для полного сбора.','Open products for full details.')}</p>}
     {page&&(page.products.length>0||page.sellers.length>0)&&<div class="actions">

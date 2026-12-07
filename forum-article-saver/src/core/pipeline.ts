@@ -14,7 +14,7 @@ const send = createContentMessenger({
   inject: tabId => browser.scripting.executeScript({ target: { tabId }, files: [CONTENT_FILE] }),
 }, CONTENT_FILE).send;
 
-export const readAliTab = (tabId:number,includeListing=true,watchId?:string) => send<AliCapture|null>(tabId,{type:'fas/ali-read',includeListing,watchId});
+export const readAliTab = (tabId:number,includeListing=true,watchId?:string,loadStore=false) => send<AliCapture|null>(tabId,{type:'fas/ali-read',includeListing,watchId,loadStore});
 export const copyAliTab = (tabId:number,format:AliFormat) => send<{ok:boolean;error?:string}>(tabId,{type:'fas/ali-copy',format});
 export const revealAliDetails = (tabId:number) => send<boolean>(tabId,{type:'fas/ali-details'});
 

@@ -103,7 +103,7 @@ export default defineContentScript({
         return;
       }
       if (msg.type === 'fas/ali-read') {
-        void readAliPage(msg.includeListing).then(c=>{if(msg.watchId)aliWatcher.watch(msg.watchId,msg.includeListing,c);sendResponse(c);},()=>sendResponse(null));
+        void readAliPage(msg.includeListing,msg.loadStore).then(c=>{if(msg.watchId)aliWatcher.watch(msg.watchId,msg.includeListing,c);sendResponse(c);},()=>sendResponse(null));
         return true;
       }
       if(msg.type==='fas/ali-copy'){void copyAliPage(msg.format).then(sendResponse);return true;}

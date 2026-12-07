@@ -1,8 +1,41 @@
 import { browser } from 'wxt/browser';
-import { aliKind, aliPageKey, captureAli, formatAli, type AliCapture, type AliFormat } from './aliexpress';
+import { aliKind, aliPageKey, captureAli, formatAli, mergeAliSellers, type AliCapture, type AliFormat, type AliSeller } from './aliexpress';
 import { copyTextToClipboard } from './clipboard';
 
-export async function readAliPage(includeListing: boolean): Promise<AliCapture | null> {
+// Manual public store enrichment: a bounded, ordinary same-origin GET.
+const storeCache=new Map<string,{seller:AliSeller;expires:number}>();
+let storeBlocked=false;
+async function withStore(c:AliCapture|null,loadStore:boolean):Promise<AliCapture|null>{
+  if(!c||c.kind!=='product'||!c.sellers[0])return c;
+  const store=c.sellers[0];
+  const cached=storeCache.get(store.storeId);
+  if(cached&&cached.expires>Date.now())return {...c,sellers:mergeAliSellers(c.sellers,[cached.seller]),storeEnrichment:'loaded'};
+  if(!loadStore)return c;
+  if(storeBlocked)return {...c,storeEnrichment:'rate-limited'};
+  const key=aliPageKey(location.href);
+  const target=new URL('/store/'+store.storeId,location.origin);
+  const abort=new AbortController();const timer=setTimeout(()=>abort.abort(),9000);
+  try{
+    const response=await fetch(target.href,{method:'GET',credentials:'same-origin',redirect:'error',signal:abort.signal});
+    if(response.status===403||response.status===429){storeBlocked=true;return {...c,storeEnrichment:'rate-limited'};}
+    if(!response.ok||!response.body)return {...c,storeEnrichment:'unavailable'};
+    const reader=response.body.getReader(),decoder=new TextDecoder();let size=0,html='';
+    try{
+      while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;
+        if(size>4_000_000){await reader.cancel();return {...c,storeEnrichment:'unavailable'};}
+        html+=decoder.decode(value,{stream:true});
+      }
+      html+=decoder.decode();
+    }finally{reader.releaseLock();}
+    if(aliPageKey(location.href)!==key)return null;
+    const seller=captureAli(new DOMParser().parseFromString(html,'text/html'),target,false)?.sellers[0];
+    if(!seller||seller.storeId!==store.storeId)return {...c,storeEnrichment:'unavailable'};
+    if(storeCache.size>=32)storeCache.delete(storeCache.keys().next().value!);
+    storeCache.set(store.storeId,{seller,expires:Date.now()+10*60_000});
+    return {...c,sellers:mergeAliSellers(c.sellers,[seller]),storeEnrichment:'loaded'};
+  }catch{return {...c,storeEnrichment:'unavailable'};}finally{clearTimeout(timer);}
+}
+export async function readAliPage(includeListing: boolean,loadStore=false): Promise<AliCapture | null> {
   const key=aliPageKey(location.href);if(!key)return null;
   let latest:AliCapture|null=null;
   for(let i=0;i<14;i++){
@@ -10,10 +43,10 @@ export async function readAliPage(includeListing: boolean): Promise<AliCapture |
     latest=captureAli(document,new URL(location.href),includeListing);
     if(latest && (latest.kind==='product'?latest.products[0]?.price!=null||!!latest.products[0]?.description:
       latest.kind==='store'?latest.sellers.length>0&&(!includeListing||latest.products.length>0):
-      !includeListing||latest.products.length>0))return latest;
+      !includeListing||latest.products.length>0))return withStore(latest,loadStore);
     await new Promise(resolve=>setTimeout(resolve,350));
   }
-  return aliPageKey(location.href)===key?latest:null;
+  return aliPageKey(location.href)===key?withStore(latest,loadStore):null;
 }
 export async function copyAliPage(format:AliFormat):Promise<{ok:boolean;error?:string}>{
   try{
