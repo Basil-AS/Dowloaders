@@ -101,7 +101,7 @@ export function Options() {
         {([['appearance', 'o_appearance'], ['content', 'o_content'], ['files', 'o_files'], ['network', 'o_network'], ['github', 'o_github'], ['data', 'o_data'], ['cache', 'o_cache'], ['about', 'o_about']] as [string, Key][]).map(([id, k]) => (
           <a href={`#${id}`}>{tr(k)}</a>
         ))}
-        <a href="#ozon">Ozon</a>
+        <a href="#ozon">{lang === 'ru' ? 'Маркетплейсы' : 'Marketplaces'}</a>
       </nav>
 
       <div>
@@ -162,7 +162,7 @@ export function Options() {
         </section>
 
         <section id="ozon">
-          <h2>Ozon</h2>
+          <h2>{lang === 'ru' ? 'Маркетплейсы: Ozon и AliExpress' : 'Marketplaces: Ozon and AliExpress'}</h2>
           <p class="muted">{lang === 'ru'
             ? 'Сбор товаров из поиска, категорий и страниц продавцов. Параметры применяются к следующим запросам без перезапуска. Одновременно выполняется только один запрос; при 403/429 сбор приостанавливается.'
             : 'Capture products from search, categories and seller listings. Changes apply to subsequent requests without restarting. Only one request runs at a time; 403/429 pauses collection.'}</p>
@@ -171,7 +171,7 @@ export function Options() {
           {ozonNumber('requestIntervalMs', 'Пауза между запросами (мс)', 'Delay between requests (ms)', 1200, 10000)}
           {ozonNumber('failureLimit', 'Ошибок подряд до остановки', 'Consecutive errors before pause', 1, 5)}
           <p class="hint">{lang === 'ru'
-            ? 'По умолчанию: очередь 192, порция 24, интервал 1800 мс, 3 ошибки. Ограничения на суммарное число запросов нет. Доступные данные продавца, доставки и товара сохраняются без данных вашего аккаунта.'
+            ? 'По умолчанию: очередь 192, порция 24, интервал 1800 мс, 3 ошибки. Ограничения на суммарное число запросов нет. Обе площадки используют эти настройки. Сбор выполняется последовательно; у AliExpress дополнительно загружаются профили уникальных магазинов.'
             : 'Default: queue 192, batch 24, 1800 ms interval, 3 errors. No total request quota. Available seller, shipping and product data are saved without account information.'}</p>
         </section>
 
