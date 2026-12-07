@@ -76,6 +76,6 @@ export function WatchPanel({ru}:{ru:boolean}) {
         {w.points.slice().reverse().map(s=><li key={s.at}>{date(s.at)} · {s.source==='page'?l('Вкладка','Tab'):l('Фоновая проверка','Background check')} · <b>{money(s.price,s.currency)}</b><div class="muted small">{offers(s)}</div></li>)}</ul></details>
       </article>;
     })}
-    <div class="watch-item"><CustomsCalculator items={items} ru={ru}/></div>
+    <div class="customs-tools"><CustomsCalculator items={items} ru={ru}/></div>
   </section>;
 }

@@ -364,3 +364,5 @@ html[data-mobile="true"] .mobile-tab-picker .field {width:100%;min-width:0;max-w
 .fas-confirm p { color:var(--fg-2); font-size:12px; line-height:1.45; margin:0; overflow-wrap:anywhere; }
 .fas-confirm-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:7px; margin-top:12px; }
 .fas-confirm-actions .btn { flex:0 1 auto; min-height:32px; padding-inline:12px; }
+
+.customs-tools { margin-top:16px; padding-top:12px; border-top:1px solid var(--line); }
