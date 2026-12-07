@@ -2,6 +2,7 @@
 export const ALI_ORIGINS = ['https://aliexpress.ru/*', 'https://www.aliexpress.ru/*'];
 export type AliFormat = 'md' | 'json';
 export type AliKind = 'product' | 'store' | 'listing';
+export type AliListingSource = 'search' | 'category' | 'store';
 type Dict = Record<string, unknown>;
 const obj = (v: unknown): Dict => v && typeof v === 'object' && !Array.isArray(v) ? v as Dict : {};
 const arr = (v: unknown): unknown[] => Array.isArray(v) ? v : [];
@@ -45,8 +46,22 @@ export function aliKind(input: string | URL | undefined): AliKind | null {
   const u=safeUrl(input); if(!u)return null;
   if(/^\/item\/(?:1_)?\d{6,20}\.html\/?$/.test(u.pathname))return 'product';
   if(/^\/store\/\d{3,20}\/?$/.test(u.pathname))return 'store';
-  if(/^\/(?:wholesale|category\/[\w/-]+|w\/wholesale-[\w-]+\.html)\/?$/.test(u.pathname))return 'listing';
+  if(aliListingSource(u))return 'listing';
   return null;
+}
+/** Public catalog routes. SEO filters contain "=" and percent-encoded words.
+ * Recognize the route rather than guessing from the page title or the presence of links. */
+export function aliListingSource(input:string|URL|undefined):AliListingSource|null{
+  const u=safeUrl(input);if(!u||u.pathname.length>2048)return null;
+  const path=u.pathname;
+  if(/^\/store\/\d{3,20}\/?$/.test(path))return 'store';
+  if(/^\/(?:wholesale|w\/wholesale-[\w%-]+\.html)\/?$/.test(path))return 'search';
+  if(!/^\/category\/[\w-]+(?:\/[\w.~%+=,-]+)*\/?$/.test(path))return null;
+  try{
+    // Reject malformed escapes, control characters and encoded path delimiters.
+    if(path.split('/').some(s=>/[\/\\\u0000-\u001f\u007f]/.test(decodeURIComponent(s))))return null;
+  }catch{return null;}
+  return 'category';
 }
 export function aliProductId(input: string | URL | undefined): string | null {
   const u=safeUrl(input);return u?.pathname.match(/^\/item\/((?:1_)?\d{6,20})\.html\/?$/)?.[1]??null;
@@ -59,11 +74,11 @@ const storeUrl=(id:string)=>'https://aliexpress.ru/store/'+id;
 export function aliPageKey(input: string | URL | undefined): string | null {
   const u=safeUrl(input);const kind=aliKind(u??undefined);if(!u||!kind)return null;
   if(kind==='product')return productUrl(aliProductId(u)!,digits(u.searchParams.get('sku_id')));
-  if(kind==='store')return storeUrl(aliStoreId(u)!);
-  // No opaque searchInfo, tracking, cookies, or account parameters in snapshots.
-  // Page identity only (not stored in exported products). Do not use opaque tokens.
-  const key=new URL('https://aliexpress.ru'+u.pathname);
-  for(const name of ['SearchText','page','g','sort','SortType','categoryId']){
+  // A store's seller identity stays /store/<id>, but a catalog page key must
+  // distinguish pagination, sorting and public filters. Do not copy opaque tracking.
+  // Page identity is transient; exported product and seller URLs are canonical.
+  const key=new URL(kind==='store'?storeUrl(aliStoreId(u)!):'https://aliexpress.ru'+u.pathname.replace(/\/$/,''));
+  for(const name of ['SearchText','page','g','sort','SortType','categoryId','categoryIds','brandValueIds','attributeValueIds','minPrice','maxPrice','shopCategoryId']){
     const value=u.searchParams.get(name);if(value&&value.length<=500)key.searchParams.set(name,value);
   }
   return key.href;
@@ -76,7 +91,16 @@ function pageMatches(doc: Document, url: URL, kind: AliKind): boolean {
   if(!canonical)return true;
   const u=resolve(canonical,url);
   if(!u)return false;
-  return kind==='product'?aliProductId(u)===aliProductId(url):kind==='store'?aliStoreId(u)===aliStoreId(url):true;
+  if(kind==='product')return aliProductId(u)===aliProductId(url);
+  if(kind==='store')return aliStoreId(u)===aliStoreId(url);
+  if(aliListingSource(url)==='category'){
+    if(aliListingSource(u)!=='category'||u.pathname.split('/')[2]!==url.pathname.split('/')[2])return false;
+    // A category canonical may omit query filters, but two distinct SEO filter
+    // paths indicate a stale or wrong document.
+    if(u.pathname.includes('/f/')&&url.pathname.includes('/f/'))
+      return u.pathname.replace(/\/$/,'')===url.pathname.replace(/\/$/,'');
+  }
+  return true;
 }
 /** Traverse only the named widget tree, never arbitrary account/analytics fields. */
 function widget(doc: Document, name: string): Dict {
@@ -309,9 +333,17 @@ export function parseAliProduct(doc:Document,url:URL,now=new Date()):AliProduct|
 }
 /** The result grid defines scope. Discovery never depends on successful price/title parsing. */
 export function parseAliListing(doc:Document,url:URL,now=new Date()):AliProduct[]{
-  const kind=aliKind(url);if(kind!=='listing'&&kind!=='store')return [];
-  const selector=kind==='store'?'CustomSearchProductFeed_List__grid':'SnowSearchProductFeed_List__grid';
-  const grids=all(doc,selector);const out:AliProduct[]=[];
+  const kind=aliKind(url),source=aliListingSource(url);if(!source)return [];
+  // The actual December 2026 category and store documents use different
+  // feed components. Scope each page to its primary feed; never scan all links
+  // or accidentally enqueue sidebar recommendations. Older categories may
+  // still use the search feed, so fall back only when the SEO feed is absent.
+  const selectors=source==='store'?['CustomSearchProductFeed_List__grid']:
+    source==='category'?['RedSeoProductFeed_List__grid','SnowSearchProductFeed_List__grid']:
+    ['SnowSearchProductFeed_List__grid'];
+  let grids:Element[]=[];
+  for(const selector of selectors){grids=all(doc,selector);if(grids.length)break;}
+  const out:AliProduct[]=[];
   for(const grid of grids)for(const card of Array.from(grid.querySelectorAll('a[href]'))){
     const u=resolve(card.getAttribute('href'),url);const id=aliProductId(u??undefined);if(!u||!id)continue;
     const sku=digits(u.searchParams.get('sku_id'));

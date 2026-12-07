@@ -3,7 +3,7 @@ import { CustomsPreview } from '../../ui/CustomsPreview';
 import { WatchButton } from '../../ui/WatchButton';
 import { useEffect, useState } from 'preact/hooks';
 import { browser } from 'wxt/browser';
-import { ALI_ORIGINS, formatAli, type AliCapture, type AliFormat } from '../../core/aliexpress';
+import { ALI_ORIGINS, aliListingSource, formatAli, type AliCapture, type AliFormat } from '../../core/aliexpress';
 import { getAliSession, summarizeAli, type AliSession } from '../../core/aliexpress-session';
 import { readAliTab, revealAliDetails } from '../../core/pipeline';
 import { saveBlob } from '../../core/run';
@@ -84,9 +84,10 @@ export function AliPanel({tabId,lang,format,onFormat}:Props){
   };
   const p=page?.kind==='product'?page.products[0]:undefined;
   const store=page?.sellers[0];
+  const listingSource=aliListingSource(page?.pageKey);
   const progress=session?summarizeAli(session):null;
   return <section class="controls" aria-label="AliExpress">
-    {page===undefined?<p class="muted small">{l('Проверка страницы…','Detecting page…')}</p>:page===null?<p class="muted small">{l('Откройте товар, магазин или поиск AliExpress.ru','Open an AliExpress.ru product, store or search')}</p>:null}
+    {page===undefined?<p class="muted small">{l('Проверка страницы…','Detecting page…')}</p>:page===null?<p class="muted small">{l('Откройте товар, магазин, категорию или поиск AliExpress.ru','Open an AliExpress.ru product, store, category or search')}</p>:null}
     {p&&<div class="ozon-summary">
       <h3 class="ozon-title">{p.title}</h3>
       <WatchButton product={p} ru={lang==="ru"}/>
@@ -110,13 +111,13 @@ export function AliPanel({tabId,lang,format,onFormat}:Props){
       <p class="muted small">{l('Подписчики','Followers')}: {num(store.subscribers)} · {l('Товаров','Products')}: {num(store.productCount)} · {l('Отправка, дней','Dispatch, days')}: {num(store.averageShippingDays)}</p>
       <button class="link" type="button" onClick={()=>void browser.tabs.create({url:store.url})}>{l('Открыть магазин','Open store')}</button>
     </details>}
-    {page&&page.kind!=='product'&&<p class="muted small">{l('В выдаче загружено','Loaded listing items')}: {page.products.length}. {l('Нажмите «Начать запись»: карточки и магазины будут собраны автоматически.','Start recording to automatically collect full product and store details.')}</p>}
+    {page&&page.kind!=='product'&&<p class="muted small">{listingSource==='store'?l('Каталог магазина','Store catalog'):listingSource==='category'?l('Категория','Category'):l('Поиск','Search')}: {page.products.length} {l('товаров загружено','items loaded')}. {l('Начните запись для сбора карточек. При прокрутке и смене страниц новые товары добавятся в ту же очередь.','Start recording to collect details. Scrolling and changing pages adds new items to the same queue.')}</p>}
     {p&&<div class="actions">
       <button class="btn primary" disabled={busy} onClick={()=>void current('copy')}>{l('Копировать','Copy')}</button>
       <button class="btn" disabled={busy} onClick={()=>void current('download')}>{l('Скачать','Download')}</button>
     </div>}
     <button class="btn" disabled={busy} onClick={()=>void current(p?'details':'refresh')}>{p?l('Подгрузить подробности','Load details'):l('Обновить данные','Refresh data')}</button>
-    <div class="row"><label for="ali-listing">{l('Собирать карточки из выдачи','Collect full listing details')}</label>
+    <div class="row"><label for="ali-listing">{l('Собирать карточки из каталогов','Collect catalog product details')}</label>
       <span class="switch"><input id="ali-listing" type="checkbox" role="switch" checked={includeListing} disabled={busy} onChange={e=>{
         const enabled=e.currentTarget.checked;setIncludeListing(enabled);if(session?.active)void command('fas/ali-listing-mode',{includeListing:enabled});
       }}/><i/></span></div>
