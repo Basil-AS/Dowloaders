@@ -1,5 +1,6 @@
 // Read only product-specific public data from the currently loaded Ozon document.
 import { extractDelivery, extractProductCounts, extractSellerDetails } from './ozon-details';
+import { extractOzonCustomsPayment, type OzonCustomsPayment } from './ozon-customs';
 export const OZON_ORIGINS = ['https://ozon.ru/*', 'https://*.ozon.ru/*'];
 export type OzonFormat = 'md' | 'json';
 export interface OzonSeller {
@@ -18,6 +19,8 @@ export interface OzonSeller {
   reviewCount?: number | null;
   reviewCountText?: string | null;
   productAverageRating?: number | null;
+  /** Public brands listed in the specific 'Проверенные бренды магазина' section. */
+  verifiedBrands?: string[] | null;
 }
 export interface OzonDelivery {
   method: string | null;
@@ -80,6 +83,8 @@ export interface OzonProduct {
   deliveries?: OzonDelivery[];
   /** Explicit international/Ozon Global marker only; absent means unknown. */
   globalDelivery?: boolean | null;
+  /** Ozon's own approximate customs surcharge shown separately from the price. */
+  customsPayment?: OzonCustomsPayment | null;
   /** Optional for older recordings and pages without a breadcrumb widget. */
   breadcrumbs?: OzonBreadcrumb[];
   categoryPath?: string[];
@@ -284,6 +289,7 @@ export function parseOzonProduct(doc: Document, url: URL, now = new Date()): Ozo
     }
   }
   const deliveries = extractDelivery(doc);
+  const customsPayment = extractOzonCustomsPayment(doc, url);
   const productCounts = extractProductCounts(doc);
   const factors = arr(seller.trustFactors).map(obj);
   const tenureFactor = factors.find(f => /на ozon|на озон|на площадке|срок работы/i.test(text(f.title) ?? ''));
@@ -308,8 +314,8 @@ export function parseOzonProduct(doc: Document, url: URL, now = new Date()): Ozo
     variants,
     alternativeOffersCount: count(widget(doc, 'webBestSeller').count),
     ...productCounts,
-    deliveries,
-    globalDelivery: deliveries.some(d => d.global === true) ? true : null,
+    deliveries, customsPayment,
+    globalDelivery: deliveries.some(d => d.global === true) || !!customsPayment ? true : null,
     breadcrumbs, categoryPath: breadcrumbs.map(crumb => crumb.name),
     seller: sellerName ? {
       name: sellerName, url: cleanUrl(obj(obj(cell.common).action).link, url) ?? cleanUrl(sellerAnchor?.getAttribute('href'), url),
@@ -364,6 +370,8 @@ export function mergeOzonProduct(old: OzonProduct | undefined, next: OzonProduct
     captureSource: next.captureSource ?? old.captureSource,
     deliveries: next.deliveries?.length ? next.deliveries : old.deliveries,
     globalDelivery: next.globalDelivery ?? old.globalDelivery,
+    // Never reuse a previous Ozon customs quote after an offer price change.
+    customsPayment: next.customsPayment ?? (next.price === old.price ? old.customsPayment : null),
     purchasesCount: next.purchasesCount ?? old.purchasesCount,
     questionsCount: next.questionsCount ?? old.questionsCount,
     seller,
@@ -435,12 +443,16 @@ export function formatOzonProducts(products: OzonProduct[], format: OzonFormat, 
     '- Средняя оценка товаров продавца: ' + value(s.productAverageRating),
     '- Отзывов о магазине: ' + esc(s.reviewCountText ?? '—'),
     '- Отзывов о магазине (число): ' + value(s.reviewCount),
+    '- Проверенные бренды магазина: ' + esc(s.verifiedBrands === null || s.verifiedBrands === undefined ? '—' : s.verifiedBrands.join(', ') || 'не указаны'),
   ].join('\n')).join('\n\n');
   const productSection = products.map(p => [
     '### ' + esc(p.title), '',
     '- Артикул: ' + p.sku, '- URL: ' + p.url, '- Собрано: ' + p.capturedAt,
     '- Льготная цена (' + esc(p.cardPriceLabel ?? 'условие не указано') + '): ' + money(p.cardPrice, p.currency),
     '- Обычная цена: ' + money(p.price, p.currency), '- Старая цена: ' + money(p.originalPrice, p.currency),
+    '- Доплата за таможенный платёж (оценка Ozon): ' + (p.customsPayment ? money(p.customsPayment.amountRub, 'RUB') : 'не показана'),
+    ...(p.customsPayment?.detailsUrl ? ['- Информация о платеже: ' + p.customsPayment.detailsUrl] : []),
+    ...(p.customsPayment && p.price !== null && p.currency === 'RUB' ? ['- Цена + доплата за таможню (без доставки): ' + money(p.price + p.customsPayment.amountRub, 'RUB')] : []),
     '- Наличие: ' + (p.available === null ? '—' : p.available ? 'да' : 'нет'),
     '- Оценка товара: ' + value(p.rating) + '; отзывов о товаре: ' + value(p.reviewCount),
     '- Купили товар: ' + value(p.purchasesCount),

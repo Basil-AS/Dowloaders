@@ -90,5 +90,5 @@ jobs:
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
             --title "Forum & Article Saver ${VERSION}" \
-            --notes "3.13.4: Configurable Ozon queue and pacing; richer seller, product and delivery fields; normalized seller references in JSON v2; remove the fixed request cap. Chrome and Firefox builds; store approval may be pending." \
+            --notes "3.13.5: Ozon customs payment quote and optional RU estimator; verified seller brand list with manual refresh; privacy-safe structured export. Chrome and Firefox builds; store approval may be pending." \
             --latest
