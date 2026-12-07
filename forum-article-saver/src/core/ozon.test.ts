@@ -113,6 +113,21 @@ describe('Ozon product extraction', () => {
     expect(json.products[1].seller).toBeUndefined();
     expect(formatOzonProducts([one,two],'md')).toContain('## Продавцы (1)');
   });
+  it('collects nested and visible product characteristics without dropping groups', () => {
+    const {doc,url,state}=fixture();
+    state('webFullCharacteristics', {sections:[
+      {title:'Materials',items:[{title:{text:'Корпус'},values:['Алюминий','Сталь']}]},
+    ]});
+    const section=doc.createElement('section');
+    section.id='section-characteristics-extra';
+    section.innerHTML='<table><tr><th>Напряжение</th><td>220 В</td></tr></table>';
+    doc.body.append(section);
+    const p=parseOzonProduct(doc,url)!;
+    expect(p.characteristics).toEqual(expect.arrayContaining([
+      {name:'Корпус',values:['Алюминий','Сталь']},
+      {name:'Напряжение',values:['220 В']},
+    ]));
+  });
   it('does not infer international shipping unless explicitly marked in shipping widget', () => {
     const {doc,url}=fixture();
     const d=doc.createElement('div'); d.setAttribute('data-widget','webDelivery');
