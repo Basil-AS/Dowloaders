@@ -66,8 +66,9 @@ export function extractSellerDetails(doc: Document, current: unknown): Partial<O
   const isPremium = typeof seller.isPremium === 'boolean' ? seller.isPremium :
     typeof seller.premium === 'boolean' ? seller.premium :
     /(?:Premium магазин|Премиум магазин|Premium seller)/i.test(body) ? true : null;
+  const premiumDescription = body.match(/Это крупный магазин[^.!?]{0,180}(?:\.|!|\?)?\s*(?:Покупатели высоко оценивают[^.!?]{0,180}(?:\.|!|\?)?)?/i)?.[0]?.trim() ?? null;
   return {
-    premium: isPremium,
+    premium: isPremium, premiumDescription,
     orders: orders ?? null, ordersCount: metricCount(orders),
     tenure: tenure ?? null, reviewCount: metricCount(reviews),
     reviewCountText: reviews ?? null, productAverageRating: score(average),
