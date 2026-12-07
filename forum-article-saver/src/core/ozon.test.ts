@@ -55,7 +55,7 @@ describe('Ozon product extraction', () => {
     });
     const sellerInfo = doc.createElement('section');
     sellerInfo.setAttribute('data-widget','webCurrentSeller');
-    sellerInfo.textContent = 'Premium магазин';
+    sellerInfo.textContent = 'Premium магазин. Это крупный магазин, который прошёл специальную проверку. Покупатели высоко оценивают качество товаров.';
     doc.body.append(sellerInfo);
     const delivery = doc.createElement('div');
     delivery.setAttribute('data-widget','webDelivery');
@@ -63,7 +63,7 @@ describe('Ozon product extraction', () => {
     doc.body.append(delivery);
     const p = parseOzonProduct(doc,url)!;
     expect(p.seller).toMatchObject({
-      name:'Example Shop', premium:true, orders:'337 K', ordersCount:337000, tenure:'1 год',
+      name:'Example Shop', premium:true, premiumDescription: expect.stringContaining('специальную проверку'), orders:'337 K', ordersCount:337000, tenure:'1 год',
       reviewCount:138000, productAverageRating:4.9,
     });
     expect(p.deliveries).toMatchObject([{
