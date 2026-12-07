@@ -311,7 +311,7 @@ export function installOzonRecording(refreshBadge: (tabId?: number) => Promise<v
         await serialize(async () => {
           const old = await getOzonSession();
           if (old?.active) return;
-          if (old?.products.length && !m.replace) throw new Error('Previous recording contains products; export it or confirm replacement');
+          if ((old?.products.length || old?.sellers?.length) && !m.replace) throw new Error('Previous recording contains saved data; export it or confirm replacement');
           clearPending();
           consecutiveFailures = 0;
           nextRequestAt = 0;
