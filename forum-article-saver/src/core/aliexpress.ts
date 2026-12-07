@@ -43,13 +43,13 @@ function safeUrl(input: string | URL | undefined): URL | null {
 export const isAliUrl = (u: string | URL | undefined): boolean => !!safeUrl(u);
 export function aliKind(input: string | URL | undefined): AliKind | null {
   const u=safeUrl(input); if(!u)return null;
-  if(/^\/item\/\d{6,20}\.html\/?$/.test(u.pathname))return 'product';
+  if(/^\/item\/(?:1_)?\d{6,20}\.html\/?$/.test(u.pathname))return 'product';
   if(/^\/store\/\d{3,20}\/?$/.test(u.pathname))return 'store';
   if(/^\/(?:wholesale|category\/[\w/-]+|w\/wholesale-[\w-]+\.html)\/?$/.test(u.pathname))return 'listing';
   return null;
 }
 export function aliProductId(input: string | URL | undefined): string | null {
-  const u=safeUrl(input);return u?.pathname.match(/^\/item\/(\d{6,20})\.html\/?$/)?.[1]??null;
+  const u=safeUrl(input);return u?.pathname.match(/^\/item\/((?:1_)?\d{6,20})\.html\/?$/)?.[1]??null;
 }
 export function aliStoreId(input: string | URL | undefined): string | null {
   const u=safeUrl(input);return u?.pathname.match(/^\/store\/(\d{3,20})\/?$/)?.[1]??null;
@@ -211,7 +211,10 @@ function delivery(method:string|null,eta:string|null,cost:string|null):AliDelive
 export function parseAliProduct(doc:Document,url:URL,now=new Date()):AliProduct|null{
   const id=aliProductId(url);if(!id||!pageMatches(doc,url,'product'))return null;
   const p=widget(doc,'GlowAsyncProductContextWidget');
-  if(digits(p.id)&&digits(p.id)!==id)return null;
+  // Some local catalogue URLs carry the 1_ namespace while the widget
+  // can expose the numeric part. Retain the namespace in public links/keys.
+  const widgetId=norm(p.id);
+  if(/^(?:1_)?\d{6,20}$/.test(widgetId)&&widgetId!==id&&widgetId!==id.replace(/^1_/,''))return null;
   const title=short(t(doc,'HazeProductDescription_HazeProductDescription__name'),500)??short(p.name,500);
   if(!title)return null;
   const skuId=digits(url.searchParams.get('sku_id'))??digits(p.activeSkuId);
@@ -323,15 +326,23 @@ export function parseAliListing(doc:Document,url:URL,now=new Date()):AliProduct[
     const discount=leaves.find(s=>/^[-−]\s*\d{1,3}\s*%$/.test(s));
     const r=emptyProduct(id,sku,title??('Товар '+id),'listing',now.toISOString());
     r.couponPrice=money(leaves.find(s=>/₽\s*с купоном/i.test(s)))??money(couponAmount?.text);
-    const old=amounts.find(x=>!!x.e.closest('s,del,[class*="oldPrice"],[class*="originalPrice"],[class*="crossedPrice"],[class*="strikePrice"]'));
+    const old=amounts.find(x=>!!x.e.closest('s,del,[class*="oldPrice"],[class*="originalPrice"],[class*="crossedPrice"],[class*="strikePrice"]')||
+      !!x.e.closest('[style*="text-decoration"][style*="line-through"]'));
     const current=amounts.find(x=>!!x.e.closest('[class*="currentPrice"],[class*="finalPrice"],[class*="mainPrice"],[class*="salePrice"]')&&x!==old);
     const other=amounts.filter(x=>x!==old);
     r.discountPercent=discount?score(discount.replace(/[-−%\s]/g,''),100):null;
-    // A discount with two unlabeled prices follows old/discount/current order
-    // in the result cards. Without evidence do not infer an old price.
+    // Real cards may put the crossed-out amount before OR after the
+    // current amount. Prefer explicit strike-through; infer a pair only
+    // when it is consistent with the displayed percentage.
     if(!old&&!current&&discount&&amounts.length===2){
-      r.originalPrice=money(amounts[0]?.text);r.price=money(amounts[1]?.text);
-      if(r.originalPrice!==null&&r.price!==null&&r.originalPrice<r.price){r.originalPrice=null;r.price=null;}
+      const values=amounts.map(x=>money(x.text)).filter((v):v is number=>v!==null);
+      if(values.length===2){
+        const lower=Math.min(...values),higher=Math.max(...values);
+        const shown=r.discountPercent;
+        if(higher>0&&shown!==null&&Math.abs((1-lower/higher)*100-shown)<=1){
+          r.originalPrice=higher;r.price=lower;
+        }
+      }
     }else{
       r.originalPrice=money(old?.text);r.price=money(current?.text??other[0]?.text);
     }
@@ -341,7 +352,12 @@ export function parseAliListing(doc:Document,url:URL,now=new Date()):AliProduct[
     r.ordersCount=o.count;r.ordersApproximate=o.approximate;r.ordersText=o.label;
     const eta=leaves.find(s=>deliveryDate.test(s));
     const d=leaves.find(s=>/бесплатно|доставк/i.test(s));
-    if(eta||d){const v=delivery(null,short(eta?.match(deliveryDate)?.[0],100),/бесплатно/i.test(d??eta??'')?'Бесплатно':null);if(v)r.deliveries.push(v);}
+    if(eta||d){
+      const label=[eta,d].filter(Boolean).join(' ');
+      const cost=/бесплатно/i.test(label)?'Бесплатно':short(label.match(/(?:от\s+)?\d[\d ]*(?:[.,]\d{1,2})?\s*₽/i)?.[0],100);
+      const v=delivery(null,short(eta?.match(deliveryDate)?.[0],100),cost);
+      if(v){if(/^от\s/i.test(cost??''))v.price=null;r.deliveries.push(v);}
+    }
     r.storeId=kind==='store'?aliStoreId(url):null;
     // Keep an ID-only discovery, but prefer a richer duplicate within the grid.
     const index=out.findIndex(x=>x.id===id&&x.skuId===sku);

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { launchLocal, openPopup, cleanup } from './harness.mjs';
 const origin='https://aliexpress.ru';
-const ids=['5550000000001','5550000000004','5550000000005'];
+const ids=['5550000000001','5550000000004','1_5550000000005'];
 const sku='5550000000002',storeId='5550000003',shop=origin+'/store/'+storeId;
 const item=id=>origin+'/item/'+id+'.html?sku_id='+sku;
 const search=origin+'/wholesale?SearchText=sample&page=1';
@@ -27,7 +27,7 @@ const cards=ids.map(id=>'<a href="'+item(id)+'"><div>51 517 ₽</div><h2>Sample 
 let blocked=true;
 const requests=[];
 const handle=({url:u,headers})=>{
-  const productId=u.pathname.match(/^\/item\/(\d+)\.html$/)?.[1];
+  const productId=u.pathname.match(/^\/item\/((?:1_)?\d+)\.html$/)?.[1];
   if(productId||u.pathname.startsWith('/store/'))requests.push({path:u.pathname,at:Date.now(),type:headers['sec-fetch-dest']==='document'?'document':'fetch'});
   if(blocked&&productId===ids[1])return {status:429,headers:{'retry-after':'1'},body:'Rate limited'};
   const html=productId?detail(productId):u.pathname.startsWith('/store/')?storeHtml:
