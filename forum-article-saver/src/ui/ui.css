@@ -356,3 +356,11 @@ html[data-mobile="true"] .mobile-tab-picker .field {width:100%;min-width:0;max-w
 .debug-panel { border-top:1px solid var(--line); padding-top:6px; }
 .debug-panel>summary { color:var(--fg-2); font-size:11px; }
 .debug-events { max-height:148px; overflow:auto; overflow-wrap:anywhere; display:grid; gap:4px; }
+
+/* Compact in-extension confirmation; uses existing theme tokens. */
+.fas-confirm { box-sizing:border-box; width:min(300px, calc(100vw - 24px)); max-width:calc(100vw - 24px); max-height:calc(100vh - 24px); overflow:auto; margin:auto; padding:14px; color:var(--fg); background:var(--surface); border:1px solid var(--line-strong); border-radius:12px; box-shadow:0 6px 24px #0003; font:inherit; }
+.fas-confirm::backdrop { background:#0005; }
+.fas-confirm h2 { font-size:14px; margin:0 0 7px; font-weight:650; }
+.fas-confirm p { color:var(--fg-2); font-size:12px; line-height:1.45; margin:0; overflow-wrap:anywhere; }
+.fas-confirm-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:7px; margin-top:12px; }
+.fas-confirm-actions .btn { flex:0 1 auto; min-height:32px; padding-inline:12px; }

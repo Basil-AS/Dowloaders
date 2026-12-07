@@ -1,3 +1,4 @@
+import { useConfirmDialog } from '../../ui/ConfirmDialog';
 import { DiagnosticsPanel } from './DiagnosticsPanel';
 import { ActiveWorkPanel } from './ActiveWorkPanel';
 import { aliKind } from '../../core/aliexpress';
@@ -48,6 +49,7 @@ async function currentTabId(): Promise<number | undefined> {
 
 export function App() {
   const { s, lang, patch, tr } = useSettings();
+  const ask=useConfirmDialog();
   const mobile = isFirefoxAndroid(navigator.userAgent);
   const hist = useHistory(3);
   const [tabId, setTabId] = useState<number | null | undefined>(undefined);
@@ -386,7 +388,7 @@ export function App() {
             )}
             {site.id==='4pda' && <>
               <div class="row"><label for="pda-cache">{tr('o_cache')}</label><input id="pda-cache" type="checkbox" checked={!!s.forumCache} disabled={running||!!paused} onChange={e=>patch({forumCache:e.currentTarget.checked})}/></div>
-              {topicCache&&topicCache.pages>0&&<div class="row"><span class="muted small">{lang==='ru'?'В кэше':'Cached'}: {topicCache.pages} {lang==='ru'?'стр.':'pages'}</span><button class="link small" disabled={running||!!paused} onClick={()=>{if(!window.confirm(lang==='ru'?'Удалить кэш этой темы?':'Clear this topic cache?'))return;void Promise.all(topicCache.scopes.map(scope=>cacheRequest<void>({type:'fas/page-cache-clear',scope}))).then(()=>{setTopicCache({pages:0,scopes:[]});setCacheNote(lang==='ru'?'Кэш темы очищен':'Topic cache cleared');},e=>setCacheNote(String(e)));}}>{lang==='ru'?'Очистить':'Clear'}</button></div>}
+              {topicCache&&topicCache.pages>0&&<div class="row"><span class="muted small">{lang==='ru'?'В кэше':'Cached'}: {topicCache.pages} {lang==='ru'?'стр.':'pages'}</span><button class="link small" disabled={running||!!paused} onClick={()=>ask(lang==='ru'?'Удалить кэш этой темы?':'Clear this topic cache?',()=>{void Promise.all(topicCache.scopes.map(scope=>cacheRequest<void>({type:'fas/page-cache-clear',scope}))).then(()=>{setTopicCache({pages:0,scopes:[]});setCacheNote(lang==='ru'?'Кэш темы очищен':'Topic cache cleared');},e=>setCacheNote(String(e)));})}>{lang==='ru'?'Очистить':'Clear'}</button></div>}
               {cacheNote&&<p class="muted small">{cacheNote}</p>}
             </>}
             {isDigest && <p class="faint small format-hint">{tr(`p_repoHint_${s.format}` as Key)}</p>}

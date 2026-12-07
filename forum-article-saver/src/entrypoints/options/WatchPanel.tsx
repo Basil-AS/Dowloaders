@@ -1,3 +1,4 @@
+import { useConfirmDialog } from '../../ui/ConfirmDialog';
 import { CustomsCalculator } from './CustomsCalculator';
 import { useEffect, useState } from 'preact/hooks';
 import { browser } from 'wxt/browser';
@@ -18,6 +19,7 @@ function Trend({points,label}:{points:PricePoint[];label:string}) {
 }
 
 export function WatchPanel({ru}:{ru:boolean}) {
+  const ask=useConfirmDialog();
   const [items,setItems] = useState<Watch[]>([]);
   const [error,setError] = useState('');
   const l = (r:string,e:string)=>ru?r:e;
@@ -37,7 +39,6 @@ export function WatchPanel({ru}:{ru:boolean}) {
   },[]);
   async function action(w:Watch, name:'remove'|'notify') {
     try {
-      if (name==='remove' && !confirm(l('Удалить товар и его историю цен?','Delete this item and its price history?'))) return;
       if (name==='notify' && !w.notify && !await browser.permissions.request({permissions:['notifications']}))
         throw Error(l('Разрешите уведомления в браузере','Allow browser notifications'));
       const r=await browser.runtime.sendMessage({type:'price-watch',action:name,id:w.id,enabled:!w.notify});
@@ -70,7 +71,7 @@ export function WatchPanel({ru}:{ru:boolean}) {
         <p class="faint small">{l('Последняя проверка ','Last check ')}{date(w.checked)}</p>
         {w.error && <p role="status">{l('Цена не обновлена','Price unavailable')} · {w.error==='VERIFICATION'?l('Площадка запросила проверку. Цену можно сохранить из открытой карточки.','The site requested verification. Save the displayed price from the product tab.'):w.error==='NO_PRICE'?l('Нет цены в карточке','No product price'):w.error==='PERMISSION'?l('Нет доступа к сайту','Site permission missing'):w.error}</p>}
         <div class="watch-actions"><label><input type="checkbox" checked={w.notify} onChange={()=>void action(w,'notify')}/> {l('Уведомлять о снижении','Notify on price drops')}</label>
-        <button class="link" onClick={()=>void action(w,'remove')}>{l('Удалить','Remove')}</button></div>
+        <button class="link" onClick={()=>ask(l('Удалить товар и его историю цен?','Delete this item and its price history?'),()=>void action(w,'remove'))}>{l('Удалить','Remove')}</button></div>
         <details><summary>{l('История замеров','Price history')} ({w.points.length})</summary><ul class="hist-list">
         {w.points.slice().reverse().map(s=><li key={s.at}>{date(s.at)} · {s.source==='page'?l('Вкладка','Tab'):l('Фоновая проверка','Background check')} · <b>{money(s.price,s.currency)}</b><div class="muted small">{offers(s)}</div></li>)}</ul></details>
       </article>;

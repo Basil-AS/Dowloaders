@@ -1,3 +1,4 @@
+import { useConfirmDialog } from '../../ui/ConfirmDialog';
 import { WatchButton } from '../../ui/WatchButton';
 import { useEffect, useState } from 'preact/hooks';
 import { browser } from 'wxt/browser';
@@ -21,6 +22,7 @@ interface Props {
 }
 export function OzonPanel({ tabId, lang, format, onFormat }: Props) {
   const ru = lang === 'ru';
+  const ask=useConfirmDialog();
   const l = (r: string, e: string) => ru ? r : e;
   const [session, setSession] = useState<OzonSession | null>(null);
   const [product, setProduct] = useState<OzonProduct | null | undefined>(undefined);
@@ -120,14 +122,17 @@ export function OzonPanel({ tabId, lang, format, onFormat }: Props) {
       }
     } finally { setBusy(false); }
   };
-  const start = async () => {
-    const replace = !!session?.products.length || !!session?.sellers?.length;
-    if (replace && !window.confirm(l('Начать новую запись и заменить предыдущую? Сначала экспортируйте её при необходимости.', 'Start a new recording and replace the previous one? Export it first if needed.'))) return;
+  const begin = async (replace:boolean) => {
     try {
       // Request only Ozon access, from the direct user gesture.
       if (!(await browser.permissions.request({ origins: OZON_ORIGINS }))) { setStatus(l('Нет разрешения на Ozon', 'Ozon permission denied')); return; }
       await run('fas/ozon-start', replace, wantListing);
     } catch (e) { setStatus((e as Error).message); }
+  };
+  const start=()=>{
+    const replace=!!session?.products.length||!!session?.sellers?.length;
+    if(replace)ask(l('Предыдущая запись будет удалена. Начать новую?','The previous recording will be deleted. Start a new one?'),()=>void begin(true),l('Заменить','Replace'));
+    else void begin(false);
   };
   const current = async (action: 'copy' | 'download' | 'details') => {
     if (typeof tabId !== 'number') return;
@@ -242,7 +247,7 @@ export function OzonPanel({ tabId, lang, format, onFormat }: Props) {
       <div class="actions"><button class="btn primary" disabled={busy} onClick={() => void run('fas/ozon-stop')}>{l('Стоп и скачать', 'Stop & download')}</button>{product && <button class="btn" disabled={busy} onClick={() => void run('fas/ozon-add')}>{l('Обновить товар', 'Refresh product')}</button>}</div>
     </> : <button class="btn primary" disabled={busy} onClick={() => void start()}>{l('Начать запись', 'Start recording')}</button>}
     {(!!session?.products.length || !!session?.sellers?.length) && <button class="btn" disabled={busy} onClick={() => exportSession(session)}>{l('Скачать собранное', 'Export collected')}</button>}
-    {!session?.active && (!!session?.products.length || !!session?.sellers?.length) && <button class="link" disabled={busy} onClick={() => { if (window.confirm(l('Удалить собранные товары из расширения?', 'Delete collected products from the extension?'))) void run('fas/ozon-clear'); }}>{l('Очистить запись', 'Clear recording')}</button>}
+    {!session?.active && (!!session?.products.length || !!session?.sellers?.length) && <button class="link" disabled={busy} onClick={()=>ask(l('Удалить собранные товары, магазины и очередь?','Delete collected products, stores and queue?'),()=>void run('fas/ozon-clear'))}>{l('Очистить запись', 'Clear recording')}</button>}
     {retryCopy !== null && <button class="btn primary" type="button" onClick={()=>{
       void copyTextToClipboard(retryCopy).then(()=>{
         setRetryCopy(null);setStatus(l('Скопировано','Copied'));

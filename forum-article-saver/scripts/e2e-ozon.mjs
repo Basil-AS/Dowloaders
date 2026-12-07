@@ -92,5 +92,17 @@ try {
   const after = await openPopup(ctx, 'https://habr.com/ru/news/806591/');
   await after.pop.getByRole('button',{name:/^(Сохранить как|Save as)/}).waitFor();
   assert.equal(await after.pop.locator('section[aria-label="Ozon"]').count(),0);
+  // Cancellation and Escape leave the queue untouched.
+  await pop.getByRole('button',{name:'Очистить запись'}).click();
+  const confirm=pop.getByRole('dialog');
+  await confirm.waitFor();
+  await confirm.getByRole('button',{name:'Отмена'}).click();
+  assert.ok((await pop.evaluate(async()=>(await chrome.storage.local.get('ozonSession')).ozonSession))?.products.length);
+  await pop.getByRole('button',{name:'Очистить запись'}).click();
+  await pop.keyboard.press('Escape');
+  await confirm.waitFor({state:'hidden'});
+  await pop.getByRole('button',{name:'Очистить запись'}).click();
+  await confirm.getByRole('button',{name:'Удалить',exact:true}).click();
+  await pop.waitForFunction(async()=>!(await chrome.storage.local.get('ozonSession')).ozonSession);
   console.log('✓ contextual Ozon panel, Ozon preview, multi-tab capture, lazy enrichment, SKU dedup, non-product skip, stop/export, live action badge and persistence');
 } finally { await ctx.close(); cleanup(); }

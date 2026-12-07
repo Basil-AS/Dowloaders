@@ -45,8 +45,12 @@ try {
   await check();
   await item.getByText(/HTTP 429/).waitFor();
   await snapshotCount(3);
-  options.once('dialog',dialog=>dialog.accept());
   await item.getByRole('button',{name:'Удалить'}).click();
+  const confirm=options.getByRole('dialog');
+  await confirm.getByRole('button',{name:'Отмена'}).click();
+  assert.equal(await item.count(),1);
+  await item.getByRole('button',{name:'Удалить'}).click();
+  await confirm.getByRole('button',{name:'Удалить',exact:true}).click();
   await item.waitFor({state:'detached'});
   console.log('OK: watch from popup, offline tab, alarms, chart, HTTP 429 and removal');
 } catch (error) { console.error('Mock responses:',served); throw error; }

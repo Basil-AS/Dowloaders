@@ -34,8 +34,8 @@ try{
  const opt=await ctx.newPage();await opt.goto(optionsUrl);
  await opt.locator('#cache').getByText('Cache test topic',{exact:true}).waitFor();
  assert.match(await opt.locator('#cache').innerText(),/Страниц: 4/);
- opt.on('dialog',d=>d.accept());
  await opt.getByRole('button',{name:'Удалить кэш темы'}).click();
+ await opt.getByRole('dialog').getByRole('button',{name:'Удалить',exact:true}).click();
  await opt.locator('#cache').getByText('Кэш пуст',{exact:true}).waitFor();
  await opt.reload();
  await opt.locator('#cache').getByText('Кэш пуст',{exact:true}).waitFor();

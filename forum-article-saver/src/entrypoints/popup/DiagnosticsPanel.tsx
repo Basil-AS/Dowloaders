@@ -1,3 +1,4 @@
+import { useConfirmDialog } from '../../ui/ConfirmDialog';
 import { useState } from 'preact/hooks';
 import { browser } from 'wxt/browser';
 import { copyTextToClipboard } from '../../core/clipboard';
@@ -5,6 +6,7 @@ import { saveBlob } from '../../core/run';
 import type { readDiagnostics } from '../../core/diagnostics';
 type Report=Awaited<ReturnType<typeof readDiagnostics>>;
 export function DiagnosticsPanel({ru}:{ru:boolean}){
+  const ask=useConfirmDialog();
   const [report,setReport]=useState<Report|null>(null);
   const [note,setNote]=useState('');
   const l=(r:string,e:string)=>ru?r:e;
@@ -27,7 +29,7 @@ export function DiagnosticsPanel({ru}:{ru:boolean}){
       <button class="btn" onClick={()=>void refresh().then(async r=>{if(r){try{await copyTextToClipboard(JSON.stringify(r,null,2));setNote(l('Скопировано','Copied'));}catch{setNote(l('Не удалось скопировать; скачайте JSON','Copy failed; download JSON'));}}})}>{l('Копировать','Copy')}</button>
       <button class="btn" onClick={()=>void refresh().then(r=>{if(r)saveBlob(JSON.stringify(r,null,2),'fas-debug-'+new Date().toISOString().slice(0,10)+'.json','json');})}>JSON</button>
     </div>
-    <button class="link small" onClick={()=>{if(window.confirm(l('Очистить локальный журнал?','Clear local log?')))void browser.runtime.sendMessage({type:'fas/debug-clear'}).then(()=>refresh());}}>{l('Очистить журнал','Clear log')}</button>
+    <button class="link small" onClick={()=>ask(l('Очистить локальный журнал?','Clear local log?'),()=>void browser.runtime.sendMessage({type:'fas/debug-clear'}).then(()=>refresh()))}>{l('Очистить журнал','Clear log')}</button>
     {note&&<p class="muted small" role="status">{note}</p>}
   </details>;
 }
