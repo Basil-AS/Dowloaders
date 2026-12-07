@@ -109,7 +109,7 @@ export function installPriceWatch() {
     if (msg?.type !== 'price-watch' || !sender.url?.startsWith(browser.runtime.getURL('/'))) return;
     if (msg.action === 'customs-rate' || msg.action === 'customs-preview') {
       void (async () => {
-        if (msg.action === 'customs-rate') return {rate:await getCbrRate()};
+        if (msg.action === 'customs-rate') return {rate:await getCbrRate(msg.refresh===true)};
         const p=msg.product as Product;
         if (!p || !watchTarget(p.url)) throw Error('NO_PRODUCT');
         const input=customsInput(p);

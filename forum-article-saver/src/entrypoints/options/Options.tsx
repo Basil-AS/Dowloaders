@@ -1,3 +1,4 @@
+import { CustomsCalculator } from './CustomsCalculator';
 import { WatchPanel } from './WatchPanel';
 import { CachePanel } from './CachePanel';
 import { useEffect, useRef, useState } from 'preact/hooks';
@@ -29,9 +30,12 @@ function Setting(props: { label: string; hint?: string; stack?: boolean; childre
 export function Options() {
   const { s, lang, patch, tr, replace } = useSettings();
   const hist = useHistory();
-  const [monitor,setMonitor] = useState(location.hash === '#monitor');
+  const [hash,setHash]=useState(location.hash);
+  const monitor=hash==='#monitor';
+  const customs=hash.split('?')[0]==='#customs';
+  const watchId=customs?new URLSearchParams(hash.split('?')[1]??'').get('watch')??'':'';
   useEffect(() => {
-    const change = () => setMonitor(location.hash === '#monitor');
+    const change = () => setHash(location.hash);
     window.addEventListener('hashchange',change);
     return () => window.removeEventListener('hashchange',change);
   },[]);
@@ -98,13 +102,14 @@ export function Options() {
 
   const version = browser.runtime.getManifest().version;
   return (
-    <div class={`opt${monitor ? ' monitoring' : ''}`}>
+    <div class={`opt${monitor ? ' monitoring' : customs ? ' customs-workspace' : ''}`}>
       <header class="opt-head">
-        <h1>{monitor ? 'Forum & Article Saver' : tr('o_title')}</h1>
+        <h1>{monitor||customs ? 'Forum & Article Saver' : tr('o_title')}</h1>
         <span class={`saved${saved ? ' on' : ''}`} role="status">{saved ? tr('o_saved') : ''}</span>
         <div class="workspace-tabs">
-          <a href="#appearance" aria-current={!monitor?'page':undefined}>{lang==='ru'?'Настройки':'Settings'}</a>
+          <a href="#appearance" aria-current={!monitor&&!customs?'page':undefined}>{lang==='ru'?'Настройки':'Settings'}</a>
           <a href="#monitor" aria-current={monitor?'page':undefined}>{lang==='ru'?'Мониторинг цен':'Price watch'}</a>
+          <a href="#customs" aria-current={customs?'page':undefined}>{lang==='ru'?'Таможня':'Customs'}</a>
         </div>
       </header>
 
@@ -117,6 +122,7 @@ export function Options() {
 
       <div>
         {monitor && <WatchPanel ru={lang==="ru"}/>}
+        {customs && <CustomsCalculator key={watchId} initialId={watchId} ru={lang==='ru'}/>}
         <section id="appearance">
           <h2>{tr('o_appearance')}</h2>
           <Setting label={tr('o_theme')}>

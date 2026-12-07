@@ -365,4 +365,33 @@ html[data-mobile="true"] .mobile-tab-picker .field {width:100%;min-width:0;max-w
 .fas-confirm-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:7px; margin-top:12px; }
 .fas-confirm-actions .btn { flex:0 1 auto; min-height:32px; padding-inline:12px; }
 
-.customs-tools { margin-top:16px; padding-top:12px; border-top:1px solid var(--line); }
+
+/* Standalone calculator workspace: never allow native select option width to
+   affect the grid. Long titles are also shortened in the option itself. */
+.opt.customs-workspace > nav, .opt.customs-workspace section:not(#customs) { display:none; }
+.opt.customs-workspace > div { grid-column:1 / -1; min-width:0; width:100%; }
+.opt > div { min-width:0; }
+.opt .workspace-tabs { min-width:0; max-width:100%; }
+.opt .customs-page { width:100%; max-width:760px; min-width:0; margin-inline:auto; }
+.customs-form { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; margin-top:18px; }
+.customs-field { display:grid; grid-template-columns:minmax(0,1fr); align-content:start; gap:5px; min-width:0; }
+.customs-wide { grid-column:1 / -1; }
+.customs-field > label { font-weight:500; color:var(--fg-2); }
+.customs-field .field { width:100%; max-width:100%; min-width:0; height:40px; }
+.customs-field select { text-overflow:ellipsis; }
+.customs-product-title { overflow-wrap:anywhere; }
+.customs-rate-row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; min-width:0; }
+.customs-rate-row .field { flex:1 1 135px; width:0; min-width:100px; }
+.customs-rate-row .btn { flex:0 0 auto; min-height:40px; }
+.customs-result { margin-top:20px; padding:16px; border:1px solid var(--line); border-radius:var(--r); display:grid; gap:6px; min-width:0; overflow-wrap:anywhere; }
+.customs-total { font-size:26px; font-variant-numeric:tabular-nums; }
+.customs-result-lines { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,auto); gap:6px 12px; padding-top:6px; }
+.customs-result-lines > :nth-child(even) { text-align:end; }
+.customs-note { margin-top:14px; overflow-wrap:anywhere; }
+@media (max-width:480px) {
+  .customs-form { grid-template-columns:minmax(0,1fr); }
+  .opt .workspace-tabs { margin-inline-start:0; }
+  .workspace-tabs a { padding:7px 8px; }
+  .customs-result { padding:12px; }
+}
+

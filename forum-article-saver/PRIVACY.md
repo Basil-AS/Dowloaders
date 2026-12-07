@@ -111,3 +111,9 @@ When requested, the extension reads only explicitly selected public product, sto
 When user-enabled AliExpress collection receives an incomplete public HTML shell, it may load the requested product in an inactive temporary browser tab and read public rendered fields. It does not navigate the user's original tab, replay private APIs, or bypass verification. A local bounded diagnostic log (200 events) records fixed event codes, public product/store IDs, status codes, timings, field-presence flags and transient tab IDs. No cookies, tokens, account details, search URLs, HTML or chat contents are included. Users can copy, export or clear the log via the collapsed Diagnostics & logs section. Nothing is sent to the developer.
 
 При включённом пользователем сборе AliExpress неполный HTML-каркас может быть дочитан в отдельной временной неактивной вкладке обычным браузером. Исходная вкладка не перенаправляется, проверки доступа не обходятся. Локальный журнал из 200 событий содержит только фиксированные коды, публичные ID товаров/магазинов, статусы, время и признаки наличия полей. Cookies, токены, данные аккаунта, поисковые URL, HTML и текст чатов не записываются. Журнал можно скопировать, выгрузить или очистить в разделе «Диагностика и логи». Данные разработчику не отправляются.
+
+### Customs rate fallback / Резервный курс
+
+If the dated Bank of Russia XML endpoint is unavailable, the extension fetches only public currency JSON from www.cbr-xml-daily.ru, without credentials, product data, account information or search queries. The origin of the cached official rate is identified in local observations. No remote script is executed. Manual rate and parcel inputs are temporary.
+
+При недоступности XML ЦБ расширение читает публичный JSON курсов с www.cbr-xml-daily.ru без cookies, данных товара, аккаунта или поиска. Источник курса сохраняется локально; удалённый JavaScript не выполняется. Ручные значения используются только в текущем расчёте.

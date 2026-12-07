@@ -1,5 +1,4 @@
 import { useConfirmDialog } from '../../ui/ConfirmDialog';
-import { CustomsCalculator } from './CustomsCalculator';
 import { useEffect, useState } from 'preact/hooks';
 import { browser } from 'wxt/browser';
 import { listWatches } from '../../core/watch-storage';
@@ -57,7 +56,7 @@ export function WatchPanel({ru}:{ru:boolean}) {
         s.customs?.estimate? (s.customs.scope==='unknown'?l('При ввозе ','If imported '):l('Расчёт ','Estimate '))+
           (s.customs.estimate.lowerBound?l('от ','from '):'≈ ')+money(s.customs.estimate.amountRub,'RUB'):'',
         s.customs?.weight?l('Вес ','Weight ')+s.customs.weight.kg+' '+l('кг','kg')+' ('+(s.customs.weight.kind==='gross'?l('брутто','gross'):l('товар','product'))+')':'',
-        s.customs?.rate?l('ЦБ ','CBR ')+money(s.customs.rate.rubPerEur,'RUB')+'/€ · '+s.customs.rate.effectiveDate:'',
+        s.customs?.rate?l('ЦБ ','CBR ')+money(s.customs.rate.rubPerEur,'RUB')+'/€ · '+s.customs.rate.effectiveDate+(s.customs.rate.provider?' (JSON)':''):'',
         s.currency==='RUB'&&s.price!=null&&s.dutyRub!=null?l('Цена + пошлина площадки ','Price + marketplace duty ')+money(s.price+s.dutyRub,'RUB'):'',
         s.original!=null?l('До скидки ','Original ')+money(s.original,s.currency):'',
         s.discount!=null?'−'+s.discount+'%':'',s.card!=null?l('По карте ','Card ')+money(s.card,s.currency):'',
@@ -71,11 +70,11 @@ export function WatchPanel({ru}:{ru:boolean}) {
         <p class="faint small">{l('Последняя проверка ','Last check ')}{date(w.checked)}</p>
         {w.error && <p role="status">{l('Цена не обновлена','Price unavailable')} · {w.error==='VERIFICATION'?l('Площадка запросила проверку. Цену можно сохранить из открытой карточки.','The site requested verification. Save the displayed price from the product tab.'):w.error==='NO_PRICE'?l('Нет цены в карточке','No product price'):w.error==='PERMISSION'?l('Нет доступа к сайту','Site permission missing'):w.error}</p>}
         <div class="watch-actions"><label><input type="checkbox" checked={w.notify} onChange={()=>void action(w,'notify')}/> {l('Уведомлять о снижении','Notify on price drops')}</label>
+        <a class="link" href={'#customs?watch='+encodeURIComponent(w.id)}>{l('Рассчитать пошлину','Calculate customs')}</a>
         <button class="link" onClick={()=>ask(l('Удалить товар и его историю цен?','Delete this item and its price history?'),()=>void action(w,'remove'))}>{l('Удалить','Remove')}</button></div>
         <details><summary>{l('История замеров','Price history')} ({w.points.length})</summary><ul class="hist-list">
         {w.points.slice().reverse().map(s=><li key={s.at}>{date(s.at)} · {s.source==='page'?l('Вкладка','Tab'):l('Фоновая проверка','Background check')} · <b>{money(s.price,s.currency)}</b><div class="muted small">{offers(s)}</div></li>)}</ul></details>
       </article>;
     })}
-    <div class="customs-tools"><CustomsCalculator items={items} ru={ru}/></div>
   </section>;
 }

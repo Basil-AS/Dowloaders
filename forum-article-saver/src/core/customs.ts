@@ -66,9 +66,12 @@ export interface CustomsRate {
   requestDate: string;
   fetchedAt: number;
   source: 'cbr';
+  /** Official CBR rate redistributed by a third-party JSON mirror. */
+  provider?: 'cbr-xml-daily';
 }
 export const CBR_HOST = 'https://www.cbr.ru/*';
 export const CBR_DAILY = 'https://www.cbr.ru/scripts/XML_daily.asp';
+export const CBR_MIRROR = 'https://www.cbr-xml-daily.ru/daily_json.js';
 
 export function moscowDate(at = Date.now()): string {
   const parts = new Intl.DateTimeFormat('en-GB', {
@@ -83,7 +86,7 @@ function validDate(value: string) {
     new Date(at).toISOString().slice(0,10) === value;
 }
 export function validRate(rate: CustomsRate | null | undefined, date: string): rate is CustomsRate {
-  return !!rate && rate.source === 'cbr' && rate.requestDate === date && validDate(date) &&
+  return !!rate && rate.source === 'cbr' && (rate.provider===undefined||rate.provider==='cbr-xml-daily') && rate.requestDate === date && validDate(date) &&
     validDate(rate.effectiveDate) && rate.effectiveDate <= date &&
     Date.parse(date) - Date.parse(rate.effectiveDate) <= 16 * 86400000 &&
     Number.isFinite(rate.rubPerEur) && rate.rubPerEur > 0 && rate.rubPerEur <= 10000 &&
@@ -106,6 +109,28 @@ export function parseCbrRate(xml: string, requestDate: string, fetchedAt = Date.
   const rate: CustomsRate = {rubPerEur:Number(value.replace(',','.')) / Number(nominal),
     effectiveDate,requestDate,fetchedAt,source:'cbr'};
   return validRate(rate,requestDate) ? rate : null;
+}
+
+/** The mirror publishes the next day's rate in advance. Use Previous only
+ * when today's rate precedes that future effective date. Never execute JS. */
+export function parseCbrMirrorRate(raw:string,requestDate:string,fetchedAt=Date.now()):CustomsRate|null {
+  if(raw.length>256000||!validDate(requestDate))return null;
+  try {
+    const data=JSON.parse(raw);
+    const dateOf=(v:unknown)=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}T/.test(v)&&Number.isFinite(Date.parse(v))&&validDate(v.slice(0,10))?v.slice(0,10):null;
+    const date=dateOf(data?.Date), previous=dateOf(data?.PreviousDate), stamp=Date.parse(data?.Timestamp??'');
+    const eur=data?.Valute?.EUR;
+    // Refuse stale mirror snapshots or implausible timestamps. Cache is refreshed daily.
+    if(!date||!Number.isFinite(stamp)||stamp>fetchedAt+3600000||fetchedAt-stamp>48*3600000||
+      eur?.CharCode!=='EUR'||!Number.isSafeInteger(eur.Nominal)||eur.Nominal<1)return null;
+    const future=date>requestDate;
+    if(future&&(Date.parse(date)-Date.parse(requestDate)>86400000||!previous||previous>requestDate||eur.Nominal!==1))return null;
+    const effectiveDate=future?previous!:date;
+    const value=future?eur.Previous:eur.Value;
+    if(typeof value!=='number'||!Number.isFinite(value))return null;
+    const rate:CustomsRate={rubPerEur:value/eur.Nominal,effectiveDate,requestDate,fetchedAt,source:'cbr',provider:'cbr-xml-daily'};
+    return validRate(rate,requestDate)?rate:null;
+  }catch{return null;}
 }
 
 type Characteristic = {name:string; values?:string[]; value?:string};
