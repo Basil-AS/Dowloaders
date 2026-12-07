@@ -295,25 +295,96 @@ export function mergeOzonProduct(old: OzonProduct | undefined, next: OzonProduct
   };
 }
 
+/** A merchant is referenced once in exports, not duplicated in every product. */
+function sellerKey(s: OzonSeller, namesWithUrls: Map<string, Set<string>>): string {
+  const name = s.name.trim().toLocaleLowerCase('ru-RU');
+  const alternatives = namesWithUrls.get(name);
+  // A unique canonical shop URL links records even when one observation
+  // returned a shop name but omitted the URL.
+  const key = s.url ?? (alternatives?.size === 1 ? [...alternatives][0]! : null);
+  return key ? 'url:' + key : 'name:' + name;
+}
+function sellerIndex(products: readonly OzonProduct[]): { idFor: (s: OzonSeller) => string; sellers: Map<string,OzonSeller> } {
+  const namesWithUrls = new Map<string, Set<string>>();
+  for (const p of products) {
+    if (!p.seller?.url) continue;
+    const name = p.seller.name.trim().toLocaleLowerCase('ru-RU');
+    const entries = namesWithUrls.get(name) ?? new Set<string>();
+    entries.add(p.seller.url);
+    namesWithUrls.set(name, entries);
+  }
+  const idFor = (s: OzonSeller) => sellerKey(s, namesWithUrls);
+  const sellers = new Map<string, OzonSeller>();
+  for (const p of products) {
+    if (!p.seller) continue;
+    const id = idFor(p.seller);
+    const previous = sellers.get(id);
+    sellers.set(id, previous ? {
+      ...previous,
+      ...Object.fromEntries(Object.entries(p.seller).filter(([,v]) => v !== null && v !== undefined && v !== '')),
+    } as OzonSeller : p.seller);
+  }
+  return { idFor, sellers };
+}
 export function formatOzonProducts(products: OzonProduct[], format: OzonFormat): string {
-  if (format === 'json') return JSON.stringify({ schemaVersion: 1, products: products.map(p => ({ ...p, missingFields: missingFields(p) })) }, null, 2);
-  const money = (v: number | null, currency: string | null) => v === null ? '—' : v.toLocaleString('ru-RU') + (currency === 'RUB' ? ' ₽' : currency ? ' ' + currency : '');
+  const registry = sellerIndex(products);
+  if (format === 'json') {
+    // v2 export is normalized: seller-specific facts are stored once in sellers.
+    // The local session model remains compatible with previously recorded products.
+    return JSON.stringify({
+      schemaVersion: 2,
+      exportedAt: new Date().toISOString(),
+      sellers: [...registry.sellers].map(([id,seller]) => ({ id, ...seller })),
+      products: products.map(p => {
+        const { seller, ...data } = p;
+        return { ...data, sellerId: seller ? registry.idFor(seller) : null, missingFields: missingFields(p) };
+      }),
+    }, null, 2);
+  }
+  const money = (v: number | null, currency: string | null) => v === null ? '—' :
+    v.toLocaleString('ru-RU') + (currency === 'RUB' ? ' ₽' : currency ? ' ' + currency : '');
   const esc = (s: string) => s.replace(/[\r\n]+/g, ' ').replace(/[\\*_\u0060\[\]<>|]/g, '\\$&');
-  return products.map(p => [
-    '## ' + esc(p.title), '', '- Артикул: ' + p.sku, '- URL: ' + p.url, '- Собрано: ' + p.capturedAt,
+  const value = (v: unknown) => v === null || v === undefined ? '—' : String(v);
+  const sellerSection = [...registry.sellers].map(([id,s]) => [
+    '### ' + esc(s.name), '',
+    '- ID продавца: ' + esc(id),
+    '- URL: ' + esc(s.url ?? '—'),
+    '- Premium: ' + (s.premium === null || s.premium === undefined ? '—' : s.premium ? 'да' : 'нет'),
+    '- Рейтинг продавца: ' + value(s.rating),
+    '- Заказов: ' + esc(s.orders ?? '—'),
+    '- Заказов (число): ' + value(s.ordersCount),
+    '- Работает с Ozon: ' + esc(s.tenure ?? '—'),
+    '- Средняя оценка товаров продавца: ' + value(s.productAverageRating),
+    '- Отзывов о магазине: ' + esc(s.reviewCountText ?? '—'),
+    '- Отзывов о магазине (число): ' + value(s.reviewCount),
+  ].join('\n')).join('\n\n');
+  const productSection = products.map(p => [
+    '### ' + esc(p.title), '',
+    '- Артикул: ' + p.sku, '- URL: ' + p.url, '- Собрано: ' + p.capturedAt,
     '- Льготная цена (' + esc(p.cardPriceLabel ?? 'условие не указано') + '): ' + money(p.cardPrice, p.currency),
     '- Обычная цена: ' + money(p.price, p.currency), '- Старая цена: ' + money(p.originalPrice, p.currency),
     '- Наличие: ' + (p.available === null ? '—' : p.available ? 'да' : 'нет'),
-    '- Оценка: ' + (p.rating ?? '—') + '; отзывов: ' + (p.reviewCount ?? '—'),
+    '- Оценка товара: ' + value(p.rating) + '; отзывов о товаре: ' + value(p.reviewCount),
+    '- Купили товар: ' + value(p.purchasesCount),
+    '- Вопросов о товаре: ' + value(p.questionsCount),
     '- Бренд: ' + esc(p.brand ?? '—'),
     '- Категории: ' + esc((p.categoryPath?.length ? p.categoryPath : p.breadcrumbs?.map(c => c.name) ?? []).join(' → ') || '—'),
     ...(p.breadcrumbs?.length ? ['- Навигация:', ...p.breadcrumbs.map(c => '  ' + c.position + '. [' + esc(c.name) + '](' + c.url + ')' + (c.kind === 'filter' ? ' (фильтр)' : ''))] : []),
     ...(p.captureSource ? ['- Собрано из выдачи: ' + p.captureSource.listingType + ', позиция ' + p.captureSource.position, '- URL выдачи: ' + p.captureSource.listingUrl] : []),
-    '- Магазин: ' + esc(p.seller?.name ?? '—'), '- Ссылка магазина: ' + (p.seller?.url ?? '—'),
-    '- Рейтинг магазина: ' + (p.seller?.rating ?? '—'), '- Заказы магазина: ' + esc(p.seller?.orders ?? '—'),
-    '- На Ozon: ' + esc(p.seller?.tenure ?? '—'),
-    '', '### Описание', '', p.description ?? 'Нет данных', '', '### Состав', '', p.composition ?? 'Нет данных',
-    '', '### Характеристики', '', ...p.characteristics.map(c => '- ' + esc(c.name) + ': ' + esc(c.values.join(', '))),
+    '- Продавец (ID в разделе выше): ' + esc(p.seller ? registry.idFor(p.seller) : '—'),
+    '- Международная доставка: ' + (p.globalDelivery === true ? 'да' : p.globalDelivery === false ? 'нет' : 'не установлено'),
+    '', '#### Доставка', '',
+    ...(p.deliveries?.length ? p.deliveries.map(d => '- ' + esc(d.method ?? 'Способ не указан') +
+      '; срок: ' + esc(d.etaText ?? '—') + '; стоимость: ' + esc(d.costText ?? '—') +
+      (d.global === true ? '; Ozon Global / из-за рубежа' : '')) :
+      ['- Данные о доставке не найдены в доступном HTML']),
+    '', '#### Описание', '', p.description ?? 'Нет данных',
+    '', '#### Состав', '', p.composition ?? 'Нет данных',
+    '', '#### Характеристики', '', ...p.characteristics.map(x => '- ' + esc(x.name) + ': ' + esc(x.values.join(', '))),
     '', 'Недоступные поля: ' + (missingFields(p).join(', ') || 'нет'),
-  ].join('\n')).join('\n\n---\n\n') + '\n';
+  ].join('\n')).join('\n\n---\n\n');
+  return ['# Ozon — экспорт товаров', '',
+    'Сведения о доставке являются снимком страницы: срок и стоимость могут различаться в зависимости от региона и сессии.',
+    '', '## Продавцы (' + registry.sellers.size + ')', '', sellerSection || 'Нет данных', '',
+    '## Товары (' + products.length + ')', '', productSection].join('\n') + '\n';
 }
