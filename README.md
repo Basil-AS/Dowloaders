@@ -19,4 +19,10 @@ npm test
 npm run build && npm run build:firefox
 ```
 
-Сборки и тесты запускаются через GitHub Actions. Отдельные скрипты, старые парсеры, Genotek и ALT-X KeepAlive перенесены в приватный репозиторий владельца и не являются частью этого проекта.
+Сборки и тесты запускаются через GitHub Actions.
+
+## Архивные парсеры
+
+В корне оставлены четыре самостоятельных парсера для площадок, поддерживаемых расширением: [4PDA](4pda_parser.js), [GitHub Discussions](github_discussions_parser.js), [Habr / Reddit](habr_reddit_parser.js) и [ntc.party (Discourse)](ntcparty_parser.js). Это исходные самостоятельные скрипты для справки и сравнения: они **не входят в сборку** актуального расширения. Действующие адаптеры находятся в `forum-article-saver/src/sites/`.
+
+Не относящиеся к Forum & Article Saver проекты (ALT-X KeepAlive, Genotek, bettercap.org и evilsocket.net) перенесены в приватный архив владельца.
