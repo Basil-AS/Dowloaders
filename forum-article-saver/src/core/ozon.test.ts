@@ -120,7 +120,7 @@ describe('Ozon product extraction', () => {
     expect(JSON.stringify(json)).not.toContain('PRIVATE_TOKEN');
     const md=formatOzonProducts([p],'md');
     expect(md).toContain('Доплата за таможенный платёж');
-    expect(md).toContain('4\u00a0132');
+    expect(md.replace(/[\u00a0\u202f\u2009]/g, ' ')).toContain('4 132');
     const next={...p,price:p.price!+1,customsPayment:null};
     expect(mergeOzonProduct(p,next).customsPayment).toBeNull();
   });
