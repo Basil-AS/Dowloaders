@@ -1,6 +1,7 @@
 import { pageCache } from '../core/page-cache-client';
 import { createOzonListingWatcher, fetchOzonListingProduct } from '../core/ozon-listing-content';
 import { ozonListingType } from '../core/ozon-listing';
+import { parseOzonSellerPage } from '../core/ozon-details';
 import { copyOzonProduct, createOzonWatcher, revealOzonDetails, waitForOzonProduct } from '../core/ozon-content';
 import { browser } from 'wxt/browser';
 import { ADAPTERS } from '../sites';
@@ -100,6 +101,10 @@ export default defineContentScript({
       if (msg.type === 'fas/ozon-read') {
         void waitForOzonProduct().then(p => { if (p && msg.watchId) ozonWatcher.watch(msg.watchId, p); sendResponse(p); }, () => sendResponse(null));
         return true;
+      }
+      if (msg.type === 'fas/ozon-seller-read') {
+        sendResponse(parseOzonSellerPage(document, new URL(location.href)));
+        return;
       }
       if (msg.type === 'fas/ozon-copy') {
         void copyOzonProduct(msg.format).then(sendResponse);
