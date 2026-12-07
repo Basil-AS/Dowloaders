@@ -1,6 +1,7 @@
 import { browser } from 'wxt/browser';
 import { ozonSku, parseOzonProduct, type OzonProduct } from './ozon';
 import { ozonListingType, scanOzonListing, type OzonListingCandidate } from './ozon-listing';
+import { DEFAULT_SETTINGS, loadSettings } from './settings';
 
 /**
  * Fetch a public product document while staying in the user's Ozon tab.
@@ -63,7 +64,8 @@ export function createOzonListingWatcher() {
         scanning = true;
         try {
           const result = scanOzonListing(document, new URL(location.href));
-          const candidates: OzonListingCandidate[] = result.candidates.filter(c => !seen.has(c.sku)).slice(0, 24);
+          const batchSize = (await loadSettings().catch(() => DEFAULT_SETTINGS)).ozon.batchSize;
+          const candidates: OzonListingCandidate[] = result.candidates.filter(c => !seen.has(c.sku)).slice(0, batchSize);
           // Send an explicit heartbeat even when the page has no recognizable results.
           // This distinguishes an empty/changed Ozon layout from a stalled extension.
           await browser.runtime.sendMessage({ type: 'fas/ozon-listing-scan-status', sessionId, sourceUrl: initialUrl,
