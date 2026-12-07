@@ -11,59 +11,8 @@ export interface OzonCustomsPayment {
   source: 'ozon-product-page';
 }
 
-export const RU_CUSTOMS_RULES = {
-  country: 'RU',
-  valueLimitEur: 200,
-  weightLimitKg: 31,
-  excessValueRate: 0.15,
-  excessWeightEurPerKg: 2,
-  customsFeeRub: 689,
-  checkedAt: '2026-12-07',
-  sourceUrl: 'https://docs.ozon.ru/common/ozon-global/customs/?country=RU',
-} as const;
-
-export interface RuCustomsEstimate {
-  declaredValueEur: number;
-  excessValueEur: number;
-  valueDutyEur: number;
-  weightDutyEur: number | null;
-  /** Null if parcel gross weight is unknown: a full amount cannot be confirmed. */
-  dutyEur: number | null;
-  /** Includes customs processing fee only when a duty is payable. */
-  feeRub: number | null;
-  /** Lower bound from the price alone; not a full customs quote. */
-  valueOnlyRub: number;
-  totalRub: number | null;
-  euroToRub: number;
-}
-
-/** Do not confuse a product's listed price with the declared value of an entire parcel. */
-export function estimateRuCustomsPayment(
-  declaredValueRub: number,
-  euroToRub: number,
-  parcelGrossWeightKg?: number | null,
-): RuCustomsEstimate | null {
-  if (!Number.isFinite(declaredValueRub) || declaredValueRub < 0 || declaredValueRub > 1e10 ||
-      !Number.isFinite(euroToRub) || euroToRub <= 0 || euroToRub > 10000 ||
-      (parcelGrossWeightKg != null &&
-        (!Number.isFinite(parcelGrossWeightKg) || parcelGrossWeightKg < 0 || parcelGrossWeightKg > 100000))) return null;
-
-  const rules = RU_CUSTOMS_RULES;
-  const declaredValueEur = declaredValueRub / euroToRub;
-  const excessValueEur = Math.max(0, declaredValueEur - rules.valueLimitEur);
-  const valueDutyEur = excessValueEur * rules.excessValueRate;
-  const weightDutyEur = parcelGrossWeightKg == null ? null :
-    Math.max(0, parcelGrossWeightKg - rules.weightLimitKg) * rules.excessWeightEurPerKg;
-  const dutyEur = weightDutyEur == null ? null : Math.max(valueDutyEur, weightDutyEur);
-  const feeRub = dutyEur == null ? null : dutyEur > 0 ? rules.customsFeeRub : 0;
-  return {
-    declaredValueEur, excessValueEur, valueDutyEur, weightDutyEur,
-    dutyEur, feeRub,
-    valueOnlyRub: Math.round(valueDutyEur * euroToRub + (valueDutyEur > 0 ? rules.customsFeeRub : 0)),
-    totalRub: dutyEur == null ? null : Math.round(dutyEur * euroToRub + (feeRub ?? 0)),
-    euroToRub,
-  };
-}
+// Compatibility exports for existing integrations and tests.
+export { RU_CUSTOMS_RULES, estimateRuCustomsPayment, type RuCustomsEstimate } from './customs';
 
 const clean = (s: string) => s.replace(/[\u00a0\u2009\u202f]/g, ' ').replace(/\s+/g, ' ').trim();
 

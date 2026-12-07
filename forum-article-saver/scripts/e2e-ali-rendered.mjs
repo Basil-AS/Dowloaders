@@ -6,16 +6,16 @@ const ids=['5550000000001','5550000000002'];
 const sku='12000000000000001';
 const url=id=>origin+'/item/'+id+'.html?sku_id='+sku;
 const requests=[];
-const shell=id=>{
+const shell=(id,hydrate)=>{
   const data={widgets:[{widgetId:'bx/GlowAsyncProductContextWidget/0.16.0',props:{id,activeSkuId:sku,name:'Rendered phone '+id,price:null,description:'',characteristics:[],delivery:null}}],extParams:{cookie:'PRIVATE_COOKIE_DO_NOT_LOG'}};
   const hydrated='<div class="HazeProductPrice_SnowPrice__container__fixture"><span class="HazeProductPrice_SnowPrice__mainM__fixture">1 234 ₽</span></div>';
-  return '<html><head><title>Rendered phone '+id+'</title></head><body><h1 class="HazeProductDescription_HazeProductDescription__name__fixture">Rendered phone '+id+'</h1><div id="shell" class="HazeProductPrice_Skeleton__root__fixture"></div><script id="__AER_DATA__" type="application/json">'+JSON.stringify(data)+'</script><script>setTimeout(()=>{document.getElementById("shell").outerHTML='+JSON.stringify(hydrated)+';},400)</script></body></html>';
+  return '<html><head><title>Rendered phone '+id+'</title></head><body><h1 class="HazeProductDescription_HazeProductDescription__name__fixture">Rendered phone '+id+'</h1><div id="shell" class="HazeProductPrice_Skeleton__root__fixture"></div><script id="__AER_DATA__" type="application/json">'+JSON.stringify(data)+'</script>'+(hydrate?'<script>setTimeout(()=>{document.getElementById("shell").outerHTML='+JSON.stringify(hydrated)+';},400)</script>':'')+'</body></html>';
 };
 const {ctx,close}=await launchLocal({extraHosts:{'aliexpress.ru':({url:u,headers})=>{
   const id=u.pathname.match(/^\/item\/(\d+)\.html$/)?.[1];
   if(id){
     requests.push({id,dest:headers['sec-fetch-dest']??''});
-    return {status:200,body:shell(id)};
+    return {status:200,body:shell(id,headers['sec-fetch-dest']==='document')};
   }
   return {status:200,body:'<html><body><div class="SnowSearchProductFeed_List__grid__fixture">'+ids.map(id=>'<a href="'+url(id)+'"><h2>Rendered phone '+id+'</h2><div>1 100 ₽</div></a>').join('')+'</div></body></html>'};
 }}});

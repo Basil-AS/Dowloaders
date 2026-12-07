@@ -25,7 +25,7 @@ export async function getAliSession():Promise<AliSession|null>{
 export function summarizeAli(s:AliSession):AliCollectionSummary{
   const tasks=s.tasks??[];
   const pending=tasks.filter(t=>t.state==='pending').length;
-  return {discovered:s.products.length,productsRead:s.products.filter(p=>p.source==='product').length,
+  return {discovered:s.products.length,productsRead:s.products.filter(p=>hasAliDetails(p)).length,
     storesRead:tasks.filter(t=>t.kind==='store'&&t.state==='done').length,
     pending,failed:tasks.filter(t=>t.state==='failed').length,
     phase:!s.active?'stopped':s.paused?'paused':tasks.some(t=>t.state==='pending'&&(t.kind==='store'||s.includeListing))?'collecting':'waiting',lastError:s.lastError??null};
@@ -163,7 +163,7 @@ export function installAliRecording(refreshBadge:(tabId?:number)=>Promise<void>)
           const item=current?.tasks?.find(t=>t.url===task.url);
           return !stopping&&!!current?.active&&current.id===s.id&&!current.paused&&!!item&&allowed(current,item);
         };
-        const useRendered=!!latest.renderedProducts;
+        const useRendered=!!(await getAliSession())?.renderedProducts;
         const attempt=async():Promise<AliFetchResult>=>{
           if(task.kind!=='product'||!useRendered){
             const started=Date.now();

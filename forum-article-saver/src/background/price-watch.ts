@@ -1,3 +1,5 @@
+import { customsInput, customsSnapshot } from '../core/customs';
+import { getCbrRate } from './customs-rate';
 import { browser } from 'wxt/browser';
 import { DOMParser as WorkerParser } from 'linkedom/worker';
 import { parseOzonProduct } from '../core/ozon';
@@ -35,6 +37,12 @@ async function readProduct(url: string) {
   return p;
 }
 
+async function observedPoint(p: Product, at = Date.now(), source: 'page'|'public' = 'page') {
+  const input=customsInput(p);
+  const rate=input.automatic && input.priceRub != null ? await getCbrRate() : null;
+  return pricePoint(p,at,source,rate);
+}
+
 export function installPriceWatch() {
   let pending = Promise.resolve();
   function serial<T>(work: () => Promise<T>) {
@@ -55,7 +63,7 @@ export function installPriceWatch() {
     try {
       if (!await browser.permissions.contains({ origins: [origin+'/*'] })) throw Error('PERMISSION');
       const p = await readProduct(w.url);
-      const point = pricePoint(p,at,'public');
+      const point = await observedPoint(p,at,'public');
       drop = fell(previous,point);
       w.points.push(point);
       w.points = w.points.slice(-180);
@@ -99,13 +107,24 @@ export function installPriceWatch() {
   void schedule();
   browser.runtime.onMessage.addListener((msg,sender,reply) => {
     if (msg?.type !== 'price-watch' || !sender.url?.startsWith(browser.runtime.getURL('/'))) return;
+    if (msg.action === 'customs-rate' || msg.action === 'customs-preview') {
+      void (async () => {
+        if (msg.action === 'customs-rate') return {rate:await getCbrRate()};
+        const p=msg.product as Product;
+        if (!p || !watchTarget(p.url)) throw Error('NO_PRODUCT');
+        const input=customsInput(p);
+        return {customs:customsSnapshot(input,input.automatic && input.priceRub != null ? await getCbrRate() : null)};
+      })().then(reply,()=>reply({error:'CUSTOMS_UNAVAILABLE'}));
+      return true;
+    }
     serial(async () => {
       if (msg.action === 'add' || msg.action === 'snapshot') {
         const p = msg.product as Product;
         const t = watchTarget(p.url);
         if (!t || !await browser.permissions.contains({origins:[new URL(t.url).origin+'/*']})) throw Error('PERMISSION');
         const existing = await getWatch(t.id);
-        const point = pricePoint(p);
+        if (msg.action === 'add' && existing) return;
+        const point = await observedPoint(p);
         const hasPrice = [point.price,point.card,point.coupon].some(v=>v!=null);
         if (msg.action === 'snapshot') {
           if (!existing || !hasPrice) throw Error('NO_PRICE');

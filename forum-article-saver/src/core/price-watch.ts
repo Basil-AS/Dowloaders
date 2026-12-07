@@ -1,3 +1,4 @@
+import { customsInput, customsSnapshot, type CustomsRate, type CustomsSnapshot } from './customs';
 import { aliPageKey, aliProductId, type AliProduct } from './aliexpress';
 import { ozonSku, type OzonProduct } from './ozon';
 
@@ -18,13 +19,15 @@ export function watchTarget(value: string) {
   return { id: 'ali:' + id + (variant ? ':' + variant : ''), url, market: 'AliExpress' };
 }
 
-export function pricePoint(p: Product, at = Date.now(), source: 'page'|'public' = 'page') {
+export function pricePoint(p: Product, at = Date.now(), source: 'page'|'public' = 'page', rate: CustomsRate | null = null) {
   const ali = 'skuId' in p ? p : null;
   const ozon = 'cardPrice' in p ? p : null;
+  const input = customsInput(p);
   return {
     at, source, price: p.price, currency: p.currency, original: p.originalPrice,
-    dutyRub: ozon?.customsPayment?.amountRub ?? ali?.customsPayment ?? null,
-    dutyApproximate: ozon?.customsPayment?.approximate ?? ali?.customsApproximate ?? null,
+    dutyRub: input.quoteRub,
+    dutyApproximate: input.quoteApproximate,
+    customs: customsSnapshot(input,rate) as CustomsSnapshot | undefined,
     card: ozon?.cardPrice ?? null, coupon: ali?.couponPrice ?? null,
     discount: ali?.discountPercent ?? (p.price != null && p.originalPrice && p.originalPrice > p.price
       ? Math.round(100 * (1 - p.price / p.originalPrice)) : null),
