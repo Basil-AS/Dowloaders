@@ -90,5 +90,5 @@ jobs:
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
             --title "Forum & Article Saver ${VERSION}" \
-            --notes "3.13.3: Fix Firefox Ozon recording startup when the background handler is unavailable. Add readiness handshake, protect against duplicate recording commands, recover saved sessions and provide a restart action. Chrome and Firefox builds; store approval may be pending." \
+            --notes "3.13.4: Configurable Ozon queue and pacing; richer seller, product and delivery fields; normalized seller references in JSON v2; remove the fixed request cap. Chrome and Firefox builds; store approval may be pending." \
             --latest

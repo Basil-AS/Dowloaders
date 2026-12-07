@@ -1,4 +1,4 @@
-import type { OzonFormat, OzonProduct } from './ozon';
+import type { OzonFormat, OzonProduct, OzonSeller } from './ozon';
 import { browser } from 'wxt/browser';
 import { runPool } from './http';
 import { createContentMessenger, InjectError } from './content-messaging';
@@ -14,6 +14,7 @@ const send = createContentMessenger({
 }, CONTENT_FILE).send;
 
 export const readOzonTab = (tabId: number, watchId?: string) => send<OzonProduct | null>(tabId, { type: 'fas/ozon-read', watchId });
+export const readOzonSellerTab = (tabId: number) => send<OzonSeller | null>(tabId, { type: 'fas/ozon-seller-read' });
 export const copyOzonTab = (tabId: number, format: OzonFormat) => send<{ ok: boolean; error?: string }>(tabId, { type: 'fas/ozon-copy', format });
 export const watchOzonListingTab = (tabId: number, sessionId: string) => send<boolean>(tabId, { type: 'fas/ozon-listing-watch', sessionId });
 export const stopOzonListingTab = (tabId: number) => send<boolean>(tabId, { type: 'fas/ozon-listing-stop' });

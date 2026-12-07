@@ -8,6 +8,7 @@ export type Action = 'download' | 'copy';
 export type Msg =
   | { type: 'fas/ping' }
   | { type: 'fas/ozon-read'; watchId?: string }
+  | { type: 'fas/ozon-seller-read' }
   | { type: 'fas/ozon-copy'; format: OzonFormat }
   | { type: 'fas/ozon-details' }
   | { type: 'fas/ozon-listing-watch'; sessionId: string }
