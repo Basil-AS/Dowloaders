@@ -1,4 +1,4 @@
-import type { AliCapture, AliFormat } from './aliexpress';
+import type { AliCapture, AliFormat, AliFetchResult } from './aliexpress';
 import type { OzonFormat, OzonProduct, OzonSeller } from './ozon';
 import { browser } from 'wxt/browser';
 import { runPool } from './http';
@@ -16,6 +16,7 @@ const send = createContentMessenger({
 
 export const readAliTab = (tabId:number,includeListing=true,watchId?:string,loadStore=false) => send<AliCapture|null>(tabId,{type:'fas/ali-read',includeListing,watchId,loadStore});
 export const copyAliTab = (tabId:number,format:AliFormat) => send<{ok:boolean;error?:string}>(tabId,{type:'fas/ali-copy',format});
+export const fetchAliTab = (tabId:number,url:string) => send<AliFetchResult>(tabId,{type:'fas/ali-fetch',url});
 export const revealAliDetails = (tabId:number) => send<boolean>(tabId,{type:'fas/ali-details'});
 
 export const readOzonTab = (tabId: number, watchId?: string) => send<OzonProduct | null>(tabId, { type: 'fas/ozon-read', watchId });

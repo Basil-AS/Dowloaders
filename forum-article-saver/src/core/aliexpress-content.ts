@@ -1,8 +1,51 @@
 import { browser } from 'wxt/browser';
-import { aliKind, aliPageKey, captureAli, formatAli, mergeAliSellers, type AliCapture, type AliFormat, type AliSeller } from './aliexpress';
+import { aliKind, aliPageKey, captureAli, formatAli, mergeAliSellers, aliProductId, aliStoreId, type AliCapture, type AliFormat, type AliSeller, type AliFetchResult } from './aliexpress';
 import { copyTextToClipboard } from './clipboard';
 
-// Manual public store enrichment: a bounded, ordinary same-origin GET.
+/** Same approach as Ozon: ordinary, bounded public HTML GET from an open
+ * marketplace tab. No private API, challenge workaround or alternate identity. */
+export async function fetchAliDocument(value:string):Promise<AliFetchResult>{
+  const source=new URL(location.href);
+  const target=new URL(value);
+  const kind=aliKind(target);
+  if(!aliKind(source)||!(kind==='product'||kind==='store'))return {error:'Invalid AliExpress document'};
+  // Canonical public path and selected SKU only; never replay tracking params.
+  const canonical=aliPageKey(target);
+  if(!canonical)return {error:'Invalid AliExpress document'};
+  const clean=new URL(canonical);const request=new URL(clean.pathname+clean.search,source.origin);
+  const key=aliPageKey(source);
+  const abort=new AbortController();const timer=setTimeout(()=>abort.abort(),12000);
+  try{
+    const response=await fetch(request.href,{method:'GET',credentials:'same-origin',cache:'no-store',redirect:'follow',signal:abort.signal});
+    if(response.status===401||response.status===403||response.status===429){
+      const after=response.headers.get('retry-after');
+      const delay=after==null?0:/^\d+$/.test(after)?Number(after)*1000:Date.parse(after)-Date.now();
+      return {error:'AliExpress HTTP '+response.status,blocked:true,retryAfterMs:Number.isFinite(delay)?Math.max(0,delay):0};
+    }
+    if(!response.ok)return {error:'AliExpress HTTP '+response.status};
+    const final=new URL(response.url||request.href);
+    if(final.origin!==source.origin||aliKind(final)!==kind||
+      (kind==='product'?aliProductId(final)!==aliProductId(request):aliStoreId(final)!==aliStoreId(request)))return {error:'AliExpress redirected to a different document',blocked:true};
+    if(!(response.headers.get('content-type')??'').toLowerCase().includes('text/html')||!response.body)return {error:'AliExpress did not return HTML'};
+    if(Number(response.headers.get('content-length'))>8_000_000)return {error:'AliExpress HTML exceeds limit'};
+    const reader=response.body.getReader(),decoder=new TextDecoder();let size=0,html='';
+    try{
+      while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;
+        if(size>8_000_000){await reader.cancel();return {error:'AliExpress HTML exceeds limit'};}
+        html+=decoder.decode(value,{stream:true});
+      }
+      html+=decoder.decode();
+    }finally{reader.releaseLock();}
+    if(aliPageKey(location.href)!==key)return {error:'Source tab navigated'};
+    const doc=new DOMParser().parseFromString(html,'text/html');
+    if(/captcha|access denied|проверка безопасности|подтвердите, что вы/i.test(doc.title))return {error:'AliExpress verification required',blocked:true};
+    const data=captureAli(doc,request,false);
+    if(!data||(kind==='product'?(!data.products[0]||data.products[0].price==null&&!data.products[0].description&&!data.products[0].characteristics.length):!data.sellers[0]))return {error:'Public details not present in HTML'};
+    return {capture:data};
+  }catch{return {error:'AliExpress request failed or timed out'};}finally{clearTimeout(timer);}
+}
+
+// Manual public store enrichment uses the same restricted document reader.
 const storeCache=new Map<string,{seller:AliSeller;expires:number}>();
 let storeBlocked=false;
 async function withStore(c:AliCapture|null,loadStore:boolean):Promise<AliCapture|null>{
@@ -12,28 +55,13 @@ async function withStore(c:AliCapture|null,loadStore:boolean):Promise<AliCapture
   if(cached&&cached.expires>Date.now())return {...c,sellers:mergeAliSellers(c.sellers,[cached.seller]),storeEnrichment:'loaded'};
   if(!loadStore)return c;
   if(storeBlocked)return {...c,storeEnrichment:'rate-limited'};
-  const key=aliPageKey(location.href);
-  const target=new URL('/store/'+store.storeId,location.origin);
-  const abort=new AbortController();const timer=setTimeout(()=>abort.abort(),9000);
-  try{
-    const response=await fetch(target.href,{method:'GET',credentials:'same-origin',redirect:'error',signal:abort.signal});
-    if(response.status===403||response.status===429){storeBlocked=true;return {...c,storeEnrichment:'rate-limited'};}
-    if(!response.ok||!response.body)return {...c,storeEnrichment:'unavailable'};
-    const reader=response.body.getReader(),decoder=new TextDecoder();let size=0,html='';
-    try{
-      while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;
-        if(size>4_000_000){await reader.cancel();return {...c,storeEnrichment:'unavailable'};}
-        html+=decoder.decode(value,{stream:true});
-      }
-      html+=decoder.decode();
-    }finally{reader.releaseLock();}
-    if(aliPageKey(location.href)!==key)return null;
-    const seller=captureAli(new DOMParser().parseFromString(html,'text/html'),target,false)?.sellers[0];
-    if(!seller||seller.storeId!==store.storeId)return {...c,storeEnrichment:'unavailable'};
-    if(storeCache.size>=32)storeCache.delete(storeCache.keys().next().value!);
-    storeCache.set(store.storeId,{seller,expires:Date.now()+10*60_000});
-    return {...c,sellers:mergeAliSellers(c.sellers,[seller]),storeEnrichment:'loaded'};
-  }catch{return {...c,storeEnrichment:'unavailable'};}finally{clearTimeout(timer);}
+  const result=await fetchAliDocument(store.url);
+  if(result.blocked){storeBlocked=true;return {...c,storeEnrichment:'rate-limited'};}
+  const seller=result.capture?.sellers[0];
+  if(!seller||seller.storeId!==store.storeId)return {...c,storeEnrichment:'unavailable'};
+  if(storeCache.size>=32)storeCache.delete(storeCache.keys().next().value!);
+  storeCache.set(store.storeId,{seller,expires:Date.now()+10*60_000});
+  return {...c,sellers:mergeAliSellers(c.sellers,[seller]),storeEnrichment:'loaded'};
 }
 export async function readAliPage(includeListing: boolean,loadStore=false): Promise<AliCapture | null> {
   const key=aliPageKey(location.href);if(!key)return null;
@@ -73,6 +101,7 @@ export function createAliWatcher(){
       let stopped=false,sending=false;
       let timer:ReturnType<typeof setTimeout>|undefined;
       let last=0;
+      let heartbeat:ReturnType<typeof setInterval>|undefined;
       const key=aliPageKey(location.href);
       const fingerprint=(c:AliCapture|null)=>JSON.stringify(c&&{
         ...c,products:c.products.map(p=>({...p,capturedAt:'',promoRemainingText:null})),
@@ -86,7 +115,7 @@ export function createAliWatcher(){
       const update=async()=>{
         if(stopped||sending)return;
         if(!key||aliPageKey(location.href)!==key){stop();return;}
-        if(document.visibilityState==='hidden')return;
+        // A popup or another tab may hide the listing. Already-loaded cards remain discoverable.
         last=Date.now();
         const c=captureAli(document,new URL(location.href),includeListing);
         if(!c||(!c.products.length&&!c.sellers.length))return;
@@ -105,9 +134,10 @@ export function createAliWatcher(){
         if(!s?.active||s.id!==sessionId||!!s.includeListing!==includeListing)stop();
       };
       browser.storage.onChanged.addListener(changed);
+      heartbeat=setInterval(()=>{schedule();void browser.runtime.sendMessage({type:'fas/ali-wake',sessionId}).catch(()=>{});},5000);
       document.addEventListener('visibilitychange',schedule);
       stop=()=>{
-        stopped=true;if(timer)clearTimeout(timer);observer.disconnect();
+        stopped=true;if(timer)clearTimeout(timer);if(heartbeat)clearInterval(heartbeat);observer.disconnect();
         browser.storage.onChanged.removeListener(changed);
         document.removeEventListener('visibilitychange',schedule);
       };
