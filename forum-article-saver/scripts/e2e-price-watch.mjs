@@ -5,11 +5,13 @@ import { launchLocal, openPopup, optionsUrl, cleanup } from './harness.mjs';
 const url = 'https://www.ozon.ru/product/watch-123456/';
 const key = 'priceWatch:ozon:123456';
 let price = 1200, status = 200;
-const {ctx,close} = await launchLocal({extraHosts:{'www.ozon.ru':()=>({
-  status, body:'<html><body><script type="application/ld+json">'+JSON.stringify({
+const served = [];
+const {ctx,close} = await launchLocal({extraHosts:{'www.ozon.ru':({url:request})=>{
+  served.push({path:request.pathname,price,status});
+  return {status, headers:{'cache-control':'no-store'}, body:'<html><body><script type="application/ld+json">'+JSON.stringify({
     '@type':'Product',sku:'123456',name:'Watch fixture',url,offers:{price,priceCurrency:'RUB'}
   })+'</script></body></html>'
-})}});
+};}}});
 try {
   const {page,pop} = await openPopup(ctx,url);
   await pop.getByRole('button',{name:'Следить за ценой'}).click();
@@ -28,7 +30,7 @@ try {
     },key);
   }
   async function snapshotCount(n) {
-    await options.waitForFunction(async ([key,n])=>(await chrome.storage.local.get(key))[key]?.points.length===n,[key,n]);
+    await item.locator('summary').filter({hasText:'('+n+')'}).waitFor({timeout:65000});
   }
   await check();
   await snapshotCount(2);
@@ -36,7 +38,7 @@ try {
   await check();
   await snapshotCount(3);
   const stored = await options.evaluate(async key=>(await chrome.storage.local.get(key))[key].points.at(-1), key);
-  assert.equal(stored.price,1050);
+  assert.equal(stored.price,1050,JSON.stringify(served));
   await item.locator('.watch-price').filter({hasText:/1\s?050/}).waitFor();
   await item.locator('svg').waitFor();
   status=429;
@@ -47,4 +49,5 @@ try {
   await item.getByRole('button',{name:'Удалить'}).click();
   await item.waitFor({state:'detached'});
   console.log('OK: watch from popup, offline tab, alarms, chart, HTTP 429 and removal');
-} finally { await close(); cleanup(); }
+} catch (error) { console.error('Mock responses:',served); throw error; }
+finally { await close(); cleanup(); }
