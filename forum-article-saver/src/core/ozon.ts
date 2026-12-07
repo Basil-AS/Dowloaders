@@ -323,7 +323,7 @@ export function mergeOzonProduct(old: OzonProduct | undefined, next: OzonProduct
 
 /** A merchant is referenced once in exports, not duplicated in every product. */
 function sellerKey(s: OzonSeller, namesWithUrls: Map<string, Set<string>>): string {
-  const name = s.name.trim().toLocaleLowerCase('ru-RU');
+  const name = (s.name ?? '').trim().toLocaleLowerCase('ru-RU');
   const alternatives = namesWithUrls.get(name);
   // A unique canonical shop URL links records even when one observation
   // returned a shop name but omitted the URL.
@@ -334,7 +334,7 @@ function sellerIndex(products: readonly OzonProduct[]): { idFor: (s: OzonSeller)
   const namesWithUrls = new Map<string, Set<string>>();
   for (const p of products) {
     if (!p.seller?.url) continue;
-    const name = p.seller.name.trim().toLocaleLowerCase('ru-RU');
+    const name = (p.seller.name ?? '').trim().toLocaleLowerCase('ru-RU');
     const entries = namesWithUrls.get(name) ?? new Set<string>();
     entries.add(p.seller.url);
     namesWithUrls.set(name, entries);
@@ -372,7 +372,7 @@ export function formatOzonProducts(products: OzonProduct[], format: OzonFormat):
   const esc = (s: string) => s.replace(/[\r\n]+/g, ' ').replace(/[\\*_\u0060\[\]<>|]/g, '\\$&');
   const value = (v: unknown) => v === null || v === undefined ? '—' : String(v);
   const sellerSection = [...registry.sellers].map(([id,s]) => [
-    '### ' + esc(s.name), '',
+    '### ' + esc(s.name ?? 'Неизвестный магазин'), '',
     '- ID продавца: ' + esc(id),
     '- URL: ' + esc(s.url ?? '—'),
     '- Premium: ' + (s.premium === null || s.premium === undefined ? '—' : s.premium ? 'да' : 'нет'),
