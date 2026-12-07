@@ -30,6 +30,6 @@
   "dependencies": {
     "@mozilla/readability": "^0.6.0",
     "linkedom": "0.18.13",
-    "preact": "^11.0.0"
+    "preact": "^11.2.0"
   }
 }
