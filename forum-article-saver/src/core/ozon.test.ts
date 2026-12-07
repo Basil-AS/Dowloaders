@@ -59,7 +59,7 @@ describe('Ozon product extraction', () => {
     doc.body.append(sellerInfo);
     const delivery = doc.createElement('div');
     delivery.setAttribute('data-widget','webDelivery');
-    delivery.textContent = 'Пункты выдачи Ozon С 10 декабря Входит в заказ | Адрес: улица Частная 22, квартира 5';
+    delivery.textContent = 'Пункты выдачи Ozon С 10 декабря Входит в заказ | Адрес: PRIVATE_ADDRESS_NOT_FOR_EXPORT';
     doc.body.append(delivery);
     const p = parseOzonProduct(doc,url)!;
     expect(p.seller).toMatchObject({
@@ -76,8 +76,8 @@ describe('Ozon product extraction', () => {
     expect(exported.sellers[0].ordersCount).toBe(337000);
     expect(exported.products[0].seller).toBeUndefined();
     expect(exported.products[0].sellerId).toBe(exported.sellers[0].id);
-    expect(JSON.stringify(exported)).not.toContain('улица Частная');
-    expect(JSON.stringify(exported)).not.toContain('квартира');
+    expect(JSON.stringify(exported)).not.toContain('PRIVATE_ADDRESS_NOT_FOR_EXPORT');
+    expect(JSON.stringify(exported)).not.toContain('Адрес:');
   });
   it('reads shop name, age, reputation, purchase counts and reviews from visible HTML when seller state is absent', () => {
     const {doc,url}=fixture();
