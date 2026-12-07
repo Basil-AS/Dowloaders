@@ -1,4 +1,4 @@
-import { copyAliPage, createAliWatcher, fetchAliDocument, readAliPage, revealAliDetails } from '../core/aliexpress-content';
+import { copyAliPage, createAliWatcher, fetchAliDocument, readAliPage, readRenderedAliPage, revealAliDetails } from '../core/aliexpress-content';
 import { pageCache } from '../core/page-cache-client';
 import { createOzonListingWatcher, fetchOzonListingProduct } from '../core/ozon-listing-content';
 import { ozonListingType } from '../core/ozon-listing';
@@ -108,6 +108,7 @@ export default defineContentScript({
       }
       if(msg.type==='fas/ali-copy'){void copyAliPage(msg.format).then(sendResponse);return true;}
       if(msg.type==='fas/ali-fetch'){void fetchAliDocument(msg.url).then(sendResponse,()=>sendResponse({error:'AliExpress fetch failed'}));return true;}
+      if(msg.type==='fas/ali-rendered-read'){sendResponse(readRenderedAliPage(msg.url));return;}
       if(msg.type==='fas/ali-details'){sendResponse(revealAliDetails());return;}
       if (msg.type === 'fas/ozon-read') {
         void waitForOzonProduct().then(p => { if (p && msg.watchId) ozonWatcher.watch(msg.watchId, p); sendResponse(p); }, () => sendResponse(null));

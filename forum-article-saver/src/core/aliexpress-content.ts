@@ -1,5 +1,5 @@
 import { browser } from 'wxt/browser';
-import { aliKind, aliPageKey, captureAli, formatAli, mergeAliSellers, aliProductId, aliStoreId, type AliCapture, type AliFormat, type AliSeller, type AliFetchResult } from './aliexpress';
+import { aliKind, aliPageKey, captureAli, formatAli, hasAliDetails, inspectAliDocument, mergeAliSellers, aliProductId, aliStoreId, type AliCapture, type AliFormat, type AliSeller, type AliFetchResult } from './aliexpress';
 import { copyTextToClipboard } from './clipboard';
 
 /** Same approach as Ozon: ordinary, bounded public HTML GET from an open
@@ -8,10 +8,10 @@ export async function fetchAliDocument(value:string):Promise<AliFetchResult>{
   const source=new URL(location.href);
   const target=new URL(value);
   const kind=aliKind(target);
-  if(!aliKind(source)||!(kind==='product'||kind==='store'))return {error:'Invalid AliExpress document'};
+  if(!aliKind(source)||!(kind==='product'||kind==='store'))return {error:'Invalid AliExpress document',diagnostic:{code:'IDENTITY_MISMATCH'}};
   // Canonical public path and selected SKU only; never replay tracking params.
   const canonical=aliPageKey(target);
-  if(!canonical)return {error:'Invalid AliExpress document'};
+  if(!canonical)return {error:'Invalid AliExpress document',diagnostic:{code:'IDENTITY_MISMATCH'}};
   const clean=new URL(canonical);const request=new URL(clean.pathname+clean.search,source.origin);
   const key=aliPageKey(source);
   const abort=new AbortController();const timer=setTimeout(()=>abort.abort(),12000);
@@ -20,29 +20,36 @@ export async function fetchAliDocument(value:string):Promise<AliFetchResult>{
     if(response.status===401||response.status===403||response.status===429){
       const after=response.headers.get('retry-after');
       const delay=after==null?0:/^\d+$/.test(after)?Number(after)*1000:Date.parse(after)-Date.now();
-      return {error:'AliExpress HTTP '+response.status,blocked:true,retryAfterMs:Number.isFinite(delay)?Math.max(0,delay):0};
+      return {error:'AliExpress HTTP '+response.status,blocked:true,retryAfterMs:Number.isFinite(delay)?Math.max(0,delay):0,diagnostic:{code:'HTTP_ERROR',status:response.status}};
     }
-    if(!response.ok)return {error:'AliExpress HTTP '+response.status};
+    if(!response.ok)return {error:'AliExpress HTTP '+response.status,diagnostic:{code:'HTTP_ERROR',status:response.status}};
     const final=new URL(response.url||request.href);
     if(final.origin!==source.origin||aliKind(final)!==kind||
-      (kind==='product'?aliProductId(final)!==aliProductId(request):aliStoreId(final)!==aliStoreId(request)))return {error:'AliExpress redirected to a different document',blocked:true};
-    if(!(response.headers.get('content-type')??'').toLowerCase().includes('text/html')||!response.body)return {error:'AliExpress did not return HTML'};
-    if(Number(response.headers.get('content-length'))>8_000_000)return {error:'AliExpress HTML exceeds limit'};
+      (kind==='product'?aliProductId(final)!==aliProductId(request):aliStoreId(final)!==aliStoreId(request)))return {error:'AliExpress redirected to a different document',blocked:true,diagnostic:{code:'IDENTITY_MISMATCH',status:response.status}};
+    if(!(response.headers.get('content-type')??'').toLowerCase().includes('text/html')||!response.body)return {error:'AliExpress did not return HTML',diagnostic:{code:'NOT_HTML',status:response.status}};
+    if(Number(response.headers.get('content-length'))>8_000_000)return {error:'AliExpress HTML exceeds limit',diagnostic:{code:'TOO_LARGE',status:response.status}};
     const reader=response.body.getReader(),decoder=new TextDecoder();let size=0,html='';
     try{
       while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;
-        if(size>8_000_000){await reader.cancel();return {error:'AliExpress HTML exceeds limit'};}
+        if(size>8_000_000){await reader.cancel();return {error:'AliExpress HTML exceeds limit',diagnostic:{code:'TOO_LARGE',status:response.status}};}
         html+=decoder.decode(value,{stream:true});
       }
       html+=decoder.decode();
     }finally{reader.releaseLock();}
-    if(aliPageKey(location.href)!==key)return {error:'Source tab navigated'};
+    if(aliPageKey(location.href)!==key)return {error:'Source tab navigated',diagnostic:{code:'NAVIGATED'}};
     const doc=new DOMParser().parseFromString(html,'text/html');
-    if(/captcha|access denied|проверка безопасности|подтвердите, что вы/i.test(doc.title))return {error:'AliExpress verification required',blocked:true};
-    const data=captureAli(doc,request,false);
-    if(!data||(kind==='product'?(!data.products[0]||data.products[0].price==null&&!data.products[0].description&&!data.products[0].characteristics.length):!data.sellers[0]))return {error:'Public details not present in HTML'};
-    return {capture:data};
-  }catch{return {error:'AliExpress request failed or timed out'};}finally{clearTimeout(timer);}
+    const result=inspectAliDocument(doc,request);
+    return {...result,diagnostic:{...result.diagnostic!,status:response.status,bytes:size}};
+  }catch{return {error:'AliExpress request failed or timed out',diagnostic:{code:'REQUEST_FAILED'}};}finally{clearTimeout(timer);}
+}
+
+/** Called only in the temporary tab created for a requested marketplace card. */
+export function readRenderedAliPage(expected:string):AliFetchResult {
+  const target=new URL(expected);
+  const here=new URL(location.href);
+  if(aliPageKey(here)!==aliPageKey(target)||here.origin!==target.origin)
+    return {error:'AliExpress: страница перенаправлена',blocked:true,diagnostic:{code:'IDENTITY_MISMATCH'}};
+  return inspectAliDocument(document,here);
 }
 
 // Manual public store enrichment uses the same restricted document reader.
@@ -74,7 +81,8 @@ export async function readAliPage(includeListing: boolean,loadStore=false): Prom
       !includeListing||latest.products.length>0))return withStore(latest,loadStore);
     await new Promise(resolve=>setTimeout(resolve,350));
   }
-  return aliPageKey(location.href)===key?withStore(latest,loadStore):null;
+  if(aliPageKey(location.href)!==key||latest?.kind==='product'&&!hasAliDetails(latest.products[0]))return null;
+  return withStore(latest,loadStore);
 }
 export async function copyAliPage(format:AliFormat):Promise<{ok:boolean;error?:string}>{
   try{

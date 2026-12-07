@@ -406,7 +406,39 @@ export function mergeAliSellers(previous:AliSeller[],incoming:AliSeller[]):AliSe
   return [...map.values()];
 }
 export interface AliCollectionSummary {discovered:number;productsRead:number;storesRead:number;pending:number;failed:number;phase:string;lastError?:string|null}
-export interface AliFetchResult {capture?:AliCapture;error?:string;blocked?:boolean;retryAfterMs?:number}
+export const ALI_READ_CODES=['OK','HTML_SHELL','DETAILS_MISSING','IDENTITY_MISMATCH','SKU_MISMATCH','VERIFICATION','HTTP_ERROR','NOT_HTML','TOO_LARGE','NAVIGATED','REQUEST_FAILED','TAB_UNAVAILABLE','CANCELLED'] as const;
+export type AliReadCode=typeof ALI_READ_CODES[number];
+export interface AliReadDiagnostic {
+  code:AliReadCode;status?:number;bytes?:number;context?:boolean;skeleton?:boolean;price?:boolean;description?:boolean;characteristics?:boolean;
+}
+export interface AliFetchResult {capture?:AliCapture;error?:string;blocked?:boolean;retryAfterMs?:number;diagnostic?:AliReadDiagnostic}
+export function hasAliDetails(p:AliProduct|undefined):boolean {
+  return !!p&&p.source==='product'&&(p.price!=null||!!p.description||p.characteristics.length>0);
+}
+/** Inspect only public field presence and identity. Never export raw HTML or widget state. */
+export function inspectAliDocument(doc:Document,url:URL):AliFetchResult{
+  const kind=aliKind(url);
+  if(/captcha|access denied|проверка безопасности|подтвердите, что вы|verify you are human/i.test(doc.title))
+    return {error:'AliExpress verification required',blocked:true,diagnostic:{code:'VERIFICATION'}};
+  if(!kind||kind==='listing'||!pageMatches(doc,url,kind))return {error:'AliExpress document identity mismatch',diagnostic:{code:'IDENTITY_MISMATCH'}};
+  const context=kind==='product'?widget(doc,'GlowAsyncProductContextWidget'):widget(doc,'SnowShopContext');
+  const requestedSku=digits(url.searchParams.get('sku_id')),actualSku=digits(context.activeSkuId);
+  if(kind==='product'&&requestedSku&&actualSku&&requestedSku!==actualSku)return {error:'AliExpress selected SKU mismatch',diagnostic:{code:'SKU_MISMATCH'}};
+  const id=norm(context.id);
+  if(kind==='product'&&/^(?:1_)?\d{6,20}$/.test(id)&&id!==aliProductId(url)&&id!==aliProductId(url)?.replace(/^1_/,''))return {error:'AliExpress product identity mismatch',diagnostic:{code:'IDENTITY_MISMATCH'}};
+  const capture=captureAli(doc,url,false);
+  const p=capture?.products[0];
+  const skeleton=!!doc.querySelector('[class*="HazeProductPrice_Skeleton"]');
+  const diagnostic:AliReadDiagnostic={code:'OK',context:Object.keys(context).length>0,skeleton,
+    price:p?.price!=null,description:!!p?.description,characteristics:!!p?.characteristics.length};
+  if(kind==='product'?!hasAliDetails(p):!capture?.sellers.length){
+    // December 8 HAR: matching product/SKU, real title, null context.price,
+    // empty description/specifications, and a HazeProductPrice_Skeleton.
+    diagnostic.code=kind==='product'&&p&&(skeleton||(diagnostic.context&&context.price==null))?'HTML_SHELL':'DETAILS_MISSING';
+    return {error:diagnostic.code==='HTML_SHELL'?'AliExpress: данные карточки ещё не загружены':'AliExpress: подробности карточки недоступны',diagnostic};
+  }
+  return {capture:capture!,diagnostic};
+}
 export function formatAli(products:AliProduct[],sellers:AliSeller[],format:AliFormat,collection?:AliCollectionSummary):string{
   if(format==='json')return JSON.stringify({schemaVersion:1,marketplace:'aliexpress.ru',exportedAt:new Date().toISOString(),...(collection?{collection}:{}),sellers,
     sellerMissingFields:sellers.map(s=>({storeId:s.storeId,missingFields:[!s.joinedAt?'joinedAt':null,s.sellerRatingPercent===null?'sellerRatingPercent':null,s.productRating===null?'productRating':null,s.deliveredOrders===null?'deliveredOrders':null,s.reviewsCount===null?'reviewsCount':null,s.subscribers===null?'subscribers':null,s.averageShippingDays===null?'averageShippingDays':null].filter(Boolean)})),

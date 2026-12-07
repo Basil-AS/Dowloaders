@@ -1,6 +1,7 @@
+import { isAliHelperTab, renderAliDocument } from './aliexpress-rendered';
 import { withWork } from './active-work';
 import { browser } from 'wxt/browser';
-import { aliKind, aliPageKey, aliProductId, aliStoreId, mergeAliProducts, mergeAliSellers,
+import { aliKind, aliPageKey, aliProductId, aliStoreId, mergeAliProducts, mergeAliSellers, hasAliDetails,
   type AliCapture, type AliProduct, type AliSeller, type AliCollectionSummary, type AliFetchResult } from './aliexpress';
 import { fetchAliTab, readAliTab } from './pipeline';
 import { DEFAULT_SETTINGS, loadSettings } from './settings';
@@ -13,6 +14,8 @@ export interface AliSession {
   products:AliProduct[];sellers:AliSeller[];
   /** Durable backlog. Old recordings without tasks remain exportable. */
   tasks?:AliTask[];
+  /** Remember SSR shell behavior for the remainder of this recording. */
+  renderedProducts?:boolean;
   paused?:boolean;pausedUntil?:number;lastError?:string|null;consecutiveFailures?:number;nextRequestAt?:number;
 }
 export async function getAliSession():Promise<AliSession|null>{
@@ -76,7 +79,7 @@ export function installAliRecording(refreshBadge:(tabId?:number)=>Promise<void>)
     if(!Array.isArray(c.products)||!Array.isArray(c.sellers))return false;
     const products=c.products.filter(p=>
       typeof p?.id==='string'&&aliProductId(p.url)===p.id&&
-      (kind==='product'?p.source==='product'&&p.id===aliProductId(sourceUrl):
+      (kind==='product'?hasAliDetails(p)&&p.id===aliProductId(sourceUrl):
         s.includeListing&&p.source==='listing'&&(kind!=='store'||p.storeId===aliStoreId(sourceUrl))));
     const sellers=c.sellers.slice(0,1).filter(x=>x&&aliStoreId(x.url)===x.storeId&&
       (kind==='store'?x.storeId===aliStoreId(sourceUrl):kind==='product'&&products.some(p=>p.storeId===x.storeId)));
@@ -89,7 +92,7 @@ export function installAliRecording(refreshBadge:(tabId?:number)=>Promise<void>)
     return true;
   });
   const capture=async(tabId:number|undefined,force=false)=>{
-    if(tabId==null||stopping&&!force)return;
+    if(tabId==null||isAliHelperTab(tabId)||stopping&&!force)return;
     const s=await getAliSession();if(!s?.active)return;
     const tab=await browser.tabs.get(tabId).catch(()=>undefined);
     const url=tab?.url??tab?.pendingUrl;
@@ -114,12 +117,12 @@ export function installAliRecording(refreshBadge:(tabId?:number)=>Promise<void>)
   async function sourceTab(task:AliTask):Promise<number|null>{
     if(task.tabId!==null){
       const tab=await browser.tabs.get(task.tabId).catch(()=>undefined);
-      if(tab?.id!=null&&aliKind(tab.url)&&tab.status!=='loading')return tab.id;
+      if(tab?.id!=null&&!isAliHelperTab(tab.id)&&aliKind(tab.url)&&tab.status!=='loading')return tab.id;
     }
     // A closed/navigated source tab can be replaced only by an already-open
     // AliExpress tab, never as a way to retry a blocked request.
     const tabs=await browser.tabs.query({});
-    return tabs.find(t=>t.id!=null&&aliKind(t.url)&&t.status!=='loading')?.id??null;
+    return tabs.find(t=>t.id!=null&&!isAliHelperTab(t.id)&&aliKind(t.url)&&t.status!=='loading')?.id??null;
   }
   const pause=async(id:string,error:string,until=0)=>serialize(async()=>{
     const s=await getAliSession();if(s?.active&&s.id===id)await write({...s,paused:true,pausedUntil:until,lastError:error});
@@ -153,18 +156,54 @@ export function installAliRecording(refreshBadge:(tabId?:number)=>Promise<void>)
           return true;
         });
         if(!permit)continue;
+        const itemId=aliProductId(task.url)??aliStoreId(task.url)??'';
+        const stillAllowed=async()=>{
+          const current=await getAliSession();
+          const item=current?.tasks?.find(t=>t.url===task.url);
+          return !stopping&&!!current?.active&&current.id===s.id&&!current.paused&&!!item&&allowed(current,item);
+        };
+        const attempt=async():Promise<AliFetchResult>=>{
+          if(task.kind!=='product'||!latest.renderedProducts){
+            const result=await fetchAliTab(tabId,task.url)??{error:'No document response',diagnostic:{code:'TAB_UNAVAILABLE'} as const};
+            if(result.diagnostic?.code!=='HTML_SHELL'||result.blocked)return result;
+            const switched=await serialize(async()=>{
+              const current=await getAliSession();
+              const item=current?.tasks?.find(t=>t.url===task.url);
+              if(stopping||!current?.active||current.id!==s.id||current.paused||!item||!allowed(current,item))return false;
+              await write({...current,renderedProducts:true});
+              return true;
+            });
+            if(!switched)return {error:'AliExpress: сбор остановлен',diagnostic:{code:'CANCELLED'}};
+            const next=(await getAliSession())?.nextRequestAt??0;
+            if(next>Date.now())await wait(next-Date.now());
+            const permitted=await serialize(async()=>{
+              const current=await getAliSession();
+              const item=current?.tasks?.find(t=>t.url===task.url);
+              if(stopping||!current?.active||current.id!==s.id||current.paused||!item||!allowed(current,item))return false;
+              await write({...current,nextRequestAt:Date.now()+cfg.requestIntervalMs});
+              return true;
+            });
+            if(!permitted)return {error:'AliExpress: сбор остановлен',diagnostic:{code:'CANCELLED'}};
+          }
+          if(!await stillAllowed())return {error:'AliExpress: сбор остановлен',diagnostic:{code:'CANCELLED'}};
+          return renderAliDocument(tabId,task.url,stillAllowed);
+        };
         let result:AliFetchResult;
-        try{result=await withWork({site:'AliExpress',tabId,kind:task.kind,item:aliProductId(task.url)??aliStoreId(task.url)??'',
-          title:latest.products.find(p=>p.url===task.url)?.title?.slice(0,100)},()=>fetchAliTab(tabId,task.url))??{error:'No document response'};}
-        catch(e){result={error:'AliExpress tab/document unavailable ('+((e as Error)?.name==='InjectError'?'content script injection':'browser messaging')+')'};}
+        try{
+          result=await withWork({site:'AliExpress',tabId,kind:task.kind,item:itemId,
+            title:latest.products.find(p=>p.url===task.url)?.title?.slice(0,100)},attempt);
+        }catch{
+          result={error:'AliExpress: не удалось связаться с вкладкой',diagnostic:{code:'TAB_UNAVAILABLE'}};
+        }
+        if(result.diagnostic?.code==='CANCELLED')return;
         const data=result.capture;
         const product=data?.products[0];
         const seller=data?.sellers[0];
         const expectedSku=new URL(task.url).searchParams.get('sku_id');
         const valid=!!data&&data.kind===task.kind&&data.pageKey===aliPageKey(task.url)&&
-          (task.kind==='product'?!!product&&product.source==='product'&&product.id===aliProductId(task.url)&&
+          (task.kind==='product'?!!product&&hasAliDetails(product)&&product.id===aliProductId(task.url)&&
             (!expectedSku||product.skuId===expectedSku):!!seller&&seller.storeId===aliStoreId(task.url));
-        if(!valid&&!result.error)result={error:'Requested product/store details did not match'};
+        if(!valid&&!result.error)result={error:'AliExpress: данные не соответствуют запрошенной карточке',diagnostic:{code:'IDENTITY_MISMATCH'}};
         const halted=await serialize(async()=>{
           const current=await getAliSession();if(!current?.active||current.id!==s.id)return true;
           const item=current.tasks?.find(t=>t.url===task.url);
@@ -184,7 +223,7 @@ export function installAliRecording(refreshBadge:(tabId?:number)=>Promise<void>)
           }
           const consecutive=(current.consecutiveFailures??0)+1;
           const blocked=!!result.blocked;
-          const halt=blocked||consecutive>=cfg.failureLimit;
+          const halt=blocked||result.diagnostic?.code==='TAB_UNAVAILABLE'||consecutive>=cfg.failureLimit;
           await write({...current,tasks,consecutiveFailures:consecutive,paused:halt||current.paused,
             pausedUntil:blocked?Math.max(current.pausedUntil??0,Date.now()+(result.retryAfterMs??0)):current.pausedUntil,
             lastError:result.error??'AliExpress document unavailable'});
@@ -243,12 +282,12 @@ export function installAliRecording(refreshBadge:(tabId?:number)=>Promise<void>)
         const s=await getAliSession();if(s?.active)await pause(s.id,'Сбор приостановлен пользователем',s.pausedUntil??0);
       }else if(m.type==='fas/ali-resume'){
         await serialize(async()=>{
-          const s=await getAliSession();if(!s?.active)return;
+          const s=await getAliSession();if(!s||(!s.active&&!s.tasks?.some(t=>t.state!=='done')))return;
           if((s.pausedUntil??0)>Date.now())throw Error('AliExpress Retry-After: подождите до '+new Date(s.pausedUntil!).toLocaleTimeString());
           const tasks=addAliTasks(s,s.products,[],'listing',m.tabId??null).map(t=>t.state==='failed'?{...t,state:'pending' as const,error:undefined}:t);
-          await write({...s,tasks,paused:false,pausedUntil:0,consecutiveFailures:0,lastError:null});
+          await write({...s,tasks,active:true,stoppedAt:null,paused:false,pausedUntil:0,consecutiveFailures:0,lastError:null});
         });
-        kick();
+        await capture(m.tabId,true);await refreshBadge(m.tabId).catch(()=>{});kick();
       }else if(m.type==='fas/ali-clear'){
         await serialize(async()=>{const s=await getAliSession();if(s?.active)throw Error('Stop recording before clearing');await browser.storage.local.remove('aliSession');});
       }else{
