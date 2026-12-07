@@ -1,1 +1,16 @@
 dist/
+# Never stage raw browsing/session captures or local secrets in this public project.
+*.har
+*.har.gz
+*.har.zip
+*.cookies.json
+*.headers.json
+*.private.html
+*.private.json
+*.private.txt
+.env
+.env.*
+!.env.example
+browser-profile/
+playwright-report/
+test-results/
