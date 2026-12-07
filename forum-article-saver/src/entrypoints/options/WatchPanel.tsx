@@ -59,8 +59,8 @@ export function WatchPanel({ru}:{ru:boolean}) {
         <strong class="watch-price">{p?money(p.price,p.currency):'—'}</strong></div>
         {p && <><p class="muted">{offers(p)}</p><Trend points={w.points} label={l('График обычной цены','Regular price history')}/></>}
         {comparable.length>1 && <p class="small">{date(comparable[0]!.at)} — {date(comparable.at(-1)!.at)} · {l('Минимум ','Low ')}{money(Math.min(...comparable.map(x=>x.price!)),p!.currency)}</p>}
-        <p class="faint small">{l('Проверено ','Checked ')}{date(w.checked)}</p>
-        {w.error && <p role="status">{l('Цена не обновлена','Price unavailable')} · {w.error==='NO_PRICE'?l('Нет цены в карточке','No product price'):w.error==='PERMISSION'?l('Нет доступа к сайту','Site permission missing'):w.error}</p>}
+        <p class="faint small">{l('Последняя проверка ','Last check ')}{date(w.checked)}</p>
+        {w.error && <p role="status">{l('Цена не обновлена','Price unavailable')} · {w.error==='VERIFICATION'?l('Площадка запросила проверку. Цену можно сохранить из открытой карточки.','The site requested verification. Save the displayed price from the product tab.'):w.error==='NO_PRICE'?l('Нет цены в карточке','No product price'):w.error==='PERMISSION'?l('Нет доступа к сайту','Site permission missing'):w.error}</p>}
         <div class="watch-actions"><label><input type="checkbox" checked={w.notify} onChange={()=>void action(w,'notify')}/> {l('Уведомлять о снижении','Notify on price drops')}</label>
         <button class="link" onClick={()=>void action(w,'remove')}>{l('Удалить','Remove')}</button></div>
         <details><summary>{l('История замеров','Price history')} ({w.points.length})</summary><ul class="hist-list">

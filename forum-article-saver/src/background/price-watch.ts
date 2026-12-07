@@ -25,7 +25,9 @@ async function readProduct(url: string) {
       html += decoder.decode(value, {stream:true});
     }
   } finally { reader.releaseLock(); }
-  const doc = new WorkerParser().parseFromString(html + decoder.decode(), 'text/html') as unknown as Document;
+  html += decoder.decode();
+  if (/"action"\s*:\s*"captcha"/i.test(html) && html.length < 64000) throw Error('VERIFICATION');
+  const doc = new WorkerParser().parseFromString(html, 'text/html') as unknown as Document;
   const u = new URL(url);
   const p = parseAliProduct(doc,u) ?? parseOzonProduct(doc,u);
   if (!p || watchTarget(p.url)?.id !== watchTarget(url)?.id ||
@@ -48,7 +50,7 @@ export function installPriceWatch() {
     const blocked = Number((await browser.storage.local.get(blockedKey))[blockedKey]) || 0;
     if (blocked > Date.now()) return;
     const at = Date.now();
-    const previous = w.points.at(-1);
+    const previous = w.points.slice().reverse().find(point => point.source === 'public');
     let drop = false;
     try {
       if (!await browser.permissions.contains({ origins: [origin+'/*'] })) throw Error('PERMISSION');
@@ -61,7 +63,7 @@ export function installPriceWatch() {
       w.error = '';
     } catch (e) {
       w.error = e instanceof Error ? e.message : 'FETCH';
-      if (/^HTTP (401|403|429)$/.test(w.error)) await browser.storage.local.set({[blockedKey]:at+INTERVAL});
+      if (w.error === 'VERIFICATION' || /^HTTP (401|403|429)$/.test(w.error)) await browser.storage.local.set({[blockedKey]:at+INTERVAL});
     }
     w.checked = at;
     w.next = at + INTERVAL;
@@ -98,13 +100,21 @@ export function installPriceWatch() {
   browser.runtime.onMessage.addListener((msg,sender,reply) => {
     if (msg?.type !== 'price-watch' || !sender.url?.startsWith(browser.runtime.getURL('/'))) return;
     serial(async () => {
-      if (msg.action === 'add') {
+      if (msg.action === 'add' || msg.action === 'snapshot') {
         const p = msg.product as Product;
         const t = watchTarget(p.url);
         if (!t || !await browser.permissions.contains({origins:[new URL(t.url).origin+'/*']})) throw Error('PERMISSION');
-        if (await getWatch(t.id)) return;
+        const existing = await getWatch(t.id);
         const point = pricePoint(p);
         const hasPrice = [point.price,point.card,point.coupon].some(v=>v!=null);
+        if (msg.action === 'snapshot') {
+          if (!existing || !hasPrice) throw Error('NO_PRICE');
+          existing.points = [...existing.points,point].slice(-180);
+          existing.title = p.title;
+          await browser.storage.local.set({[key(t.id)]:existing});
+          return;
+        }
+        if (existing) return;
         const w: Watch = {...t,title:p.title,points:hasPrice?[point]:[],next:0,
           checked:point.at,error:hasPrice?'':'NO_PRICE',notify:false};
         await browser.storage.local.set({[key(t.id)]:w});

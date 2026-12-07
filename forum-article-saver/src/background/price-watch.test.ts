@@ -45,6 +45,7 @@ it('restores a due watch, deduplicates simultaneous alarms and preserves history
     await tick();
     expect(request).toHaveBeenCalledTimes(1);
     watch().next=0;
+    await send({action:'snapshot',product});
     price=1000;
     await mock.runtime.onStartup.addListener.mock.calls[0]![0]();
     expect(mock.notifications.create).toHaveBeenCalledTimes(1);
@@ -52,7 +53,7 @@ it('restores a due watch, deduplicates simultaneous alarms and preserves history
     request.mockResolvedValueOnce(new Response('',{status:429}));
     await tick();
     expect(watch().error).toBe('HTTP 429');
-    expect(watch().points.map(p=>p.price)).toEqual([1200,1150,1000]);
+    expect(watch().points.map(p=>p.price)).toEqual([1200,1150,1200,1000]);
     watch().next=0;
     await tick();
     expect(request).toHaveBeenCalledTimes(3);
