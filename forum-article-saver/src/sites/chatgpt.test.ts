@@ -133,3 +133,11 @@ describe('complete ChatGPT current-branch archive',()=>{
     expect(formatDoc(out,opts)).toContain('const n=79');
   });
 });
+
+it('reports actual record counts during message normalization without exposing message content',()=>{
+  const messages=Array.from({length:70},(_,i)=>({id:'m'+i,author:{role:'user'},recipient:'all',content:{content_type:'text',parts:['Message '+i]}}));
+  const progress:number[][]=[];
+  const rows=publicMessageTree({messages},[],'en',undefined,(done,total)=>progress.push([done,total]));
+  expect(rows?.length).toBe(70);
+  expect(progress).toEqual([[1,70],[32,70],[64,70],[70,70]]);
+});

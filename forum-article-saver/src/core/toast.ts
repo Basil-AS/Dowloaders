@@ -3,7 +3,7 @@ import { t } from './i18n';
 
 /** Плашка прогресса на странице. Shadow DOM: стили сайта на неё не влияют, её стили — на сайт. */
 export interface Toast {
-  update(done: number, total: number, waitMs?: number): void;
+  update(done: number, total: number, waitMs?: number, current?: string): void;
   pause(message: string): void;
   done(name: string): void;
   fail(message: string): void;
@@ -44,28 +44,33 @@ export function createToast(opts: { site: string; lang: Lang; theme: Theme }, do
   box.setAttribute('role', 'status');
   const title = mk('t', box);
   const sub = mk('s', box);
+  const item = mk('s', box);
   const fill = mk('f', mk('bar', box));
   (doc.body ?? doc.documentElement).appendChild(host);
 
   title.textContent = t(opts.lang, 'p_savingSite', { site: opts.site });
   const close = () => host.remove();
   return {
-    update: (done, total, waitMs) => {
-      sub.textContent = waitMs ? t(opts.lang, 'p_waiting', { sec: Math.ceil(waitMs / 1000), done, total }) : t(opts.lang, 'p_progress', { done, total });
+    update: (done, total, waitMs,current) => {
+      sub.textContent = waitMs ? t(opts.lang, 'p_waiting', { sec: Math.ceil(waitMs / 1000), done, total }) : total>0?t(opts.lang, 'p_progress', { done, total }):'';
+      item.textContent=current??'';
       fill.style.width = `${total ? Math.round((done / total) * 100) : 0}%`;
     },
     done: name => {
+      item.textContent='';
       title.textContent = t(opts.lang, 'p_saved');
       sub.textContent = name;
       fill.style.width = '100%';
       setTimeout(close, 4500);
     },
     pause: message => {
+      item.textContent='';
       title.textContent = t(opts.lang, 'p_pausedTitle');
       sub.textContent = message;
       setTimeout(close, 20_000);
     },
     fail: message => {
+      item.textContent='';
       box.classList.add('err');
       title.textContent = t(opts.lang, 'p_failedTitle');
       sub.textContent = message;

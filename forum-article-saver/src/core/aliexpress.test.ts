@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Window } from 'happy-dom';
-import { aliKind, aliProductId, captureAli, formatAli, mergeAliProducts, mergeAliSellers, parseAliProduct } from './aliexpress';
+import { aliKind, aliProductId, captureAli, formatAli, hasAliDetails, inspectAliDocument, mergeAliProducts, mergeAliSellers, parseAliProduct } from './aliexpress';
 
 const productId='5550000000001', sku='5550000000002', storeId='5550000003';
 const url=new URL('https://aliexpress.ru/item/'+productId+'.html?sku_id='+sku+'&spm=PRIVATE_TOKEN');
@@ -128,4 +128,18 @@ describe('AliExpress.ru saved-page widget shapes',()=>{
     doc.querySelector('[class*="__priceWithCoupon__"]')?.remove();
     expect(parseAliProduct(doc,url)).toMatchObject({customsPayment:null,couponPrice:null});
   });
+});
+
+it('recognizes the HTTP 200 SSR shell found in all three December 8 HAR responses',()=>{
+  const doc=new Window().document as unknown as Document;
+  doc.body.innerHTML='<h1 class="HazeProductDescription_HazeProductDescription__name__fixture">Sample phone</h1><div class="HazeProductPrice_Skeleton__root__fixture"></div>';
+  data(doc,[{widgetId:'bx/GlowAsyncProductContextWidget/0.16.0',props:{id:productId,activeSkuId:sku,name:'Sample phone',price:null,description:'',characteristics:[],skuInfo:null,delivery:null}}]);
+  expect(hasAliDetails(parseAliProduct(doc,url)!)).toBe(false);
+  expect(inspectAliDocument(doc,url)).toMatchObject({diagnostic:{code:'HTML_SHELL',skeleton:true,context:true,price:false,description:false,characteristics:false}});
+  expect(inspectAliDocument(product(),url)).toMatchObject({diagnostic:{code:'OK',price:true}});
+  expect(inspectAliDocument(doc,new URL('https://aliexpress.ru/item/'+productId+'.html?sku_id=999'))).toMatchObject({diagnostic:{code:'SKU_MISMATCH'}});
+  doc.title='Captcha';
+  expect(inspectAliDocument(doc,url)).toMatchObject({blocked:true,diagnostic:{code:'VERIFICATION'}});
+  doc.title='429 Too Many Requests';
+  expect(inspectAliDocument(doc,url)).toMatchObject({blocked:true,diagnostic:{code:'VERIFICATION'}});
 });

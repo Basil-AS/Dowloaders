@@ -1,16 +1,18 @@
+import { clearDiagnostics, logDiagnostic, readDiagnostics } from '../core/diagnostics';
+import { listWork } from '../core/active-work';
 import { installPriceWatch } from "../background/price-watch";
 import { installAliRecording } from '../core/aliexpress-session';
 import { aliKind } from '../core/aliexpress';
 import { installPageCache } from '../core/page-cache-handler';
 import { browser } from 'wxt/browser';
 import { copyAliTab, copyOzonTab, runOnTab } from '../core/pipeline';
-import { badgeProgress, installBadge, setBadge, syncRecordingBadge } from '../core/badge';
+import { badgeCount, badgeProgress, installBadge, recordingCounts, recordingPauses, setBadge, syncRecordingBadge } from '../core/badge';
 import { installOzonRecording } from '../core/ozon-session';
-import { loadSettings } from '../core/settings';
+import { history, loadSettings } from '../core/settings';
 import { resolveLang, t } from '../core/i18n';
 import { HostGate } from '../core/gate';
 import { resolveActiveWebTabId } from '../core/tab-target';
-import type { BgFetchResult, GateReply, Msg, TabPhase } from '../core/messages';
+import type { BgFetchResult, GateReply, Msg, TabPhase, WorkOverview } from '../core/messages';
 
 const MENU_ID = 'fas-save';
 
@@ -53,7 +55,7 @@ let recentWebTab: { id: number; at: number } | null = null;
 const store = (browser.storage as unknown as { session?: typeof browser.storage.local }).session;
 const ready = (async () => {
   try {
-    const r = (await store?.get(['fasBans', 'fasPhases'])) as { fasBans?: ReturnType<HostGate['dump']>; fasPhases?: Record<string, TabPhase>; fasRecentWebTab?: { id: number; at: number } } | undefined;
+    const r = (await store?.get(['fasBans', 'fasPhases', 'fasRecentWebTab'])) as { fasBans?: ReturnType<HostGate['dump']>; fasPhases?: Record<string, TabPhase>; fasRecentWebTab?: { id: number; at: number } } | undefined;
     gate.load(r?.fasBans);
     if (r?.fasRecentWebTab && Date.now() - r.fasRecentWebTab.at < 10 * 60_000) recentWebTab = r.fasRecentWebTab;
     for (const [k, v] of Object.entries(r?.fasPhases ?? {})) phases.set(Number(k), v);
@@ -72,8 +74,8 @@ async function saveTab(tabId: number | undefined) {
 
 export default defineBackground(() => {
   installPriceWatch();
-  installOzonRecording(syncRecordingBadge);
-  installAliRecording(syncRecordingBadge);
+  installOzonRecording(id=>syncRecordingBadge(id,'ozon'));
+  installAliRecording(id=>syncRecordingBadge(id,'ali'));
   installBadge();
   installPageCache();
   const createMenu = async () => {
@@ -138,10 +140,15 @@ export default defineBackground(() => {
   // прогресс из content-скрипта → бейдж иконки
   browser.runtime.onMessage.addListener((raw: unknown, sender, sendResponse) => {
     const msg = raw as Msg;
-    if (msg.type === 'fas/progress' && sender.tab?.id != null && msg.progress.total) {
-      const cur = phases.get(sender.tab.id);
-      if (!cur || cur.kind === 'run') phases.set(sender.tab.id, { kind: 'run', done: msg.progress.done, total: msg.progress.total });
-      void setBadge(sender.tab.id, badgeProgress(msg.progress.done, msg.progress.total), '#0b7a6f');
+    if(msg.type==='fas/progress'&&sender.tab?.id!=null){
+      const id=sender.tab.id, p=msg.progress;
+      void ready.then(()=>{
+        const cur=phases.get(id);
+        if(cur?.kind!=='run')return;
+        phases.set(id,{...cur,done:p.done,total:p.total,current:p.current?.slice(0,160)});
+        persist();
+        void setBadge(id,p.total>0?badgeProgress(p.done,p.total):p.done>0?badgeCount(p.done):'…','#0b7a6f');
+      });
     }
     if (msg.type === 'fas/gate') {
       void ready.then(() => {
@@ -160,18 +167,39 @@ export default defineBackground(() => {
       });
       return true;
     }
-    if (msg.type === 'fas/phase' && sender.tab?.id != null) {
-      if (msg.phase.kind === 'done') {
-        phases.delete(sender.tab.id);
-        void setBadge(sender.tab.id, '✓', '#2f7d32', 4000);
-      }
-      else {
-        phases.set(sender.tab.id, msg.phase);
-        if (msg.phase.kind === 'paused') void setBadge(sender.tab.id, 'Ⅱ', '#c47c15');
-        if (msg.phase.kind === 'ready') void setBadge(sender.tab.id, '↓', '#0b7a6f');
-        if (msg.phase.kind === 'failed') void setBadge(sender.tab.id, '!', '#b3261e', 5000);
-      }
-      persist();
+    if(msg.type==='fas/phase'&&sender.tab?.id!=null){
+      const id=sender.tab.id;
+      void ready.then(()=>{
+        const phase={...msg.phase,site:msg.phase.site??phases.get(id)?.site};
+        void logDiagnostic({site:'Export',stage:'phase',tabId:id,code:phase.kind==='run'?'RUN':phase.kind==='done'?'DONE':phase.kind==='paused'?'PAUSED':phase.kind==='ready'?'READY':'FAILED'});
+        if(phase.kind==='done'){
+          phases.delete(id);
+          void setBadge(id,'✓','#2f7d32',4000);
+        }else{
+          phases.set(id,phase);
+          if(phase.kind==='run')void setBadge(id,'…','#0b7a6f');
+          if(phase.kind==='paused')void setBadge(id,'Ⅱ','#c47c15');
+          if(phase.kind==='ready')void setBadge(id,'↓','#0b7a6f');
+          if(phase.kind==='failed')void setBadge(id,'!','#b3261e',5000);
+        }
+        persist();
+      });
+    }
+    if(msg.type==='fas/debug-read'||msg.type==='fas/debug-clear'){
+      if(!sender.url?.startsWith(browser.runtime.getURL('/')))return;
+      void (msg.type==='fas/debug-read'?readDiagnostics():clearDiagnostics().then(()=>true)).then(sendResponse,()=>sendResponse(null));
+      return true;
+    }
+    if(msg.type==='fas/work'){
+      if(!sender.url?.startsWith(browser.runtime.getURL('/')))return;
+      void ready.then(()=>sendResponse({marketplace:listWork(),recordings:recordingCounts(),pauses:recordingPauses(),
+        tabs:[...phases.entries()].filter(([,p])=>p.kind==='run'||p.kind==='paused'||p.kind==='ready').map(([tabId,phase])=>({tabId,phase}))} satisfies WorkOverview));
+      return true;
+    }
+    if(msg.type==='fas/history-add'){
+      if(sender.tab?.id==null||sender.frameId!==0)return;
+      void history.add(msg.entry).then(()=>sendResponse(true),()=>sendResponse(false));
+      return true;
     }
     if (msg.type === 'fas/recent-web-tab') {
       void ready.then(async () => {

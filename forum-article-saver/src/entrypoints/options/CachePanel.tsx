@@ -1,9 +1,11 @@
+import { useConfirmDialog } from '../../ui/ConfirmDialog';
 import { useEffect,useState } from 'preact/hooks';
 import { cacheRequest } from '../../core/page-cache-client';
 import { PAGE_CACHE_LIMIT,summarizePages,type PageMeta,type CachedTopic } from '../../core/page-cache';
 import type { Lang } from '../../core/types';
 import { fmtWhen } from '../../ui/hooks';
 export function CachePanel({lang,enabled,onChange}:{lang:Lang;enabled:boolean;onChange:(v:boolean)=>void}){
+  const ask=useConfirmDialog();
   const ru=lang==='ru',l=(r:string,e:string)=>ru?r:e;
   const [topics,setTopics]=useState<CachedTopic[]>([]);
   const [busy,setBusy]=useState(false),[error,setError]=useState('');
@@ -15,7 +17,6 @@ export function CachePanel({lang,enabled,onChange}:{lang:Lang;enabled:boolean;on
   };
   useEffect(()=>{void refresh();},[]);
   const clear=async(scope?:string)=>{
-    if(!window.confirm(scope?l('Удалить кэш этой темы?','Delete cached pages for this topic?'):l('Удалить все сохранённые страницы?','Delete all cached pages?')))return;
     setBusy(true);setError('');
     try{await cacheRequest<void>({type:'fas/page-cache-clear',scope});await refresh();}
     catch(e){setError(String((e as Error).message));setBusy(false);}
@@ -33,12 +34,12 @@ export function CachePanel({lang,enabled,onChange}:{lang:Lang;enabled:boolean;on
     <div class="progress" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(100,Math.round(bytes/PAGE_CACHE_LIMIT*100))}><i style={{width:Math.min(100,bytes/PAGE_CACHE_LIMIT*100)+'%'}}/></div>
     <div class="btn-row">
       <button class="btn sm" disabled={busy} onClick={()=>void refresh()}>{l('Обновить список','Refresh list')}</button>
-      <button class="btn sm" disabled={busy||!topics.length} onClick={()=>void clear()}>{l('Очистить весь кэш','Clear all cache')}</button>
+      <button class="btn sm" disabled={busy||!topics.length} onClick={()=>ask(l('Удалить все сохранённые страницы?','Delete all cached pages?'),()=>void clear())}>{l('Очистить весь кэш','Clear all cache')}</button>
     </div>
     {topics.length>0&&<ul class="hist-list">{topics.map(topic=><li key={topic.scope}>
       <a href={topic.url} target="_blank" rel="noreferrer">{topic.title||topic.url}</a>
       <div class="faint small">{topic.pages} {l('стр.','pages')} · {size(topic.bytes)} · {fmtWhen(topic.updated,lang)}</div>
-      <button class="link small" disabled={busy} onClick={()=>void clear(topic.scope)}>{l('Удалить кэш темы','Clear topic cache')}</button>
+      <button class="link small" disabled={busy} onClick={()=>ask(l('Удалить кэш этой темы?','Delete cached pages for this topic?'),()=>void clear(topic.scope))}>{l('Удалить кэш темы','Clear topic cache')}</button>
     </li>)}</ul>}
     {!topics.length&&!busy&&<p class="muted small">{l('Кэш пуст','Cache is empty')}</p>}
     {error&&<p class="warn small">{error}</p>}

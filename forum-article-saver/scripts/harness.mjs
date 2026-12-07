@@ -88,3 +88,13 @@ export async function launchLocal({ colorScheme = 'light', locale = 'ru-RU', ext
   });
   return { ctx, mock, close: async () => { await ctx.close(); mock.close(); } };
 }
+
+/** Poll resolved values explicitly: a Promise object is truthy even when it resolves false. */
+export async function waitForValue(page,predicate,arg=null,{timeout=15000}={}) {
+  const end=Date.now()+timeout;
+  do {
+    if(await page.evaluate(predicate,arg))return;
+    await new Promise(resolve=>setTimeout(resolve,150));
+  }while(Date.now()<end);
+  throw Error('Timed out waiting for resolved browser condition: '+String(predicate));
+}

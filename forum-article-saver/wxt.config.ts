@@ -16,13 +16,13 @@ export default defineConfig({
   }),
   hooks: {
     // runtime-скрипт тянет за собой host_permissions из matches (<all_urls>) — убираем: к страницам доступ только через activeTab.
-    // Остаётся доступ к GitHub API и сырым файлам: запросы идут только через фон и только на эти два хоста.
+    // Фон: GitHub API, сырые файлы и официальный XML курса Банка России.
     'build:manifestGenerated': (_wxt, manifest) => {
       // Chrome Web Store counts UTF-16 code units and rejects descriptions > 132.
       if (typeof manifest.description !== 'string' || manifest.description.length > 132) {
         throw new Error('Invalid manifest.description: Chrome Web Store maximum is 132 characters');
       }
-      manifest.host_permissions = ['https://api.github.com/*', 'https://raw.githubusercontent.com/*'];
+      manifest.host_permissions = ['https://api.github.com/*', 'https://raw.githubusercontent.com/*', 'https://www.cbr.ru/*'];
       // Самораспространение (подписанный на AMO unlisted-XPI): Firefox сам проверяет обновления по этой ссылке.
       // В версию для каталога AMO её класть нельзя — там обновления ведёт сам каталог.
       if (process.env.FAS_SELF_UPDATE) {
@@ -34,7 +34,7 @@ export default defineConfig({
   manifest: {
     name: 'Forum & Article Saver',
     description: 'Экспорт статей, форумов, GitHub, ChatGPT, Ozon и AliExpress в TXT, Markdown, JSON и HTML. Запись товаров и ZIP.',
-    version: '3.15.1',
+    version: '3.16.0',
     // Только activeTab: расширение трогает страницу лишь по клику / хоткею / из меню.
     optional_permissions: ['notifications'],
     permissions: ['alarms', 'activeTab', 'scripting', 'storage', 'contextMenus', 'clipboardWrite'],

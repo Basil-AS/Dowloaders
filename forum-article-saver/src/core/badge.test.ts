@@ -2,12 +2,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   session: { active: false, products: [] as { sku: string }[] },
-  aliSession:{active:false,products:[] as {id:string}[]},
+  aliSession:{active:false,products:[] as {id:string;source:'product'|'listing'}[]},
   setBadgeText: vi.fn(async (_args: { tabId?: number; text: string | null }) => {}),
   setBadgeBackgroundColor: vi.fn(async () => {}),
   setTitle: vi.fn(async () => {}),
-  query: vi.fn(async () => [{ id: 3, url: 'https://www.ozon.ru/product/item-123/' }, { id: 5, url: 'https://4pda.to/forum/' },{id:7,url:'https://aliexpress.ru/item/123456789.html'}]),
-  get: vi.fn(async (id: number) => ({ id, url: id===7?'https://aliexpress.ru/item/123456789.html':'https://www.ozon.ru/product/item-123/' })),
+  query: vi.fn(async () => [{ id: 3, url: 'https://www.ozon.ru/product/item-123/' }, { id: 5, url: 'https://chatgpt.com/c/12345678' },{id:7,url:'https://aliexpress.ru/item/123456789.html'}]),
+  get: vi.fn(async (id: number) => ({ id, url: id===7?'https://aliexpress.ru/item/123456789.html':id===5?'https://chatgpt.com/c/12345678':'https://www.ozon.ru/product/item-123/' })),
   onChanged: { addListener: vi.fn() },
   onRemoved: { addListener: vi.fn() },
   onUpdated: { addListener: vi.fn() },
@@ -44,7 +44,7 @@ describe('Firefox toolbar badge inheritance', () => {
     mocks.session.products = [{ sku: '1' }, { sku: '2' }];
     await syncRecordingBadge(3);
     expect(mocks.setBadgeText).toHaveBeenCalledWith({ tabId: 3, text: null });
-    expect(mocks.setBadgeText).toHaveBeenCalledWith({ tabId: 5, text: null });
+    expect(mocks.setBadgeText).not.toHaveBeenCalledWith({ tabId: 5, text: null });
     expect(mocks.setBadgeText).toHaveBeenCalledWith({ text: '2' });
     expect(mocks.setBadgeText).toHaveBeenCalledWith({ tabId: 3, text: '2' });
     expect(mocks.setBadgeText).not.toHaveBeenCalledWith({ tabId: 3, text: undefined });
@@ -52,13 +52,25 @@ describe('Firefox toolbar badge inheritance', () => {
 
   it('counts both independent sessions and keeps each marketplace tab counter',async()=>{
     mocks.session.active=true;mocks.session.products=[{sku:'1'}];
-    mocks.aliSession.active=true;mocks.aliSession.products=[{id:'100'},{id:'200'}];
+    mocks.aliSession.active=true;mocks.aliSession.products=[{id:'100',source:'product'},{id:'200',source:'product'},{id:'300',source:'listing'}];
     await syncRecordingBadge(7);
     expect(mocks.setBadgeText).toHaveBeenCalledWith({text:'3'});
     expect(mocks.setBadgeText).toHaveBeenCalledWith({tabId:3,text:'1'});
     expect(mocks.setBadgeText).toHaveBeenCalledWith({tabId:7,text:'2'});
     mocks.aliSession.active=false;await syncRecordingBadge();
     expect(mocks.setBadgeText).toHaveBeenCalledWith({text:'1'});
+  });
+  it('preserves ChatGPT progress while starting/stopping either marketplace',async()=>{
+    await setBadge(5,'25%','#0b7a6f');
+    mocks.session.active=true;mocks.session.products=[{sku:'1'}];
+    await syncRecordingBadge(3,'ozon');
+    mocks.aliSession.active=true;mocks.aliSession.products=[{id:'100',source:'product'}];
+    await syncRecordingBadge(7,'ali');
+    await setBadge(5,'50%','#0b7a6f');
+    mocks.session.active=false;await syncRecordingBadge(3,'ozon');
+    mocks.aliSession.active=false;await syncRecordingBadge(7,'ali');
+    const chat=mocks.setBadgeText.mock.calls.map(([args])=>args).filter(x=>x.tabId===5);
+    expect(chat.map(x=>x.text)).toEqual(['25%','50%']);
   });
   it('removes tab overrides when recording stops', async () => {
     mocks.session.active = true;
@@ -69,6 +81,6 @@ describe('Firefox toolbar badge inheritance', () => {
     await syncRecordingBadge();
     expect(mocks.setBadgeText).toHaveBeenCalledWith({ text: '' });
     expect(mocks.setBadgeText).toHaveBeenCalledWith({ tabId: 3, text: null });
-    expect(mocks.setBadgeText).toHaveBeenCalledWith({ tabId: 5, text: null });
+    expect(mocks.setBadgeText).not.toHaveBeenCalledWith({ tabId: 5, text: null });
   });
 });

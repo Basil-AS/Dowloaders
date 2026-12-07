@@ -1,3 +1,5 @@
+import { useConfirmDialog } from '../../ui/ConfirmDialog';
+import { CustomsPreview } from '../../ui/CustomsPreview';
 import { WatchButton } from '../../ui/WatchButton';
 import { useEffect, useState } from 'preact/hooks';
 import { browser } from 'wxt/browser';
@@ -10,6 +12,7 @@ import type { Lang } from '../../core/types';
 interface Props {tabId:number|null|undefined;lang:Lang;format:AliFormat;onFormat:(f:AliFormat)=>void}
 export function AliPanel({tabId,lang,format,onFormat}:Props){
   const ru=lang==='ru',l=(r:string,e:string)=>ru?r:e;
+  const ask=useConfirmDialog();
   const [page,setPage]=useState<AliCapture|null|undefined>(undefined);
   const [session,setSession]=useState<AliSession|null>(null);
   const [includeListing,setIncludeListing]=useState(true);
@@ -46,13 +49,16 @@ export function AliPanel({tabId,lang,format,onFormat}:Props){
     }catch(e){setStatus(String((e as Error).message??e));}
     finally{setBusy(false);}
   };
-  const start=async()=>{
-    const replace=!!(session?.products.length||session?.sellers.length);
-    if(replace&&!window.confirm(l('Заменить предыдущую запись? Сначала экспортируйте её при необходимости.','Replace the previous recording? Export it first if needed.')))return;
+  const begin=async(replace:boolean)=>{
     try{
       if(!(await browser.permissions.request({origins:ALI_ORIGINS})))throw Error(l('Нет доступа к AliExpress','AliExpress access denied'));
       await command('fas/ali-start',{replace,includeListing});
     }catch(e){setStatus(String((e as Error).message??e));}
+  };
+  const start=()=>{
+    const replace=!!(session?.products.length||session?.sellers.length);
+    if(replace)ask(l('Предыдущая запись будет удалена. Начать новую?','The previous recording will be deleted. Start a new one?'),()=>void begin(true),l('Заменить','Replace'));
+    else void begin(false);
   };
   const current=async(action:'copy'|'download'|'refresh'|'details')=>{
     setBusy(true);setStatus('');setPrepared(null);
@@ -86,7 +92,8 @@ export function AliPanel({tabId,lang,format,onFormat}:Props){
       <WatchButton product={p} ru={lang==="ru"}/>
       <p class="num"><strong>{rub(p.price)}</strong>{p.couponPrice!==null?' · '+l('с купоном','with coupon')+' '+rub(p.couponPrice):''}</p>
       <p class="muted small">★ {num(p.rating)} · {l('купили','sold')} {num(p.ordersCount)} · {num(p.reviewCount)} {l('отзывов','reviews')}</p>
-      {p.customsPayment!==null&&<p class="muted small">{l('Пошлина','Customs')}: ≈{rub(p.customsPayment)}{p.couponPrice!==null?' · '+l('с купоном + пошлина','coupon + duty')+' '+rub(p.couponPrice+p.customsPayment):''}</p>}
+      {p.customsPayment!==null&&<p class="muted small">{l('Пошлина','Customs')}: {p.customsApproximate?'≈ ':''}{rub(p.customsPayment)}{p.couponPrice!==null?' · '+l('с купоном + пошлина','coupon + duty')+' '+rub(p.couponPrice+p.customsPayment):''}</p>}
+      <CustomsPreview product={p} ru={ru}/>
       <p class="muted small">{p.deliveries.map(d=>[d.etaText,d.method,d.priceText].filter(Boolean).join(' · ')).join('; ')}</p>
       <details class="ozon-meta"><summary>{l('Подробнее о товаре','Product details')}</summary>
         <p class="muted small">{l('SKU','SKU')}: {p.skuId??'—'} · {l('Старая цена','Original price')}: {rub(p.originalPrice)} · {l('Скидка','Discount')}: {p.discountPercent??'—'}%</p>
@@ -118,6 +125,7 @@ export function AliPanel({tabId,lang,format,onFormat}:Props){
       <p class="muted small num">{l('Карточки прочитаны','Product pages read')}: <strong>{progress.productsRead}/{progress.discovered}</strong> · {l('Магазины прочитаны','Stores read')}: {progress.storesRead}</p>
       <progress style={{width:'100%'}} value={progress.productsRead} max={Math.max(1,progress.discovered)} />
       <p class="muted small num">{l('Ожидают','Pending')}: {progress.pending} · {l('Ошибки','Failed')}: {progress.failed} · {session.paused?l('Пауза','Paused'):progress.phase==='collecting'?l('Сбор','Collecting'):progress.pending?l('Ожидание','Waiting'):l('Готово','Ready')}</p>
+      {session.renderedProducts&&<p class="muted small">{l('Карточки загружаются в фоновой вкладке','Loading cards in a background tab')}</p>}
       {progress.lastError&&<p class="muted small" role="status">{progress.lastError}</p>}
       <div class="actions">
         {session.paused||progress.failed>0&&!progress.pending?<button class="btn" disabled={busy} onClick={()=>void command('fas/ali-resume')}>{l('Продолжить / повторить','Resume / retry')}</button>:progress.pending>0?<button class="btn" disabled={busy} onClick={()=>void command('fas/ali-pause')}>{l('Пауза','Pause')}</button>:null}
@@ -125,10 +133,11 @@ export function AliPanel({tabId,lang,format,onFormat}:Props){
       </div>
     </div>}
     {session?.active?<><p class="muted small num">{l('Запись активна','Recording')} · {l('Товары','Products')}: <strong>{session.products.length}</strong> · {l('Магазины','Stores')}: {session.sellers.length}</p>
-      <div class="actions"><button class="btn primary" disabled={busy} onClick={()=>{if(progress&&(progress.pending||progress.failed)&&!window.confirm(l('Не все карточки или магазины обработаны. Остановить и скачать неполный результат?','Some products or stores are unfinished. Stop and export partial results?')))return;void command('fas/ali-stop');}}>{l('Стоп и скачать','Stop & download')}</button><button class="btn" disabled={busy} onClick={()=>void current('refresh')}>{l('Обновить','Refresh')}</button></div>
+      <div class="actions"><button class="btn primary" disabled={busy} onClick={()=>{const stop=()=>void command('fas/ali-stop');if(progress&&(progress.pending||progress.failed))ask(l('Не все карточки обработаны. Скачать неполный результат?','Some cards are unfinished. Export partial results?'),stop,l('Остановить','Stop'),false);else stop();}}>{l('Стоп и скачать','Stop & download')}</button><button class="btn" disabled={busy} onClick={()=>void current('refresh')}>{l('Обновить','Refresh')}</button></div>
     </>:<button class="btn primary" disabled={busy} onClick={()=>void start()}>{l('Начать запись','Start recording')}</button>}
+    {session&&!session.active&&session.tasks?.some(t=>t.state!=='done')&&<button class="btn" disabled={busy} onClick={()=>void browser.permissions.request({origins:ALI_ORIGINS}).then(granted=>{if(granted)void command('fas/ali-resume');},()=>setStatus(l('Нет доступа к AliExpress','AliExpress access denied')))}>{l('Продолжить сохранённую запись','Continue saved recording')}</button>}
     {session&&(session.products.length>0||session.sellers.length>0)&&<button class="btn" disabled={busy} onClick={()=>download(session,'aliexpress-'+session.startedAt.slice(0,10))}>{l('Скачать собранное','Export collected')}</button>}
-    {session&&!session.active&&(session.products.length>0||session.sellers.length>0)&&<button class="link" disabled={busy} onClick={()=>{if(window.confirm(l('Очистить запись?','Clear recording?')))void command('fas/ali-clear');}}>{l('Очистить запись','Clear recording')}</button>}
+    {session&&!session.active&&(session.products.length>0||session.sellers.length>0)&&<button class="link" disabled={busy} onClick={()=>ask(l('Удалить собранные товары, магазины и очередь?','Delete collected products, stores and queue?'),()=>void command('fas/ali-clear'))}>{l('Очистить запись','Clear recording')}</button>}
     {prepared!==null&&<button class="btn" onClick={()=>void copyTextToClipboard(prepared).then(()=>{setPrepared(null);setStatus(l('Скопировано','Copied'));},e=>setStatus(String(e)))}>{l('Копировать готовый текст','Copy prepared text')}</button>}
     {status&&<p class="muted small" role="status">{status}</p>}
   </section>;

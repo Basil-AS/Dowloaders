@@ -1,4 +1,4 @@
-import { copyAliPage, createAliWatcher, fetchAliDocument, readAliPage, revealAliDetails } from '../core/aliexpress-content';
+import { copyAliPage, createAliWatcher, fetchAliDocument, readAliPage, readRenderedAliPage, revealAliDetails } from '../core/aliexpress-content';
 import { pageCache } from '../core/page-cache-client';
 import { createOzonListingWatcher, fetchOzonListingProduct } from '../core/ozon-listing-content';
 import { ozonListingType } from '../core/ozon-listing';
@@ -108,6 +108,7 @@ export default defineContentScript({
       }
       if(msg.type==='fas/ali-copy'){void copyAliPage(msg.format).then(sendResponse);return true;}
       if(msg.type==='fas/ali-fetch'){void fetchAliDocument(msg.url).then(sendResponse,()=>sendResponse({error:'AliExpress fetch failed'}));return true;}
+      if(msg.type==='fas/ali-rendered-read'){sendResponse(readRenderedAliPage(msg.url));return;}
       if(msg.type==='fas/ali-details'){sendResponse(revealAliDetails());return;}
       if (msg.type === 'fas/ozon-read') {
         void waitForOzonProduct().then(p => { if (p && msg.watchId) ozonWatcher.watch(msg.watchId, p); sendResponse(p); }, () => sendResponse(null));
@@ -156,11 +157,11 @@ export default defineContentScript({
         return;
       }
       busy = true;
-      phase({ kind: 'run' });
       (async (): Promise<RunResult> => {
         const c = ctx(!!(msg.opts.resume || msg.opts.skip));
         const adapter = pickAdapter(ADAPTERS, c, { fallback: msg.fallback });
         if (!adapter) return { ok: false, unsupported: true, error: t(msg.opts.lang, 'e_unsupported') };
+        phase({kind:'run',site:label(adapter,c)});
         const toast = createToast({ site: label(adapter, c), lang: msg.opts.lang, theme: msg.theme });
         let last = 0;
         try {
@@ -170,9 +171,9 @@ export default defineContentScript({
             msg.opts,
             p => {
               const now = Date.now();
-              if (now - last < 200 && p.done < p.total) return; // не чаще 5 раз в секунду
+              if (now - last < 200 && (p.total <= 0 || p.done < p.total)) return;
               last = now;
-              toast.update(p.done, p.total, p.waitMs);
+              toast.update(p.done, p.total, p.waitMs,p.current);
               browser.runtime.sendMessage({ type: 'fas/progress', progress: p } satisfies Msg).catch(() => {});
             },
             msg.template,
@@ -191,6 +192,13 @@ export default defineContentScript({
           } else {
             phase({ kind: 'done' });
             toast.done(out.filename);
+          }
+          if(msg.recordHistory&&!manualDownload){
+            await browser.runtime.sendMessage({type:'fas/history-add',entry:{
+              ts:Date.now(),title:out.doc.title,url:out.doc.url,site:out.doc.site,filename:out.filename,
+              count:out.doc.kind==='repo'?(out.doc.files?.length??0):out.doc.kind==='list'?out.doc.items.filter(i=>i.level===0).length:out.doc.items.length,
+              format:msg.opts.format,
+            }} satisfies Msg).catch(()=>{});
           }
           return {
             ok: true,
