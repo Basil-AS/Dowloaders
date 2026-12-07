@@ -60,7 +60,7 @@ export function AliPanel({tabId,lang,format,onFormat}:Props){
         await revealAliDetails(tabId);
         await new Promise(resolve=>setTimeout(resolve,1200));
       }
-      const c=await read(action==='details');setPage(c);
+      const c=await read(action==='details'&&!session?.active);setPage(c);
       if(!c||(!c.products.length&&!c.sellers.length))throw Error(l('Данные ещё не загружены','No loaded public data'));
       if(action==='copy'){
         const v=formatAli(c.products,c.sellers,format);
@@ -115,7 +115,7 @@ export function AliPanel({tabId,lang,format,onFormat}:Props){
     {session?.active&&progress&&<div class="ozon-meta">
       <p class="muted small num">{l('Карточки прочитаны','Product pages read')}: <strong>{progress.productsRead}/{progress.discovered}</strong> · {l('Магазины прочитаны','Stores read')}: {progress.storesRead}</p>
       <progress style={{width:'100%'}} value={progress.productsRead} max={Math.max(1,progress.discovered)} />
-      <p class="muted small num">{l('Ожидают','Pending')}: {progress.pending} · {l('Ошибки','Failed')}: {progress.failed} · {session.paused?l('Пауза','Paused'):progress.pending?l('Сбор','Collecting'):l('Готово','Ready')}</p>
+      <p class="muted small num">{l('Ожидают','Pending')}: {progress.pending} · {l('Ошибки','Failed')}: {progress.failed} · {session.paused?l('Пауза','Paused'):progress.phase==='collecting'?l('Сбор','Collecting'):progress.pending?l('Ожидание','Waiting'):l('Готово','Ready')}</p>
       {progress.lastError&&<p class="muted small" role="status">{progress.lastError}</p>}
       <div class="actions">
         {session.paused||progress.failed>0&&!progress.pending?<button class="btn" disabled={busy} onClick={()=>void command('fas/ali-resume')}>{l('Продолжить / повторить','Resume / retry')}</button>:progress.pending>0?<button class="btn" disabled={busy} onClick={()=>void command('fas/ali-pause')}>{l('Пауза','Pause')}</button>:null}

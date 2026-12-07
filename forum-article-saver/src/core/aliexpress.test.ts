@@ -92,6 +92,27 @@ describe('AliExpress.ru saved-page widget shapes',()=>{
     expect(merged.find(p=>p.skuId==='5550000000099')?.source).toBe('listing');
     expect(JSON.stringify(list)).not.toContain('PRIVATE_TOKEN');
   });
+  it('discovers all eighteen loaded main-grid cards without relying on title attributes; keeps decimal sale prices',()=>{
+    const doc=new Window().document as unknown as Document;
+    const link=(i:number,body:string)=>'<a href="/item/'+(5550000000100+i)+'.html?sku_id='+sku+'">'+body+'</a>';
+    const cards=Array.from({length:18},(_,i)=>link(i,i===1?'<s>6 229 ₽</s><span>-25%</span><strong>4 672 ₽</strong><h3>Sample display replacement</h3>':
+      i===7?'<span>13 488,39 ₽</span><span>-50%</span><span>6 744,19 ₽</span><h2>Sample metal case</h2>':
+      i===10?'<span>129 999 ₽</span><span>-34%</span><span>86 321,67 ₽</span><h2>Sample 1 TB phone</h2>':
+      i===12?'<img alt="">':
+      '<span>51 432 ₽</span><span>с купоном</span><div>51 517 ₽</div><h2>Sample phone '+i+'</h2>')).join('');
+    doc.body.innerHTML=el('SnowSearchProductFeed_List__grid',cards+link(0,'<img alt="Duplicate">'))+'<aside>'+link(80,'<h2>Recommendation</h2>')+'</aside>';
+    const c=captureAli(doc,new URL('https://aliexpress.ru/wholesale?SearchText=sample&page=1&searchInfo=PRIVATE_TOKEN'),true)!;
+    expect(c.products).toHaveLength(18);
+    expect(c.products[1]).toMatchObject({price:4672,originalPrice:6229,discountPercent:25});
+    expect(c.products[7]).toMatchObject({price:6744.19,originalPrice:13488.39,discountPercent:50});
+    expect(c.products[10]).toMatchObject({price:86321.67,originalPrice:129999,discountPercent:34});
+    expect(c.products[0]).toMatchObject({price:51517,couponPrice:51432});
+    expect(c.products[12]?.title).toContain('5550000000112');
+    expect(c.pageKey).toContain('SearchText=sample');
+    expect(c.pageKey).toContain('page=1');
+    expect(JSON.stringify(c)).not.toContain('PRIVATE_TOKEN');
+    expect(captureAli(doc,new URL('https://aliexpress.ru/wholesale?SearchText=sample&page=2'),true)?.pageKey).not.toBe(c.pageKey);
+  });
   it('rejects off-domain and stale product identity, missing customs/coupons remain unknown',()=>{
     expect(aliKind('https://aliexpress.ru.evil.invalid/item/5550000000001.html')).toBeNull();
     expect(parseAliProduct(product(),new URL('https://aliexpress.ru/item/5550000000011.html'))).toBeNull();

@@ -172,7 +172,7 @@ export function Options() {
           {ozonNumber('failureLimit', 'Ошибок подряд до остановки', 'Consecutive errors before pause', 1, 5)}
           <p class="hint">{lang === 'ru'
             ? 'По умолчанию: очередь 192, порция 24, интервал 1800 мс, 3 ошибки. Ограничения на суммарное число запросов нет. Обе площадки используют эти настройки. Сбор выполняется последовательно; у AliExpress дополнительно загружаются профили уникальных магазинов.'
-            : 'Default: queue 192, batch 24, 1800 ms interval, 3 errors. No total request quota. Available seller, shipping and product data are saved without account information.'}</p>
+            : 'Default: queue 192, batch 24, 1800 ms interval, 3 errors. No total request quota. Both marketplaces use these settings; AliExpress also reads unique public store profiles.'}</p>
         </section>
 
         <section id="github">

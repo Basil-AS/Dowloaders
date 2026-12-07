@@ -23,7 +23,7 @@ export function summarizeAli(s:AliSession):AliCollectionSummary{
   return {discovered:s.products.length,productsRead:s.products.filter(p=>p.source==='product').length,
     storesRead:tasks.filter(t=>t.kind==='store'&&t.state==='done').length,
     pending,failed:tasks.filter(t=>t.state==='failed').length,
-    phase:!s.active?'stopped':s.paused?'paused':pending?'collecting':'waiting',lastError:s.lastError??null};
+    phase:!s.active?'stopped':s.paused?'paused':tasks.some(t=>t.state==='pending'&&(t.kind==='store'||s.includeListing))?'collecting':'waiting',lastError:s.lastError??null};
 }
 /** Every discovered candidate is retained. The queue limit bounds the active
  * request window, not the total number of products in a recording. */
@@ -36,7 +36,10 @@ export function addAliTasks(s:AliSession,products:AliProduct[],sellers:AliSeller
     if(!existing)map.set(clean,{url:clean,kind:k,tabId,state:'pending'});
     else if(existing.state==='pending'&&tabId!==null&&existing.tabId!==tabId)map.set(clean,{...existing,tabId});
   };
-  if(s.includeListing)for(const p of products)if(p.source==='listing')add(p.url,'product');
+  if(s.includeListing)for(const p of products)if(p.source==='listing'){
+    const alreadyRead=s.products.some(x=>x.source==='product'&&x.id===p.id&&(!p.skuId||x.skuId===p.skuId));
+    if(!alreadyRead)add(p.url,'product');
+  }
   // A manually opened product is already a document read; do not fetch it twice.
   for(const p of products)if(p.source==='product'){
     const key=aliPageKey(p.url);
