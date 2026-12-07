@@ -164,6 +164,7 @@ export function installAliRecording(refreshBadge:(tabId?:number)=>Promise<void>)
           return !stopping&&!!current?.active&&current.id===s.id&&!current.paused&&!!item&&allowed(current,item);
         };
         const useRendered=!!(await getAliSession())?.renderedProducts;
+        let renderedUsed=false;
         const attempt=async():Promise<AliFetchResult>=>{
           if(task.kind!=='product'||!useRendered){
             const started=Date.now();
@@ -192,6 +193,7 @@ export function installAliRecording(refreshBadge:(tabId?:number)=>Promise<void>)
           if(!await stillAllowed())return {error:'AliExpress: сбор остановлен',diagnostic:{code:'CANCELLED'}};
           await logDiagnostic({site:'AliExpress',stage:'render-start',code:'RUN',item:itemId,tabId});
           const started=Date.now();
+          renderedUsed=true;
           const rendered=await renderAliDocument(tabId,task.url,stillAllowed);
           await logDiagnostic({site:'AliExpress',stage:'render-result',item:itemId,tabId,durationMs:Date.now()-started,code:rendered.diagnostic?.code??(rendered.capture?'OK':'FAILED'),detail:rendered.diagnostic});
           return rendered;
@@ -224,7 +226,7 @@ export function installAliRecording(refreshBadge:(tabId?:number)=>Promise<void>)
             const ps=task.kind==='product'&&product?[product]:[];
             const ss=task.kind==='store'&&seller?[seller]:
               seller&&product?.storeId===seller.storeId?[seller]:[];
-            const next:AliSession={...current,tasks,products:mergeAliProducts(current.products,ps),
+            const next:AliSession={...current,renderedProducts:!!current.renderedProducts||renderedUsed,tasks,products:mergeAliProducts(current.products,ps),
               sellers:mergeAliSellers(current.sellers,ss),consecutiveFailures:0,lastError:current.paused?current.lastError:null};
             next.tasks=addAliTasks(next,ps,ss,task.kind,tabId);
             await write(next);await refreshBadge(tabId).catch(()=>{});
@@ -233,7 +235,7 @@ export function installAliRecording(refreshBadge:(tabId?:number)=>Promise<void>)
           const consecutive=(current.consecutiveFailures??0)+1;
           const blocked=!!result.blocked;
           const halt=blocked||result.diagnostic?.code==='TAB_UNAVAILABLE'||consecutive>=cfg.failureLimit;
-          await write({...current,tasks,consecutiveFailures:consecutive,paused:halt||current.paused,
+          await write({...current,renderedProducts:!!current.renderedProducts||renderedUsed,tasks,consecutiveFailures:consecutive,paused:halt||current.paused,
             pausedUntil:blocked?Math.max(current.pausedUntil??0,Date.now()+(result.retryAfterMs??0)):current.pausedUntil,
             lastError:result.error??'AliExpress document unavailable'});
           return halt||!!current.paused;
@@ -280,7 +282,7 @@ export function installAliRecording(refreshBadge:(tabId?:number)=>Promise<void>)
           const old=await getAliSession();if(old?.active)return;
           if((old?.products.length||old?.sellers.length)&&!m.replace)throw Error('Export or confirm replacement of previous recording');
           await write({id:crypto.randomUUID(),active:true,startedAt:new Date().toISOString(),stoppedAt:null,
-            includeListing:!!m.includeListing,products:[],sellers:[],tasks:[],paused:false,consecutiveFailures:0});
+            includeListing:!!m.includeListing,products:[],sellers:[],tasks:[],renderedProducts:false,paused:false,consecutiveFailures:0});
         });
         await capture(m.tabId,true);await refreshBadge(m.tabId).catch(()=>{});kick();
       }else if(m.type==='fas/ali-add'){await capture(m.tabId,true);kick();}
