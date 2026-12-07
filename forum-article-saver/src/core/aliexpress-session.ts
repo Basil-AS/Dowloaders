@@ -88,11 +88,11 @@ export function installAliRecording(refreshBadge:(tabId?:number)=>Promise<void>)
       const combined=mergeAliProducts(s.products,products);
       const source=aliListingSource(sourceUrl);
       const added=Math.max(0,combined.length-s.products.length);
+      const tasks=addAliTasks(s,products,sellers,kind,tabId??null);
+      await write({...s,products:combined,sellers:mergeAliSellers(s.sellers,sellers),tasks});
       if(source&&added>0)void logDiagnostic({site:'AliExpress',stage:'discover',code:'OK',
         tabId,item:source==='store'?aliStoreId(sourceUrl)??undefined:undefined,
         catalog:source,discovered:added});
-      const tasks=addAliTasks(s,products,sellers,kind,tabId??null);
-      await write({...s,products:combined,sellers:mergeAliSellers(s.sellers,sellers),tasks});
       await refreshBadge(tabId).catch(()=>{});
     }
     return true;
@@ -114,7 +114,12 @@ export function installAliRecording(refreshBadge:(tabId?:number)=>Promise<void>)
         const data=await withWork({site:'AliExpress',tabId,kind,item:aliProductId(url)??aliStoreId(url)??''},
           ()=>readAliTab(tabId,s.includeListing,s.id));
         const current=await browser.tabs.get(tabId).catch(()=>undefined);
-        if(data&&aliPageKey(current?.url)===key)await put(s.id,data,current!.url!,tabId);
+        if(aliPageKey(current?.url)===key){
+          if(data)await put(s.id,data,current!.url!,tabId);
+          const source=aliListingSource(url);
+          if(source&&s.includeListing&&!data?.products.length)
+            void logDiagnostic({site:'AliExpress',stage:'discover',code:'DETAILS_MISSING',tabId,catalog:source,discovered:0});
+        }
       }catch{/* Page closed, blocked, or permission missing. Manual refresh remains available. */}
     })();
     jobs.set(jobKey,job);

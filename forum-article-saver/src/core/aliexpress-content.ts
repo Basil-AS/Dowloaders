@@ -111,7 +111,7 @@ export function createAliWatcher(){
       let timer:ReturnType<typeof setTimeout>|undefined;
       let last=0;
       let heartbeat:ReturnType<typeof setInterval>|undefined;
-      const key=aliPageKey(location.href);
+      let key=aliPageKey(location.href);
       const fingerprint=(c:AliCapture|null)=>JSON.stringify(c&&{
         ...c,products:c.products.map(p=>({...p,capturedAt:'',promoRemainingText:null})),
         sellers:c.sellers.map(s=>({...s,capturedAt:''})),
@@ -123,7 +123,11 @@ export function createAliWatcher(){
       };
       const update=async()=>{
         if(stopped||sending)return;
-        if(!key||aliPageKey(location.href)!==key){stop();return;}
+        const currentKey=aliPageKey(location.href);
+        if(!currentKey){stop();return;}
+        // Same-document category/filter/page navigation must not permanently
+        // detach the observer, even before a tabs.onUpdated event arrives.
+        if(currentKey!==key){key=currentKey;previous='';}
         // A popup or another tab may hide the listing. Already-loaded cards remain discoverable.
         last=Date.now();
         const c=captureAli(document,new URL(location.href),includeListing);
@@ -132,7 +136,8 @@ export function createAliWatcher(){
         sending=true;
         try{
           const accepted=await browser.runtime.sendMessage({type:'fas/ali-observed',sessionId,capture:c});
-          if(accepted===true)previous=next;else stop();
+          if(accepted===true)previous=next;
+          else if(aliPageKey(location.href)===c.pageKey)stop();
         }catch{stop();}finally{sending=false;if(!stopped)schedule();}
       };
       const observer=new MutationObserver(schedule);

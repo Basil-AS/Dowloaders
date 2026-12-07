@@ -1,3 +1,4 @@
+import { aliPageKey } from '../core/aliexpress';
 import { copyAliPage, createAliWatcher, fetchAliDocument, readAliPage, readRenderedAliPage, revealAliDetails } from '../core/aliexpress-content';
 import { pageCache } from '../core/page-cache-client';
 import { createOzonListingWatcher, fetchOzonListingProduct } from '../core/ozon-listing-content';
@@ -103,7 +104,12 @@ export default defineContentScript({
         return;
       }
       if (msg.type === 'fas/ali-read') {
-        void readAliPage(msg.includeListing,msg.loadStore).then(c=>{if(msg.watchId)aliWatcher.watch(msg.watchId,msg.includeListing,c);sendResponse(c);},()=>sendResponse(null));
+        const key=aliPageKey(location.href);
+        void readAliPage(msg.includeListing,msg.loadStore).then(c=>{
+          // A slow read for a previous SPA route must not replace the new watch.
+          if(msg.watchId&&key&&aliPageKey(location.href)===key)aliWatcher.watch(msg.watchId,msg.includeListing,c);
+          sendResponse(c);
+        },()=>sendResponse(null));
         return true;
       }
       if(msg.type==='fas/ali-copy'){void copyAliPage(msg.format).then(sendResponse);return true;}

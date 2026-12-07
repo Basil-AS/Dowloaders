@@ -95,10 +95,8 @@ function pageMatches(doc: Document, url: URL, kind: AliKind): boolean {
   if(kind==='store')return aliStoreId(u)===aliStoreId(url);
   if(aliListingSource(url)==='category'){
     if(aliListingSource(u)!=='category'||u.pathname.split('/')[2]!==url.pathname.split('/')[2])return false;
-    // A category canonical may omit query filters, but two distinct SEO filter
-    // paths indicate a stale or wrong document.
-    if(u.pathname.includes('/f/')&&url.pathname.includes('/f/'))
-      return u.pathname.replace(/\/$/,'')===url.pathname.replace(/\/$/,'');
+    // SEO canonical and localized filter paths may differ legitimately.
+    // The catalog identity is its category ID, not its spelling or filter alias.
   }
   return true;
 }
@@ -169,6 +167,8 @@ function getSeller(doc:Document,url:URL,now:string,kind:AliKind):AliSeller|null{
   const link=one(doc,'HazeProductDescription_HazeProductDescription__storeNameLink')?.getAttribute('href');
   const id=kind==='store'?aliStoreId(url):aliStoreId(resolve(context.url??link,url)??undefined);
   if(!id)return null;
+  const shopUrlId=aliStoreId(resolve(shop.shopUrl,url)??undefined);
+  if(kind==='store'&&shopUrlId&&shopUrlId!==id)return null;
   const domRoot=one(doc,kind==='store'?'ShopInfo_ShopInfo__root':'RedStoreInfo_Header__wrapper');
   const title=short(shop.name??context.name,160)??short(domRoot&&t(domRoot,kind==='store'?'ShopInfo_ShopInfo__title':'RedStoreInfo_Header__title'),160)
     ??short(txt(one(doc,'HazeProductDescription_HazeProductDescription__storeNameLink')),160);

@@ -177,7 +177,8 @@ describe('AliExpress store and SEO category catalogs (December 2026 public DOM s
     expect(c.products.map(p=>p.id)).toEqual(ids);
     expect(c.products[0]).toMatchObject({source:'listing',skuId:sku,title:'Sample smartphone '+ids[0],price:51517,couponPrice:51432,rating:4.7,ordersCount:1602,storeId:null});
     expect(captureAli(doc,new URL(category),false)?.products).toEqual([]);
-    expect(captureAli(doc,new URL(category.replace('nubia-z80-ultra','different-model')),true)).toBeNull();
+    expect(captureAli(doc,new URL(category.replace('/327/','/328/')),true)).toBeNull();
+    expect(captureAli(doc,new URL('https://aliexpress.ru/category/327/mobile-phones/f/%D0%9D%D1%83%D0%B1%D0%B8%D1%8F'),true)?.products.length).toBe(6);
     doc.head.innerHTML='<link rel="canonical" href="https://aliexpress.ru/category/327/mobile-phones">';
     expect(captureAli(doc,new URL(category),true)?.products.length).toBe(6);
     doc.body.innerHTML=el('SnowSearchProductFeed_List__grid',card(ids[0]!));
