@@ -2,6 +2,8 @@ import { browser } from 'wxt/browser';
 import { ozonSku, type OzonProduct } from './ozon';
 import { ozonListingType, safeOzonListingUrl, type OzonListingCandidate, type OzonListingType } from './ozon-listing';
 import { upsertOzonProduct } from './ozon-session-model';
+import { DEFAULT_SETTINGS, loadSettings } from './settings';
+import type { OzonOptions } from './types';
 export { upsertOzonProduct } from './ozon-session-model';
 import { fetchOzonListingTab, readOzonTab, stopOzonListingTab, watchOzonListingTab } from './pipeline';
 
@@ -27,10 +29,8 @@ type ListingJob = {
   listingType: OzonListingType; listingUrl: string; position: number;
 };
 
-/** Bounded queue and conservative pacing; no artificial per-recording request cap. */
-const MAX_PENDING = 48;
-const MAX_BATCH = 24;
-const REQUEST_INTERVAL_MS = 1800;
+/** Settings live in sync storage; imported values are clamped by sanitizeSettings. */
+const ozonOptions = async (): Promise<OzonOptions> => (await loadSettings().catch(() => DEFAULT_SETTINGS)).ozon;
 
 export function installOzonRecording(refreshBadge: (tabId?: number) => Promise<void>) {
   let writeQueue: Promise<unknown> = Promise.resolve();
@@ -106,7 +106,7 @@ export function installOzonRecording(refreshBadge: (tabId?: number) => Promise<v
         if (!allowed) continue;
         const wait = nextRequestAt - Date.now();
         if (wait > 0) await new Promise(resolve => setTimeout(resolve, wait));
-        nextRequestAt = Date.now() + REQUEST_INTERVAL_MS;
+        nextRequestAt = Date.now() + (await ozonOptions()).requestIntervalMs;
         try {
           const res = await fetchOzonListingTab(job.tabId, job.url);
           if (!res?.product || res.product.sku !== job.sku) throw new Error(res?.error ?? 'Ozon detail was not available');
@@ -125,7 +125,7 @@ export function installOzonRecording(refreshBadge: (tabId?: number) => Promise<v
           const msg = String((e as Error).message ?? e).slice(0, 180);
           const rateLimited = /\b(?:HTTP\s*)?(?:403|429)\b/.test(msg);
           consecutiveFailures++;
-          const halted = rateLimited || consecutiveFailures >= 3;
+          const halted = rateLimited || consecutiveFailures >= (await ozonOptions()).failureLimit;
           await serialize(async () => {
             const latest = await getOzonSession();
             if (!latest?.active || latest.id !== job.sessionId) return;
@@ -133,7 +133,7 @@ export function installOzonRecording(refreshBadge: (tabId?: number) => Promise<v
               ...latest,
               listingEnabled: halted ? false : latest.listingEnabled,
               lastError: halted
-                ? (rateLimited ? 'Ozon ограничил запросы: сбор выдачи приостановлен' : 'Три ошибки подряд: сбор выдачи приостановлен')
+                ? (rateLimited ? 'Ozon ограничил запросы: сбор выдачи приостановлен' : 'Повторные ошибки (' + consecutiveFailures + '): сбор выдачи приостановлен')
                 : latest.lastError,
               listingStats: {
                 ...latest.listingStats,
@@ -253,11 +253,12 @@ export function installOzonRecording(refreshBadge: (tabId?: number) => Promise<v
         if (!s?.active || !s.listingEnabled || s.id !== m.sessionId) return { ok: false };
         const tab = await browser.tabs.get(tabId).catch(() => undefined);
         if (!tab?.url || safeOzonListingUrl(tab.url) !== source) return { ok: false };
+        const options = await ozonOptions();
         const queued = new Set(pendingListings.map(x => x.sessionId + ':' + x.sku));
         const recorded = new Set(s.products.map(p => p.sku));
         const acceptedSkus: string[] = [];
-        for (const c of m.candidates!.slice(0, MAX_BATCH)) {
-          if (pendingListings.length >= MAX_PENDING) break;
+        for (const c of m.candidates!.slice(0, options.batchSize)) {
+          if (pendingListings.length >= options.queueLimit) break;
           if (!c || !Number.isSafeInteger(c.position) || c.position < 1 || c.position > 10000) continue;
           if (typeof c.sku !== 'string' || typeof c.url !== 'string' || ozonSku(c.url) !== c.sku || new URL(c.url).origin !== new URL(source).origin) continue;
           const key = s.id + ':' + c.sku;
