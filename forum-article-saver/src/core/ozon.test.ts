@@ -79,6 +79,29 @@ describe('Ozon product extraction', () => {
     expect(JSON.stringify(exported)).not.toContain('улица Частная');
     expect(JSON.stringify(exported)).not.toContain('квартира');
   });
+  it('reads shop name, age, reputation, purchase counts and reviews from visible HTML when seller state is absent', () => {
+    const {doc,url}=fixture();
+    doc.querySelector('[id^="state-webCurrentSeller-"]')?.remove();
+    const seller=doc.createElement('div');
+    seller.setAttribute('data-widget', 'webCurrentSeller');
+    seller.innerHTML = '<a href="/seller/example-123/">Sample Shop</a> Premium магазин ' +
+      'Заказов 337 K Работает с Ozon 1 год Средняя оценка товаров 4,9 из 5 Количество отзывов 138 K';
+    doc.body.append(seller);
+    const stats=doc.createElement('div');
+    stats.setAttribute('data-widget','webProductStats');
+    stats.textContent='Купили 1,3 тыс. Вопросов 12';
+    doc.body.append(stats);
+    const p=parseOzonProduct(doc,url)!;
+    expect(p.seller?.name).toBe('Sample Shop');
+    expect(p.seller?.url).toBe('https://www.ozon.ru/seller/example-123/');
+    expect(p.seller?.premium).toBe(true);
+    expect(p.seller?.ordersCount).toBe(337000);
+    expect(p.seller?.reviewCount).toBe(138000);
+    expect(p.seller?.tenure).toBe('1 год');
+    expect(p.seller?.productAverageRating).toBe(4.9);
+    expect(p.purchasesCount).toBe(1300);
+    expect(p.questionsCount).toBe(12);
+  });
   it('deduplicates sellers across products while preserving distinct product ratings', () => {
     const a=fixture(examples[0]), b=fixture(examples[0]);
     const one=parseOzonProduct(a.doc,a.url)!;
