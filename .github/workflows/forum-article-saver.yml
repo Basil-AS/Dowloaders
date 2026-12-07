@@ -90,5 +90,5 @@ jobs:
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
             --title "Forum & Article Saver ${VERSION}" \
-            --notes "3.13.4: Remove fixed Ozon listing request cap while preserving per-request pacing, queue bounds and error pauses. Chrome and Firefox builds; store approval may be pending." \
+            --notes "3.13.4: Configurable Ozon queue and pacing; richer seller, product and delivery fields; normalized seller references in JSON v2; remove the fixed request cap. Chrome and Firefox builds; store approval may be pending." \
             --latest
