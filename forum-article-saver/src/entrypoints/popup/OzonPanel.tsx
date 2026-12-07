@@ -181,12 +181,11 @@ export function OzonPanel({ tabId, lang, format, onFormat }: Props) {
         : session.listingStats?.phase === 'collecting' ? l('● Собираем товары', '● Collecting products')
         : session.listingStats?.phase === 'scanning' && session.listingStats?.foundResults === false ? l('Выдача не найдена в разметке страницы', 'Listing widget not found on page')
         : session.listingStats?.phase === 'scanning' ? l('◌ Ищем товары на странице', '◌ Scanning current listing')
-        : session.listingStats?.phase === 'limit' ? l('Лимит запросов исчерпан', 'Request limit reached')
         : l('● Ожидаем новые товары при прокрутке', '● Waiting for new products on scroll')}</strong></p>
       <p class="muted small num">{l('Сохранено', 'Saved')}: <strong>{session.products.length}</strong>
         {' · '}{l('Обнаружено', 'Discovered')}: {session.listingStats?.discovered ?? 0}
         {' · '}{l('В очереди', 'Queued')}: {session.listingStats?.queued ?? 0}</p>
-      <p class="muted small num">{l('Запросы', 'Requests')}: {session.listingStats?.attempted ?? 0}/120
+      <p class="muted small num">{l('Запросы', 'Requests')}: {session.listingStats?.attempted ?? 0}
         {' · '}{l('Ошибки', 'Errors')}: {session.listingStats?.failed ?? 0}</p>
       {!!listingPage && !!session.listingEnabled && <div class="actions">
         <button class="btn" type="button" disabled={busy} onClick={() => void run('fas/ozon-listing-rescan')}>
