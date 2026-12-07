@@ -46,3 +46,14 @@ it('preserves the legacy 11-hour default, validates presets and supports inherit
   expect(nextWatchCheck(1000,30)).toBe(1801000);
   expect(nextWatchCheck(1000,0)).toBe(0);
 });
+
+it('tracks WB article, separates wallet and duty, never compares different WB variants or sources',()=>{
+  const url='https://www.wildberries.ru/catalog/2066921922/detail.aspx';
+  expect(watchTarget(url+'?tracking=private')).toMatchObject({id:'wb:2066921922',market:'Wildberries',url});
+  const p={market:'Wildberries',id:'2066921922',url,title:'Fixture',price:49969,walletPrice:48969,originalPrice:85741,currency:'RUB',customsPayment:5486,customsApproximate:true,variantId:'1234',selectedOption:'512 ГБ',characteristics:[{name:'Вес с упаковкой, г',values:['750']}],promotions:[]} as import('./wildberries').WbProduct;
+  const point=pricePoint(p,1,'browser');
+  expect(point).toMatchObject({price:49969,wallet:48969,dutyRub:5486,customs:{scope:'international',weight:{kg:.75,kind:'gross'}},source:'browser',variantId:'1234'});
+  expect(fell(point,{...point,price:49000})).toBe(true);
+  expect(fell(point,{...point,price:49000,variantId:'5678'})).toBe(false);
+  expect(fell(point,{...point,price:49000,source:'page'})).toBe(false);
+});
