@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { browser } from 'wxt/browser';
 import { ALI_ORIGINS, formatAli, type AliCapture, type AliFormat } from '../../core/aliexpress';
-import { getAliSession, type AliSession } from '../../core/aliexpress-session';
+import { getAliSession, summarizeAli, type AliSession } from '../../core/aliexpress-session';
 import { readAliTab, revealAliDetails } from '../../core/pipeline';
 import { saveBlob } from '../../core/run';
 import { copyTextToClipboard } from '../../core/clipboard';
@@ -11,7 +11,7 @@ export function AliPanel({tabId,lang,format,onFormat}:Props){
   const ru=lang==='ru',l=(r:string,e:string)=>ru?r:e;
   const [page,setPage]=useState<AliCapture|null|undefined>(undefined);
   const [session,setSession]=useState<AliSession|null>(null);
-  const [includeListing,setIncludeListing]=useState(false);
+  const [includeListing,setIncludeListing]=useState(true);
   const [busy,setBusy]=useState(false);
   const [status,setStatus]=useState('');
   const [prepared,setPrepared]=useState<string|null>(null);
@@ -32,7 +32,7 @@ export function AliPanel({tabId,lang,format,onFormat}:Props){
     return()=>{alive=false;browser.storage.onChanged.removeListener(changed);};
   },[]);
   const download=(p:{products:AliCapture['products'];sellers:AliCapture['sellers']},name:string)=>{
-    const manual=saveBlob(formatAli(p.products,p.sellers,format),name+'.'+format,format);
+    const manual=saveBlob(formatAli(p.products,p.sellers,format,'active' in p?summarizeAli(p as AliSession):undefined),name+'.'+format,format);
     setStatus(manual?l('Файл готов. Нажмите «Скачать».','File ready. Tap Download.'):l('Экспорт запущен','Export started'));
   };
   const command=async(type:string,extra:Record<string,unknown>={})=>{
@@ -60,7 +60,7 @@ export function AliPanel({tabId,lang,format,onFormat}:Props){
         await revealAliDetails(tabId);
         await new Promise(resolve=>setTimeout(resolve,1200));
       }
-      const c=await read(action==='details');setPage(c);
+      const c=await read(action==='details'&&!session?.active);setPage(c);
       if(!c||(!c.products.length&&!c.sellers.length))throw Error(l('Данные ещё не загружены','No loaded public data'));
       if(action==='copy'){
         const v=formatAli(c.products,c.sellers,format);
@@ -77,6 +77,7 @@ export function AliPanel({tabId,lang,format,onFormat}:Props){
   };
   const p=page?.kind==='product'?page.products[0]:undefined;
   const store=page?.sellers[0];
+  const progress=session?summarizeAli(session):null;
   return <section class="controls" aria-label="AliExpress">
     {page===undefined?<p class="muted small">{l('Проверка страницы…','Detecting page…')}</p>:page===null?<p class="muted small">{l('Откройте товар, магазин или поиск AliExpress.ru','Open an AliExpress.ru product, store or search')}</p>:null}
     {p&&<div class="ozon-summary">
@@ -100,19 +101,29 @@ export function AliPanel({tabId,lang,format,onFormat}:Props){
       <p class="muted small">{l('Подписчики','Followers')}: {num(store.subscribers)} · {l('Товаров','Products')}: {num(store.productCount)} · {l('Отправка, дней','Dispatch, days')}: {num(store.averageShippingDays)}</p>
       <button class="link" type="button" onClick={()=>void browser.tabs.create({url:store.url})}>{l('Открыть магазин','Open store')}</button>
     </details>}
-    {page&&page.kind!=='product'&&<p class="muted small">{l('В выдаче загружено','Loaded listing items')}: {page.products.length}. {l('Открывайте карточки для полного сбора.','Open products for full details.')}</p>}
-    {page&&(page.products.length>0||page.sellers.length>0)&&<div class="actions">
+    {page&&page.kind!=='product'&&<p class="muted small">{l('В выдаче загружено','Loaded listing items')}: {page.products.length}. {l('Нажмите «Начать запись»: карточки и магазины будут собраны автоматически.','Start recording to automatically collect full product and store details.')}</p>}
+    {p&&<div class="actions">
       <button class="btn primary" disabled={busy} onClick={()=>void current('copy')}>{l('Копировать','Copy')}</button>
       <button class="btn" disabled={busy} onClick={()=>void current('download')}>{l('Скачать','Download')}</button>
     </div>}
     <button class="btn" disabled={busy} onClick={()=>void current(p?'details':'refresh')}>{p?l('Подгрузить подробности','Load details'):l('Обновить данные','Refresh data')}</button>
-    <div class="row"><label for="ali-listing">{l('Собирать из выдачи','Collect listing items')}</label>
+    <div class="row"><label for="ali-listing">{l('Собирать карточки из выдачи','Collect full listing details')}</label>
       <span class="switch"><input id="ali-listing" type="checkbox" role="switch" checked={includeListing} disabled={busy} onChange={e=>{
         const enabled=e.currentTarget.checked;setIncludeListing(enabled);if(session?.active)void command('fas/ali-listing-mode',{includeListing:enabled});
       }}/><i/></span></div>
     <div class="row"><label for="ali-format">{l('Формат','Format')}</label><select class="field" id="ali-format" value={format} onChange={e=>onFormat(e.currentTarget.value==='json'?'json':'md')}><option value="md">Markdown</option><option value="json">JSON</option></select></div>
+    {session?.active&&progress&&<div class="ozon-meta">
+      <p class="muted small num">{l('Карточки прочитаны','Product pages read')}: <strong>{progress.productsRead}/{progress.discovered}</strong> · {l('Магазины прочитаны','Stores read')}: {progress.storesRead}</p>
+      <progress style={{width:'100%'}} value={progress.productsRead} max={Math.max(1,progress.discovered)} />
+      <p class="muted small num">{l('Ожидают','Pending')}: {progress.pending} · {l('Ошибки','Failed')}: {progress.failed} · {session.paused?l('Пауза','Paused'):progress.phase==='collecting'?l('Сбор','Collecting'):progress.pending?l('Ожидание','Waiting'):l('Готово','Ready')}</p>
+      {progress.lastError&&<p class="muted small" role="status">{progress.lastError}</p>}
+      <div class="actions">
+        {session.paused||progress.failed>0&&!progress.pending?<button class="btn" disabled={busy} onClick={()=>void command('fas/ali-resume')}>{l('Продолжить / повторить','Resume / retry')}</button>:progress.pending>0?<button class="btn" disabled={busy} onClick={()=>void command('fas/ali-pause')}>{l('Пауза','Pause')}</button>:null}
+        <button class="link" onClick={()=>void browser.runtime.openOptionsPage()}>{l('Настройки сбора','Collection settings')}</button>
+      </div>
+    </div>}
     {session?.active?<><p class="muted small num">{l('Запись активна','Recording')} · {l('Товары','Products')}: <strong>{session.products.length}</strong> · {l('Магазины','Stores')}: {session.sellers.length}</p>
-      <div class="actions"><button class="btn primary" disabled={busy} onClick={()=>void command('fas/ali-stop')}>{l('Стоп и скачать','Stop & download')}</button><button class="btn" disabled={busy} onClick={()=>void current('refresh')}>{l('Обновить','Refresh')}</button></div>
+      <div class="actions"><button class="btn primary" disabled={busy} onClick={()=>{if(progress&&(progress.pending||progress.failed)&&!window.confirm(l('Не все карточки или магазины обработаны. Остановить и скачать неполный результат?','Some products or stores are unfinished. Stop and export partial results?')))return;void command('fas/ali-stop');}}>{l('Стоп и скачать','Stop & download')}</button><button class="btn" disabled={busy} onClick={()=>void current('refresh')}>{l('Обновить','Refresh')}</button></div>
     </>:<button class="btn primary" disabled={busy} onClick={()=>void start()}>{l('Начать запись','Start recording')}</button>}
     {session&&(session.products.length>0||session.sellers.length>0)&&<button class="btn" disabled={busy} onClick={()=>download(session,'aliexpress-'+session.startedAt.slice(0,10))}>{l('Скачать собранное','Export collected')}</button>}
     {session&&!session.active&&(session.products.length>0||session.sellers.length>0)&&<button class="link" disabled={busy} onClick={()=>{if(window.confirm(l('Очистить запись?','Clear recording?')))void command('fas/ali-clear');}}>{l('Очистить запись','Clear recording')}</button>}

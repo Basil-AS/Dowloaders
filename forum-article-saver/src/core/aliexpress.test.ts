@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Window } from 'happy-dom';
-import { aliKind, captureAli, formatAli, mergeAliProducts, mergeAliSellers, parseAliProduct } from './aliexpress';
+import { aliKind, aliProductId, captureAli, formatAli, mergeAliProducts, mergeAliSellers, parseAliProduct } from './aliexpress';
 
 const productId='5550000000001', sku='5550000000002', storeId='5550000003';
 const url=new URL('https://aliexpress.ru/item/'+productId+'.html?sku_id='+sku+'&spm=PRIVATE_TOKEN');
@@ -91,6 +91,35 @@ describe('AliExpress.ru saved-page widget shapes',()=>{
     expect(merged.find(p=>p.skuId===sku)?.description).toContain('Text of the product.');
     expect(merged.find(p=>p.skuId==='5550000000099')?.source).toBe('listing');
     expect(JSON.stringify(list)).not.toContain('PRIVATE_TOKEN');
+  });
+  it('discovers all eighteen loaded main-grid cards without relying on title attributes; keeps decimal sale prices',()=>{
+    const doc=new Window().document as unknown as Document;
+    const link=(i:number,body:string)=>'<a href="/item/'+([7,10].includes(i)?'1_':'')+(5550000000100+i)+'.html?sku_id='+sku+'">'+body+'</a>';
+    const cards=Array.from({length:18},(_,i)=>link(i,i===1?'<s>6 229 ₽</s><span>-25%</span><strong>4 672 ₽</strong><h3>Sample display replacement</h3>':
+      i===7?'<div data-type="text">6 744,19 ₽</div><div style="text-decoration: line-through" data-type="text">13 488,39 ₽</div><div>-50%</div><h2>Sample metal case</h2>':
+      i===10?'<div>86 321,67 ₽</div><div>129 999 ₽</div><div>-34%</div><h2>Sample 1 TB phone</h2><div title="до 10 дней, от 479 ₽">до 10 дней, от 479 ₽</div>':
+      i===12?'<img alt="">':
+      '<span>51 432 ₽</span><span>с купоном</span><div>51 517 ₽</div><h2>Sample phone '+i+'</h2>')).join('');
+    doc.body.innerHTML=el('SnowSearchProductFeed_List__grid',cards+link(0,'<img alt="Duplicate">'))+'<aside>'+link(80,'<h2>Recommendation</h2>')+'</aside>';
+    const c=captureAli(doc,new URL('https://aliexpress.ru/wholesale?SearchText=sample&page=1&searchInfo=PRIVATE_TOKEN'),true)!;
+    expect(c.products).toHaveLength(18);
+    expect(c.products[1]).toMatchObject({price:4672,originalPrice:6229,discountPercent:25});
+    expect(c.products[7]).toMatchObject({id:'1_5550000000107',price:6744.19,originalPrice:13488.39,discountPercent:50});
+    expect(c.products[10]).toMatchObject({id:'1_5550000000110',price:86321.67,originalPrice:129999,discountPercent:34,deliveries:[{price:null,priceText:'от 479 ₽'}]});
+    expect(aliProductId(c.products[7]!.url)).toBe('1_5550000000107');
+    expect(c.products[0]).toMatchObject({price:51517,couponPrice:51432});
+    expect(c.products[12]?.title).toContain('5550000000112');
+    expect(c.pageKey).toContain('SearchText=sample');
+    expect(c.pageKey).toContain('page=1');
+    expect(JSON.stringify(c)).not.toContain('PRIVATE_TOKEN');
+    expect(captureAli(doc,new URL('https://aliexpress.ru/wholesale?SearchText=sample&page=2'),true)?.pageKey).not.toBe(c.pageKey);
+  });
+  it('reads namespaced product URLs without dropping the prefix or confusing widget IDs',()=>{
+    const prefixed=new URL('https://aliexpress.ru/item/1_'+productId+'.html?sku_id='+sku);
+    expect(aliKind(prefixed)).toBe('product');
+    const doc=product();
+    expect(parseAliProduct(doc,prefixed)).toMatchObject({id:'1_'+productId,skuId:sku,url:prefixed.href,price:51517});
+    expect(parseAliProduct(doc,new URL('https://aliexpress.ru/item/1_5550000000099.html'))).toBeNull();
   });
   it('rejects off-domain and stale product identity, missing customs/coupons remain unknown',()=>{
     expect(aliKind('https://aliexpress.ru.evil.invalid/item/5550000000001.html')).toBeNull();

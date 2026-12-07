@@ -155,13 +155,13 @@ export interface SiteAdapter {
   extract(ctx: Ctx, o: ExtractOptions, progress: ProgressFn): Promise<ParsedDoc>;
 }
 
-/** Conservative per-request Ozon listing settings; changes apply without a browser restart. */
+/** Shared conservative marketplace listing settings (legacy storage key: ozon); changes apply without a browser restart. */
 export interface OzonOptions {
   /** Maximum waiting product-detail requests (not a per-session quota). */
   queueLimit: number;
   /** Number of candidates admitted from one listing scan message. */
   batchSize: number;
-  /** Minimum interval between individual Ozon listing GET requests. */
+  /** Minimum interval between marketplace listing GET requests. */
   requestIntervalMs: number;
   /** Pause listing capture after this many consecutive extraction/network errors. */
   failureLimit: number;

@@ -10,6 +10,7 @@ export type Msg =
   | { type: 'fas/ali-read'; includeListing: boolean; watchId?: string; loadStore?:boolean }
   | { type: 'fas/ali-copy'; format: OzonFormat }
   | { type: 'fas/ali-details' }
+  | { type: 'fas/ali-fetch'; url:string }
   | { type: 'fas/ozon-read'; watchId?: string }
   | { type: 'fas/ozon-seller-read' }
   | { type: 'fas/ozon-copy'; format: OzonFormat }
