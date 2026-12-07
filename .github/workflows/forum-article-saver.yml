@@ -90,5 +90,5 @@ jobs:
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
             --title "Forum & Article Saver ${VERSION}" \
-            --notes "3.14.0: AliExpress.ru product, listing and store export with coupon/duty/delivery, detailed merchant reputation, independent recording and shared toolbar badge. Chrome and Firefox builds; store approval may be pending." \
+            --notes "3.14.1: AliExpress full listing enrichment with sequential product/store requests, shared marketplace settings, durable progress and corrected listing prices. Chrome and Firefox builds; store approval may be pending." \
             --latest
