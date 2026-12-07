@@ -9,6 +9,7 @@ export interface OzonSeller {
   orders: string | null;
   tenure: string | null;
   premium?: boolean | null;
+  premiumDescription?: string | null;
   ordersCount?: number | null;
   reviewCount?: number | null;
   reviewCountText?: string | null;
@@ -275,6 +276,7 @@ export function parseOzonProduct(doc: Document, url: URL, now = new Date()): Ozo
       orders: sellerDetails.orders ?? text(factors.find(f => /^(заказы|заказов|orders)$/i.test(text(f.title) ?? ''))?.badge),
       tenure: sellerDetails.tenure ?? (tenureCandidate && tenurePattern.test(tenureCandidate) ? tenureCandidate : tenureText && tenurePattern.test(tenureText) ? tenureText : null),
       premium: sellerDetails.premium ?? null,
+      premiumDescription: sellerDetails.premiumDescription ?? null,
       ordersCount: sellerDetails.ordersCount ?? null,
       reviewCount: sellerDetails.reviewCount ?? null,
       reviewCountText: sellerDetails.reviewCountText ?? null,
@@ -377,6 +379,7 @@ export function formatOzonProducts(products: OzonProduct[], format: OzonFormat):
     '- ID продавца: ' + esc(id),
     '- URL: ' + esc(s.url ?? '—'),
     '- Premium: ' + (s.premium === null || s.premium === undefined ? '—' : s.premium ? 'да' : 'нет'),
+    '- Статус магазина: ' + esc(s.premiumDescription ?? '—'),
     '- Рейтинг продавца: ' + value(s.rating),
     '- Заказов: ' + esc(s.orders ?? '—'),
     '- Заказов (число): ' + value(s.ordersCount),
