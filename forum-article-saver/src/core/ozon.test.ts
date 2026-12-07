@@ -39,6 +39,64 @@ describe('Ozon product extraction', () => {
     expect(p.characteristics).toHaveLength(row[7]);
     expect(p.url).not.toContain('?');
   });
+  it('extracts public premium merchant metrics and delivery from HTML without account data', () => {
+    const { doc, url, state } = fixture();
+    state('webCurrentSeller', {
+      sellerCell: { centerBlock: { title: { text: 'Example Shop' } } },
+      rating: { title: { text: '4,8' } },
+      trustFactors: [
+        {title: {text:'Заказов'}, badge: {text:'337 K'}},
+        {title: {text:'Работает с Ozon'}, badge: {text:'1 год'}},
+        {title: {text:'Средняя оценка товаров'}, badge: {text:'4,9 из 5'}},
+        {title: {text:'Количество отзывов'}, badge: {text:'138 K'}},
+      ],
+    });
+    const sellerInfo = doc.createElement('section');
+    sellerInfo.setAttribute('data-widget','webCurrentSeller');
+    sellerInfo.textContent = 'Premium магазин';
+    doc.body.append(sellerInfo);
+    const delivery = doc.createElement('div');
+    delivery.setAttribute('data-widget','webDelivery');
+    delivery.textContent = 'Пункты выдачи Ozon С 10 декабря Входит в заказ | Адрес: улица Частная 22, квартира 5';
+    doc.body.append(delivery);
+    const p = parseOzonProduct(doc,url)!;
+    expect(p.seller).toMatchObject({
+      name:'Example Shop', premium:true, orders:'337 K', ordersCount:337000, tenure:'1 год',
+      reviewCount:138000, productAverageRating:4.9,
+    });
+    expect(p.deliveries).toMatchObject([{
+      method:'Пункты выдачи Ozon', etaText:'С 10 декабря', costText:'Входит в заказ',
+      cost:null, includedInOrder:true, locationDependent:true,
+    }]);
+    const exported = JSON.parse(formatOzonProducts([p],'json'));
+    expect(exported.schemaVersion).toBe(2);
+    expect(exported.sellers).toHaveLength(1);
+    expect(exported.sellers[0].ordersCount).toBe(337000);
+    expect(exported.products[0].seller).toBeUndefined();
+    expect(exported.products[0].sellerId).toBe(exported.sellers[0].id);
+    expect(JSON.stringify(exported)).not.toContain('улица Частная');
+    expect(JSON.stringify(exported)).not.toContain('квартира');
+  });
+  it('deduplicates sellers across products while preserving distinct product ratings', () => {
+    const a=fixture(examples[0]), b=fixture(examples[0]);
+    const one=parseOzonProduct(a.doc,a.url)!;
+    const two={...parseOzonProduct(b.doc,b.url)!, sku:'another',title:'Second',url:'https://www.ozon.ru/product/second-123/'};
+    const json=JSON.parse(formatOzonProducts([one,two],'json'));
+    expect(json.sellers).toHaveLength(1);
+    expect(json.products[0].sellerId).toBe(json.products[1].sellerId);
+    expect(json.products[0].seller).toBeUndefined();
+    expect(json.products[1].seller).toBeUndefined();
+    expect(formatOzonProducts([one,two],'md')).toContain('## Продавцы (1)');
+  });
+  it('does not infer international shipping unless explicitly marked in shipping widget', () => {
+    const {doc,url}=fixture();
+    const d=doc.createElement('div'); d.setAttribute('data-widget','webDelivery');
+    d.textContent='Ozon Global Доставка курьером С 15 декабря Бесплатно';
+    doc.body.append(d);
+    const p=parseOzonProduct(doc,url)!;
+    expect(p.globalDelivery).toBe(true);
+    expect(p.deliveries?.[0]).toMatchObject({global:true,free:true,method:'Доставка курьером'});
+  });
   it('rejects non-product pages, lookalike domains and stale SPA state', () => {
     const {doc,url} = fixture();
     for (const u of ['https://www.ozon.ru/search/?text=x','https://www.ozon.ru/product/item-123/reviews/','https://ozon.ru.evil.test/product/123/','https://www.ozon.ru/product/123/']) expect(parseOzonProduct(doc,new URL(u))).toBeNull();
