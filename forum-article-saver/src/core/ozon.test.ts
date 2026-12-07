@@ -41,6 +41,8 @@ describe('Ozon product extraction', () => {
   });
   it('extracts public premium merchant metrics and delivery from HTML without account data', () => {
     const { doc, url, state } = fixture();
+    // Replace the initial seller state instead of constructing invalid duplicate IDs.
+    doc.querySelector('[id^="state-webCurrentSeller-"]')?.remove();
     state('webCurrentSeller', {
       sellerCell: { centerBlock: { title: { text: 'Example Shop' } } },
       rating: { title: { text: '4,8' } },
