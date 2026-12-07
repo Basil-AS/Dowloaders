@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Window } from 'happy-dom';
-import { extractDelivery, metricCount, parseOzonSellerPage } from './ozon-details';
+import { extractDelivery, extractOzonVerifiedBrands, metricCount, parseOzonSellerPage } from './ozon-details';
 import { formatOzonProducts, type OzonProduct } from './ozon';
 
 function doc(): Document {
@@ -46,6 +46,44 @@ describe('Ozon store profiles from public merchant HTML',()=>{
     });
     expect(shop?.premiumDescription).toContain('прошёл специальную проверку');
     expect(JSON.stringify(shop)).not.toContain('PRIVATE_TOKEN');
+  });
+  it('reads only the verified-brands cellList immediately following the named heading',()=>{
+    const {page,url}=shopFixture();
+    const header=page.createElement('div');
+    header.setAttribute('data-widget','textWidget');
+    header.textContent='Проверенные бренды магазина';
+    const separator=page.createElement('div');
+    separator.setAttribute('data-widget','separator');
+    const brands=page.createElement('div');
+    brands.setAttribute('data-widget','cellList');
+    brands.innerHTML=[
+      '<div><span>Sample Retail</span></div>',
+      '<div><span>Apple</span></div>',
+      '<div><span>Valve</span></div>',
+      '<div><span>HyperX</span></div>',
+      '<div><span>Apple</span></div>',
+      '<div><span>DJI</span></div>',
+    ].join('');
+    const legal=page.createElement('div');
+    legal.setAttribute('data-widget','textBlock');
+    legal.textContent='PRIVATE_ADDRESS_SENTINEL';
+    page.body.append(header,separator,brands,legal);
+    expect(extractOzonVerifiedBrands(page)).toEqual(['Sample Retail','Apple','Valve','HyperX','DJI']);
+    const seller=parseOzonSellerPage(page,url)!;
+    expect(seller.verifiedBrands).toEqual(['Sample Retail','Apple','Valve','HyperX','DJI']);
+    const exported=JSON.parse(formatOzonProducts([],'json',[seller]));
+    expect(exported.sellers[0].verifiedBrands).toEqual(['Sample Retail','Apple','Valve','HyperX','DJI']);
+    expect(JSON.stringify(exported)).not.toContain('PRIVATE_ADDRESS_SENTINEL');
+    expect(formatOzonProducts([],'md',[seller])).toContain('Проверенные бренды магазина:');
+  });
+  it('does not treat unrelated brand grids as a verified store section',()=>{
+    const {page,url}=shopFixture();
+    const carousel=page.createElement('div');
+    carousel.setAttribute('data-widget','cellList');
+    carousel.innerHTML='<span>Unrelated brand</span>';
+    page.body.append(carousel);
+    expect(extractOzonVerifiedBrands(page)).toBeNull();
+    expect(parseOzonSellerPage(page,url)?.verifiedBrands).toBeNull();
   });
   it('rejects non-shop and off-domain pages',()=>{
     const {page}=shopFixture();
