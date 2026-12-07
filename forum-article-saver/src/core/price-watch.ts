@@ -23,6 +23,8 @@ export function pricePoint(p: Product, at = Date.now(), source: 'page'|'public' 
   const ozon = 'cardPrice' in p ? p : null;
   return {
     at, source, price: p.price, currency: p.currency, original: p.originalPrice,
+    dutyRub: ozon?.customsPayment?.amountRub ?? ali?.customsPayment ?? null,
+    dutyApproximate: ozon?.customsPayment?.approximate ?? ali?.customsApproximate ?? null,
     card: ozon?.cardPrice ?? null, coupon: ali?.couponPrice ?? null,
     discount: ali?.discountPercent ?? (p.price != null && p.originalPrice && p.originalPrice > p.price
       ? Math.round(100 * (1 - p.price / p.originalPrice)) : null),
