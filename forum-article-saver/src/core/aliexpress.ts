@@ -1,3 +1,6 @@
+import { DOMParser as TextParser } from 'linkedom/worker';
+import { productPricing,type CustomsRate } from './customs';
+import { pricingText } from './price-total';
 /** AliExpress.ru public marketplace snapshots. No account data or raw site state. */
 export const ALI_ORIGINS = ['https://aliexpress.ru/*', 'https://www.aliexpress.ru/*'];
 export type AliFormat = 'md' | 'json';
@@ -38,7 +41,7 @@ const t = (root: ParentNode, token: string) => txt(one(root,token));
 function safeUrl(input: string | URL | undefined): URL | null {
   try {
     const u=new URL(String(input));
-    return u.protocol==='https:' && ['aliexpress.ru','www.aliexpress.ru'].includes(u.hostname) && !u.username && !u.password ? u : null;
+    return u.protocol==='https:' && ['aliexpress.ru','www.aliexpress.ru'].includes(u.hostname) && !u.username && !u.password && !u.port ? u : null;
   } catch { return null; }
 }
 export const isAliUrl = (u: string | URL | undefined): boolean => !!safeUrl(u);
@@ -208,13 +211,14 @@ function getSeller(doc:Document,url:URL,now:string,kind:AliKind):AliSeller|null{
     productCount:exactCount(ss.productsCount)??exactCount(norm(context.totalGoodsFormatted).match(/^(\d+)\s+(?:goods|товар)/i)?.[1]),
     averageShippingDays:exactCount(ss.averageShippingTimeDays),ratingsDistribution:distribution,capturedAt:now};
 }
-function descriptionText(root:Element|null):string|null{
+function descriptionText(root:Node|null):string|null{
   if(!root)return null;
   // Text only: avoid serializing HTML, scripts, iframe content or tracking URLs.
   const chunks:string[]=[];let total=0;
   const walk=(n:Node,depth=0)=>{
     if(total>=150000||depth>64)return;
     if(n.nodeType===3){const v=n.textContent??'';chunks.push(v);total+=v.length;return;}
+    if(n.nodeType===11){for(const child of n.childNodes)walk(child,depth+1);return;}
     if(n.nodeType!==1)return;
     const e=n as Element;
     if(/^(SCRIPT|STYLE|IFRAME|NOSCRIPT|BUTTON|FORM|INPUT|TEXTAREA|VIDEO|SVG)$/i.test(e.tagName))return;
@@ -311,9 +315,21 @@ export function parseAliProduct(doc:Document,url:URL,now=new Date()):AliProduct|
     const value=short(Array.from(item.children).filter(x=>x!==nameContainer).map(txt).join(' '),2000);
     if(name&&value)specs.set(name,value);
   }
+  // Hydrated widget snapshots can expose text metadata before the section is
+  // mounted. Read only named, bounded fields; DOM values take precedence.
+  if(stateMatchesSku)for(const item of arr(p.characteristics).slice(0,400)){
+    const c=obj(item),name=short(c.name,160),value=short(c.value,2000)??short(arr(c.values).map(v=>norm(v)).filter(Boolean).join('; '),2000);
+    if(name&&value&&!specs.has(name))specs.set(name,value);
+  }
   r.characteristics=[...specs].map(([name,value])=>({name,value}));
   r.brand=r.characteristics.find(s=>/^(?:Название бренда|Бренд)$/i.test(s.name))?.value??null;
   r.description=descriptionText(one(doc,'SnowProductContent_SnowProductContent__content'));
+  if(!r.description&&stateMatchesSku&&typeof p.description==='string'&&p.description.length<=300000&&!/^\s*https?:\/\//i.test(p.description)){
+    // linkedom is a data-only parser: no browsing context, scripts, resource
+    // loads, or insertion of untrusted markup into the actual document.
+    const parsed=new TextParser().parseFromString('<html><body>'+p.description+'</body></html>','text/html');
+    r.description=descriptionText(parsed.body as unknown as Node);
+  }
   r.selectedOptions=all(doc,'SnowSku_SkuPropertyItem__propNameWrap').map(txt).slice(0,40).map(s=>{
     const i=s.indexOf(':');return {name:i>0?s.slice(0,i).trim():'',value:i>0?s.slice(i+1).trim():''};
   }).filter(x=>x.name&&x.value&&x.name.length<=100&&x.value.length<=300);
@@ -437,15 +453,54 @@ export function mergeAliSellers(previous:AliSeller[],incoming:AliSeller[]):AliSe
   }
   return [...map.values()];
 }
-export interface AliCollectionSummary {discovered:number;productsRead:number;storesRead:number;pending:number;failed:number;phase:string;lastError?:string|null}
-export const ALI_READ_CODES=['OK','HTML_SHELL','DETAILS_MISSING','IDENTITY_MISMATCH','SKU_MISMATCH','VERIFICATION','HTTP_ERROR','NOT_HTML','TOO_LARGE','NAVIGATED','REQUEST_FAILED','TAB_UNAVAILABLE','CANCELLED'] as const;
+export interface AliCollectionSummary {discovered:number;productsRead:number;productsComplete?:number;productsPartial?:number;storesRead:number;pending:number;failed:number;phase:string;lastError?:string|null}
+export const ALI_READ_CODES=['OK','PARTIAL','HTML_SHELL','DETAILS_MISSING','IDENTITY_MISMATCH','SKU_MISMATCH','SKU_UNVERIFIED','REDIRECTED','VERIFICATION','HTTP_ERROR','NOT_HTML','TOO_LARGE','NAVIGATED','REQUEST_FAILED','TAB_UNAVAILABLE','CANCELLED'] as const;
 export type AliReadCode=typeof ALI_READ_CODES[number];
 export interface AliReadDiagnostic {
-  code:AliReadCode;status?:number;bytes?:number;context?:boolean;skeleton?:boolean;price?:boolean;description?:boolean;characteristics?:boolean;
+  code:AliReadCode;status?:number;bytes?:number;context?:boolean;skeleton?:boolean;price?:boolean;description?:boolean;characteristics?:boolean;identity?:'url'|'canonical'|'widget'|'sku'|'sku-unverified'|'redirect';
 }
 export interface AliFetchResult {capture?:AliCapture;error?:string;blocked?:boolean;retryAfterMs?:number;diagnostic?:AliReadDiagnostic}
 export function hasAliDetails(p:AliProduct|undefined):boolean {
-  return !!p&&p.source==='product'&&(p.price!=null||!!p.description||p.characteristics.length>0);
+  return !!p&&p.source==='product'&&(p.price!=null||p.couponPrice!=null||!!p.description||p.characteristics.length>0);
+}
+export function completeAliProduct(p:AliProduct|undefined):boolean{
+  return !!p&&p.source==='product'&&(p.price!=null||p.couponPrice!=null)&&!!p.description&&p.characteristics.length>0;
+}
+/** Route validation is directional: an omitted requested SKU may resolve to
+ * a selected SKU, but an explicitly requested different SKU is never accepted.
+ * Trusted www/non-www canonical aliases are allowed; product IDs stay exact. */
+export function aliRequestMismatch(expected:string|URL,actual:string|URL):AliReadCode|null{
+  const a=safeUrl(expected),b=safeUrl(actual),kind=aliKind(a??undefined);
+  if(!a||!b||!kind||kind==='listing'||!aliKind(b))return 'REDIRECTED';
+  if(kind!==aliKind(b)||(kind==='product'?aliProductId(a)!==aliProductId(b):aliStoreId(a)!==aliStoreId(b)))return 'IDENTITY_MISMATCH';
+  if(kind==='product'){
+    const wanted=digits(a.searchParams.get('sku_id')),got=digits(b.searchParams.get('sku_id'));
+    if(wanted&&got&&wanted!==got)return 'SKU_MISMATCH';
+  }
+  return null;
+}
+export function aliRequestFailure(code:AliReadCode):AliFetchResult{
+  return {error:code==='SKU_MISMATCH'?'AliExpress: выбран другой SKU':code==='SKU_UNVERIFIED'?'AliExpress: выбранный SKU не подтверждён':code==='REDIRECTED'?'AliExpress: перенаправление за пределы ожидаемой карточки':'AliExpress: открыт другой товар или магазин',
+    ...(code==='REDIRECTED'?{blocked:true}:{}),
+    diagnostic:{code,identity:code==='SKU_MISMATCH'?'sku':code==='SKU_UNVERIFIED'?'sku-unverified':code==='REDIRECTED'?'redirect':'url'}};
+}
+/** Rebind a verified observation to the queued URL, not the redirect target.
+ * If an explicit SKU disappears from the URL, the actual widget must prove it. */
+export function inspectAliRequest(doc:Document,expected:string|URL,actual:string|URL):AliFetchResult{
+  const mismatch=aliRequestMismatch(expected,actual);
+  if(mismatch)return aliRequestFailure(mismatch);
+  const target=new URL(String(expected)),here=new URL(String(actual));
+  const wanted=digits(target.searchParams.get('sku_id'));
+  const got=digits(here.searchParams.get('sku_id'));
+  let result=inspectAliDocument(doc,here);
+  if(result.blocked)return result;
+  if(aliKind(target)==='product'&&wanted&&!got){
+    const state=digits(widget(doc,'GlowAsyncProductContextWidget').activeSkuId);
+    if(state!==wanted)return aliRequestFailure(state?'SKU_MISMATCH':'SKU_UNVERIFIED');
+    here.searchParams.set('sku_id',wanted);
+    result=inspectAliDocument(doc,here);
+  }
+  return result.capture?{...result,capture:{...result.capture,pageKey:aliPageKey(target)!}}:result;
 }
 /** Inspect only public field presence and identity. Never export raw HTML or widget state. */
 export function inspectAliDocument(doc:Document,url:URL):AliFetchResult{
@@ -455,31 +510,32 @@ export function inspectAliDocument(doc:Document,url:URL):AliFetchResult{
   // explicit server error pages without scraping or replaying verification.
   if(/^(?:HTTP\s*)?(?:429\b|too many requests\b|403\b|forbidden\b)/i.test(title.trim()))
     return {error:'AliExpress: сервер ограничил доступ',blocked:true,diagnostic:{code:'VERIFICATION'}};
-  if(/captcha|access denied|проверка безопасности|подтвердите, что вы|verify you are human/i.test(title))
+  if(/captcha|access denied|проверка безопасности|подтвердите, что вы|verify you are human/i.test(title)||!!doc.querySelector('iframe[src*="captcha"],form[action*="captcha"]'))
     return {error:'AliExpress verification required',blocked:true,diagnostic:{code:'VERIFICATION'}};
-  if(!kind||kind==='listing'||!pageMatches(doc,url,kind))return {error:'AliExpress document identity mismatch',diagnostic:{code:'IDENTITY_MISMATCH'}};
+  if(!kind||kind==='listing'||!pageMatches(doc,url,kind))return {error:'AliExpress document identity mismatch',diagnostic:{code:'IDENTITY_MISMATCH',identity:'canonical'}};
   const context=kind==='product'?widget(doc,'GlowAsyncProductContextWidget'):widget(doc,'SnowShopContext');
   const requestedSku=digits(url.searchParams.get('sku_id')),actualSku=digits(context.activeSkuId);
-  if(kind==='product'&&requestedSku&&actualSku&&requestedSku!==actualSku)return {error:'AliExpress selected SKU mismatch',diagnostic:{code:'SKU_MISMATCH'}};
+  if(kind==='product'&&requestedSku&&actualSku&&requestedSku!==actualSku)return {error:'AliExpress selected SKU mismatch',diagnostic:{code:'SKU_MISMATCH',identity:'sku'}};
   const id=norm(context.id);
-  if(kind==='product'&&/^(?:1_)?\d{6,20}$/.test(id)&&id!==aliProductId(url)&&id!==aliProductId(url)?.replace(/^1_/,''))return {error:'AliExpress product identity mismatch',diagnostic:{code:'IDENTITY_MISMATCH'}};
+  if(kind==='product'&&/^(?:1_)?\d{6,20}$/.test(id)&&id!==aliProductId(url)&&id!==aliProductId(url)?.replace(/^1_/,''))return {error:'AliExpress product identity mismatch',diagnostic:{code:'IDENTITY_MISMATCH',identity:'widget'}};
   const capture=captureAli(doc,url,false);
   const p=capture?.products[0];
   const skeleton=!!doc.querySelector('[class*="HazeProductPrice_Skeleton"]');
   const diagnostic:AliReadDiagnostic={code:'OK',context:Object.keys(context).length>0,skeleton,
-    price:p?.price!=null,description:!!p?.description,characteristics:!!p?.characteristics.length};
+    price:p?.price!=null||p?.couponPrice!=null,description:!!p?.description,characteristics:!!p?.characteristics.length};
   if(kind==='product'?!hasAliDetails(p):!capture?.sellers.length){
     // December 8 HAR: matching product/SKU, real title, null context.price,
     // empty description/specifications, and a HazeProductPrice_Skeleton.
     diagnostic.code=kind==='product'&&p&&(skeleton||(diagnostic.context&&context.price==null))?'HTML_SHELL':'DETAILS_MISSING';
     return {error:diagnostic.code==='HTML_SHELL'?'AliExpress: данные карточки ещё не загружены':'AliExpress: подробности карточки недоступны',diagnostic};
   }
+  if(kind==='product'&&!completeAliProduct(p))diagnostic.code='PARTIAL';
   return {capture:capture!,diagnostic};
 }
-export function formatAli(products:AliProduct[],sellers:AliSeller[],format:AliFormat,collection?:AliCollectionSummary):string{
+export function formatAli(products:AliProduct[],sellers:AliSeller[],format:AliFormat,collection?:AliCollectionSummary,rate:CustomsRate|null=null):string{
   if(format==='json')return JSON.stringify({schemaVersion:1,marketplace:'aliexpress.ru',exportedAt:new Date().toISOString(),...(collection?{collection}:{}),sellers,
     sellerMissingFields:sellers.map(s=>({storeId:s.storeId,missingFields:[!s.joinedAt?'joinedAt':null,s.sellerRatingPercent===null?'sellerRatingPercent':null,s.productRating===null?'productRating':null,s.deliveredOrders===null?'deliveredOrders':null,s.reviewsCount===null?'reviewsCount':null,s.subscribers===null?'subscribers':null,s.averageShippingDays===null?'averageShippingDays':null].filter(Boolean)})),
-    products:products.map(p=>({...p,priceWithCustoms:p.price!==null&&p.customsPayment!==null?p.price+p.customsPayment:null,
+    products:products.map(p=>({pricing:productPricing(p,rate),...p,detailsStatus:p.source==='listing'?'listing':completeAliProduct(p)?'complete':'partial',priceWithCustoms:p.price!==null&&p.customsPayment!==null?p.price+p.customsPayment:null,
       couponPriceWithCustoms:p.couponPrice!==null&&p.customsPayment!==null?p.couponPrice+p.customsPayment:null,
       missingFields:[p.price===null?'price':null,p.rating===null?'rating':null,p.ordersCount===null?'ordersCount':null,
         p.reviewCount===null?'reviewCount':null,!p.description?'description':null,!p.characteristics.length?'characteristics':null,
@@ -488,7 +544,7 @@ export function formatAli(products:AliProduct[],sellers:AliSeller[],format:AliFo
   const rub=(v:number|null)=>v===null?'—':v.toLocaleString('ru-RU')+' ₽';
   const count=(v:number|null,a=false)=>v===null?'—':(a?'≈ ':'')+v.toLocaleString('ru-RU');
   const out=['# AliExpress — экспорт товаров','','Цены, купоны, таможенная пошлина и доставка — снимок страницы, а не гарантированная сумма заказа.','',
-    ...(collection?['Сбор: карточек '+collection.productsRead+'/'+collection.discovered+', магазинов '+collection.storesRead+', ожидают '+collection.pending+', ошибок '+collection.failed+'.','','']:[]),
+    ...(collection?['Сбор: карточек '+collection.productsRead+'/'+collection.discovered+', полных '+(collection.productsComplete??collection.productsRead)+', неполных '+(collection.productsPartial??0)+', магазинов '+collection.storesRead+', ожидают '+collection.pending+', ошибок '+collection.failed+'.','','']:[]),
     '## Магазины ('+sellers.length+')',''];
   for(const s of sellers)out.push('### '+esc(s.name),'- ID: '+s.storeId,'- URL: '+s.url,
     '- Статус: '+[s.official?'официальный':null,s.top?'в топе':null,s.topDescription].filter(Boolean).join(' · '),
@@ -500,14 +556,13 @@ export function formatAli(products:AliProduct[],sellers:AliSeller[],format:AliFo
     ...s.ratingsDistribution.map(x=>'- '+x.stars+' ★: '+count(x.count)),'');
   out.push('## Товары ('+products.length+')','');
   for(const p of products)out.push('### '+esc(p.title),'- ID: '+p.id,'- SKU: '+esc(p.skuId),'- URL: '+p.url,
-    '- Источник: '+(p.source==='product'?'карточка':'выдача (неполные данные)')+'; '+p.capturedAt,
-    '- Цена: '+rub(p.price),'- С купоном: '+rub(p.couponPrice),'- Купон: '+rub(p.couponAmount)+'; '+esc(p.couponTerms),
+    '- Источник: '+(p.source==='product'?(completeAliProduct(p)?'карточка (полные основные данные)':'карточка (неполные данные)'):'выдача (неполные данные)')+'; '+p.capturedAt,
+    '- **'+pricingText(productPricing(p,rate)).label+': '+pricingText(productPricing(p,rate)).amount+'** · '+pricingText(productPricing(p,rate)).payment+' · '+pricingText(productPricing(p,rate)).duty,
+    '- Обычная цена: '+rub(p.price),'- С купоном: '+rub(p.couponPrice),'- Купон: '+rub(p.couponAmount)+'; '+esc(p.couponTerms),
     '- Старая цена: '+rub(p.originalPrice),'- Скидка: '+(p.discountPercent===null?'—':p.discountPercent+'%'),
     '- Акция: '+esc(p.promotionText)+'; остаток времени: '+esc(p.promoRemainingText)+'; остаток ('+esc(p.stockSource)+'): '+esc(p.stockCount),
     ...(p.coupons??[]).map(c=>'- Купон '+rub(c.amount)+', минимум заказа: '+rub(c.minimumOrder)+'; '+esc(c.terms)+'; '+esc(c.expiresText)),
     '- Таможенная пошлина (оценка AliExpress): '+rub(p.customsPayment),
-    ...(p.customsPayment!==null&&p.price!==null?['- Цена + пошлина (без доставки): '+rub(p.price+p.customsPayment)]:[]),
-    ...(p.customsPayment!==null&&p.couponPrice!==null?['- С купоном + пошлина (без доставки): '+rub(p.couponPrice+p.customsPayment)]:[]),
     '- Рейтинг: '+esc(p.rating),'- Купили: '+count(p.ordersCount,p.ordersApproximate),'- Отзывы: '+count(p.reviewCount,p.reviewCountApproximate),
     ...(p.ratingsDistribution??[]).map(x=>'- '+x.stars+' ★: '+count(x.count)),
     '- Магазин (ID): '+esc(p.storeId),'- Бренд: '+esc(p.brand),'- Категории: '+esc(p.breadcrumbs.join(' → ')),

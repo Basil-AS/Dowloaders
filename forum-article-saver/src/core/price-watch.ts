@@ -1,3 +1,4 @@
+import { totalPricing,comparablePricing } from './price-total';
 import { wbProductId,wbProductUrl,type WbProduct } from './wildberries';
 import { customsInput, customsSnapshot, type CustomsRate, type CustomsSnapshot } from './customs';
 import { aliPageKey, aliProductId, type AliProduct } from './aliexpress';
@@ -68,5 +69,10 @@ export interface Watch {
 }
 export function fell(previous: PricePoint | undefined, current: PricePoint) {
   return !!previous && previous.source === current.source && previous.variantId===current.variantId && previous.selectedOption===current.selectedOption && !!current.currency && previous.currency === current.currency &&
-    previous.price != null && current.price != null && current.price < previous.price;
+    samePriceDrop(previous,current);
+}
+
+function samePriceDrop(previous:PricePoint,current:PricePoint){
+  const a=totalPricing(previous),b=totalPricing(current);
+  return comparablePricing(a,b)&&a.displayAmount!=null&&b.displayAmount!=null&&b.displayAmount<a.displayAmount;
 }

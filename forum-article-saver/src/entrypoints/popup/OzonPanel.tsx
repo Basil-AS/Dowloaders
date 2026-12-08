@@ -1,3 +1,7 @@
+import { exportRate } from '../../core/customs-export-rate';
+import { MobileQueue } from './MobileQueue';
+import { androidRuntime } from '../../core/platform-runtime';
+import { collectionMode,type QueueMode } from '../../core/mobile-queue';
 import { useConfirmDialog } from '../../ui/ConfirmDialog';
 import { WatchButton } from '../../ui/WatchButton';
 import { useEffect, useState } from 'preact/hooks';
@@ -6,8 +10,8 @@ import { OZON_ORIGINS, formatOzonProducts, missingFields, type OzonFormat, type 
 import { getOzonSession, type OzonSession } from '../../core/ozon-session';
 import { OzonBackgroundUnavailable, sendOzonControl } from '../../core/ozon-background';
 import { ozonListingType, type OzonListingType } from '../../core/ozon-listing';
-import { readOzonSellerTab, readOzonTab, revealOzonDetails } from '../../core/pipeline';
-import { saveBlob } from '../../core/run';
+import { readPageContext,readOzonSellerTab, readOzonTab, revealOzonDetails } from '../../core/pipeline';
+import { deliverExport,deliveryLabel } from '../../core/export-delivery';
 import { copyTextToClipboard } from '../../core/clipboard';
 import { isFirefoxAndroid } from '../../core/platform';
 import { loadSettings, watchSettings } from '../../core/settings';
@@ -30,7 +34,8 @@ export function OzonPanel({ tabId, lang, format, onFormat }: Props) {
   const [status, setStatus] = useState('');
   const [backgroundUnavailable, setBackgroundUnavailable] = useState(false);
   const [retryCopy, setRetryCopy] = useState<string | null>(null);
-  const mobile = isFirefoxAndroid(navigator.userAgent);
+  const [mobile,setMobile]=useState(isFirefoxAndroid(navigator.userAgent)),[mobileMode,setMobileMode]=useState<QueueMode>('guided');
+  useEffect(()=>{void androidRuntime().then(m=>{setMobile(m);if(m)setWantListing(true);});},[]);
   const [listingPage, setListingPage] = useState<OzonListingType | null>(null);
   const [wantListing, setWantListing] = useState(false);
   const [queueLimit, setQueueLimit] = useState(192);
@@ -71,9 +76,10 @@ export function OzonPanel({ tabId, lang, format, onFormat }: Props) {
     setSellerProfile(null);
     if (typeof tabId !== 'number') return;
     let alive = true;
-    void browser.tabs.get(tabId).then(t => {
-      if (!alive) return;
-      const type = ozonListingType(t.url);
+    void browser.tabs.get(tabId).then(async t => {
+      if(!alive)return;
+      const type=t.url?ozonListingType(t.url):(await readPageContext(tabId)).ozonListing??null;
+      if(!alive)return;
       setListingPage(type);
       if (type) {
         setProduct(null);
@@ -81,25 +87,23 @@ export function OzonPanel({ tabId, lang, format, onFormat }: Props) {
         return;
       }
       void readOzonTab(tabId).then(p => { if (alive) setProduct(p); }, () => { if (alive) setProduct(null); });
-    }, () => { if (alive) setProduct(null); });
+    }).catch(()=>{if(alive)setProduct(null);});
     return () => { alive = false; };
   }, [tabId]);
 
   const money = (v: number | null) => v === null ? '—' : v.toLocaleString(lang === 'ru' ? 'ru-RU' : 'en-US') + (product?.currency === 'RUB' ? ' ₽' : product?.currency ? ' ' + product.currency : '');
-  const rub = (v: number) => v.toLocaleString(lang === 'ru' ? 'ru-RU' : 'en-US') + ' ₽';
   const exportSession = (s: OzonSession) => {
     if (!s.products.length && !(s.sellers?.length)) { setStatus(l('Нет собранных данных', 'No recorded data')); return; }
     const stamp = s.startedAt.replace(/[:.]/g, '-').slice(0, 19);
-    const manual = saveBlob(formatOzonProducts(s.products, format, s.sellers), 'ozon-products-' + stamp + '.' + format, format);
-    setStatus(manual ? l('Файл готов. Нажмите «Скачать» ниже.', 'File ready. Tap Download below.')
-      : l('Экспорт запущен; запись сохранена локально', 'Export started; recording retained locally'));
+    void exportRate(s.products).then(rate=>deliverExport(formatOzonProducts(s.products,format,s.sellers,rate),'ozon-products-'+stamp+'.'+format,format))
+      .then(result=>setStatus(deliveryLabel(result,lang==='ru')),e=>setStatus(String(e)));
   };
-  const run = async (type: 'fas/ozon-start' | 'fas/ozon-stop' | 'fas/ozon-add' | 'fas/ozon-clear' | 'fas/ozon-listing-mode' | 'fas/ozon-listing-rescan', replace = false, enabled = wantListing) => {
+  const run = async (type: 'fas/ozon-start' | 'fas/ozon-stop' | 'fas/ozon-add' | 'fas/ozon-clear' | 'fas/ozon-listing-mode' | 'fas/ozon-listing-rescan' | 'fas/ozon-mode' | 'fas/ozon-resume', replace = false, enabled = wantListing,mode=mobileMode) => {
     setBusy(true); setStatus(''); setBackgroundUnavailable(false);
     try {
       const r = await sendOzonControl(
         { sendMessage: msg => browser.runtime.sendMessage(msg) },
-        { type, tabId: typeof tabId === 'number' ? tabId : undefined, replace, enabled },
+        { type, tabId: typeof tabId === 'number' ? tabId : undefined, replace, enabled,mobileMode:mode },
       ) as { session?: OzonSession | null; error?: string };
       if (r.error) throw new Error(r.error);
       const next = r.session ?? null;
@@ -130,7 +134,7 @@ export function OzonPanel({ tabId, lang, format, onFormat }: Props) {
     } catch (e) { setStatus((e as Error).message); }
   };
   const start=()=>{
-    const replace=!!session?.products.length||!!session?.sellers?.length;
+    const replace=!!session?.products.length||!!session?.sellers?.length||!!session?.mobileCandidates?.length;
     if(replace)ask(l('Предыдущая запись будет удалена. Начать новую?','The previous recording will be deleted. Start a new one?'),()=>void begin(true),l('Заменить','Replace'));
     else void begin(false);
   };
@@ -149,7 +153,7 @@ export function OzonPanel({ tabId, lang, format, onFormat }: Props) {
         if (session?.active) await run('fas/ozon-add');
         setStatus(l('Подробности перечитаны. При необходимости прокрутите страницу ниже.', 'Details re-read. Scroll further on the page if needed.'));
       } else if (action === 'copy') {
-        const value = formatOzonProducts([p], format);
+        const value = formatOzonProducts([p],format,[],await exportRate([p]));
         try {
           await copyTextToClipboard(value);
           setStatus(l('Скопировано', 'Copied'));
@@ -158,9 +162,7 @@ export function OzonPanel({ tabId, lang, format, onFormat }: Props) {
           setStatus(l('Текст готов. Нажмите «Копировать» снова.', 'Text ready. Tap Copy again.'));
         }
       } else {
-        const manual = saveBlob(formatOzonProducts([p], format), 'ozon-' + p.sku + '.' + format, format);
-        setStatus(manual ? l('Файл готов. Нажмите «Скачать» ниже.', 'File ready. Tap Download below.')
-          : l('Экспорт запущен', 'Export started'));
+        setStatus(deliveryLabel(await deliverExport(formatOzonProducts([p],format,[],await exportRate([p])),'ozon-'+p.sku+'.'+format,format),lang==='ru'));
       }
     } catch (e) { setStatus((e as Error).message); }
     finally { setBusy(false); }
@@ -174,9 +176,8 @@ export function OzonPanel({ tabId, lang, format, onFormat }: Props) {
       <div class="ozon-summary">
         <h3 class="ozon-title">{product.title}</h3>
       <WatchButton product={product} ru={lang==="ru"}/>
-        <p class="muted small num">#{product.sku} · {money(product.cardPrice ?? product.price)}</p>
-        {product.customsPayment && <p class="muted small">{l('Таможенный платёж Ozon', 'Ozon customs surcharge')}: {product.customsPayment.approximate?'≈ ':''}{rub(product.customsPayment.amountRub)}</p>}
         <CustomsPreview product={product} ru={ru}/>
+        <p class="muted small num">#{product.sku}</p>
         {!!product.categoryPath?.length && <p class="muted small">{product.categoryPath.join(' › ')}</p>}
       </div>
       <details class="ozon-meta">
@@ -188,7 +189,6 @@ export function OzonPanel({ tabId, lang, format, onFormat }: Props) {
         <p class="muted small">{l('Средний рейтинг товаров продавца', 'Seller product average')}: {product.seller?.productAverageRating ?? '—'} · {l('Купили товар', 'Product purchases')}: {product.purchasesCount ?? '—'}</p>
         <p class="muted small">{l('Доставка', 'Delivery')}: {product.deliveries?.length ? product.deliveries.map(d => [d.method,d.etaText,d.costText].filter(Boolean).join(' · ')).join('; ') : '—'}</p>
         <p class="muted small">{l('Международная доставка', 'International shipping')}: {product.globalDelivery === true ? l('да', 'yes') : l('не установлено', 'unknown')}</p>
-        {product.customsPayment && <p class="muted small">{l('Оценка Ozon, не окончательная сумма', 'Ozon estimate, not the final payment')}{product.currency === 'RUB' && product.price != null ? ' · ' + l('Цена + доплата', 'Price plus surcharge') + ': ' + rub(product.price + product.customsPayment.amountRub) : ''}</p>}
         <p class="muted small">{l('Характеристик', 'Specifications')}: {product.characteristics.length} · {l('Нет данных', 'Missing')}: {missingFields(product).length}</p>
       </details>
       <div class="actions">
@@ -222,6 +222,7 @@ export function OzonPanel({ tabId, lang, format, onFormat }: Props) {
         }}/><i /></span>
     </div>
     <p class="muted small"><button class="link" type="button" onClick={() => void browser.runtime.openOptionsPage()}>{l('Настроить очередь и скорость', 'Configure queue and pacing')}</button></p>
+    {mobile&&<MobileQueue market="Ozon" mode={collectionMode(true,session?.active?session.mobileMode:mobileMode)} changeMode={mode=>{setMobileMode(mode);if(session?.active)void run('fas/ozon-mode',false,wantListing,mode);}} tasks={session?.active&&session.listingEnabled?(session.mobileCandidates??[]).map(t=>({...t,kind:'product' as const})):[]} tabId={tabId} current={product?.url} ru={ru} busy={busy}/>}
     {!!session?.active && <div class="ozon-summary" role="status" aria-live="polite">
       <p class="small"><strong>{!session.listingEnabled
         ? l('Запись активна · сбор выдачи выключен', 'Recording · listing collection off')
@@ -246,6 +247,7 @@ export function OzonPanel({ tabId, lang, format, onFormat }: Props) {
     {session?.active ? <>
       <div class="actions"><button class="btn primary" disabled={busy} onClick={() => void run('fas/ozon-stop')}>{l('Стоп и скачать', 'Stop & download')}</button>{product && <button class="btn" disabled={busy} onClick={() => void run('fas/ozon-add')}>{l('Обновить товар', 'Refresh product')}</button>}</div>
     </> : <button class="btn primary" disabled={busy} onClick={() => void start()}>{l('Начать запись', 'Start recording')}</button>}
+    {mobile&&!session?.active&&!!session?.mobileCandidates?.length&&<button class="btn" disabled={busy} onClick={()=>void run('fas/ozon-resume')}>{l('Продолжить очередь','Resume queue')}</button>}
     {(!!session?.products.length || !!session?.sellers?.length) && <button class="btn" disabled={busy} onClick={() => exportSession(session)}>{l('Скачать собранное', 'Export collected')}</button>}
     {!session?.active && (!!session?.products.length || !!session?.sellers?.length) && <button class="link" disabled={busy} onClick={()=>ask(l('Удалить собранные товары, магазины и очередь?','Delete collected products, stores and queue?'),()=>void run('fas/ozon-clear'))}>{l('Очистить запись', 'Clear recording')}</button>}
     {retryCopy !== null && <button class="btn primary" type="button" onClick={()=>{
@@ -253,7 +255,7 @@ export function OzonPanel({ tabId, lang, format, onFormat }: Props) {
         setRetryCopy(null);setStatus(l('Скопировано','Copied'));
       },e=>setStatus(String((e as Error).message ?? e)));
     }}>{l('Копировать готовый текст','Copy prepared text')}</button>}
-    {session?.active && session.lastError && <p class="warn small">{session.lastError}</p>}
+    {session?.active && session.lastError && <p class="warn small">{session.lastError==='ANDROID_FOREGROUND_REQUIRED'?l('Очередь сохранена. Открывайте карточки в браузере.','Queue retained. Open cards in the browser.'):session.lastError}</p>}
     {status && <p class="muted small" role="status" aria-live="polite">{status}</p>}
     {backgroundUnavailable && <button class="btn" type="button" disabled={busy}
       onClick={() => browser.runtime.reload()}>

@@ -1,12 +1,16 @@
+import { exportRate } from '../../core/customs-export-rate';
+import { MobileQueue } from './MobileQueue';
+import { androidRuntime } from '../../core/platform-runtime';
+import { collectionMode,type QueueMode } from '../../core/mobile-queue';
 import { useConfirmDialog } from '../../ui/ConfirmDialog';
 import { CustomsPreview } from '../../ui/CustomsPreview';
 import { WatchButton } from '../../ui/WatchButton';
 import { useEffect, useState } from 'preact/hooks';
 import { browser } from 'wxt/browser';
-import { ALI_ORIGINS, aliListingSource, formatAli, type AliCapture, type AliFormat } from '../../core/aliexpress';
+import { ALI_ORIGINS, aliListingSource, formatAli, completeAliProduct, type AliCapture, type AliFormat } from '../../core/aliexpress';
 import { getAliSession, summarizeAli, type AliSession } from '../../core/aliexpress-session';
 import { readAliTab, revealAliDetails } from '../../core/pipeline';
-import { saveBlob } from '../../core/run';
+import { deliverExport,deliveryLabel } from '../../core/export-delivery';
 import { copyTextToClipboard } from '../../core/clipboard';
 import type { Lang } from '../../core/types';
 interface Props {tabId:number|null|undefined;lang:Lang;format:AliFormat;onFormat:(f:AliFormat)=>void}
@@ -16,6 +20,8 @@ export function AliPanel({tabId,lang,format,onFormat}:Props){
   const [page,setPage]=useState<AliCapture|null|undefined>(undefined);
   const [session,setSession]=useState<AliSession|null>(null);
   const [includeListing,setIncludeListing]=useState(true);
+  const [mobile,setMobile]=useState(false),[mobileMode,setMobileMode]=useState<QueueMode>('guided');
+  useEffect(()=>{void androidRuntime().then(setMobile);},[]);
   const [busy,setBusy]=useState(false);
   const [status,setStatus]=useState('');
   const [prepared,setPrepared]=useState<string|null>(null);
@@ -36,8 +42,8 @@ export function AliPanel({tabId,lang,format,onFormat}:Props){
     return()=>{alive=false;browser.storage.onChanged.removeListener(changed);};
   },[]);
   const download=(p:{products:AliCapture['products'];sellers:AliCapture['sellers']},name:string)=>{
-    const manual=saveBlob(formatAli(p.products,p.sellers,format,'active' in p?summarizeAli(p as AliSession):undefined),name+'.'+format,format);
-    setStatus(manual?l('Файл готов. Нажмите «Скачать».','File ready. Tap Download.'):l('Экспорт запущен','Export started'));
+    void exportRate(p.products).then(rate=>deliverExport(formatAli(p.products,p.sellers,format,'active' in p?summarizeAli(p as AliSession):undefined,rate),name+'.'+format,format))
+      .then(result=>setStatus(deliveryLabel(result,ru)),e=>setStatus(String(e)));
   };
   const command=async(type:string,extra:Record<string,unknown>={})=>{
     setBusy(true);setStatus('');
@@ -52,7 +58,7 @@ export function AliPanel({tabId,lang,format,onFormat}:Props){
   const begin=async(replace:boolean)=>{
     try{
       if(!(await browser.permissions.request({origins:ALI_ORIGINS})))throw Error(l('Нет доступа к AliExpress','AliExpress access denied'));
-      await command('fas/ali-start',{replace,includeListing});
+      await command('fas/ali-start',{replace,includeListing,mobileMode});
     }catch(e){setStatus(String((e as Error).message??e));}
   };
   const start=()=>{
@@ -70,7 +76,7 @@ export function AliPanel({tabId,lang,format,onFormat}:Props){
       const c=await read(action==='details'&&!session?.active);setPage(c);
       if(!c||(!c.products.length&&!c.sellers.length))throw Error(l('Данные ещё не загружены','No loaded public data'));
       if(action==='copy'){
-        const v=formatAli(c.products,c.sellers,format);
+        const v=formatAli(c.products,c.sellers,format,undefined,await exportRate(c.products));
         try{await copyTextToClipboard(v);setStatus(l('Скопировано','Copied'));}catch{setPrepared(v);}
       }else if(action==='download')download(c,'aliexpress-'+(c.kind==='product'?c.products[0]?.id??'product':c.sellers[0]?.storeId??'listing'));
       else {
@@ -91,10 +97,9 @@ export function AliPanel({tabId,lang,format,onFormat}:Props){
     {p&&<div class="ozon-summary">
       <h3 class="ozon-title">{p.title}</h3>
       <WatchButton product={p} ru={lang==="ru"}/>
-      <p class="num"><strong>{rub(p.price)}</strong>{p.couponPrice!==null?' · '+l('с купоном','with coupon')+' '+rub(p.couponPrice):''}</p>
-      <p class="muted small">★ {num(p.rating)} · {l('купили','sold')} {num(p.ordersCount)} · {num(p.reviewCount)} {l('отзывов','reviews')}</p>
-      {p.customsPayment!==null&&<p class="muted small">{l('Пошлина','Customs')}: {p.customsApproximate?'≈ ':''}{rub(p.customsPayment)}{p.couponPrice!==null?' · '+l('с купоном + пошлина','coupon + duty')+' '+rub(p.couponPrice+p.customsPayment):''}</p>}
       <CustomsPreview product={p} ru={ru}/>
+      {!completeAliProduct(p)&&<p class="muted small">{l('Карточка прочитана частично — можно подгрузить подробности.','Partial product data — load details to complete it.')}</p>}
+      <p class="muted small">★ {num(p.rating)} · {l('купили','sold')} {num(p.ordersCount)} · {num(p.reviewCount)} {l('отзывов','reviews')}</p>
       <p class="muted small">{p.deliveries.map(d=>[d.etaText,d.method,d.priceText].filter(Boolean).join(' · ')).join('; ')}</p>
       <details class="ozon-meta"><summary>{l('Подробнее о товаре','Product details')}</summary>
         <p class="muted small">{l('SKU','SKU')}: {p.skuId??'—'} · {l('Старая цена','Original price')}: {rub(p.originalPrice)} · {l('Скидка','Discount')}: {p.discountPercent??'—'}%</p>
@@ -122,21 +127,25 @@ export function AliPanel({tabId,lang,format,onFormat}:Props){
         const enabled=e.currentTarget.checked;setIncludeListing(enabled);if(session?.active)void command('fas/ali-listing-mode',{includeListing:enabled});
       }}/><i/></span></div>
     <div class="row"><label for="ali-format">{l('Формат','Format')}</label><select class="field" id="ali-format" value={format} onChange={e=>onFormat(e.currentTarget.value==='json'?'json':'md')}><option value="md">Markdown</option><option value="json">JSON</option></select></div>
+    {mobile&&<MobileQueue market="AliExpress" mode={collectionMode(true,session?.active?session.mobileMode:mobileMode)} changeMode={mode=>{setMobileMode(mode);if(session?.active)void command('fas/ali-mode',{mobileMode:mode});}} tasks={session?.active?(session.tasks??[]).filter(t=>t.kind==='store'||session.includeListing||t.enrich).map(t=>({...t,title:session.products.find(p=>p.url===t.url)?.title})):[]} tabId={tabId} current={page?.pageKey} paused={session?.paused} ru={ru} busy={busy}/>}
     {session?.active&&progress&&<div class="ozon-meta">
       <p class="muted small num">{l('Карточки прочитаны','Product pages read')}: <strong>{progress.productsRead}/{progress.discovered}</strong> · {l('Магазины прочитаны','Stores read')}: {progress.storesRead}</p>
+      <p class="muted small num">{l('Полные','Complete')}: {progress.productsComplete??0} · {l('Неполные','Partial')}: {progress.productsPartial??0}</p>
       <progress style={{width:'100%'}} value={progress.productsRead} max={Math.max(1,progress.discovered)} />
       <p class="muted small num">{l('Ожидают','Pending')}: {progress.pending} · {l('Ошибки','Failed')}: {progress.failed} · {session.paused?l('Пауза','Paused'):progress.phase==='collecting'?l('Сбор','Collecting'):progress.pending?l('Ожидание','Waiting'):l('Готово','Ready')}</p>
-      {session.renderedProducts&&<p class="muted small">{l('Карточки загружаются в фоновой вкладке','Loading cards in a background tab')}</p>}
-      {progress.lastError&&<p class="muted small" role="status">{progress.lastError}</p>}
+      {session.renderedProducts&&collectionMode(mobile,session.mobileMode)==='auto'&&<p class="muted small">{l('Карточки загружаются в фоновой вкладке','Loading cards in a background tab')}</p>}
+      {progress.lastError&&<p class="muted small" role="status">{progress.lastError==='ANDROID_FOREGROUND_REQUIRED'?l('Firefox не загрузил фоновую вкладку. Очередь сохранена — откройте следующую карточку.','Firefox could not load an inactive tab. Queue retained; open the next item.'):progress.lastError}</p>}
+      {!!progress.failed&&<details><summary>{l('Карточки с ошибками','Failed items')} ({progress.failed})</summary>{(session.tasks??[]).filter(t=>t.state==='failed').slice(0,12).map(t=><p key={t.url} class="muted small"><a href={t.url} target="_blank" rel="noreferrer">{t.url.split('/').at(-1)?.split('?')[0]}</a> · {t.error}</p>)}</details>}
       <div class="actions">
         {session.paused||progress.failed>0&&!progress.pending?<button class="btn" disabled={busy} onClick={()=>void command('fas/ali-resume')}>{l('Продолжить / повторить','Resume / retry')}</button>:progress.pending>0?<button class="btn" disabled={busy} onClick={()=>void command('fas/ali-pause')}>{l('Пауза','Pause')}</button>:null}
         <button class="link" onClick={()=>void browser.runtime.openOptionsPage()}>{l('Настройки сбора','Collection settings')}</button>
       </div>
     </div>}
     {session?.active?<><p class="muted small num">{l('Запись активна','Recording')} · {l('Товары','Products')}: <strong>{session.products.length}</strong> · {l('Магазины','Stores')}: {session.sellers.length}</p>
-      <div class="actions"><button class="btn primary" disabled={busy} onClick={()=>{const stop=()=>void command('fas/ali-stop');if(progress&&(progress.pending||progress.failed))ask(l('Не все карточки обработаны. Скачать неполный результат?','Some cards are unfinished. Export partial results?'),stop,l('Остановить','Stop'),false);else stop();}}>{l('Стоп и скачать','Stop & download')}</button><button class="btn" disabled={busy} onClick={()=>void current('refresh')}>{l('Обновить','Refresh')}</button></div>
+      <div class="actions"><button class="btn primary" disabled={busy} onClick={()=>{const stop=()=>void command('fas/ali-stop');if(progress&&(progress.pending||progress.failed||progress.productsPartial))ask(l('Не все карточки обработаны. Скачать неполный результат?','Some cards are unfinished. Export partial results?'),stop,l('Остановить','Stop'),false);else stop();}}>{l('Стоп и скачать','Stop & download')}</button><button class="btn" disabled={busy} onClick={()=>void current('refresh')}>{l('Обновить','Refresh')}</button></div>
     </>:<button class="btn primary" disabled={busy} onClick={()=>void start()}>{l('Начать запись','Start recording')}</button>}
     {session&&!session.active&&session.tasks?.some(t=>t.state!=='done')&&<button class="btn" disabled={busy} onClick={()=>void browser.permissions.request({origins:ALI_ORIGINS}).then(granted=>{if(granted)void command('fas/ali-resume');},()=>setStatus(l('Нет доступа к AliExpress','AliExpress access denied')))}>{l('Продолжить сохранённую запись','Continue saved recording')}</button>}
+    {session&&!session.paused&&!!progress?.productsPartial&&!progress.pending&&<button class="btn" disabled={busy} onClick={()=>void browser.permissions.request({origins:ALI_ORIGINS}).then(granted=>{if(granted)void command('fas/ali-retry-partial');},()=>setStatus(l('Нет доступа к AliExpress','AliExpress access denied')))}>{l('Дочитать неполные карточки','Complete partial cards')} ({progress.productsPartial})</button>}
     {session&&(session.products.length>0||session.sellers.length>0)&&<button class="btn" disabled={busy} onClick={()=>download(session,'aliexpress-'+session.startedAt.slice(0,10))}>{l('Скачать собранное','Export collected')}</button>}
     {session&&!session.active&&(session.products.length>0||session.sellers.length>0)&&<button class="link" disabled={busy} onClick={()=>ask(l('Удалить собранные товары, магазины и очередь?','Delete collected products, stores and queue?'),()=>void command('fas/ali-clear'))}>{l('Очистить запись','Clear recording')}</button>}
     {prepared!==null&&<button class="btn" onClick={()=>void copyTextToClipboard(prepared).then(()=>{setPrepared(null);setStatus(l('Скопировано','Copied'));},e=>setStatus(String(e)))}>{l('Копировать готовый текст','Copy prepared text')}</button>}

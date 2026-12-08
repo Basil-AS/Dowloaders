@@ -1,3 +1,4 @@
+import { ExportReadError } from '../core/export-failure';
 import type { ImageMode, Item, Meta, ParsedDoc, SiteAdapter } from '../core/types';
 import { getText, PausedError, RateLimitError, runPool } from '../core/http';
 import { domToText } from '../core/html';
@@ -161,7 +162,7 @@ export const xenforo: SiteAdapter = {
     };
 
     // страница, открытая сейчас, уже есть — лишний запрос не нужен
-    if (pages.includes(here)) cache.set(key(here), doc.documentElement.outerHTML);
+    if(pages.includes(here)&&parsePosts(doc,o,new Set()).length)cache.set(key(here),doc.documentElement.outerHTML);
 
     if (!o.partial) {
       progress({ done: done(), total: total() });
@@ -181,7 +182,11 @@ export const xenforo: SiteAdapter = {
       const html = cache.get<string>(key(p));
       return html ? parsePosts(new DOMParser().parseFromString(html, 'text/html'), o, seen) : [];
     });
-    if (!items.length) throw new Error(L('e_nothing'));
+    if(!items.length){
+      const first=pages.find(p=>errors.has(p));
+      const msg=first===undefined?'':(' · '+(o.lang==='ru'?'стр. ':'page ')+first+': '+errors.get(first));
+      throw new ExportReadError('NO_POSTS',(o.lang==='ru'?'XenForo: не найдены сообщения в полученных страницах.':'XenForo: no posts found in received pages.')+msg);
+    }
     const warnings: string[] = [];
     const failed = pages.filter(p => errors.has(p) && !cache.has(key(p)));
     if (failed.length) warnings.push(`${L('w_pages_failed', { n: failed.length })} (${failed.slice(0, 5).map(p => `p.${p}: ${errors.get(p)}`).join('; ')})`);

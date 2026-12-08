@@ -1,3 +1,4 @@
+import { exportRate } from './customs-export-rate';
 import { browser } from 'wxt/browser';
 import { formatOzonProducts, ozonSku, parseOzonProduct, type OzonFormat, type OzonProduct } from './ozon';
 
@@ -18,7 +19,7 @@ export async function copyOzonProduct(format: OzonFormat): Promise<{ ok: boolean
   try {
     const product = await waitForOzonProduct();
     if (!product) return { ok: false, error: 'Ozon: product not detected' };
-    const value = formatOzonProducts([product], format);
+    const value = formatOzonProducts([product],format,[],await exportRate([product]));
     try { await navigator.clipboard.writeText(value); }
     catch {
       const field = document.createElement('textarea');

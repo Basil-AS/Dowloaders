@@ -1,3 +1,5 @@
+import { productPricing,type CustomsRate } from './customs';
+import { pricingText } from './price-total';
 /** Wildberries public page adapter. Never read header geography, account,
  * checkout, customer names, tokens or opaque catalog payloads. */
 export const WB_ORIGINS=['https://www.wildberries.ru/*','https://wildberries.ru/*'];
@@ -282,14 +284,15 @@ export function mergeWbSellers(before:WbSeller[],next:WbSeller[]):WbSeller[]{
   }
   return [...map.values()];
 }
-export function formatWb(products:WbProduct[],sellers:WbSeller[],format:'md'|'json',collection?:unknown){
-  if(format==='json')return JSON.stringify({schemaVersion:1,site:'Wildberries',exportedAt:new Date().toISOString(),products,sellers,...(collection?{collection}:{})},null,2);
+export function formatWb(products:WbProduct[],sellers:WbSeller[],format:'md'|'json',collection?:unknown,rate:CustomsRate|null=null){
+  if(format==='json')return JSON.stringify({schemaVersion:1,site:'Wildberries',exportedAt:new Date().toISOString(),products:products.map(p=>({pricing:productPricing(p,rate),...p})),sellers,...(collection?{collection}:{})},null,2);
   const esc=(v:unknown)=>String(v).replace(/[\\|<>]/g,c=>'\\'+c).replace(/\r?\n/g,' ');
   const row=(key:string,value:unknown)=>value!=null&&value!==''?'- '+key+': '+esc(value):null;
   const fields=(p:WbProduct)=>[
-    row('Артикул',p.id),row('Бренд',p.brand),row('Цена, ₽',p.price),row('Цена в выдаче, ₽ (условия не подтверждены)',p.listingPrice),
+    row(pricingText(productPricing(p,rate)).label,pricingText(productPricing(p,rate)).amount+' · '+pricingText(productPricing(p,rate)).payment+' · '+pricingText(productPricing(p,rate)).duty),
+    row('Артикул',p.id),row('Бренд',p.brand),row('Обычная цена, ₽',p.price),row('Цена в выдаче, ₽ (условия не подтверждены)',p.listingPrice),
     row('WB Кошелёк, ₽',p.walletPrice),row('Старая цена, ₽',p.originalPrice),row('Скидка, %',p.discountPercent),
-    row('Пошлина площадки, ₽',p.customsPayment),row('Цена + пошлина, ₽',p.price!=null&&p.customsPayment!=null?p.price+p.customsPayment:null),
+    row('Пошлина площадки, ₽',p.customsPayment),
     row('Рейтинг',p.rating),row('Оценок',p.ratingsCount),row('Вопросов',p.questionsCount),row('Доставка',p.delivery),
     row('Склад',p.warehouse),row('Стоимость доставки, ₽',p.deliveryCostRub),row('Условия доставки',p.deliveryCostLabel),row('Доступен',p.available),row('Возврат',p.returnPolicy),row('Продавец',p.sellerName),row('ID продавца',p.sellerId),
     row('Рейтинг продавца',p.sellerRating),row('Оригинал',p.originalBadge),row('Вариант',p.selectedOption),row('ID варианта',p.variantId),

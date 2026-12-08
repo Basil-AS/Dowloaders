@@ -1,26 +1,28 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect,useState } from 'preact/hooks';
 import { browser } from 'wxt/browser';
-import { customsInput, type CustomsSnapshot } from '../core/customs';
+import { customsInput,productPricing,type CustomsSnapshot } from '../core/customs';
+import { pricingText } from '../core/price-total';
 import type { Product } from '../core/price-watch';
 
-/** Keep the main popup compact. Real marketplace quotes remain separate and preferred. */
-export function CustomsPreview({product,ru}:{product:Product;ru:boolean}) {
+/** Shared headline in all three marketplace panels. */
+export function CustomsPreview({product,ru}:{product:Product;ru:boolean}){
   const input=customsInput(product);
-  const [snapshot,setSnapshot]=useState<CustomsSnapshot | null>(null);
+  const [snapshot,setSnapshot]=useState<{product:Product;value:CustomsSnapshot}|null>(null);
   useEffect(()=>{
-    let active=true;
-    setSnapshot(null);
-    if (input.quoteRub == null && input.automatic && input.priceRub != null) {
+    let active=true;setSnapshot(null);
+    if(input.quoteRub==null&&input.automatic&&input.priceRub!=null){
       void browser.runtime.sendMessage({type:'price-watch',action:'customs-preview',product})
-        .then((r:{customs?:CustomsSnapshot}|undefined)=>{if(active)setSnapshot(r?.customs??null);},()=>{});
+        .then((r:{customs?:CustomsSnapshot}|undefined)=>{if(active&&r?.customs)setSnapshot({product,value:r.customs});},()=>{});
     }
-    return ()=>{active=false;};
+    return()=>{active=false;};
   },[product]);
-  const s=snapshot;
-  if (input.quoteRub != null || !s?.estimate || s.priceRub !== input.priceRub) return null;
-  const l=(r:string,e:string)=>ru?r:e;
-  const fmt=(n:number)=>n.toLocaleString(ru?'ru-RU':'en-GB')+' ₽';
-  return <p class="muted small">{s.scope==='unknown'?l('При ввозе: ','If imported: '):l('Таможня (оценка): ','Customs estimate: ')}
-    {s.estimate.lowerBound?l('от ','from '):'≈ '}{fmt(s.estimate.amountRub)}
-    {' · '}{l('без гарантии','not a checkout quote')}</p>;
+  const t=productPricing(product,null,snapshot?.product===product?snapshot.value:null),label=pricingText(t,ru);
+  const money=(n:number|null)=>n==null?'—':n.toLocaleString(ru?'ru-RU':'en-GB')+(product.currency==='RUB'?' ₽':product.currency?' '+product.currency:'');
+  return <div class="product-total">
+    <strong class="product-total-amount num">{label.amount}</strong>
+    <p class="muted small">{label.label} · {label.payment}</p>
+    <p class="muted small">{label.duty}</p>
+    {product.price!=null&&t.paymentBasis!=='regular'&&<p class="muted small">{ru?'Обычная цена: ':'Regular price: '}{money(product.price)}</p>}
+    {product.originalPrice!=null&&product.originalPrice!==product.price&&<p class="muted small">{ru?'До скидки: ':'Before discount: '}<del>{money(product.originalPrice)}</del></p>}
+  </div>;
 }

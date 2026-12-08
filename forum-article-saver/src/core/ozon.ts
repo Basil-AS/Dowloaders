@@ -1,3 +1,5 @@
+import { productPricing,type CustomsRate } from './customs';
+import { pricingText } from './price-total';
 // Read only product-specific public data from the currently loaded Ozon document.
 import { extractDelivery, extractProductCounts, extractSellerDetails } from './ozon-details';
 import { extractOzonCustomsPayment, type OzonCustomsPayment } from './ozon-customs';
@@ -412,7 +414,7 @@ function sellerIndex(products: readonly OzonProduct[], profiles: readonly OzonSe
   }
   return { idFor, sellers };
 }
-export function formatOzonProducts(products: OzonProduct[], format: OzonFormat, profiles: readonly OzonSeller[] = []): string {
+export function formatOzonProducts(products: OzonProduct[], format: OzonFormat, profiles: readonly OzonSeller[] = [],rate:CustomsRate|null=null): string {
   const registry = sellerIndex(products, profiles);
   if (format === 'json') {
     // v2 export is normalized: seller-specific facts are stored once in sellers.
@@ -423,7 +425,7 @@ export function formatOzonProducts(products: OzonProduct[], format: OzonFormat, 
       sellers: [...registry.sellers].map(([id,seller]) => ({ id, ...seller })),
       products: products.map(p => {
         const { seller, ...data } = p;
-        return { ...data, sellerId: seller ? registry.idFor(seller) : null, missingFields: missingFields(p) };
+        return { pricing:productPricing(p,rate),...data, sellerId: seller ? registry.idFor(seller) : null, missingFields: missingFields(p) };
       }),
     }, null, 2);
   }
@@ -451,11 +453,11 @@ export function formatOzonProducts(products: OzonProduct[], format: OzonFormat, 
   const productSection = products.map(p => [
     '### ' + esc(p.title), '',
     '- Артикул: ' + p.sku, '- URL: ' + p.url, '- Собрано: ' + p.capturedAt,
+    '- **'+pricingText(productPricing(p,rate)).label+': '+pricingText(productPricing(p,rate)).amount+'** · '+pricingText(productPricing(p,rate)).payment+' · '+pricingText(productPricing(p,rate)).duty,
     '- Льготная цена (' + esc(p.cardPriceLabel ?? 'условие не указано') + '): ' + money(p.cardPrice, p.currency),
     '- Обычная цена: ' + money(p.price, p.currency), '- Старая цена: ' + money(p.originalPrice, p.currency),
     '- Доплата за таможенный платёж (оценка Ozon): ' + (p.customsPayment ? money(p.customsPayment.amountRub, 'RUB') : 'не показана'),
     ...(p.customsPayment?.detailsUrl ? ['- Информация о платеже: ' + p.customsPayment.detailsUrl] : []),
-    ...(p.customsPayment && p.price !== null && p.currency === 'RUB' ? ['- Цена + доплата за таможню (без доставки): ' + money(p.price + p.customsPayment.amountRub, 'RUB')] : []),
     '- Наличие: ' + (p.available === null ? '—' : p.available ? 'да' : 'нет'),
     '- Оценка товара: ' + value(p.rating) + '; отзывов о товаре: ' + value(p.reviewCount),
     '- Купили товар: ' + value(p.purchasesCount),

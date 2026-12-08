@@ -1,3 +1,4 @@
+import { installExportInbox } from '../core/export-inbox-handler';
 import { installWbRecording } from '../core/wildberries-session';
 import { wbKind } from '../core/wildberries';
 import { clearDiagnostics, logDiagnostic, readDiagnostics } from '../core/diagnostics';
@@ -81,6 +82,7 @@ export default defineBackground(() => {
   installWbRecording(id=>syncRecordingBadge(id,'wb'));
   installBadge();
   installPageCache();
+  installExportInbox();
   const createMenu = async () => {
     const s = await loadSettings();
     if (!browser.contextMenus) return; // Firefox для Android: контекстного меню расширений нет
@@ -174,7 +176,8 @@ export default defineBackground(() => {
       const id=sender.tab.id;
       void ready.then(()=>{
         const phase={...msg.phase,site:msg.phase.site??phases.get(id)?.site};
-        void logDiagnostic({site:'Export',stage:'phase',tabId:id,code:phase.kind==='run'?'RUN':phase.kind==='done'?'DONE':phase.kind==='paused'?'PAUSED':phase.kind==='ready'?'READY':'FAILED'});
+        void logDiagnostic({site:'Export',stage:'phase',tabId:id,code:phase.kind==='run'?'RUN':phase.kind==='done'?'DONE':phase.kind==='paused'?'PAUSED':phase.kind==='ready'?'READY':phase.reason??'FAILED',
+          ...(phase.kind==='failed'?{adapter:phase.adapter,platform:phase.platform,layout:phase.detail?.layout,discovered:phase.detail?.discovered}:{})});
         if(phase.kind==='done'){
           phases.delete(id);
           void setBadge(id,'✓','#2f7d32',4000);

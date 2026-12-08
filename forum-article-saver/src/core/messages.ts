@@ -1,3 +1,4 @@
+import type { ExportFailureCode,ExportFailureDetail } from './export-failure';
 import type { CacheStats, HistoryEntry } from './types';
 import type { OzonFormat } from './ozon';
 import type { OzonListingCandidate } from './ozon-listing';
@@ -9,6 +10,8 @@ export type Msg =
   | { type:'fas/wb-read'; includeListing:boolean; watchId?:string; expand?:boolean; expected?:string }
   | { type:'fas/wb-copy'; format:OzonFormat }
   | { type: 'fas/ping' }
+  | { type: 'fas/page-context' }
+  | { type:'fas/run-status' }
   | { type: 'fas/ali-read'; includeListing: boolean; watchId?: string; loadStore?:boolean }
   | { type: 'fas/ali-copy'; format: OzonFormat }
   | { type: 'fas/ali-details' }
@@ -25,7 +28,7 @@ export type Msg =
   | { type: 'fas/ozon-listing-fetch'; url: string }
   | { type: 'fas/ozon-listing-candidates'; sessionId: string; sourceUrl: string; candidates: OzonListingCandidate[] }
   | { type: 'fas/detect'; fallback: boolean }
-  | { type: 'fas/run'; action: Action; opts: ExtractOptions; template: string; metaHeader: boolean; fallback: boolean; theme: Theme; recordHistory?: boolean }
+  | { type: 'fas/run'; action: Action; opts: ExtractOptions; template: string; metaHeader: boolean; fallback: boolean; theme: Theme; recordHistory?: boolean; mobile?:boolean; detached?:boolean }
   | { type: 'fas/progress'; progress: Progress }
   /** Запрос к API GitHub через фон: хост-права и токен есть только у фона. */
   /** Перед каждым запросом к сайту: общая очередь и общий бан для всех вкладок (clear — пользователь сам продолжил). */
@@ -47,9 +50,9 @@ export interface GateReply {
 export type TabPhase = { site?: string } & (
   | { kind: 'run'; done?: number; total?: number; current?: string }
   | { kind: 'paused'; action: Action; done: number; total: number; skippable: boolean; text: string }
-  | { kind: 'ready'; filename: string }
+  | { kind: 'ready'; filename: string; inboxId?:string }
   | { kind: 'done' }
-  | { kind: 'failed'; text: string });
+  | { kind: 'failed'; text: string; reason?:ExportFailureCode; adapter?:string; detail?:ExportFailureDetail; platform?:'android'|'desktop' });
 
 export interface WorkOverview {
   marketplace: (import('./active-work').MarketplaceWork & {id:number})[];
@@ -63,6 +66,8 @@ export interface BgFetchResult {
   headers: Record<string, string>;
   body: string;
 }
+
+export interface PageContext {origin:string;marketplace:'ozon'|'ali'|'wb'|null;ozonListing?:import('./ozon-listing').OzonListingType|null}
 
 export interface DetectResult {
   id: string;
@@ -95,6 +100,8 @@ export interface RunResult {
   unit?: 'files' | 'posts' | 'items' | 'comments';
   /** Firefox Android: user must tap a real download link on the source page. */
   manualDownload?: boolean;
+  inboxId?:string;
+  started?:boolean;
   /** Explicit caveats: partial API or size-excluded files. */
   warnings?: string[];
   /** Только для action=copy */

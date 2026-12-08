@@ -1,24 +1,13 @@
+import { PriceChart } from './PriceChart';
+import { totalPricing,pricingText } from '../../core/price-total';
 import { CustomsCalculator } from './CustomsCalculator';
 import { exportPriceHistoryCsv,exportPriceHistoryJson } from '../../core/price-watch-export';
-import { saveBlob } from '../../core/run';
+import { deliverExport,deliveryLabel,openPreparedFiles } from '../../core/export-delivery';
 import { useConfirmDialog } from '../../ui/ConfirmDialog';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { browser } from 'wxt/browser';
 import { listWatches } from '../../core/watch-storage';
 import { WATCH_PREFIX, WATCH_INTERVAL_KEY, WATCH_INTERVALS, DEFAULT_WATCH_MINUTES, defaultWatchMinutes, watchMinutes, type WatchMinutes, type Watch, type PricePoint } from '../../core/price-watch';
-
-function Trend({points,label}:{points:PricePoint[];label:string}) {
-  const latest=points.at(-1);
-  const valid = points.filter(p=>p.price!=null && p.currency===latest?.currency && p.source===latest?.source && p.variantId===latest?.variantId && p.selectedOption===latest?.selectedOption);
-  if (valid.length<2) return null;
-  const min = Math.min(...valid.map(p=>p.price!)), max = Math.max(...valid.map(p=>p.price!));
-  const first = valid[0]!.at, span = valid.at(-1)!.at-first;
-  const xy = valid.map(p=>[4+292*(p.at-first)/(span||1), max===min?32:60-54*(p.price!-min)/(max-min)]);
-  return <svg class="watch-trend" role="img" aria-label={label} viewBox="0 0 300 66">
-    <path d="M4 60H296" fill="none" stroke="var(--line)"/>
-    <polyline points={xy.map(pair=>pair.join(',')).join(' ')} fill="none" stroke="currentColor" stroke-width="2.5"/>
-  </svg>;
-}
 
 export function WatchPanel({ru}:{ru:boolean}) {
   const ask=useConfirmDialog();
@@ -72,7 +61,8 @@ export function WatchPanel({ru}:{ru:boolean}) {
     const suffix=selected.length===1?'-'+selected[0]!.id.replace(/[^\w-]/g,'-'):'';
     const name='price-history'+suffix+'-'+new Date().toISOString().slice(0,10)+'.'+format;
     const data=format==='json'?exportPriceHistoryJson(selected,minutes):exportPriceHistoryCsv(selected);
-    saveBlob(new Blob([data],{type:format==='json'?'application/json;charset=utf-8':'text/csv;charset=utf-8'}),name,'txt');
+    void deliverExport(new Blob([data],{type:format==='json'?'application/json;charset=utf-8':'text/csv;charset=utf-8'}),name,'txt')
+      .then(result=>{if(result.inboxId)void openPreparedFiles();},e=>setError(String(e)));
   }
   function openCalculator(id:string){
     setCalculator(prev=>({id,revision:(prev?.revision??0)+1}));
@@ -100,13 +90,13 @@ export function WatchPanel({ru}:{ru:boolean}) {
       const interval=watchMinutes(w,minutes);
       const blocked=Number(blocks['priceBlock:'+w.market])||0;
       const next=Math.max(w.next,blocked);
-      const comparable=w.points.filter(x=>x.currency===p?.currency && x.source===p?.source && x.variantId===p?.variantId && x.selectedOption===p?.selectedOption && x.price!=null);
+      const total=p?pricingText(totalPricing(p),ru):null;
       const offers=(s:PricePoint)=>[s.dutyRub!=null?l('Пошлина площадки ','Marketplace duty ')+(s.dutyApproximate?'≈ ':'')+money(s.dutyRub,'RUB'):'',
         s.customs?.estimate? (s.customs.scope==='unknown'?l('При ввозе ','If imported '):l('Расчёт ','Estimate '))+
           (s.customs.estimate.lowerBound?l('от ','from '):'≈ ')+money(s.customs.estimate.amountRub,'RUB'):'',
         s.customs?.weight?l('Вес ','Weight ')+s.customs.weight.kg+' '+l('кг','kg')+' ('+(s.customs.weight.kind==='gross'?l('брутто','gross'):l('товар','product'))+')':'',
         s.customs?.rate?l('ЦБ ','CBR ')+money(s.customs.rate.rubPerEur,'RUB')+'/€ · '+s.customs.rate.effectiveDate+(s.customs.rate.provider?' (JSON)':''):'',
-        s.currency==='RUB'&&s.price!=null&&s.dutyRub!=null?l('Цена + пошлина площадки ','Price + marketplace duty ')+money(s.price+s.dutyRub,'RUB'):'',
+        s.price!=null?l('Обычная цена ','Regular price ')+money(s.price,s.currency):'',
         s.original!=null?l('До скидки ','Original ')+money(s.original,s.currency):'',
         s.discount!=null?'−'+s.discount+'%':'',s.card!=null?l('По карте ','Card ')+money(s.card,s.currency):'',
         s.coupon!=null?l('С купоном ','With coupon ')+money(s.coupon,s.currency):'',
@@ -114,13 +104,13 @@ export function WatchPanel({ru}:{ru:boolean}) {
         s.offer?l('Анонс: ','Upcoming: ')+s.offer:''].filter(Boolean).join(' · ');
       return <article class="watch-item" key={w.id}><div class="watch-top"><div><span class="faint">{w.market} · {w.id.split(':').slice(1).join(' / ')}</span>
         <h3><a href={w.url} target="_blank" rel="noreferrer">{w.title}</a></h3></div>
-        <strong class="watch-price">{p?money(p.price,p.currency):'—'}</strong></div>
-        {p && <><p class="muted">{offers(p)}</p><Trend points={w.points} label={l('График обычной цены из одного источника','Regular price history from one source')}/></>}
-        {comparable.length>1 && <p class="small">{date(comparable[0]!.at)} — {date(comparable.at(-1)!.at)} · {l('Минимум ','Low ')}{money(Math.min(...comparable.map(x=>x.price!)),p!.currency)}</p>}
+        <div class="watch-price-block"><strong class="watch-price">{total?.amount??'—'}</strong>
+          {total&&<p class="muted small">{total.label} · {total.payment}</p>}</div></div>
+        {p && <><p class="muted small">{total?.duty}</p><p class="muted small">{offers(p)}</p><PriceChart points={w.points} ru={ru}/></>}
         <p class="faint small">{l('Последняя проверка ','Last check ')}{date(w.checked)}{' · '}
           {interval===0?l('Автопроверки выключены','Automatic checks off'):blocked>Date.now()?l('Пауза площадки до ','Marketplace cooldown until ')+date(blocked):
             next>Date.now()?l('Следующая проверка около ','Next check around ')+date(next):l('Ожидает проверки','Check queued')}</p>
-        {w.error && <p role="status">{l('Цена не обновлена','Price unavailable')} · {w.error==='VERIFICATION'?l('Площадка запросила проверку. Цену можно сохранить из открытой карточки.','The site requested verification. Save the displayed price from the product tab.'):w.error==='NO_PRICE'?l('Нет цены в карточке','No product price'):w.error==='PERMISSION'?l('Нет доступа к сайту','Site permission missing'):w.error}</p>}
+        {w.error && <p role="status">{l('Цена не обновлена','Price unavailable')} · {w.error==='VERIFICATION'?l('Площадка запросила проверку. Цену можно сохранить из открытой карточки.','The site requested verification. Save the displayed price from the product tab.'):w.error==='OPEN_CARD_REQUIRED'?l('Android: откройте карточку WB и сохраните цену из вкладки.','Android: open the WB product and save its displayed price.'):w.error==='NO_PRICE'?l('Нет цены в карточке','No product price'):w.error==='PERMISSION'?l('Нет доступа к сайту','Site permission missing'):w.error}</p>}
         <div class="watch-actions"><label><input type="checkbox" checked={w.notify} onChange={()=>void action(w,'notify')}/> {l('Уведомлять о снижении','Notify on price drops')}</label>
         <div class="watch-frequency"><label for={'interval-'+w.id}>{l('Интервал','Interval')}</label>
           <select class="field" id={'interval-'+w.id} disabled={busy} value={w.intervalMinutes==null?'default':String(w.intervalMinutes)}
@@ -135,7 +125,7 @@ export function WatchPanel({ru}:{ru:boolean}) {
             <button class="btn sm" disabled={!w.points.length} onClick={()=>exportHistory('csv',[w])}>CSV</button>
             <button class="btn sm" disabled={!w.points.length} onClick={()=>exportHistory('json',[w])}>JSON</button>
           </div><ul class="hist-list">
-        {w.points.slice().reverse().map(s=><li key={s.at}>{date(s.at)} · {s.source==='page'?l('Вкладка','Tab'):s.source==='browser'?l('Браузер WB','WB browser'):l('Фоновая проверка','Background check')} · <b>{money(s.price,s.currency)}</b><div class="muted small">{offers(s)}</div></li>)}</ul></details>
+        {w.points.slice().reverse().map(s=><li key={s.at}>{date(s.at)} · {s.source==='page'?l('Вкладка','Tab'):s.source==='browser'?l('Браузер WB','WB browser'):l('Фоновая проверка','Background check')} · <b>{pricingText(totalPricing(s),ru).amount}</b><div class="small">{pricingText(totalPricing(s),ru).label} · {pricingText(totalPricing(s),ru).payment}</div><div class="muted small">{offers(s)}</div></li>)}</ul></details>
       </article>;
     })}
     <details id="customs" ref={calculatorRef} class="customs-tools" onToggle={e=>{if(e.currentTarget.open)setCalculator(prev=>prev??{id:'',revision:0});}}>

@@ -27,13 +27,19 @@ export function uniqueWebTabId(tabs: readonly TabCandidate[]): number | undefine
 export async function resolveActiveWebTabId(
   query: (filter: { active: true; currentWindow?: boolean; lastFocusedWindow?: boolean }) => Promise<readonly TabCandidate[]>,
   recent?: () => Promise<TabCandidate | undefined>,
+  probe?: (id:number)=>Promise<boolean>,
 ): Promise<number | undefined> {
   const read = async (filter: { active: true; currentWindow?: boolean; lastFocusedWindow?: boolean }) => {
     try { return await query(filter); } catch { return []; }
   };
   const current = await read({ active: true, currentWindow: true });
   const direct = current.map(webTabId).find((id): id is number => id !== undefined);
-  if (direct !== undefined) return direct;
+  if(direct!==undefined)return direct;
+  // Fenix normally reports the source tab as active even when the popup is
+  // shown. Missing metadata is not the same as a missing tab. Only accept a
+  // single active candidate after the permitted document itself responds.
+  const unknown= current.filter(t=>t.url===undefined&&t.pendingUrl===undefined&&Number.isSafeInteger(t.id)&&(t.id??-1)>=0);
+  if(probe&&unknown.length===1){try{if(await probe(unknown[0]!.id!))return unknown[0]!.id;}catch{/* no access */}}
 
   const last = await read({ active: true, lastFocusedWindow: true });
   const focused = last.map(webTabId).find((id): id is number => id !== undefined);
@@ -50,7 +56,8 @@ export async function resolveActiveWebTabId(
     const candidate = await recent?.();
     if (!candidate || !Number.isSafeInteger(candidate.id) || candidate.id! < 0) return undefined;
     const url = candidate.url ?? candidate.pendingUrl;
-    return url === undefined || /^https?:\/\//i.test(url) ? candidate.id : undefined;
+    if(url!==undefined)return /^https?:\/\//i.test(url)?candidate.id:undefined;
+    return !probe||await probe(candidate.id!)?candidate.id:undefined;
   } catch {
     return undefined;
   }

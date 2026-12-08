@@ -10,13 +10,13 @@ const shell=(id,hydrate)=>{
   const data={widgets:[{widgetId:'bx/GlowAsyncProductContextWidget/0.16.0',props:{id,activeSkuId:sku,name:'Rendered phone '+id,price:null,description:'',characteristics:[],delivery:null}}],extParams:{cookie:'PRIVATE_COOKIE_DO_NOT_LOG'}};
   // No price is embedded in the shell: only a real page executing JS
   // can fetch and insert the separate hydration response.
-  const script=hydrate?'<script>setTimeout(async()=>{const r=await fetch("/fixture-hydrate/'+id+'");document.getElementById("shell").outerHTML=await r.text();},400)</script>':'';
+  const script=hydrate?'<script>setTimeout(async()=>{const r=await fetch("/fixture-hydrate/'+id+'");document.getElementById("shell").outerHTML=await r.text();setTimeout(()=>{document.getElementById("characteristics_anchor").innerHTML=\'<div class="HazeProductCharacteristics_ProductCharacteristicsItem__item__fixture"><div class="HazeProductCharacteristics_ProductCharacteristicsItem__nameContainer__fixture"><span class="HazeProductCharacteristics_ProductCharacteristicsItem__name__fixture">Вес с упаковкой, г</span></div><div>750</div></div>\';document.getElementById("description_anchor").innerHTML=\'<p>Delayed description</p>\';},2400);},400)</script>':'';
   return '<html><head><title>Rendered phone '+id+'</title></head><body><h1 class="HazeProductDescription_HazeProductDescription__name__fixture">Rendered phone '+id+'</h1><div id="shell" class="HazeProductPrice_Skeleton__root__fixture"></div><script id="__AER_DATA__" type="application/json">'+JSON.stringify(data)+'</script>'+script+'</body></html>';
 };
 const {ctx,close}=await launchLocal({extraHosts:{'aliexpress.ru':({url:u,headers})=>{
   if(u.pathname.startsWith('/fixture-hydrate/')){
     hydrations.push(u.pathname.split('/').at(-1));
-    return {status:200,body:'<div class="HazeProductPrice_SnowPrice__container__fixture"><span class="HazeProductPrice_SnowPrice__mainM__fixture">1 234 ₽</span></div>'};
+    return {status:200,body:'<div class="HazeProductPrice_SnowPrice__container__fixture"><span class="HazeProductPrice_SnowPrice__mainM__fixture">1 234 ₽</span></div><div style="height:1200px"></div><div id="characteristics_anchor"></div><div id="description_anchor" class="SnowProductContent_SnowProductContent__content__fixture"></div>'};
   }
   const id=u.pathname.match(/^\/item\/(\d+)\.html$/)?.[1];
   if(id){
@@ -31,7 +31,7 @@ try{
   await pop.getByRole('button',{name:'Начать запись'}).click();
   await waitForValue(pop,async()=>{
     const s=(await chrome.storage.local.get('aliSession')).aliSession;
-    return s?.products.length===2&&s.products.every(p=>p.source==='product'&&p.price===1234)&&s.tasks.every(t=>t.state==='done');
+    return s?.products.length===2&&s.products.every(p=>p.source==='product'&&p.price===1234&&p.description==='Delayed description'&&p.characteristics.some(x=>x.value==='750'))&&s.tasks.every(t=>t.state==='done');
   },null,{timeout:45000});
   const session=await pop.evaluate(async()=>(await chrome.storage.local.get('aliSession')).aliSession);
   const report=await pop.evaluate(()=>chrome.runtime.sendMessage({type:'fas/debug-read'}));

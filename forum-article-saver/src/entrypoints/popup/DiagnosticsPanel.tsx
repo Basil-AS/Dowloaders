@@ -2,7 +2,7 @@ import { useConfirmDialog } from '../../ui/ConfirmDialog';
 import { useState } from 'preact/hooks';
 import { browser } from 'wxt/browser';
 import { copyTextToClipboard } from '../../core/clipboard';
-import { saveBlob } from '../../core/run';
+import { deliverExport,deliveryLabel } from '../../core/export-delivery';
 import type { readDiagnostics } from '../../core/diagnostics';
 type Report=Awaited<ReturnType<typeof readDiagnostics>>;
 export function DiagnosticsPanel({ru}:{ru:boolean}){
@@ -22,12 +22,12 @@ export function DiagnosticsPanel({ru}:{ru:boolean}){
     {report&&<><p class="muted small">v{report.version} · {report.events.length} {l('событий','events')}</p>
       <div class="debug-events">{report.events.slice(-8).reverse().map((e,i)=><div class="small" key={i}>
         <span class="muted">{new Date(e.at).toLocaleTimeString()}</span> · {e.site} · {e.stage} · <strong>{e.code}</strong>{e.item?' #'+e.item:''}
-        {e.detail?.status!=null?' · HTTP '+e.detail.status:''}{e.detail?.skeleton?' · skeleton':''}{e.catalog?' · '+e.catalog:''}{e.discovered!=null?' · +'+e.discovered:''}
+        {e.detail?.status!=null?' · HTTP '+e.detail.status:''}{e.detail?.skeleton?' · skeleton':''}{e.catalog?' · '+e.catalog:''}{e.adapter?' · '+e.adapter:''}{e.platform?' · '+e.platform:''}{e.layout?' · '+e.layout:''}{e.discovered!=null?' · '+(e.stage==='discover'?'+':'')+e.discovered:''}
       </div>)}</div></>}
     <div class="actions">
       <button class="btn" onClick={()=>void refresh()}>{l('Обновить','Refresh')}</button>
       <button class="btn" onClick={()=>void refresh().then(async r=>{if(r){try{await copyTextToClipboard(JSON.stringify(r,null,2));setNote(l('Скопировано','Copied'));}catch{setNote(l('Не удалось скопировать; скачайте JSON','Copy failed; download JSON'));}}})}>{l('Копировать','Copy')}</button>
-      <button class="btn" onClick={()=>void refresh().then(r=>{if(r)saveBlob(JSON.stringify(r,null,2),'fas-debug-'+new Date().toISOString().slice(0,10)+'.json','json');})}>JSON</button>
+      <button class="btn" onClick={()=>void refresh().then(r=>{if(r)void deliverExport(JSON.stringify(r,null,2),'fas-debug-'+new Date().toISOString().slice(0,10)+'.json','json').then(result=>setNote(deliveryLabel(result,ru)),e=>setNote(String(e)));})}>JSON</button>
     </div>
     <button class="link small" onClick={()=>ask(l('Очистить локальный журнал?','Clear local log?'),()=>void browser.runtime.sendMessage({type:'fas/debug-clear'}).then(()=>refresh()))}>{l('Очистить журнал','Clear log')}</button>
     {note&&<p class="muted small" role="status">{note}</p>}

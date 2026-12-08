@@ -1,10 +1,11 @@
+import { androidRuntime } from './platform-runtime';
 import type { WbReadResult } from './wildberries-content';
 import type { AliCapture, AliFormat, AliFetchResult } from './aliexpress';
 import type { OzonFormat, OzonProduct, OzonSeller } from './ozon';
 import { browser } from 'wxt/browser';
 import { runPool } from './http';
 import { createContentMessenger, InjectError } from './content-messaging';
-import { CONTENT_FILE, type Action, type DetectResult, type Msg, type RunResult } from './messages';
+import { CONTENT_FILE, type Action, type DetectResult, type PageContext, type Msg, type RunResult } from './messages';
 import { loadSettings, toExtractOptions } from './settings';
 import type { ExtractOptions, Settings } from './types';
 import { resolveActiveWebTabId } from './tab-target';
@@ -32,15 +33,18 @@ export const fetchOzonListingTab = (tabId: number, url: string) =>
   send<{ product?: OzonProduct; error?: string }>(tabId, { type: 'fas/ozon-listing-fetch', url });
 export const revealOzonDetails = (tabId: number) => send<boolean>(tabId, { type: 'fas/ozon-details' });
 
+export const readPageContext=(tabId:number)=>send<PageContext>(tabId,{type:'fas/page-context'});
 export const detect = (tabId: number, fallback = true) => send<DetectResult | null>(tabId, { type: 'fas/detect', fallback });
 
-export async function runOnTab(tabId: number, action: Action, settings?: Settings, over: Partial<ExtractOptions> = {}, fallback?: boolean): Promise<RunResult> {
+export async function runOnTab(tabId: number, action: Action, settings?: Settings, over: Partial<ExtractOptions> = {}, fallback?: boolean,detach=false): Promise<RunResult> {
   const s = settings ?? (await loadSettings());
   try {
+    const mobile=await androidRuntime();
     const res = await send<RunResult>(tabId, {
       type: 'fas/run',
       action,
-      opts: toExtractOptions(s, over),
+      opts: toExtractOptions(s, {...over,...(mobile?{concurrency:Math.min(over.concurrency??s.concurrency,2)}:{})}),
+      mobile,detached:mobile&&detach,
       template: s.filenameTemplate,
       metaHeader: s.metaHeader,
       fallback: fallback ?? s.generic,

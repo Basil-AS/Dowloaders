@@ -27,8 +27,8 @@ export function createContentMessenger(api: ContentMessagingApi, contentFile: st
     }
   };
 
-  const ensure = async (tabId: number): Promise<void> => {
-    if (await ping(tabId)) return;
+  const ensure = async (tabId: number,knownMissing=false): Promise<void> => {
+    if (!knownMissing&&await ping(tabId)) return;
     const pending = injecting.get(tabId);
     if (pending) return pending;
 
@@ -38,7 +38,7 @@ export function createContentMessenger(api: ContentMessagingApi, contentFile: st
       } catch (e) {
         throw new InjectError((e as Error).message ?? String(e));
       }
-      for (const delay of [0, 40, 120]) {
+      for (const delay of [0, 40, 120, 350, 750]) {
         if (delay) await new Promise(resolve => setTimeout(resolve, delay));
         if (await ping(tabId)) return;
       }
@@ -60,9 +60,11 @@ export function createContentMessenger(api: ContentMessagingApi, contentFile: st
         result = await api.sendMessage(tabId, msg);
       } catch (error) {
         // Navigation can discard the document between the ping and the read.
-        const recoverable = ['fas/detect', 'fas/ali-read', 'fas/ozon-read', 'fas/ozon-seller-read', 'fas/ozon-listing-watch'].includes(msg.type);
-        if (!recoverable || !/receiving end does not exist/i.test(String(error))) throw error;
-        await ensure(tabId);
+        const recoverable=['fas/detect','fas/page-context','fas/ali-read','fas/ozon-read','fas/ozon-seller-read','fas/ozon-listing-watch'].includes(msg.type)||(msg.type==='fas/wb-read'&&!msg.expand);
+        // Browser errors may be localized. Retry only read-like messages and
+        // only after confirming the old receiver really disappeared.
+        if(!recoverable||await ping(tabId))throw error;
+        await ensure(tabId,true);
         result = await api.sendMessage(tabId, msg);
       }
       if (result === undefined) throw new Error('No response from content script (browser messaging API)');

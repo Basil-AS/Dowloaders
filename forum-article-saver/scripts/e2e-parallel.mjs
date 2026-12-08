@@ -25,7 +25,7 @@ try{
   await ctx.route(ali+'/**',async r=>{
     if(new URL(r.request().url()).pathname.startsWith('/item/')){
       await a.promise;
-      return html(r,'<script id="__AER_DATA__" type="application/json">'+JSON.stringify({widgets:[{widgetId:'bx/GlowAsyncProductContextWidget/1',props:{id:aliId,name:'Parallel Ali'}}]})+'</script><div class="HazeProductPrice_SnowPrice__container__fixture"><span class="HazeProductPrice_SnowPrice__mainM__fixture">1 200 ₽</span></div>');
+      return html(r,'<script id="__AER_DATA__" type="application/json">'+JSON.stringify({widgets:[{widgetId:'bx/GlowAsyncProductContextWidget/1',props:{id:aliId,name:'Parallel Ali'}}]})+'</script><div class="HazeProductPrice_SnowPrice__container__fixture"><span class="HazeProductPrice_SnowPrice__mainM__fixture">1 200 ₽</span></div><div class="HazeProductCharacteristics_ProductCharacteristicsItem__item__fixture"><div class="HazeProductCharacteristics_ProductCharacteristicsItem__nameContainer__fixture"><span class="HazeProductCharacteristics_ProductCharacteristicsItem__name__fixture">Вес, г</span></div><div>750</div></div><div class="SnowProductContent_SnowProductContent__content__fixture">Fixture description</div>');
     }
     return html(r,'<div class="SnowSearchProductFeed_List__grid__fixture"><a href="'+aliProduct+'"><div>1 200 ₽</div><h2>Parallel Ali</h2></a></div>');
   });

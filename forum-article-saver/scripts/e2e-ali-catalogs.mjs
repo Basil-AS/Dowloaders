@@ -21,7 +21,7 @@ const {ctx,close}=await launchLocal({extraHosts:{'aliexpress.ru':({url:u})=>{
     requests.push(id);
     return response(data([{widgetId:'bx/GlowAsyncProductContextWidget/0.16.0',props:{id,activeSkuId:sku,name:'Sample smartphone '+id}},
       {widgetId:'bx/SnowStoreContextWidget/0.0.1',props:{name:'Sample store',url:shop}}])+
-      '<div class="HazeProductPrice_SnowPrice__container__fixture"><span class="HazeProductPrice_SnowPrice__mainM__fixture">51 517 ₽</span></div>',url(id));
+      '<div class="HazeProductPrice_SnowPrice__container__fixture"><span class="HazeProductPrice_SnowPrice__mainM__fixture">51 517 ₽</span></div><div class="HazeProductCharacteristics_ProductCharacteristicsItem__item__fixture"><div class="HazeProductCharacteristics_ProductCharacteristicsItem__nameContainer__fixture"><span class="HazeProductCharacteristics_ProductCharacteristicsItem__name__fixture">Вес, г</span></div><div>750</div></div><div class="SnowProductContent_SnowProductContent__content__fixture">Fixture description</div>',url(id));
   }
   if(u.pathname.startsWith('/store/'))return response(shopState+grid('CustomSearchProductFeed',[ids[0]])+
     '<aside>'+card(excluded)+'</aside>',shop);

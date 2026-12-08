@@ -1,5 +1,5 @@
 import { browser } from 'wxt/browser';
-import { aliKind,aliPageKey,type AliFetchResult } from './aliexpress';
+import { aliKind,aliPageKey,aliRequestMismatch,aliRequestFailure,completeAliProduct,type AliFetchResult } from './aliexpress';
 import { readRenderedAliTab } from './pipeline';
 
 const helpers=new Set<number>();
@@ -32,20 +32,23 @@ export async function renderAliDocument(sourceTabId:number,value:string,allowed:
     while(Date.now()<deadline){
       if(!await allowed())return fail('CANCELLED','AliExpress: сбор остановлен');
       const current=await browser.tabs.get(id);
-      if(current.discarded)return fail('TAB_UNAVAILABLE','AliExpress: браузер выгрузил вкладку');
+      if(current.discarded||current.active)return fail('TAB_UNAVAILABLE','AliExpress: фоновая вкладка выгружена или открыта пользователем');
       if(current.status==='complete'){
-        if(current.url&&current.url!=='about:blank'&&(aliPageKey(current.url)!==key||new URL(current.url).origin!==origin))
-          return fail('IDENTITY_MISMATCH','AliExpress: перенаправление или проверка доступа',true);
         if(current.url&&current.url!=='about:blank'){
-          last=await readRenderedAliTab(id,target.href);
-          if(last.blocked||last.diagnostic?.code==='SKU_MISMATCH'||last.diagnostic?.code==='IDENTITY_MISMATCH')return last;
-          if(last.capture&&(kind==='store'||last.capture.products[0]?.price!=null))return last;
+          const mismatch=aliRequestMismatch(target,current.url);
+          if(mismatch)return aliRequestFailure(mismatch);
+          try{last=await readRenderedAliTab(id,target.href);}
+          catch{last=fail('TAB_UNAVAILABLE','AliExpress: скрипт карточки ещё не готов');}
+          if(last.blocked)return last;
+          // Identity in the hydrated widget may lag behind the URL. Poll
+          // within the existing deadline, rather than pause the whole queue.
+          if(last.capture&&(kind==='store'||completeAliProduct(last.capture.products[0])))return last;
         }
       }
       await wait(650);
     }
     if(last?.capture)return last;
-    return last?{...last,error:'AliExpress: карточка не загрузилась в браузере'}:fail('TAB_UNAVAILABLE','AliExpress: карточка не загрузилась в браузере');
+    return last?{...last,error:last.error??'AliExpress: карточка не загрузилась в браузере'}:fail('TAB_UNAVAILABLE','AliExpress: карточка не загрузилась в браузере');
   }catch{return fail('TAB_UNAVAILABLE','AliExpress: не удалось прочитать фоновую вкладку');}
   finally{
     if(id!=null){

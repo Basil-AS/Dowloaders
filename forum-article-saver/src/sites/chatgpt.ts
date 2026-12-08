@@ -40,10 +40,11 @@ function cleanVisible(root: Element): Element {
 }
 
 export function visibleMessages(doc: Document, url: URL, o: ExtractOptions): Item[] {
-  const roots=Array.from(doc.querySelectorAll('main '+selector.split(',').join(',main ')));
+  const scopes=['main','[role="main"]','[data-conversation-transcript]'];
+  const roots=Array.from(new Set(scopes.flatMap(scope=>Array.from(doc.querySelectorAll(selector.split(',').map(s=>scope+' '+s).join(','))))));
   const selected=roots.filter(el=>role(msgRole(el))&&!roots.some(parent=>parent!==el&&parent.contains(el)&&role(msgRole(parent))));
   // A generated image in the newer transcript can be rendered as a bare media unit.
-  const media=Array.from(doc.querySelectorAll('main [data-chatgpt-search-message-ids]:not([data-chatgpt-search-unit-key])')).filter(el=>el.querySelector('img')&&!selected.some(parent=>parent.contains(el)));
+  const media=Array.from(new Set(scopes.flatMap(scope=>Array.from(doc.querySelectorAll(scope+' [data-chatgpt-search-message-ids]:not([data-chatgpt-search-unit-key])'))))).filter(el=>el.querySelector('img')&&!selected.some(parent=>parent.contains(el)));
   const ordered=[...selected,...media].sort((a,b)=>a===b?0:a.compareDocumentPosition(b)&4?-1:1);
   const opts:Partial<TextOpts>={mode:o.format==='txt'?'text':'md',links:o.links,images:o.images,attachments:o.attachments,collectResource:o.collectResource,preserveWhitespace:true};
   const items:Item[]=[];
@@ -69,9 +70,19 @@ export function visibleMessages(doc: Document, url: URL, o: ExtractOptions): Ite
 /** Bounded sweep of the conversation scroller; restore exact position even on failure. */
 async function sweep(ctx:Ctx,o:ExtractOptions,progress:(p:{done:number;total:number;current?:string})=>void):Promise<{items:Item[];partial:boolean}>{
   const {doc,url}=ctx;
-  const first=visibleMessages(doc,url,o);
-  const root=doc.querySelector<HTMLElement>('[data-app-action-timeline-scroll], [data-swipable-detail-body], main [class*="overflow-y-auto"]');
-  if(!root||root.scrollHeight<=root.clientHeight+10||!root.clientHeight)return {items:first,partial:false};
+  let first=visibleMessages(doc,url,o);
+  for(let i=0;!first.length&&i<8;i++){await sleep(250);first=visibleMessages(doc,url,o);}
+  const scrollable=(el:HTMLElement|null)=>!!el&&el.clientHeight>0&&el.scrollHeight>el.clientHeight+10;
+  const message=doc.querySelector<HTMLElement>(selector.split(',').map(s=>'main '+s+', [role="main"] '+s+', [data-conversation-transcript] '+s).join(','));
+  let root:HTMLElement|null=doc.querySelector<HTMLElement>('[data-app-action-timeline-scroll], [data-swipable-detail-body], main [class*="overflow-y-auto"]');
+  if(!scrollable(root)){
+    root=null;
+    for(let parent=message?.parentElement;parent;parent=parent.parentElement){
+      if(scrollable(parent)&&/auto|scroll/.test(doc.defaultView?.getComputedStyle(parent).overflowY??'')){root=parent;break;}
+    }
+    if(!root&&message&&scrollable(doc.scrollingElement as HTMLElement|null))root=doc.scrollingElement as HTMLElement;
+  }
+  if(!root||!scrollable(root))return {items:first,partial:false};
   const saved=root.scrollTop, reversed=doc.defaultView?.getComputedStyle(root).flexDirection==='column-reverse';
   const collected=new Map<string,Item>();let partial=false;
   const min=()=>reversed?Math.min(0,root.clientHeight-root.scrollHeight):0;
@@ -100,7 +111,7 @@ export const publicMessageTree = archiveChatConversation;
 
 export const chatgpt:SiteAdapter={
   id:'chatgpt',name:'ChatGPT',kind:'conversation',paged:false,hasComments:false,
-  detect:({url,doc})=>!!chatTarget(url)&&(!!doc.querySelector('main')||!!doc.querySelector('[data-conversation-transcript]')),
+  detect:({url})=>!!chatTarget(url),
   pageTitle:({doc})=>doc.title.replace(/\s*[-|·]\s*ChatGPT.*$/i,'').trim()||'ChatGPT',
   async extract(ctx,o,progress):Promise<ParsedDoc>{
     const target = chatTarget(ctx.url);

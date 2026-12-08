@@ -1,3 +1,5 @@
+import { androidRuntime } from '../../core/platform-runtime';
+import { openPreparedFiles } from '../../core/export-delivery';
 import { WbPanel } from './WbPanel';
 import { wbKind } from '../../core/wildberries';
 import { useConfirmDialog } from '../../ui/ConfirmDialog';
@@ -9,7 +11,7 @@ import { cacheStatsLabel, summarizePages, type PageMeta } from '../../core/page-
 import { cacheRequest } from '../../core/page-cache-client';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { browser } from 'wxt/browser';
-import { detect, runOnTab, saveAllTabs } from '../../core/pipeline';
+import { detect, readPageContext, runOnTab, saveAllTabs } from '../../core/pipeline';
 import { ghToken, history as historyStore } from '../../core/settings';
 import { buildFilename } from '../../core/filename';
 import { EXT, FORMAT_LABEL, FORMATS } from '../../core/format';
@@ -37,22 +39,24 @@ const SITES: [string, Key][] = [
 const KIND: Record<DocKind, Key> = { article: 'p_kind_article', post: 'p_kind_post', topic: 'p_kind_topic', repo: 'p_kind_repo', list: 'p_kind_list', conversation: 'p_kind_conversation' };
 const LIST_MODES = new Set(['issues', 'pulls', 'discussions']);
 
-async function currentTabId(): Promise<number | undefined> {
+async function currentTabId(mobile=false): Promise<number | undefined> {
   const q = new URLSearchParams(location.search).get('tabId'); // для автотестов
   if (q !== null) {
     const id = Number(q);
     return Number.isSafeInteger(id) && id >= 0 ? id : undefined;
   }
   return resolveActiveWebTabId(
-    filter => browser.tabs.query(filter),
-    async () => (await browser.runtime.sendMessage({ type: 'fas/recent-web-tab' } satisfies Msg)) as TabCandidate | undefined,
+    filter=>browser.tabs.query(filter),
+    async()=>await browser.runtime.sendMessage({type:'fas/recent-web-tab'} satisfies Msg) as TabCandidate|undefined,
+    mobile?async id=>{try{const info=await readPageContext(id);return /^https?:\/\//i.test(info.origin);}catch{return false;}}:undefined,
   );
 }
 
 export function App() {
   const { s, lang, patch, tr } = useSettings();
   const ask=useConfirmDialog();
-  const mobile = isFirefoxAndroid(navigator.userAgent);
+  const [mobile,setMobile]=useState(isFirefoxAndroid(navigator.userAgent));
+  useEffect(()=>{void androidRuntime().then(setMobile);},[]);
   const hist = useHistory(3);
   const [tabId, setTabId] = useState<number | null | undefined>(undefined);
   const [ozonPage, setOzonPage] = useState(false);
@@ -66,6 +70,8 @@ export function App() {
   const [status, setStatus] = useState<Status>({ kind: 'idle', text: '' });
   const [paused, setPaused] = useState<{ action: Action; done: number; skippable: boolean } | null>(null);
   const [mobileReady, setMobileReady] = useState(false);
+  const [inboxReady,setInboxReady]=useState(false);
+  const [revision,setRevision]=useState(0);
   const [copyRetry, setCopyRetry] = useState<string | null>(null);
   const [prog, setProg] = useState<Progress | null>(null);
   const [topicCache,setTopicCache]=useState<{pages:number;scopes:string[]}|null>(null);
@@ -75,7 +81,7 @@ export function App() {
   // Вкладку ищем сразу, параллельно с загрузкой настроек; определение страницы ждёт только флаг generic.
   useEffect(() => {
     void Promise.all([
-      currentTabId().catch(() => undefined),
+      (revision>0&&typeof tabId==='number'?Promise.resolve(tabId):currentTabId(mobile)).catch(()=>undefined),
       mobile ? browser.tabs.query({}).catch(() => []) : Promise.resolve([]),
     ]).then(([id, tabs]) => {
       const known = tabs.flatMap(tab => {
@@ -86,7 +92,7 @@ export function App() {
       setTabId(id ?? (mobile ? uniqueWebTabId(known) : undefined) ?? null);
     });
     void ghToken.get().then(t => setHasToken(!!t));
-  }, []);
+  }, [mobile,revision]);
 
   // Прогресс приходит от всех вкладок сразу: показываем только текущую (иначе при параллельных сохранениях цифры мелькают).
   useEffect(() => {
@@ -103,16 +109,14 @@ export function App() {
   useEffect(() => {
     if (typeof tabId !== 'number') return;
     const apply = (ph: TabPhase | null | undefined) => {
-      if (!ph || own.current) return;
+      if(!ph||own.current)return;
       if (ph.kind === 'run') {
         setStatus({ kind: 'run', text: tr('p_saving') });
         setProg({ done: ph.done ?? 0, total: ph.total ?? 0,current:ph.current });
       }
       else if (ph.kind === 'ready') {
-        setMobileReady(true);
-        setStatus({ kind: 'ready', text: lang === 'ru'
-          ? 'Файл готов. Откройте страницу и нажмите «Скачать».'
-          : 'File ready. Open the page and tap Download.' });
+        setMobileReady(true);setInboxReady(!!ph.inboxId);
+        setStatus({kind:'ready',text:ph.inboxId?(lang==='ru'?'Файл готов':'File ready'):(lang==='ru'?'Файл готов на исходной странице':'File ready on source page')});
       }
       else if (ph.kind === 'paused') {
         setPaused({ action: ph.action, done: ph.done, skippable: ph.skippable });
@@ -120,28 +124,44 @@ export function App() {
       } else if (ph.kind === 'failed') setStatus({ kind: 'err', text: tr('p_failed', { msg: ph.text }) });
       else if (ph.kind === 'done') setStatus({ kind: 'ok', text: tr('p_saved') });
     };
-    browser.runtime.sendMessage({ type: 'fas/state', tabId } satisfies Msg).then(r => apply(r as TabPhase | null), () => {});
+    browser.runtime.sendMessage({type:'fas/state',tabId} satisfies Msg).then(async r=>{
+      const ph=r as TabPhase|null;
+      if(ph?.kind==='run'&&mobile){
+        // No reinjection or re-execution: query the existing receiver only.
+        const live=await browser.tabs.sendMessage(tabId,{type:'fas/run-status'},{frameId:0}).catch(()=>null) as {busy?:boolean}|null;
+        if(live?.busy===false){apply({kind:'failed',text:lang==='ru'?'Предыдущая задача прервана. Можно запустить снова.':'Previous task was interrupted. You can run it again.'});return;}
+        if(!live){
+          const tab=await browser.tabs.get(tabId).catch(()=>null);
+          if(!tab||tab.discarded){apply({kind:'failed',text:lang==='ru'?'Браузер выгрузил страницу. Откройте её и повторите.':'The browser discarded the page. Open it and retry.'});return;}
+        }
+      }
+      apply(ph);
+    },()=>{});
     const onPhase = (raw: unknown, sender: { tab?: { id?: number } }) => {
       const m = raw as Msg;
       if (m.type === 'fas/phase' && sender.tab?.id === tabId) apply(m.phase);
     };
     browser.runtime.onMessage.addListener(onPhase as never);
     return () => browser.runtime.onMessage.removeListener(onPhase as never);
-  }, [tabId]);
+  }, [tabId,mobile,revision]);
 
   const generic = s?.generic;
   useEffect(() => {
     if (generic === undefined || tabId === undefined) return;
     if (tabId === null) return setSite(null);
     let alive = true;
-    void browser.tabs.get(tabId).then(tab => {
-      if (!alive) return;
-      const url = tab.url ?? tab.pendingUrl;
-      setTargetOrigin(url && /^https?:\/\//i.test(url) ? new URL(url).origin : null);
-      const ozon = isOzonUrl(url);
+    void browser.tabs.get(tabId).then(async tab => {
+      if(!alive)return;
+      const url=tab.url??tab.pendingUrl;
+      // Firefox may redact URL metadata; the content script can identify the
+      // real document after the existing activeTab/host grant is verified.
+      const info=!url?await readPageContext(tabId):null;
+      if(!alive)return;
+      setTargetOrigin(url&&/^https?:\/\//i.test(url)?new URL(url).origin:info?.origin??null);
+      const ozon=isOzonUrl(url)||info?.marketplace==='ozon';
       setOzonPage(ozon);
-      const ali=!!aliKind(url);setAliPage(ali);
-      const wb=!!wbKind(url);setWbPage(wb);
+      const ali=!!aliKind(url)||info?.marketplace==='ali';setAliPage(ali);
+      const wb=!!wbKind(url)||info?.marketplace==='wb';setWbPage(wb);
       if (ozon||ali||wb) { setSite(null); return; }
       return detect(tabId, generic).then(
       d => {
@@ -156,9 +176,9 @@ export function App() {
         setStatus({ kind: 'err', text: `${tr('p_cantInject')} (${detail})` });
       },
       );
-    }).catch(() => { if (alive) setSite(null); });
+    }).catch(error=>{if(alive){setSite(null);setStatus({kind:'err',text:tr('p_cantInject')+' · '+String((error as Error).message??error)});}});
     return () => { alive = false; };
-  }, [generic, tabId]);
+  }, [generic, tabId,revision]);
 
   useEffect(()=>{
     if(site?.id!=='4pda'||typeof tabId!=='number'){setTopicCache(null);return;}
@@ -177,14 +197,13 @@ export function App() {
   const needsToken = mode === 'discussions' && !hasToken;
 
   const finish = async (res: RunResult, action: Action) => {
+    if(res.started)return;
     setProg(null);
     const caveat = res.warnings?.[0];
     if (res.manualDownload && res.ok) {
-      setMobileReady(true);
+      setMobileReady(true);setInboxReady(!!res.inboxId);
       setPaused(null);
-      return setStatus({ kind: 'ready', text: lang === 'ru'
-        ? 'Файл подготовлен. Откройте страницу для скачивания.' + (caveat?' · '+caveat:'')
-        : 'File prepared. Open the page to download it.' + (caveat?' · '+caveat:'') });
+      return setStatus({kind:'ready',text:(res.inboxId?(lang==='ru'?'Файл готов':'File ready'):(lang==='ru'?'Файл готов на исходной странице':'File ready on source page'))+(caveat?' · '+caveat:'')});
     }
     if (res.paused) {
       setPaused({ action, done: res.paused.done, skippable: !!res.paused.skippable });
@@ -217,12 +236,17 @@ export function App() {
     if (typeof tabId !== 'number' || own.current || status.kind === 'run') return;
     own.current = true;
     setStatus({ kind: 'run', text: tr('p_saving') });
-    setMobileReady(false);
+    setMobileReady(false);setInboxReady(false);
     setCopyRetry(null);
     setProg({ done: 0, total: 0 });
     setPaused(null);
     try {
-      await finish(await runOnTab(tabId, action, s, { mode, ...(mobile && { concurrency: Math.min(s.concurrency, 2) }), ...over }), action);
+      const result=await runOnTab(tabId,action,s,{mode,...over},undefined,mobile);
+      if(result.started){
+        // Continue the content-side task with the source in the foreground.
+        // Completion is independent of the lifetime of this popup.
+        await browser.tabs.update(tabId,{active:true}).catch(()=>{});
+      }else await finish(result,action);
     } catch (e) {
       setStatus({ kind: 'err', text: tr('p_failed', { msg: (e as Error).message ?? String(e) }) });
     } finally {
@@ -235,11 +259,12 @@ export function App() {
     own.current = true;
     try {
       const origins = ['<all_urls>'];
-      if (!(await browser.permissions.contains({ origins })) && !(await browser.permissions.request({ origins }))) return;
+      // permissions.request must remain in the original click gesture.
+      if (!(await browser.permissions.request({ origins }))) return;
       setStatus({ kind: 'run', text: tr('p_saving') });
       const { ok, total } = await saveAllTabs(s, mobile ? 1 : 2);
       setStatus(total ? mobile
-        ? {kind: 'ready',text:lang==='ru' ? `Подготовлено ${ok}/${total} файлов. Откройте каждую вкладку и нажмите «Скачать».` : `${ok}/${total} files prepared. Open each tab and tap Download.`}
+        ? {kind: 'ready',text:lang==='ru' ? `Подготовлено ${ok}/${total} файлов. Проверьте «Готовые файлы» и исходные вкладки.` : `${ok}/${total} files prepared. Check Prepared files and source tabs.`}
         : { kind: ok ? 'ok' : 'err', text: tr('p_allTabsDone', { ok, total }) }
         : { kind: 'err', text: tr('p_allTabsNone') });
     } catch (e) {
@@ -257,7 +282,7 @@ export function App() {
   const setGh = (p: Partial<typeof s.github>) => patch({ github: { ...s.github, ...p } });
 
   return (
-    <main class="popup" data-site-state={site===undefined?'loading':ozonPage?'ozon':aliPage?'aliexpress':wbPage?'wildberries':site?'ready':'unsupported'}>
+    <main class="popup" data-site-state={ozonPage?'ozon':aliPage?'aliexpress':wbPage?'wildberries':site===undefined?'loading':site?'ready':'unsupported'}>
       <header class="head">
         <div class="head-top">
           <div class="where">
@@ -285,6 +310,14 @@ export function App() {
         {site && <h1 class="page-title">{site.title || site.label}</h1>}
       </header>
 
+      {mobile&&<nav class="mobile-workspace" aria-label={lang==='ru'?'Разделы':'Workspace'}>
+        <button class="btn" disabled={typeof tabId!=='number'} onClick={()=>void browser.tabs.update(tabId!,{active:true}).catch(()=>setRevision(v=>v+1))}>{lang==='ru'?'К странице':'Back to page'}</button>
+        <button class="btn" onClick={()=>void openPreparedFiles()}>{lang==='ru'?'Готовые файлы':'Prepared files'}</button>
+        <button class="btn" onClick={()=>void browser.tabs.create({url:browser.runtime.getURL('/options.html')+'#monitor'})}>{lang==='ru'?'Цены':'Prices'}</button>
+      </nav>}
+      {mobile&&<div class="mobile-source"><span class="muted small">{tabsList.find(t=>t.id===tabId)?.title??targetOrigin??(lang==='ru'?'Исходная страница':'Source page')}</span>
+        <button class="link small" onClick={()=>{if(!running){setStatus({kind:'idle',text:''});setSite(undefined);}setRevision(v=>v+1);}}>{lang==='ru'?'Обновить':'Refresh'}</button></div>}
+      {mobile&&tabsList.length<2&&<button class="link small" onClick={()=>void browser.permissions.request({permissions:['tabs']}).then(granted=>{if(granted)setRevision(v=>v+1);},()=>setStatus({kind:'err',text:lang==='ru'?'Не удалось получить список вкладок':'Could not access tab list'}))}>{lang==='ru'?'Выбрать другую вкладку':'Choose another tab'}</button>}
       {mobile && tabsList.length > 1 && <div class="mobile-tab-picker">
         <label for="mobile-tab">{lang==='ru'?'Страница':'Page'}</label>
         <select id="mobile-tab" class="field" value={typeof tabId==='number'?String(tabId):''}
@@ -292,34 +325,28 @@ export function App() {
             const next=Number(e.currentTarget.value);
             if(!Number.isSafeInteger(next))return;
             setSite(undefined);setOzonPage(false);setAliPage(false);setWbPage(false);setMode(undefined);
-            setMobileReady(false);setCopyRetry(null);setTargetOrigin(null);
+            setMobileReady(false);setInboxReady(false);setCopyRetry(null);setTargetOrigin(null);
             setStatus({kind:'idle',text:''});setProg(null);setPaused(null);setTabId(next);
           }}>
           {typeof tabId!=='number'&&<option value="">—</option>}
           {tabsList.map(t=><option value={t.id} title={t.url}>{t.title}</option>)}
         </select>
       </div>}
-      {mobile && site===null && status.kind==='err' && targetOrigin && (
+      {mobile && status.kind==='err' && targetOrigin && (
         <button type="button" class="btn" onClick={()=>{
           void browser.permissions.request({origins:[targetOrigin+'/*']}).then(granted=>{
             if(!granted)return;
-            setStatus({kind:'idle',text:''});
-            setSite(undefined);
-            if(typeof tabId==='number'){
-              void detect(tabId,s.generic).then(d=>{
-                setSite(d);setMode(d?.defaultMode);
-              },e=>{setSite(null);setStatus({kind:'err',text:String((e as Error).message??e)});});
-            }
+            setStatus({kind:'idle',text:''});setSite(undefined);setRevision(v=>v+1);
           },e=>setStatus({kind:'err',text:String((e as Error).message??e)}));
         }}>{lang==='ru'?'Разрешить доступ к сайту':'Allow access to this site'}</button>
       )}
 
       <ActiveWorkPanel ru={lang==='ru'}/>
-      {ozonPage && <OzonPanel tabId={tabId} lang={lang} format={s.format === 'json' ? 'json' : 'md'} onFormat={format => patch({ format })} />}
+      {ozonPage && <OzonPanel key={String(tabId)+':'+revision} tabId={tabId} lang={lang} format={s.format === 'json' ? 'json' : 'md'} onFormat={format => patch({ format })} />}
 
-      {aliPage && <AliPanel tabId={tabId} lang={lang} format={s.format==='json'?'json':'md'} onFormat={format=>patch({format})}/>}
+      {aliPage && <AliPanel key={String(tabId)+':'+revision} tabId={tabId} lang={lang} format={s.format==='json'?'json':'md'} onFormat={format=>patch({format})}/>}
 
-      {wbPage && <WbPanel tabId={tabId} lang={lang} format={s.format==='json'?'json':'md'} onFormat={format=>patch({format})}/>}
+      {wbPage && <WbPanel key={String(tabId)+':'+revision} tabId={tabId} lang={lang} format={s.format==='json'?'json':'md'} onFormat={format=>patch({format})}/>}
       {!ozonPage && !aliPage && !wbPage && site === null && (
         <section>
           <p class="muted">{tabId === null
@@ -418,10 +445,10 @@ export function App() {
       {mobileReady && typeof tabId === 'number' && (
         <section class="mobile-ready">
           <button type="button" class="btn primary" onClick={() => {
-            void browser.tabs.update(tabId, { active: true }).catch(e => {
+            void (inboxReady?openPreparedFiles():browser.tabs.update(tabId,{active:true})).catch(e => {
               setStatus({kind:'err',text:String((e as Error).message ?? e)});
             });
-          }}>{lang === 'ru' ? 'Открыть файл на странице' : 'Open prepared file on page'}</button>
+          }}>{inboxReady?(lang==='ru'?'Открыть готовые файлы':'Open prepared files'):(lang==='ru'?'Открыть файл на странице':'Open prepared file on page')}</button>
         </section>
       )}
       {copyRetry !== null && <section class="mobile-ready">
