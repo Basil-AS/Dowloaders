@@ -2,23 +2,32 @@ import { WATCH_ERRORS,type WatchErrorCode } from './price-watch-reader';
 import { EXPORT_FAILURE_CODES,type ExportFailureCode,type ExportFailureDetail } from './export-failure';
 import { browser } from 'wxt/browser';
 import { ALI_READ_CODES,type AliReadDiagnostic, type AliListingSource } from './aliexpress';
-const KEY='fasDiagnosticLog',LIMIT=200;
-const SITES=['AliExpress','Ozon','Wildberries','Export'] as const;
-const STAGES=['html','render-start','render-result','queue-result','phase','request','discover','price-check'] as const;
-const EXTRA_CODES=['OK','FAILED','PAUSED','DONE','RUN','READY','BLOCKED','CANCELLED','MESSAGING'] as const;
-type Code=AliReadDiagnostic['code']|typeof EXTRA_CODES[number]|ExportFailureCode|WatchErrorCode;
+const KEY='fasDiagnosticLog';
+export const DIAGNOSTIC_LIMIT=600;
+const SITES=['AliExpress','Ozon','Wildberries','Export','4PDA','ChatGPT','GitHub','Habr','Reddit','Discourse','XenForo','Generic','Extension'] as const;
+const STAGES=['html','render-start','render-result','queue-result','phase','request','discover','price-check','cache','download','parse','control','messaging','gate','capture','storage','lifecycle','delivery','progress'] as const;
+const EXTRA_CODES=['OK','FAILED','PAUSED','DONE','RUN','READY','BLOCKED','CANCELLED','MESSAGING','WAIT','RATE_LIMIT','INTERRUPTED','STORAGE_ERROR','CONTROL_FAILED','CACHE_UNAVAILABLE','BUFFER_LIMIT','TIMEOUT','WARNING','BUSY','HELPER_ACTIVATED'] as const;
+export type DiagnosticCode=AliReadDiagnostic['code']|typeof EXTRA_CODES[number]|ExportFailureCode|WatchErrorCode;
 export interface DiagnosticInput {
-  site:typeof SITES[number];stage:typeof STAGES[number];code:Code;
+  site:typeof SITES[number];stage:typeof STAGES[number];code:DiagnosticCode;
+  done?:number;total?:number;failed?:number;page?:number;httpStatus?:number;waitMs?:number;
+  taskId?:string;command?:'start'|'stop'|'clear'|'add'|'resume'|'pause'|'mode'|'listing-mode'|'listing-rescan'|'retry-partial'|'cancel'|'copy'|'download';
   item?:string;tabId?:number;durationMs?:number;detail?:AliReadDiagnostic;catalog?:AliListingSource|'brand';discovered?:number;adapter?:string;platform?:'android'|'desktop';layout?:ExportFailureDetail['layout'];
 }
-interface Event extends DiagnosticInput{at:number}
+export interface DiagnosticEvent extends DiagnosticInput{at:number}
 const int=(n:unknown,max:number):n is number=>typeof n==='number'&&Number.isSafeInteger(n)&&n>=0&&n<=max;
 /** Whitelist fields, codes and public numeric marketplace IDs. Never accept arbitrary messages/URLs/HTML. */
-export function sanitizeDiagnostic(input:DiagnosticInput,at=Date.now()):Event|null{
+export function sanitizeDiagnostic(input:DiagnosticInput,at=Date.now()):DiagnosticEvent|null{
+  if(!input||typeof input!=='object')return null;
   if(!SITES.includes(input.site)||!STAGES.includes(input.stage)||![...ALI_READ_CODES,...EXTRA_CODES,...EXPORT_FAILURE_CODES,...WATCH_ERRORS].includes(input.code))return null;
-  const e:Event={at,site:input.site,stage:input.stage,code:input.code};
+  const e:DiagnosticEvent={at,site:input.site,stage:input.stage,code:input.code};
+  if(typeof input.taskId==='string'&&(/^[a-z0-9]{6,16}-\d{1,10}-\d{1,10}$/.test(input.taskId)||/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(input.taskId)))e.taskId=input.taskId;
+  if(['start','stop','clear','add','resume','pause','mode','listing-mode','listing-rescan','retry-partial','cancel','copy','download'].includes(input.command??''))e.command=input.command;
+  if(int(input.httpStatus,599)&&input.httpStatus>=100)e.httpStatus=input.httpStatus;
+  if(int(input.waitMs,24*60*60_000))e.waitMs=input.waitMs;
   if(typeof input.item==='string'&&/^(?:1_)?\d{3,20}$/.test(input.item))e.item=input.item;
   if(int(input.tabId,2**31-1))e.tabId=input.tabId;
+  for(const key of ['done','total','failed','page'] as const)if(int(input[key],1_000_000))e[key]=input[key];
   if(int(input.durationMs,3600000))e.durationMs=input.durationMs;
   if(input.catalog==='search'||input.catalog==='category'||input.catalog==='store'||input.catalog==='brand')e.catalog=input.catalog;
   if(int(input.discovered,100000))e.discovered=input.discovered;
@@ -35,22 +44,46 @@ export function sanitizeDiagnostic(input:DiagnosticInput,at=Date.now()):Event|nu
   }
   return e;
 }
-let queue:Promise<unknown>=Promise.resolve();
+/** No URL, title, raw exception, or user content is ever written. */
+export function diagnosticSite(adapter?:string):DiagnosticInput['site']{
+  switch(adapter){
+    case '4pda':return '4PDA';case 'chatgpt':return 'ChatGPT';case 'github':return 'GitHub';
+    case 'habr':return 'Habr';case 'reddit':return 'Reddit';case 'discourse':return 'Discourse';
+    case 'xenforo':return 'XenForo';case 'generic':return 'Generic';default:return 'Export';
+  }
+}
+export function controlDiagnostic(site:DiagnosticInput['site'],type:string|undefined,ok:boolean|null,tabId?:number,taskId?:string){
+  const command=type?.replace(/^fas\/(?:ozon|ali|wb)-/,'') as DiagnosticInput['command'];
+  return logDiagnostic({site,stage:'control',code:ok===null?'RUN':ok?'OK':'CONTROL_FAILED',command,tabId,taskId});
+}
+let queue:Promise<unknown>=Promise.resolve(),pending:DiagnosticEvent[]=[],scheduled:Promise<void>|undefined,writeFailures=0;
 const serial=<T>(fn:()=>Promise<T>):Promise<T>=>{const job=queue.then(fn);queue=job.catch(()=>{});return job;};
-async function entries():Promise<Event[]>{
+async function entries():Promise<DiagnosticEvent[]>{
   const raw=(await browser.storage.local.get(KEY))[KEY];
   if(!Array.isArray(raw))return [];
-  return raw.slice(-LIMIT).flatMap(x=>{
+  return raw.slice(-DIAGNOSTIC_LIMIT).flatMap(x=>{
     if(!x||typeof x!=='object'||!int(x.at,Number.MAX_SAFE_INTEGER))return [];
     const e=sanitizeDiagnostic(x,x.at);return e?[e]:[];
   });
 }
+/** Batch concurrent events into one storage transaction, preserving FIFO order.
+ * Reads and clears are queued behind pending writes. Avoid timers that may be
+ * discarded by a suspended MV3 background. */
 export function logDiagnostic(input:DiagnosticInput):Promise<void>{
   const event=sanitizeDiagnostic(input);
   if(!event)return Promise.resolve();
-  return serial(async()=>{const before=await entries();await browser.storage.local.set({[KEY]:[...before,event].slice(-LIMIT)});}).catch(()=>{});
+  pending.push(event);
+  if(pending.length>DIAGNOSTIC_LIMIT)pending.shift();
+  if(!scheduled){
+    scheduled=serial(async()=>{
+      const batch=pending;pending=[];scheduled=undefined;
+      try{const before=await entries();await browser.storage.local.set({[KEY]:[...before,...batch].slice(-DIAGNOSTIC_LIMIT)});}
+      catch{writeFailures+=batch.length;}
+    });
+  }
+  return scheduled;
 }
 export function readDiagnostics(){
-  return serial(async()=>({schemaVersion:1,version:browser.runtime.getManifest().version,exportedAt:new Date().toISOString(),events:await entries()}));
+  return serial(async()=>({schemaVersion:2,version:browser.runtime.getManifest().version,exportedAt:new Date().toISOString(),limit:DIAGNOSTIC_LIMIT,writeFailures,events:await entries()}));
 }
-export function clearDiagnostics(){return serial(()=>browser.storage.local.remove(KEY));}
+export function clearDiagnostics(){return serial(async()=>{await browser.storage.local.remove(KEY);writeFailures=0;});}

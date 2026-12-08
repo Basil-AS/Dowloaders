@@ -59,9 +59,19 @@ try{
   o.release();a.release();
   await waitForValue(oz.pop,async()=> (await chrome.storage.local.get('ozonSession')).ozonSession?.products.length===1,null,{timeout:6000});
   await waitForValue(al.pop,async()=> (await chrome.storage.local.get('aliSession')).aliSession?.products.some(p=>p.source==='product'),null,{timeout:6000});
-  await oz.pop.getByRole('button',{name:'Стоп и скачать'}).click();
+  await ch.pop.getByRole('button',{name:'Остановить Ozon',exact:true}).click();
   await waitForValue(oz.pop,async()=> (await chrome.storage.local.get('ozonSession')).ozonSession?.active===false,null,{timeout:6000});
   assert.equal(await ch.pop.evaluate(tabId=>chrome.action.getBadgeText({tabId}),chId),badge,'Ozon stop must not clear ChatGPT badge');
+  assert.equal(await al.pop.evaluate(async()=> (await chrome.storage.local.get('aliSession')).aliSession.active),true);
+  assert.equal(await oz.pop.evaluate(async()=> (await chrome.storage.local.get('ozonSession')).ozonSession.products.length),1,'Global stop preserves saved data');
+  await ch.pop.locator('.debug-panel summary').click();
+  await ch.pop.getByLabel('Сайт',{exact:true}).selectOption('Ozon');
+  await ch.pop.getByLabel('Уровень',{exact:true}).selectOption('success');
+  await ch.pop.locator('.debug-event').filter({hasText:'Остановить'}).first().waitFor({timeout:8000});
+  assert.equal(await ch.pop.locator('.debug-event').filter({hasText:'AliExpress'}).count(),0);
+  await ch.pop.getByRole('button',{name:'Очистить Ozon',exact:true}).click();
+  await ch.pop.getByRole('dialog').getByRole('button',{name:'Удалить',exact:true}).click();
+  await waitForValue(ch.pop,async()=>!(await chrome.storage.local.get('ozonSession')).ozonSession);
   assert.equal(await al.pop.evaluate(async()=> (await chrome.storage.local.get('aliSession')).aliSession.active),true);
   // Close the initiating popup before the chat finishes.
   await ch.pop.close();

@@ -1,9 +1,19 @@
 import { exportRate } from './customs-export-rate';
 import { fetchWbMetadata } from './wildberries-metadata';
 import { browser } from 'wxt/browser';
-import { captureWb,wbKind,wbPageKey,wbProductId,formatWb,type WbCapture } from './wildberries';
+import { captureWb,wbKind,wbPageKey,wbProductId,wbFullDetails,wbDetailsPanel,formatWb,type WbCapture } from './wildberries';
 import { copyTextToClipboard } from './clipboard';
-const sleep=(n:number)=>new Promise<void>(r=>setTimeout(r,n));
+/** Observe hydration changes as well as a bounded polling interval. */
+function waitForDom(ms=350):Promise<void>{
+  return new Promise(resolve=>{
+    let finished=false,timer:ReturnType<typeof setTimeout>;
+    const observer=new MutationObserver(()=>finish());
+    const finish=()=>{if(finished)return;finished=true;observer.disconnect();clearTimeout(timer);resolve();};
+    observer.observe(document.documentElement,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['disabled','aria-hidden','aria-expanded']});
+    timer=setTimeout(finish,ms);
+  });
+}
+const detailClicks=new WeakSet<HTMLButtonElement>();
 function blocked():boolean{
   // Restriction text only in an explicit challenge or page-level title, not a
   // product description or user-generated review.
@@ -23,36 +33,40 @@ export async function readWbPage(includeListing=true,expand=false,expected?:stri
     if(blocked())return {error:'VERIFICATION',blocked:true};
     last=captureWb(document,new URL(location.href),includeListing);
     if(last&&(kind==='product'?(last.products[0]?.price!=null||last.products[0]?.walletPrice!=null):kind==='store'?last.sellers.length>0&&(!includeListing||last.products.length>0):last.products.length>0||!includeListing))break;
-    await sleep(350);
+    await waitForDom();
   }
   if(!last||kind==='product'&&!last.products.length||kind==='store'&&!last.sellers.length&&(!includeListing||!last.products.length))return {error:'DETAILS_MISSING'};
-  if(expand&&kind==='product'&&last.products[0]?.detailsLevel!=='expanded'){
-    // Same button a person uses to reveal product information. No clicks on
-    // checkout, reviews, login, captcha or seller controls.
-    const root=document.querySelector('.product-page[data-testid="'+wbProductId(location.href)+'"]');
-    const button=root?.querySelector<HTMLButtonElement>('[data-testid="product-characteristics-button"]');
-    if(button&&button.textContent?.trim()==='Характеристики и описание'&&!button.disabled){
-      button.click();
-      for(let i=0;i<10;i++){
-        await sleep(350);
-        if(wbPageKey(location.href)!==key)return {error:'NAVIGATED'};
-        if(blocked())return {error:'VERIFICATION',blocked:true};
-        const c=captureWb(document,new URL(location.href),false);
-        if(c?.products[0]?.detailsLevel==='expanded'){last=c;break;}
+  if(expand&&kind==='product'&&!wbFullDetails(last.products[0])){
+    // Price, button, characteristics and description can hydrate separately.
+    const deadline=Date.now()+10000;
+    let iterations=0;
+    while(Date.now()<deadline&&iterations++<80&&!wbFullDetails(last.products[0])){
+      if(wbPageKey(location.href)!==key)return {error:'NAVIGATED'};
+      if(blocked())return {error:'VERIFICATION',blocked:true};
+      const root=document.querySelector('.product-page[data-testid="'+wbProductId(location.href)+'"]');
+      const button=root?.querySelector<HTMLButtonElement>('[data-testid="product-characteristics-button"]');
+      if(root&&button&&button.textContent?.trim()==='Характеристики и описание'&&!button.disabled&&!detailClicks.has(button)&&button.getAttribute('aria-expanded')!=='true'&&!wbDetailsPanel(document,root)){
+        detailClicks.add(button);button.click();
       }
+      const c=captureWb(document,new URL(location.href),false);
+      if(c?.products[0]&&(c.products[0].price!=null||c.products[0].walletPrice!=null))last=c;
+      if(wbFullDetails(last.products[0]))break;
+      await waitForDom();
     }
   }
-  if(expand&&kind==='product'&&last.products[0]&&(!last.products[0].description||last.products[0].detailsLevel!=='expanded')){
+  if(expand&&kind==='product'&&last.products[0]&&!wbFullDetails(last.products[0])){
     const enriched=await fetchWbMetadata(last.products[0]);
     if(wbPageKey(location.href)!==key)return {error:'NAVIGATED'};
+    if(blocked())return {error:'VERIFICATION',blocked:true};
     if(enriched)last={...last,products:[enriched]};
   }
-  return {capture:last};
+  return {capture:last,...(expand&&kind==='product'&&!wbFullDetails(last.products[0])?{error:'PARTIAL'}:{})};
 }
 export function createWbWatcher(){
   let observer:MutationObserver|undefined,timer:ReturnType<typeof setTimeout>|undefined,interval:ReturnType<typeof setInterval>|undefined;
   let generation=0;
-  const stop=()=>{generation++;observer?.disconnect();clearTimeout(timer);clearInterval(interval);};
+  let unlisten:(()=>void)|undefined;
+  const stop=()=>{generation++;observer?.disconnect();clearTimeout(timer);clearInterval(interval);unlisten?.();unlisten=undefined;};
   function watch(sessionId:string,includeListing:boolean,initial?:WbCapture){
     stop();
     const token=generation;
@@ -80,6 +94,12 @@ export function createWbWatcher(){
     const debounce=()=>{clearTimeout(timer);timer=setTimeout(()=>void tick(),500);};
     observer=new MutationObserver(debounce);
     observer.observe(document.documentElement,{childList:true,subtree:true,characterData:true});
+    const changed=(changes:Record<string,{newValue?:unknown}>,area:string)=>{
+      if(area!=='local'||!changes.wbSession)return;
+      const s=changes.wbSession.newValue as {id?:string;active?:boolean;includeListing?:boolean}|undefined;
+      if(!s?.active||s.id!==sessionId||!!s.includeListing!==includeListing)stop();
+    };
+    browser.storage.onChanged.addListener(changed);unlisten=()=>browser.storage.onChanged.removeListener(changed);
     interval=setInterval(()=>void tick(),2500);
     debounce();
   }

@@ -13,6 +13,7 @@ export type Msg =
   | { type: 'fas/ping' }
   | { type: 'fas/page-context' }
   | { type:'fas/run-status' }
+  | { type:'fas/cancel-run';runId:string }
   | { type: 'fas/ali-read'; includeListing: boolean; watchId?: string; loadStore?:boolean }
   | { type: 'fas/ali-copy'; format: OzonFormat }
   | { type: 'fas/ali-details' }
@@ -20,6 +21,7 @@ export type Msg =
   | { type: 'fas/ali-rendered-read'; url:string }
   | { type: 'fas/debug-read' }
   | { type: 'fas/debug-clear' }
+  | { type:'fas/diagnostic'; diagnostic:import('./diagnostics').DiagnosticInput }
   | { type: 'fas/ozon-read'; watchId?: string }
   | { type: 'fas/ozon-seller-read' }
   | { type: 'fas/ozon-copy'; format: OzonFormat }
@@ -30,15 +32,17 @@ export type Msg =
   | { type: 'fas/ozon-listing-candidates'; sessionId: string; sourceUrl: string; candidates: OzonListingCandidate[] }
   | { type: 'fas/detect'; fallback: boolean }
   | { type: 'fas/run'; action: Action; opts: ExtractOptions; template: string; metaHeader: boolean; fallback: boolean; theme: Theme; recordHistory?: boolean; mobile?:boolean; detached?:boolean }
-  | { type: 'fas/progress'; progress: Progress }
+  | { type: 'fas/progress'; progress: Progress; runId?:string }
   /** Запрос к API GitHub через фон: хост-права и токен есть только у фона. */
   /** Перед каждым запросом к сайту: общая очередь и общий бан для всех вкладок (clear — пользователь сам продолжил). */
-  | { type: 'fas/gate'; host: string; clear?: boolean }
+  | { type: 'fas/gate'; host: string; clear?: boolean; checkOnly?:boolean }
   | { type: 'fas/ban'; host: string; status: number; retryAfterMs: number | null }
   /** Состояние сохранения во вкладке: нужно, чтобы закрытый и снова открытый popup не терял паузу. */
   | { type: 'fas/phase'; phase: TabPhase }
   | { type: 'fas/state'; tabId: number }
   | { type: 'fas/work' }
+  | { type:'fas/work-cancel'; tabId:number; runId:string }
+  | { type:'fas/work-clear' }
   | { type: 'fas/history-add'; entry: HistoryEntry }
   | { type: 'fas/recent-web-tab' }
   | { type: 'fas/fetch'; url: string; method?: string; headers?: Record<string, string>; body?: string };
@@ -48,17 +52,20 @@ export interface GateReply {
   ban: { until: number; status: number } | null;
 }
 
-export type TabPhase = { site?: string } & (
-  | { kind: 'run'; done?: number; total?: number; current?: string }
-  | { kind: 'paused'; action: Action; done: number; total: number; skippable: boolean; text: string }
+export type TabPhase = { site?: string; runId?:string; adapter?:string; startedAt?:number; updatedAt?:number; forumCache?:boolean; topicKey?:string; platform?:'android'|'desktop'; command?:Action } & (
+  | ({ kind: 'run' } & Partial<Progress>)
+  | { kind: 'paused'; action: Action; done: number; total: number; skippable: boolean; text: string;httpStatus?:number }
   | { kind: 'ready'; filename: string; inboxId?:string }
-  | { kind: 'done' }
-  | { kind: 'failed'; text: string; reason?:ExportFailureCode; adapter?:string; detail?:ExportFailureDetail; platform?:'android'|'desktop' });
+  | { kind: 'done'; warning?:boolean }
+  | { kind: 'cancelled'; text:string }
+  | { kind: 'failed'; text: string; reason?:ExportFailureCode; detail?:ExportFailureDetail });
 
+export interface RecordingSummary {active:boolean;count:number;paused:boolean;error:boolean;pending:number;failed:number}
 export interface WorkOverview {
   marketplace: (import('./active-work').MarketplaceWork & {id:number})[];
   recordings: { ozon: number; ali: number; wb:number };
   pauses: { ozon: boolean; ali: boolean; wb:boolean };
+  sessions: Record<'ozon'|'ali'|'wb',RecordingSummary|null>;
   tabs: {tabId:number;phase:TabPhase}[];
 }
 
@@ -86,6 +93,7 @@ export interface DetectResult {
 export interface RunResult {
   cacheStats?: CacheStats;
   ok: boolean;
+  cancelled?:boolean;
   error?: string;
   /** Страница не поддерживается — не ошибка загрузки (нужно для «Все вкладки»). */
   unsupported?: boolean;

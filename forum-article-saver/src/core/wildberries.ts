@@ -114,14 +114,21 @@ function characteristics(root:Element):WbCharacteristic[]{
 }
 /** Only the product's named details panel; never capture the surrounding page,
  * customer reviews or generic document description. Supports tables and dl. */
+/** A price or a partially hydrated details panel is not a full card. */
+export function wbFullDetails(p:WbProduct|undefined):boolean{
+  return !!p&&p.source==='product'&&p.detailsLevel==='expanded'&&!!p.description?.trim()&&p.characteristics.length>0;
+}
+export function wbDetailsPanel(doc:Document,root:Element):Element|null{
+  const heading='Характеристики и описание';
+  const candidates=[...doc.querySelectorAll('[role="dialog"], [class*="drawer--"], [class*="Drawer--"], [class*="modal--"], [class*="Modal--"], [class*="popup--"], [class*="Popup--"]')];
+  return candidates.find(panel=>!panel.contains(root)&&!panel.closest('[hidden],[aria-hidden="true"]')&&!panel.classList.contains('vjs-hidden')&&
+    [...panel.querySelectorAll('h1,h2,h3,[role="heading"],[class*="title--"],[class*="Title--"]')].some(x=>text(x)===heading))??null;
+}
 export function wbExpandedDetails(doc:Document,root:Element){
   const button=root.querySelector(test('product-characteristics-button'));
   if(!button)return null;
-  const heading='Характеристики и описание';
-  const candidates=[...doc.querySelectorAll('[role="dialog"], [class*="drawer--"], [class*="Drawer--"], [class*="modal--"], [class*="Modal--"], [class*="popup--"], [class*="Popup--"]')];
-  for(const panel of candidates){
-    if(panel.contains(root)||panel.closest('[hidden],[aria-hidden="true"]')||panel.classList.contains('vjs-hidden'))continue;
-    if(![...panel.querySelectorAll('h1,h2,h3,[role="heading"],[class*="title--"],[class*="Title--"]')].some(x=>text(x)===heading))continue;
+  const panel=wbDetailsPanel(doc,root);
+  if(panel){
     const specs=characteristics(panel);
     for(const dt of panel.querySelectorAll('dt')){
       const name=text(dt),dd=dt.nextElementSibling,value=dd?.tagName.toLowerCase()==='dd'?text(dd):null;

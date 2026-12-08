@@ -1,16 +1,18 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { launch,openPopup,optionsUrl,cleanup } from './harness.mjs';
+import { launch,openPopup,optionsUrl,cleanup,waitForValue } from './harness.mjs';
 const ctx=await launch(),url='https://4pda.to/forum/index.php?showtopic=777';
 let rows=[[1],[2],[3]],calls=[];
+let hold=false,release;const held=new Promise(r=>{release=r;});
 const post=id=>'<table class="ipbtable" data-post="'+id+'"><tr><td class="row2" id="ph-'+id+'-d2">01.01.24, 10:00</td><td><span class="normalname">user'+id+'</span><a title="Ссылка на это сообщение">'+id+'</a></td><td><div class="postcolor">post '+id+'</div></td></tr></table>';
 const enc=s=>Buffer.from([...s].map(c=>{const n=c.charCodeAt(0);return n>=0x410&&n<=0x44f?n-0x410+0xc0:n<128?n:63;}));
 try{
- await ctx.route('https://4pda.to/**',r=>{
+ await ctx.route('https://4pda.to/**',async r=>{
   const u=new URL(r.request().url()),st=u.searchParams.get('st');
   if(st===null)return r.fulfill({status:200,contentType:'text/html; charset=utf-8',body:'<html><body><h1 itemprop="name">Cache test topic</h1><span class="pagelink-menu">'+rows.length+' страниц</span></body></html>'});
   const p=Number(st)/20;calls.push(p);
-  return r.fulfill({status:200,contentType:'text/html; charset=windows-1251',body:enc('<html><body>'+rows[p].map(post).join('')+'</body></html>')});
+  if(hold&&u.searchParams.get('showtopic')==='888')await held;
+  return r.fulfill({status:200,contentType:'text/html; charset=windows-1251',body:enc('<html><body>'+rows[p].map(post).join('')+'</body></html>')}).catch(()=>{});
  });
  const save=async({page,pop})=>{
   const dl=page.waitForEvent('download',{timeout:20000});dl.catch(()=>{});
@@ -31,6 +33,22 @@ try{
  assert.deepEqual([...calls].sort((a,b)=>a-b),[2,3]);
  for(let id=1;id<=5;id++)assert.ok(second.includes('post '+id));
  assert.match(await b.pop.textContent('.status p'),/Из кэша: 2.*Загружено: 2/);
+ // A held request in one tab must not make another same-topic task corrupt the shared cache.
+ hold=true;
+ const slowUrl=url.replace('777','888'),slow=await openPopup(ctx,slowUrl);
+ const slowId=await slow.pop.evaluate(u=>chrome.tabs.query({}).then(t=>t.find(x=>x.url===u).id),slowUrl);
+ await slow.pop.getByRole('button',{name:/^(Сохранить как|Save as)/}).click();
+ await waitForValue(b.pop,async id=>(await chrome.runtime.sendMessage({type:'fas/state',tabId:id}))?.kind==='run',slowId);
+ const duplicate=await openPopup(ctx,slowUrl);
+ await duplicate.pop.getByRole('button',{name:/^(Сохранить как|Save as)/}).click();
+ await duplicate.pop.waitForSelector('.status p.err',{timeout:10000});
+ assert.match(await duplicate.pop.textContent('.status'),/уже сохраняется/);
+ const protectedClear=await b.pop.evaluate(()=>chrome.runtime.sendMessage({type:'fas/page-cache-clear',scope:'https://4pda.to|888|20'}));
+ assert.equal(protectedClear.ok,false,'Cannot delete a cache while another tab owns its export');
+ await b.pop.getByRole('button',{name:'Остановить экспорт',exact:true}).click();
+ await waitForValue(b.pop,async id=>(await chrome.runtime.sendMessage({type:'fas/state',tabId:id}))?.kind==='cancelled',slowId,{timeout:10000});
+ hold=false;release();
+ await slow.pop.close();await slow.page.close();await duplicate.pop.close();await duplicate.page.close();
  const opt=await ctx.newPage();await opt.goto(optionsUrl);
  await opt.locator('#cache').getByText('Cache test topic',{exact:true}).waitFor();
  assert.match(await opt.locator('#cache').innerText(),/Страниц: 4/);
@@ -40,4 +58,4 @@ try{
  await opt.reload();
  await opt.locator('#cache').getByText('Кэш пуст',{exact:true}).waitFor();
  console.log('✓ 4PDA persistent cache across tabs, incremental requests, settings list and deletion');
-}finally{await ctx.close();cleanup();}
+}finally{release();await ctx.close();cleanup();}

@@ -117,6 +117,12 @@ export interface Progress {
   waitMs?: number;
   /** Localized stage/item label; total=0 means unknown. */
   current?: string;
+  /** 4PDA: verified pages, failures and current stage (no page content). */
+  stage?: 'cache'|'download'|'parse';
+  page?: number;
+  failed?: number;
+  pageError?: import('./export-failure').ExportFailureCode;
+  httpStatus?:number;
 }
 export type ProgressFn = (p: Progress) => void;
 
@@ -129,6 +135,8 @@ export interface Ctx {
   bgFetch?: typeof fetch;
   /** Кэш докачки: то, что уже скачано, переживает паузу. */
   cache: ResumeCache;
+  /** User cancellation of the current export. */
+  signal?: AbortSignal;
   pageCache?: PageCache;
 }
 

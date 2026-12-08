@@ -1,4 +1,9 @@
-export const sleep = (ms: number) => new Promise<void>(r => setTimeout(r, ms));
+export const sleep = (ms: number, signal?: AbortSignal) => new Promise<void>((resolve,reject) => {
+  if(signal?.aborted){reject(signal.reason);return;}
+  const abort=()=>{clearTimeout(timer);signal?.removeEventListener('abort',abort);reject(signal?.reason);};
+  const timer=setTimeout(()=>{signal?.removeEventListener('abort',abort);resolve();},ms);
+  signal?.addEventListener('abort',abort,{once:true});
+});
 
 export class HttpError extends Error {
   constructor(public status: number, url: string) {
@@ -56,15 +61,17 @@ export async function fetchRetry(f: typeof fetch, url: string, init: RequestInit
   const { tries = 4, baseDelay = 800, blockStatuses = [] } = opts;
   let last: unknown;
   for (let i = 1; i <= tries; i++) {
+    init.signal?.throwIfAborted();
     try {
       const res = await f(url, { credentials: 'include', ...init });
+      init.signal?.throwIfAborted();
       if (res.status === 429 || blockStatuses.includes(res.status)) throw new RateLimitError(res.status, parseRetryAfter(res.headers?.get?.('retry-after')));
       if (!res.ok) throw new HttpError(res.status, url);
       return res;
     } catch (e) {
       last = e;
-      if (e instanceof RateLimitError || i === tries || !retryable(e)) break;
-      await sleep(baseDelay * i);
+      if (init.signal?.aborted || e instanceof RateLimitError || i === tries || !retryable(e)) break;
+      await sleep(baseDelay * i,init.signal??undefined);
     }
   }
   throw last;
@@ -111,4 +118,15 @@ export async function runPool<T, R>(
   await Promise.all(Array.from({ length: Math.min(Math.max(1, concurrency), items.length || 1) }, run));
   if (stop != null) throw stop;
   return out;
+}
+
+/** A browser-message wait must also stop when the user aborts a network job.
+ * The underlying promise may finish later; its result must not start a fetch. */
+export async function abortable<T>(job:Promise<T>,signal?:AbortSignal):Promise<T>{
+  if(!signal)return job;
+  if(signal.aborted){void job.catch(()=>{});throw signal.reason;}
+  let abort:()=>void=()=>{};
+  try{return await Promise.race([job,new Promise<T>((_,reject)=>{
+    abort=()=>reject(signal.reason);signal.addEventListener('abort',abort,{once:true});
+  })]);}finally{signal.removeEventListener('abort',abort);}
 }

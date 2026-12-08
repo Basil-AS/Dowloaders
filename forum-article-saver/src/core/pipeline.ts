@@ -55,6 +55,7 @@ export async function runOnTab(tabId: number, action: Action, settings?: Setting
     });
     return res;
   } catch (e) {
+    void browser.runtime.sendMessage({type:'fas/diagnostic',diagnostic:{site:'Export',stage:'messaging',code:e instanceof InjectError?'INJECT_FAILED':'MESSAGING',tabId,command:action}} satisfies Msg).catch(()=>{});
     return { ok: false, unsupported: e instanceof InjectError, error: (e as Error).message ?? String(e) };
   }
 }

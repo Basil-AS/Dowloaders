@@ -1,7 +1,7 @@
 import { installExportInbox } from '../core/export-inbox-handler';
 import { installWbRecording } from '../core/wildberries-session';
 import { wbKind } from '../core/wildberries';
-import { clearDiagnostics, logDiagnostic, readDiagnostics } from '../core/diagnostics';
+import { clearDiagnostics, diagnosticSite, logDiagnostic, readDiagnostics } from '../core/diagnostics';
 import { listWork } from '../core/active-work';
 import { installPriceWatch } from "../background/price-watch";
 import { installAliRecording } from '../core/aliexpress-session';
@@ -9,7 +9,7 @@ import { aliKind } from '../core/aliexpress';
 import { installPageCache } from '../core/page-cache-handler';
 import { browser } from 'wxt/browser';
 import { copyAliTab, copyOzonTab, copyWbTab, runOnTab } from '../core/pipeline';
-import { badgeCount, badgeProgress, installBadge, recordingCounts, recordingPauses, setBadge, syncRecordingBadge } from '../core/badge';
+import { badgeCount, badgeProgress, installBadge, recordingCounts, recordingPauses, recordingSessions, setBadge, setExportBadge, clearExportBadge, syncRecordingBadge } from '../core/badge';
 import { installOzonRecording } from '../core/ozon-session';
 import { history, loadSettings } from '../core/settings';
 import { resolveLang, t } from '../core/i18n';
@@ -54,6 +54,8 @@ async function proxyFetch(m: Extract<Msg, { type: 'fas/fetch' }>): Promise<BgFet
 /** Общие для всех вкладок: очередь запросов и бан по сайту; переживает сон фона через storage.session. */
 const gate = new HostGate();
 const phases = new Map<number, TabPhase>();
+const diagnosticProgress=new Map<number,{at:number;stage?:string;failed?:number}>();
+const lastProbe=new Map<number,number>();
 let recentWebTab: { id: number; at: number } | null = null;
 const store = (browser.storage as unknown as { session?: typeof browser.storage.local }).session;
 const ready = (async () => {
@@ -66,7 +68,48 @@ const ready = (async () => {
     /* storage.session недоступен — работаем из памяти */
   }
 })();
-const persist = () => void store?.set({ fasBans: gate.dump(), fasPhases: Object.fromEntries(phases), fasRecentWebTab: recentWebTab }).catch(() => {});
+let saving=false,dirty=false;
+function persist(){
+  if(!store)return;
+  dirty=true;if(saving)return;saving=true;
+  void (async()=>{
+    try{
+      while(dirty){dirty=false;await store.set({fasBans:gate.dump(),fasPhases:Object.fromEntries(phases),fasRecentWebTab:recentWebTab});}
+    }catch{void logDiagnostic({site:'Extension',stage:'storage',code:'STORAGE_ERROR'});}
+    finally{saving=false;if(dirty)persist();}
+  })();
+}
+function forumTopicKey(url?:string):string|undefined{
+  try{const u=new URL(url??''),topic=u.searchParams.get('showtopic');
+    if(u.protocol==='https:'&&/(^|\.)4pda\.(to|ru)$/.test(u.hostname)&&/^\d+$/.test(topic??''))return u.origin+'|'+topic;
+  }catch{/* no usable source URL */}
+}
+function paintPhase(id:number,p:TabPhase){
+  const paint=(text:string,color:string,clearAfter=0)=>p.runId
+    ?setExportBadge(id,p.runId,text,color,clearAfter):setBadge(id,text,color,clearAfter);
+  if(p.kind==='run')return paint(p.total?badgeProgress(p.done??0,p.total):p.done?badgeCount(p.done):'…',p.failed?'#c47c15':'#0b7a6f');
+  if(p.kind==='paused')return paint('Ⅱ','#c47c15');
+  if(p.kind==='ready')return paint('↓','#2f7d32');
+  if(p.kind==='done')return paint(p.warning?'!':'✓',p.warning?'#c47c15':'#2f7d32',4000);
+  if(p.kind==='cancelled')return paint('■','#737373',4000);
+  return paint('!','#b3261e',5000);
+}
+/** Only explicit proof of an idle/replaced receiver ends a persisted run.
+ * A suspended Android tab or timed-out probe is not proof of failure. */
+async function reconcilePhase(id:number):Promise<void>{
+  const p=phases.get(id),now=Date.now();
+  if(p?.kind!=='run'||now-(p.updatedAt??p.startedAt??0)<15000||now-(lastProbe.get(id)??0)<15000)return;
+  lastProbe.set(id,now);
+  let timer:ReturnType<typeof setTimeout>|undefined;
+  const live=await Promise.race([
+    browser.tabs.sendMessage(id,{type:'fas/run-status'} satisfies Msg,{frameId:0}).catch(()=>null) as Promise<{busy?:boolean;runId?:string}|null>,
+    new Promise<null>(r=>{timer=setTimeout(()=>r(null),1500);})
+  ]).finally(()=>clearTimeout(timer));
+  if(!live||phases.get(id)!==p||live.busy!==false&&(!live.runId||live.runId===p.runId))return;
+  const interrupted:TabPhase={...p,kind:'failed',reason:'INTERRUPTED',text:'Previous task interrupted / Предыдущая задача прервана',updatedAt:Date.now()};
+  phases.set(id,interrupted);persist();void paintPhase(id,interrupted);
+  void logDiagnostic({site:diagnosticSite(p.adapter),stage:'lifecycle',code:'INTERRUPTED',tabId:id,taskId:p.runId,adapter:p.adapter,done:p.done,total:p.total});
+}
 
 async function saveTab(tabId: number | undefined) {
   if (tabId == null) return;
@@ -81,7 +124,11 @@ export default defineBackground(() => {
   installAliRecording(id=>syncRecordingBadge(id,'ali'));
   installWbRecording(id=>syncRecordingBadge(id,'wb'));
   installBadge();
-  installPageCache();
+  installPageCache(async(scope,owner)=>{
+    await ready;
+    return ![...phases.entries()].some(([id,p])=>id!==owner&&p.kind==='run'&&p.topicKey&&(!scope||scope.startsWith(p.topicKey+'|')));
+  });
+  void ready.then(()=>{for(const [id,p] of phases)if(p.kind==='run'||p.kind==='paused'||p.kind==='ready')void paintPhase(id,p);});
   installExportInbox();
   const createMenu = async () => {
     const s = await loadSettings();
@@ -128,15 +175,19 @@ export default defineBackground(() => {
     void saveTab(tabId);
   });
 
-  const drop = (id: number) => {
+  const drop = (id: number,interrupted=false) => {
+    const phase=phases.get(id);
     const hadPhase = phases.delete(id);
+    diagnosticProgress.delete(id);lastProbe.delete(id);
+    if(interrupted&&phase?.kind==='run')void logDiagnostic({site:diagnosticSite(phase.adapter),stage:'lifecycle',code:'INTERRUPTED',adapter:phase.adapter,tabId:id,taskId:phase.runId,done:phase.done,total:phase.total});
+    if(phase?.runId)void clearExportBadge(id,phase.runId).catch(()=>{});
     const wasRecent = recentWebTab?.id === id;
     if (wasRecent) recentWebTab = null;
     if (hadPhase || wasRecent) persist();
   };
-  browser.tabs.onRemoved.addListener(drop);
+  browser.tabs.onRemoved.addListener(id=>void ready.then(()=>drop(id,true)));
   browser.tabs.onUpdated.addListener((id, info) => {
-    if (info.status === 'loading' && phases.delete(id)) persist();
+    if (info.status === 'loading' || info.discarded) void ready.then(()=>drop(id,true));
     if (recentWebTab?.id === id && info.url && !/^https?:\/\//i.test(info.url)) {
       recentWebTab = null; persist();
     }
@@ -144,62 +195,122 @@ export default defineBackground(() => {
 
   // прогресс из content-скрипта → бейдж иконки
   browser.runtime.onMessage.addListener((raw: unknown, sender, sendResponse) => {
+    if(!raw||typeof raw!=='object')return;
     const msg = raw as Msg;
-    if(msg.type==='fas/progress'&&sender.tab?.id!=null){
+    if(msg.type==='fas/progress'&&sender.tab?.id!=null&&sender.frameId===0){
       const id=sender.tab.id, p=msg.progress;
       void ready.then(()=>{
         const cur=phases.get(id);
-        if(cur?.kind!=='run')return;
-        phases.set(id,{...cur,done:p.done,total:p.total,current:p.current?.slice(0,160)});
-        persist();
-        void setBadge(id,p.total>0?badgeProgress(p.done,p.total):p.done>0?badgeCount(p.done):'…','#0b7a6f');
+        if(cur?.kind!=='run'||cur.runId!==msg.runId)return;
+        const now=Date.now();
+        phases.set(id,{...cur,done:p.done,total:p.total,current:p.current?.slice(0,160),stage:p.stage,page:p.page,failed:p.failed,pageError:p.pageError,httpStatus:p.httpStatus,updatedAt:now});
+        const text=p.total>0?badgeProgress(p.done,p.total):p.done>0?badgeCount(p.done):'…';
+        if(cur.runId)void setExportBadge(id,cur.runId,text,p.failed?'#c47c15':'#0b7a6f');
+        else void setBadge(id,text,'#0b7a6f');
+        const previous=diagnosticProgress.get(id);
+        if(!previous||previous.stage!==p.stage||p.pageError||previous.failed!==p.failed||now-previous.at>=2000){
+          persist();
+          diagnosticProgress.set(id,{at:now,stage:p.stage,failed:p.failed});
+          void logDiagnostic({site:diagnosticSite(cur.adapter),adapter:cur.adapter,stage:p.stage??'progress',tabId:id,taskId:cur.runId,code:p.pageError??'RUN',done:p.done,total:p.total,failed:p.failed,page:p.page,httpStatus:p.httpStatus,waitMs:p.waitMs});
+        }
       });
     }
     if (msg.type === 'fas/gate') {
       void ready.then(() => {
         if (msg.clear) gate.clear(msg.host);
         const ban = gate.banned(msg.host);
-        persist();
-        sendResponse({ waitMs: ban ? 0 : gate.slot(msg.host), ban } satisfies GateReply);
+        if(msg.clear)persist();
+        const waitMs=ban||msg.checkOnly?0:gate.slot(msg.host);
+        const id=sender.tab?.id,p=id==null?undefined:phases.get(id);
+        if(ban&&p?.kind==='run')void logDiagnostic({site:diagnosticSite(p.adapter),stage:'gate',code:'RATE_LIMIT',adapter:p.adapter,tabId:id,taskId:p.runId,httpStatus:ban.status,waitMs:Math.max(0,ban.until-Date.now())});
+        sendResponse({waitMs,ban} satisfies GateReply);
       });
       return true;
     }
     if (msg.type === 'fas/ban') {
       void ready.then(() => {
-        gate.ban(msg.host, msg.status, msg.retryAfterMs);
+        const ban=gate.ban(msg.host, msg.status, msg.retryAfterMs);
+        const id=sender.tab?.id,p=id==null?undefined:phases.get(id);
+        if(p?.kind==='run')void logDiagnostic({site:diagnosticSite(p.adapter),stage:'gate',code:'RATE_LIMIT',adapter:p.adapter,tabId:id,taskId:p.runId,httpStatus:ban.status,waitMs:Math.max(0,ban.until-Date.now())});
         persist();
         sendResponse(true);
       });
       return true;
     }
-    if(msg.type==='fas/phase'&&sender.tab?.id!=null){
+    if(msg.type==='fas/phase'&&sender.tab?.id!=null&&sender.frameId===0){
       const id=sender.tab.id;
       void ready.then(()=>{
-        const phase={...msg.phase,site:msg.phase.site??phases.get(id)?.site};
-        void logDiagnostic({site:'Export',stage:'phase',tabId:id,code:phase.kind==='run'?'RUN':phase.kind==='done'?'DONE':phase.kind==='paused'?'PAUSED':phase.kind==='ready'?'READY':phase.reason??'FAILED',
-          ...(phase.kind==='failed'?{adapter:phase.adapter,platform:phase.platform,layout:phase.detail?.layout,discovered:phase.detail?.discovered}:{})});
-        if(phase.kind==='done'){
-          phases.delete(id);
-          void setBadge(id,'✓','#2f7d32',4000);
-        }else{
-          phases.set(id,phase);
-          if(phase.kind==='run')void setBadge(id,'…','#0b7a6f');
-          if(phase.kind==='paused')void setBadge(id,'Ⅱ','#c47c15');
-          if(phase.kind==='ready')void setBadge(id,'↓','#0b7a6f');
-          if(phase.kind==='failed')void setBadge(id,'!','#b3261e',5000);
+        const previous=phases.get(id);
+        const now=Date.now();
+        const topicKey=msg.phase.kind==='run'?(msg.phase.adapter==='4pda'&&msg.phase.forumCache?forumTopicKey(sender.url):undefined):previous?.topicKey;
+        if(msg.phase.kind==='run'&&topicKey){
+          const other=[...phases.entries()].find(([tab,p])=>tab!==id&&p.kind==='run'&&p.topicKey===topicKey);
+          if(other){
+            void logDiagnostic({site:'4PDA',stage:'control',code:'BUSY',tabId:id,taskId:msg.phase.runId,command:msg.phase.command});
+            sendResponse({reason:'TOPIC_BUSY',tabId:other[0]});return;
+          }
         }
+        const phase={...msg.phase,site:msg.phase.site??previous?.site,topicKey,startedAt:msg.phase.kind==='run'?now:previous?.startedAt??now,updatedAt:now};
+        if(phase.kind!=='run'&&(!previous||previous.runId!==phase.runId)){sendResponse(false);return;}
+        if(phase.kind==='run'&&previous?.kind==='run'&&previous.runId!==phase.runId)void logDiagnostic({site:diagnosticSite(previous.adapter),stage:'lifecycle',code:'INTERRUPTED',tabId:id,adapter:previous.adapter,taskId:previous.runId,done:previous.done,total:previous.total});
+        if(phase.kind==='run'){diagnosticProgress.delete(id);lastProbe.delete(id);}
+        void logDiagnostic({site:diagnosticSite(phase.adapter),stage:'phase',tabId:id,adapter:phase.adapter,taskId:phase.runId,platform:phase.platform,command:phase.command,
+          ...(phase.kind!=='run'&&phase.startedAt?{durationMs:now-phase.startedAt}:{}),
+          code:phase.kind==='run'?'RUN':phase.kind==='done'?(phase.warning?'WARNING':'DONE'):phase.kind==='cancelled'?'CANCELLED':phase.kind==='paused'?'PAUSED':phase.kind==='ready'?'READY':phase.reason??'FAILED',
+          ...(phase.kind==='failed'?{layout:phase.detail?.layout,discovered:phase.detail?.discovered,httpStatus:phase.detail?.httpStatus}:phase.kind==='paused'?{httpStatus:phase.httpStatus}:{}),
+          ...(previous?.kind==='run'?{done:previous.done,total:previous.total,failed:previous.failed,page:previous.page}:{})});
+        phases.set(id,phase);
+        void paintPhase(id,phase);
         persist();
-      });
+        sendResponse(true);
+      },()=>sendResponse(false));
+      return true;
+    }
+    if(msg.type==='fas/diagnostic'){
+      if(!sender.url?.startsWith(browser.runtime.getURL('/')))return;
+      void logDiagnostic(msg.diagnostic).then(()=>sendResponse(true),()=>sendResponse(false));
+      return true;
     }
     if(msg.type==='fas/debug-read'||msg.type==='fas/debug-clear'){
       if(!sender.url?.startsWith(browser.runtime.getURL('/')))return;
       void (msg.type==='fas/debug-read'?readDiagnostics():clearDiagnostics().then(()=>true)).then(sendResponse,()=>sendResponse(null));
       return true;
     }
-    if(msg.type==='fas/work'){
+    if(msg.type==='fas/work'||msg.type==='fas/work-clear'||msg.type==='fas/work-cancel'){
       if(!sender.url?.startsWith(browser.runtime.getURL('/')))return;
-      void ready.then(()=>sendResponse({marketplace:listWork(),recordings:recordingCounts(),pauses:recordingPauses(),
-        tabs:[...phases.entries()].filter(([,p])=>p.kind==='run'||p.kind==='paused'||p.kind==='ready').map(([tabId,phase])=>({tabId,phase}))} satisfies WorkOverview));
+      void ready.then(async()=>{
+        if(msg.type==='fas/work-cancel'){
+          const phase=phases.get(msg.tabId);
+          if(phase?.kind!=='run'||phase.adapter!=='4pda'||phase.runId!==msg.runId)return {ok:false};
+          const ok=await browser.tabs.sendMessage(msg.tabId,{type:'fas/cancel-run',runId:msg.runId} satisfies Msg,{frameId:0}).catch(()=>false);
+          void logDiagnostic({site:'4PDA',stage:'control',command:'cancel',code:ok===true?'OK':'CONTROL_FAILED',tabId:msg.tabId,taskId:msg.runId});
+          return {ok:ok===true};
+        }
+        // A persisted phase may outlive a closed/discarded document after a background restart.
+        let changed=false;
+        const open=await browser.tabs.query({}).catch(()=>null);
+        if(open){
+          const ids=new Map(open.filter(t=>t.id!=null).map(t=>[t.id!,t]));
+          for(const [id,p] of phases){
+            const tab=ids.get(id);
+            if(!tab||tab.discarded){
+              phases.delete(id);diagnosticProgress.delete(id);lastProbe.delete(id);changed=true;
+              if(p.runId)void clearExportBadge(id,p.runId).catch(()=>{});
+            }
+          }
+        }
+        if(msg.type==='fas/work-clear'){
+          for(const [id,p] of phases){
+            if(p.kind==='run'||p.kind==='paused'||p.kind==='ready')continue;
+            phases.delete(id);diagnosticProgress.delete(id);lastProbe.delete(id);changed=true;
+            if(p.runId)void clearExportBadge(id,p.runId).catch(()=>{});
+          }
+        }
+        if(changed)persist();
+        for(const [id,p] of phases)if(p.kind==='run')void reconcilePhase(id).catch(()=>{});
+        return {marketplace:listWork(),recordings:recordingCounts(),pauses:recordingPauses(),sessions:recordingSessions(),
+          tabs:[...phases.entries()].map(([tabId,phase])=>({tabId,phase}))} satisfies WorkOverview;
+      }).then(sendResponse,()=>sendResponse(null));
       return true;
     }
     if(msg.type==='fas/history-add'){
@@ -223,7 +334,7 @@ export default defineBackground(() => {
       return true;
     }
     if (msg.type === 'fas/state') {
-      void ready.then(() => sendResponse(phases.get(msg.tabId) ?? null));
+      void ready.then(async()=>{await reconcilePhase(msg.tabId);sendResponse(phases.get(msg.tabId)??null);},()=>sendResponse(null));
       return true;
     }
     if (msg.type === 'fas/fetch') {

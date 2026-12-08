@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { TtlCache } from './cache';
-import { fetchRetry, parseRetryAfter, PausedError, RateLimitError, runPool } from './http';
+import { abortable, fetchRetry, parseRetryAfter, PausedError, RateLimitError, runPool } from './http';
 
 const res = (status: number, headers: Record<string, string> = {}) => new Response(status === 200 ? 'ok' : '', { status, headers });
 
@@ -21,6 +21,12 @@ describe('fetchRetry: лимиты', () => {
   it('5xx по-прежнему повторяется', async () => {
     const f = vi.fn().mockResolvedValueOnce(res(502)).mockResolvedValueOnce(res(200));
     expect((await fetchRetry(f as never, 'u', {}, { tries: 3, baseDelay: 1 })).status).toBe(200);
+  });
+  it('does not retry after an export is cancelled', async()=>{
+    const controller=new AbortController();
+    const f=vi.fn(async()=>{controller.abort();throw controller.signal.reason;});
+    await expect(fetchRetry(f as never,'u',{signal:controller.signal})).rejects.toMatchObject({name:'AbortError'});
+    expect(f).toHaveBeenCalledTimes(1);
   });
   it('Retry-After: секунды и дата', () => {
     expect(parseRetryAfter('5')).toBe(5000);
@@ -72,4 +78,12 @@ describe('TtlCache', () => {
     const e = new PausedError('m', 3, 10, 123);
     expect([e.done, e.total, e.retryAt]).toEqual([3, 10, 123]);
   });
+});
+
+it('cancels a pending message wait without waiting for the background response',async()=>{
+  const controller=new AbortController();let resolve!:(n:number)=>void;
+  const waiting=abortable(new Promise<number>(r=>{resolve=r;}),controller.signal);
+  controller.abort();
+  await expect(waiting).rejects.toMatchObject({name:'AbortError'});
+  resolve(1);
 });

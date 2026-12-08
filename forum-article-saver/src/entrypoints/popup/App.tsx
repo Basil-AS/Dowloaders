@@ -76,6 +76,7 @@ export function App() {
   const [prog, setProg] = useState<Progress | null>(null);
   const [topicCache,setTopicCache]=useState<{pages:number;scopes:string[]}|null>(null);
   const [cacheNote,setCacheNote]=useState('');
+  const exportId=useRef<string|undefined>(undefined);
   const own = useRef(false); // этот popup сам ждёт ответа runOnTab
 
   // Вкладку ищем сразу, параллельно с загрузкой настроек; определение страницы ждёт только флаг generic.
@@ -97,9 +98,12 @@ export function App() {
   // Прогресс приходит от всех вкладок сразу: показываем только текущую (иначе при параллельных сохранениях цифры мелькают).
   useEffect(() => {
     if (typeof tabId !== 'number') return;
-    const onMsg = (raw: unknown, sender: { tab?: { id?: number } }) => {
+    exportId.current=undefined;
+    const onMsg = (raw: unknown, sender: { tab?: { id?: number };frameId?:number }) => {
       const m = raw as Msg;
-      if (m.type === 'fas/progress' && sender.tab?.id === tabId) setProg(m.progress);
+      if(sender.tab?.id!==tabId||sender.frameId!==0)return;
+      if(m.type==='fas/phase'&&m.phase.kind==='run')exportId.current=m.phase.runId;
+      if (m.type === 'fas/progress' && exportId.current===m.runId) setProg(m.progress);
     };
     browser.runtime.onMessage.addListener(onMsg as never);
     return () => browser.runtime.onMessage.removeListener(onMsg as never);
@@ -109,10 +113,13 @@ export function App() {
   useEffect(() => {
     if (typeof tabId !== 'number') return;
     const apply = (ph: TabPhase | null | undefined) => {
-      if(!ph||own.current)return;
+      if(!ph)return;
+      if(ph.kind==='run')exportId.current=ph.runId;
+      if(own.current)return;
       if (ph.kind === 'run') {
+        setPaused(null);
         setStatus({ kind: 'run', text: tr('p_saving') });
-        setProg({ done: ph.done ?? 0, total: ph.total ?? 0,current:ph.current });
+        setProg({ done: ph.done ?? 0, total: ph.total ?? 0,current:ph.current,failed:ph.failed,stage:ph.stage,page:ph.page });
       }
       else if (ph.kind === 'ready') {
         setMobileReady(true);setInboxReady(!!ph.inboxId);
@@ -121,8 +128,9 @@ export function App() {
       else if (ph.kind === 'paused') {
         setPaused({ action: ph.action, done: ph.done, skippable: ph.skippable });
         setStatus({ kind: 'paused', text: ph.text });
-      } else if (ph.kind === 'failed') setStatus({ kind: 'err', text: tr('p_failed', { msg: ph.text }) });
-      else if (ph.kind === 'done') setStatus({ kind: 'ok', text: tr('p_saved') });
+      } else if (ph.kind === 'failed') {setPaused(null);setProg(null);setMobileReady(false);setInboxReady(false);setStatus({ kind: 'err', text: tr('p_failed', { msg: ph.text }) });}
+      else if (ph.kind === 'done') {setPaused(null);setProg(null);setStatus({kind:ph.warning?'ready':'ok',text:ph.warning?(lang==='ru'?'Готово с предупреждениями':'Done with warnings'):tr('p_saved')});}
+      else if(ph.kind==='cancelled'){setPaused(null);setProg(null);setStatus({kind:'idle',text:ph.text});}
     };
     browser.runtime.sendMessage({type:'fas/state',tabId} satisfies Msg).then(async r=>{
       const ph=r as TabPhase|null;
@@ -137,9 +145,9 @@ export function App() {
       }
       apply(ph);
     },()=>{});
-    const onPhase = (raw: unknown, sender: { tab?: { id?: number } }) => {
+    const onPhase = (raw: unknown, sender: { tab?: { id?: number };frameId?:number }) => {
       const m = raw as Msg;
-      if (m.type === 'fas/phase' && sender.tab?.id === tabId) apply(m.phase);
+      if (m.type === 'fas/phase' && sender.tab?.id === tabId && sender.frameId===0 && (m.phase.kind==='run'||exportId.current===m.phase.runId)) apply(m.phase);
     };
     browser.runtime.onMessage.addListener(onPhase as never);
     return () => browser.runtime.onMessage.removeListener(onPhase as never);
@@ -210,6 +218,7 @@ export function App() {
       return setStatus({ kind: 'paused', text: res.error ?? '' });
     }
     setPaused(null);
+    if(res.cancelled)return setStatus({kind:'idle',text:res.error??''});
     if (!res.ok) return setStatus({ kind: 'err', text: tr('p_failed', { msg: res.error ?? '' }) });
     if (action === 'copy' && res.text != null) {
       try {
@@ -470,7 +479,7 @@ export function App() {
             {running && prog && prog.total > 0 && <span class="num"> · {tr('p_progress', { done: prog.done, total: prog.total })}</span>}
           </p>
         )}
-        {running && prog?.current && <p class="muted small">{prog.current}</p>}
+        {running && prog?.current && <p class="muted small">{prog.current}{prog.failed?' · '+(lang==='ru'?'Ошибки: ':'Errors: ')+prog.failed:''}</p>}
         {paused && (
           <div class="paused" role="group" aria-label={tr('p_pausedTitle')}>
             <p class="faint small">{tr('p_pausedHint')}</p>

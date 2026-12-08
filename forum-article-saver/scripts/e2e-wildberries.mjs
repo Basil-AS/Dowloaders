@@ -13,8 +13,10 @@ const requests=[];
 function details(id){
   const money=n=>String(n)+' ₽';
   const base='<div class="product-page" data-testid="'+id+'"><a data-testid="product-line-name" href="'+product(id)+'">Sample</a><h2 class="productTitle--x">Fixture '+id+'</h2><a data-testid="product-brand-link" href="/brands/sample">Sample</a><span data-testid="product-price-final">'+money(price)+'</span><button data-testid="product-price-wallet">'+money(price-1000)+'</button><span class="priceBlockOldPrice--x">85 741 ₽</span><button class="priceBlockCustomCharges--x">Пошлина + 5 486 ₽</button><a data-testid="product-header-reviews" href="/catalog/'+id+'/feedbacks?size=12345678">5 · 10 оценок</a><div data-testid="product-characteristics-short"><table><tr data-characteristic="Вес с упаковкой, г"><th>Вес с упаковкой, г</th><td>750</td></tr></table></div><button id="expand" data-testid="product-characteristics-button">Характеристики и описание</button><div class="deliveryInfoWrap--x"><span class="deliveryTitleWrapper--x">17–21 декабря ,</span> склад продавца</div><a data-testid="product-seller-link" href="'+seller+'"><span class="sellerInfoNameDefaultText--x">Fixture seller</span><span class="sellerInfoRatingText--x">4,9</span></a><span data-testid="cardId">'+id+'</span></div>';
-  const modal='<div role="dialog"><h2>Характеристики и описание</h2><table><tr><th>Модель</th><td>Fixture</td></tr><tr><th>Вес с упаковкой, г</th><td>750</td></tr></table><h3>Описание</h3><p>Expanded fixture description for '+id+'</p></div>';
-  return '<div id="shell">Loading</div><script>setTimeout(()=>{document.getElementById("shell").outerHTML='+JSON.stringify(base)+';document.getElementById("expand").onclick=()=>document.body.insertAdjacentHTML("beforeend",'+JSON.stringify(modal)+');},300)</script>';
+  const modal='<div role="dialog"><h2>Характеристики и описание</h2><table><tr><th>Модель</th><td>Fixture</td></tr><tr><th>Вес с упаковкой, г</th><td>750</td></tr></table></div>';
+  const description='<h3>Описание</h3><p>Expanded fixture description for '+id+'</p>';
+  // Specifications and description hydrate separately, as on a real SPA.
+  return '<div id="shell">Loading</div><script>setTimeout(()=>{document.getElementById("shell").outerHTML='+JSON.stringify(base)+';document.getElementById("expand").onclick=()=>{document.body.insertAdjacentHTML("beforeend",'+JSON.stringify(modal)+');setTimeout(()=>document.querySelector("[role=dialog]").insertAdjacentHTML("beforeend",'+JSON.stringify(description)+'),850);};},300)</script>';
 }
 const response=(body,title='Fixture',code=200)=>({status:code,body:'<html><head><title>'+title+'</title></head><body><header>PRIVATE_GEO_NOT_FOR_EXPORT</header>'+body+'</body></html>'});
 const {ctx,close}=await launchLocal({extraHosts:{
@@ -35,10 +37,22 @@ try{
   await panel.getByText('Категория · товаров: 1',{exact:true}).waitFor();
   await panel.getByRole('combobox').selectOption('json');
   await panel.getByRole('button',{name:'Начать запись'}).click();
-  const ready=(p,n)=>waitForValue(p,async n=>{
+  const ready=async(p,n)=>{try{await waitForValue(p,async n=>{
     const s=(await chrome.storage.local.get('wbSession')).wbSession;
     return s?.active&&s.products.length===n&&s.products.every(p=>p.source==='product'&&p.detailsLevel==='expanded'&&p.description)&&s.sellers.some(s=>s.source==='store')&&s.tasks.every(t=>t.state==='done');
-  },n,{timeout:70000});
+  },n,{timeout:70000});}catch(error){
+    const snapshot=await p.evaluate(async()=>{
+      const s=(await chrome.storage.local.get('wbSession')).wbSession;
+      const log=await chrome.runtime.sendMessage({type:'fas/debug-read'});
+      const work=await chrome.runtime.sendMessage({type:'fas/work'});
+      return {session:s&&{active:s.active,paused:s.paused,lastError:s.lastError,failures:s.failures,
+        products:s.products.map(p=>({id:p.id,source:p.source,details:p.detailsLevel,price:p.price!=null,description:!!p.description,characteristics:p.characteristics.length})),
+        sellers:s.sellers.map(p=>({id:p.id,source:p.source})),tasks:s.tasks.map(t=>({kind:t.kind,state:t.state,error:t.error,tabId:t.tabId}))},
+        events:log?.events.filter(e=>e.site==='Wildberries').slice(-60),
+        active:work?.marketplace.filter(w=>w.site==='Wildberries').map(w=>({kind:w.kind,tabId:w.tabId,item:w.item}))};
+    }).catch(()=>null);
+    console.error('WB readiness failed',JSON.stringify({expected:n,requests,snapshot}));throw error;
+  }};
   await ready(pop,1);
   // SPA pagination and lazy-loaded card: exactly one extra article.
   await page.evaluate(html=>{history.pushState({},'','?page=2');document.querySelector('#grid').insertAdjacentHTML('beforeend',html);},tile(ids[1]));
