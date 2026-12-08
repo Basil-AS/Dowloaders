@@ -70,6 +70,26 @@ try {
         if(context?.origin!=='https://4pda.to')throw Error('Page context incorrect');
         const r=await browser.tabs.sendMessage(tabId,{type:'fas/run',action:'copy',opts:{lang:'ru',format:'md',percent:100,concurrency:1,delayMs:0,forumCache:false,links:true,images:'none',quotes:true,code:true,maxDepth:99,minScore:-1000,comments:true},template:'{title}',metaHeader:false,fallback:true,theme:'system',recordHistory:false},{frameId:0});
         if(!r?.ok||r.count!==1||!r.text?.includes('Fixture mobile body'))throw Error('Mobile forum export failed: '+JSON.stringify(r));
+        // Explicit mobile execution in installed desktop Gecko. It verifies
+        // detached messaging and binary persistence, not the Android OS UI.
+        const opts={lang:'ru',format:'md',percent:100,concurrency:1,delayMs:0,forumCache:false,links:true,images:'none',quotes:true,code:true,maxDepth:99,minScore:-1000,comments:true};
+        const started=await browser.tabs.sendMessage(tabId,{type:'fas/run',action:'download',opts,template:'{title}',metaHeader:false,fallback:true,theme:'system',recordHistory:false,mobile:true,detached:true},{frameId:0});
+        if(!started?.ok||!started.started)throw Error('Mobile task did not acknowledge start: '+JSON.stringify(started));
+        let phase;
+        const end=Date.now()+10000;
+        while(Date.now()<end){
+          phase=await browser.runtime.sendMessage({type:'fas/state',tabId});
+          if(phase?.kind==='ready'&&phase.inboxId)break;
+          if(phase?.kind==='failed')throw Error('Detached export failed: '+phase.text);
+          await new Promise(resolve=>setTimeout(resolve,100));
+        }
+        if(!phase?.inboxId)throw Error('Prepared export missing: '+JSON.stringify(phase));
+        await browser.tabs.remove(tabId);
+        // Extension-owned file remains accessible after closing the source.
+        const db=await new Promise((resolve,reject)=>{const r=indexedDB.open('fas-export-inbox',1);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});
+        const entry=await new Promise((resolve,reject)=>{const q=db.transaction('files','readonly').objectStore('files').get(phase.inboxId);q.onsuccess=()=>resolve(q.result);q.onerror=()=>reject(q.error);});
+        db.close();
+        if(!entry||!(await entry.blob.text()).includes('Fixture mobile body'))throw Error('Persistent mobile file contents missing');
         return 'OK';
       }
       const until=Date.now()+10000;
@@ -101,9 +121,9 @@ try {
   await tab.goto(productUrl);
   const remote=await connectWithMaxRetries({port});
   try {await remote.installTemporaryAddon(temp,false);} finally {remote.disconnect();}
-  const timeout=AbortSignal.timeout(40000);
+  const timeout=AbortSignal.timeout(50000);
   const outcome=await Promise.race([received,new Promise((_,reject)=>timeout.addEventListener('abort',()=>reject(Error('Firefox popup did not report a result'))))]);
   assert.equal(outcome,'OK');
   assert.equal(mobileRequests,1,'already loaded mobile forum must not be fetched again');
-  console.log('Firefox installed add-on: popup, background, Ozon, and mobile-layout 4PDA export OK (desktop Gecko, not Fenix)');
+  console.log('Firefox installed add-on: popup, background, Ozon, and mobile-layout 4PDA export, detached execution and persistent inbox OK (desktop Gecko, not Fenix)');
 } finally { await context?.close();server.close();await fs.rm(temp,{recursive:true,force:true}); }

@@ -52,3 +52,9 @@ describe('active web tab selection', () => {
   });
 
 });
+
+it('validates an unlabelled Android active tab via the existing content permission',async()=>{
+  const query=async()=>[{id:77}];
+  expect(await resolveActiveWebTabId(query,undefined,async id=>id===77)).toBe(77);
+  expect(await resolveActiveWebTabId(query,undefined,async()=>false)).toBeUndefined();
+});
