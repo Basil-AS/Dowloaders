@@ -134,7 +134,7 @@ export function OzonPanel({ tabId, lang, format, onFormat }: Props) {
     } catch (e) { setStatus((e as Error).message); }
   };
   const start=()=>{
-    const replace=!!session?.products.length||!!session?.sellers?.length;
+    const replace=!!session?.products.length||!!session?.sellers?.length||!!session?.mobileCandidates?.length;
     if(replace)ask(l('Предыдущая запись будет удалена. Начать новую?','The previous recording will be deleted. Start a new one?'),()=>void begin(true),l('Заменить','Replace'));
     else void begin(false);
   };

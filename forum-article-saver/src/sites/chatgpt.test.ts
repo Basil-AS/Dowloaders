@@ -11,6 +11,10 @@ const url=new URL('https://chatgpt.com/c/12345678');
 const opts=toExtractOptions({...DEFAULT_SETTINGS,format:'md',lang:'en'});
 function doc(html:string){const d=new Window().document as unknown as Document;d.body.innerHTML=html;return d;}
 describe('ChatGPT',()=>{
+ it('reads mobile transcript containers without a main tag, deduplicating nested scopes',()=>{
+  const d=doc('<div role="main"><section data-conversation-transcript><div data-message-author-role="user" data-message-id="m1">Question</div><div data-message-author-role="assistant" data-message-id="m2">Answer</div></section></div><aside><div data-message-author-role="user">Unrelated</div></aside>');
+  expect(visibleMessages(d,url,opts).map(m=>m.id)).toEqual(['m1','m2']);
+ });
  it('recognizes chat and share paths only',()=>{
   expect(chatTarget(url)?.id).toBe('12345678');
   expect(chatTarget(new URL('https://chatgpt.com/share/12345678'))?.shared).toBe(true);
