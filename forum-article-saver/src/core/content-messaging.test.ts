@@ -46,6 +46,23 @@ describe('content messaging', () => {
     expect(await m.send(5,{type:'fas/ozon-read'})).toEqual({sku:'123'});
     expect(inject).toHaveBeenCalledTimes(1);
   });
+  it('recovers WB read with a localized Android receiver error, never replays expand',async()=>{
+    const sendMessage=vi.fn().mockResolvedValueOnce(true).mockRejectedValueOnce(Error('Канал закрыт'))
+      .mockResolvedValueOnce(false).mockResolvedValueOnce(true).mockResolvedValueOnce({capture:{}});
+    const inject=vi.fn();
+    const messenger=createContentMessenger({sendMessage,inject},'/extract.js');
+    expect(await messenger.send(5,{type:'fas/wb-read',includeListing:true})).toEqual({capture:{}});
+    expect(inject).toHaveBeenCalledOnce();
+    const sideEffect=vi.fn().mockResolvedValueOnce(true).mockRejectedValueOnce(Error('Канал закрыт'));
+    await expect(createContentMessenger({sendMessage:sideEffect,inject:vi.fn()},'/extract.js').send(5,{type:'fas/wb-read',includeListing:true,expand:true})).rejects.toThrow('Канал закрыт');
+    expect(sideEffect).toHaveBeenCalledTimes(2);
+  });
+  it('does not replay a read if the receiver is still alive',async()=>{
+    const sendMessage=vi.fn().mockResolvedValueOnce(true).mockRejectedValueOnce(Error('Read failed')).mockResolvedValueOnce(true);
+    const inject=vi.fn();
+    await expect(createContentMessenger({sendMessage,inject},'/extract.js').send(1,{type:'fas/page-context'})).rejects.toThrow('Read failed');
+    expect(inject).not.toHaveBeenCalled();
+  });
   it('never replays a copy when the receiver disconnects', async () => {
     const sendMessage = vi.fn().mockResolvedValueOnce(true).mockRejectedValueOnce(Error('Receiving end does not exist.'));
     const m = createContentMessenger({sendMessage,inject:vi.fn()}, '/extract.js');

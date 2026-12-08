@@ -16,7 +16,7 @@ export const MAX_4PDA_PAGES = 1_000_000;
 export const MAX_4PDA_EXPORT_PAGES = 10_000;
 
 // Mobile skin: div[data-post] / .post_header / .post_body / .post_date /
- // .post_nick. Verified against the public ForPDA TopicParser and TopicBodyParser.
+// .post_nick. Verified against the public ForPDA TopicParser and TopicBodyParser.
 const POST_ROOT='table.ipbtable[data-post],div[data-post]';
 const inPost=(node:Element):boolean=>!!node.closest(POST_ROOT);
 const mobilePost=(el:Element)=>el.tagName.toLowerCase()==='div';
@@ -53,7 +53,7 @@ function mobilePagination(doc:Document,url?:URL):{perPage:number;totalPages:numb
     if(sizes.size>1)throw paginationError();
     if(sizes.size===1)return {perPage:[...sizes][0]!,totalPages};
     // An unverified page size could silently omit or duplicate posts.
-    throw new ExportReadError('PAGINATION', '4PDA: mobile pagination has no verified page size');
+    throw new ExportReadError('PAGINATION', '4PDA: mobile pagination has no verified page size',{layout:'mobile'});
   }
   return null;
 }
@@ -99,7 +99,8 @@ function pageCountFromOffset(raw: string, perPage: number): number {
 }
 
 export function detectPagination(doc: Document,url?:URL): { perPage: number; totalPages: number } {
-  const mobile=mobilePagination(doc,url);if(mobile)return mobile;
+  const mobile=mobilePage(doc)||!!doc.querySelector('.topic_title_post')?mobilePagination(doc,url):null;
+  if(mobile)return mobile;
   let perPage = DEFAULT_PER_PAGE;
   let totalPages = 1;
   for (const script of doc.querySelectorAll<HTMLScriptElement>('script:not([src])')) {
@@ -223,8 +224,10 @@ export const fourpda: SiteAdapter = {
     const L = tFor(o.lang);
     const topicId = url.searchParams.get('showtopic')!;
     const base = `${url.origin}/forum/index.php?showtopic=${topicId}`;
-    const title = (doc.querySelector('h1[itemprop="name"]')?.textContent || doc.title || '').trim();
-    const { perPage, totalPages } = detectPagination(doc,url);
+    const title = (doc.querySelector('h1[itemprop="name"], .topic_title_post')?.textContent || doc.title || '').trim();
+    let pagination:ReturnType<typeof detectPagination>;
+    try{pagination=detectPagination(doc,url);}catch(e){if(e instanceof ExportReadError&&e.code==='PAGINATION')throw new ExportReadError('PAGINATION',o.lang==='ru'?'4PDA: не удалось определить число сообщений на мобильной странице.':'4PDA: could not determine mobile page size.',e.detail);throw e;}
+    const {perPage,totalPages}=pagination;
     const here=mobileCurrentPage(doc,url,perPage,totalPages);
 
     const count = o.percent >= 100 ? totalPages : Math.max(1, Math.ceil((totalPages * o.percent) / 100));

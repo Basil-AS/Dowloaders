@@ -1,7 +1,7 @@
 {
   "name": "forum-article-saver",
   "private": true,
-  "version": "3.17.0",
+  "version": "3.17.1",
   "type": "module",
   "description": "Сохраняет статьи, темы и комментарии (Хабр, Reddit, 4PDA, Discourse) в TXT / Markdown / JSON",
   "scripts": {
@@ -17,7 +17,8 @@
     "postinstall": "wxt prepare",
     "icons": "node scripts/icons.mjs",
     "shots": "node scripts/shots.mjs shots",
-    "e2e:github": "node scripts/e2e-github.mjs"
+    "e2e:github": "node scripts/e2e-github.mjs",
+    "dev:android": "npm run build:firefox && npx --yes web-ext@10.8.0 run --target=firefox-android --source-dir dist/firefox-mv3"
   },
   "devDependencies": {
     "@preact/preset-vite": "^2.10.6",

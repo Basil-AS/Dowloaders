@@ -24,3 +24,9 @@ it('records only known catalog kinds and numeric discovery counts',()=>{
   const invalid=sanitizeDiagnostic({site:'AliExpress',stage:'discover',code:'OK',catalog:'SECRET',discovered:-1} as never);
   expect(invalid?.catalog).toBeUndefined();expect(invalid?.discovered).toBeUndefined();
 });
+
+it('records safe Android export diagnostics without raw page contents or arbitrary adapter names',()=>{
+  expect(sanitizeDiagnostic({site:'Export',stage:'phase',code:'NO_POSTS',adapter:'4pda',platform:'android',layout:'mobile',discovered:0})).toMatchObject({adapter:'4pda',platform:'android',layout:'mobile',code:'NO_POSTS',discovered:0});
+  const bad=sanitizeDiagnostic({site:'Export',stage:'phase',code:'NO_POSTS',adapter:'https://example.test/SECRET',platform:'PRIVATE',layout:'PRIVATE',html:'SECRET'} as never);
+  expect(JSON.stringify(bad)).not.toMatch(/SECRET|PRIVATE/);
+});

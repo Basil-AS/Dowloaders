@@ -16,6 +16,7 @@ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
 const resultUrl = 'http://127.0.0.1:'+server.address().port+'/result';
 const productUrl = 'https://www.ozon.ru/product/test-123456/';
 const categoryUrl = 'https://www.ozon.ru/category/smartfony-15502/';
+const mobileForumUrl='https://4pda.to/forum/index.php?showtopic=777';
 const received = new Promise(resolve=>server.on('request',(req,res)=>{
   let body='';
   req.on('data',chunk=>{body+=chunk;});
@@ -26,7 +27,7 @@ try {
   await fs.cp('dist/firefox-mv3',temp,{recursive:true});
   const manifestPath = path.join(temp,'manifest.json');
   const manifest = JSON.parse(await fs.readFile(manifestPath,'utf8'));
-  manifest.host_permissions.push('https://www.ozon.ru/*','http://127.0.0.1/*');
+  manifest.host_permissions.push('https://www.ozon.ru/*','http://127.0.0.1/*','https://4pda.to/*');
   manifest.background.scripts.push('open-test-popup.js');
   await fs.writeFile(manifestPath,JSON.stringify(manifest));
   // Open the real popup for the fixture tab. Only the temporary test copy changes.
@@ -59,13 +60,27 @@ try {
         location.replace(browser.runtime.getURL('popup.html')+'?tabId='+product.id+'#product');
         return null;
       }
+      if(location.hash==='#mobile-forum'){
+        const deadline=Date.now()+10000;
+        while(!document.querySelector('.page-title')?.textContent.includes('Fixture mobile topic')){
+          if(Date.now()>deadline)throw Error('Mobile forum was not detected');
+          await new Promise(resolve=>setTimeout(resolve,50));
+        }
+        const context=await browser.tabs.sendMessage(tabId,{type:'fas/page-context'},{frameId:0});
+        if(context?.origin!=='https://4pda.to')throw Error('Page context incorrect');
+        const r=await browser.tabs.sendMessage(tabId,{type:'fas/run',action:'copy',opts:{lang:'ru',format:'md',percent:100,concurrency:1,delayMs:0,forumCache:false,links:true,images:'none',quotes:true,code:true,maxDepth:99,minScore:-1000,comments:true},template:'{title}',metaHeader:false,fallback:true,theme:'system',recordHistory:false},{frameId:0});
+        if(!r?.ok||r.count!==1||!r.text?.includes('Fixture mobile body'))throw Error('Mobile forum export failed: '+JSON.stringify(r));
+        return 'OK';
+      }
       const until=Date.now()+10000;
       while(document.querySelector('.ozon-title')?.textContent!=='Firefox test product'){
         if(Date.now()>until)throw Error('Product missing: '+document.body.innerText.slice(-800));
         await new Promise(resolve=>setTimeout(resolve,50));
       }
       if (!await browser.tabs.sendMessage(tabId,{type:'fas/ping'},{frameId:0})) throw Error('Top frame unavailable');
-      return 'OK';
+      const [forum]=await browser.tabs.query({url:${JSON.stringify(mobileForumUrl)}});
+      location.replace(browser.runtime.getURL('popup.html')+'?tabId='+forum.id+'#mobile-forum');
+      return null;
     })().catch(e=>String(e)).then(body=>body && fetch(${JSON.stringify(resultUrl)},{method:'POST',body}));`);
   const port = await findFreeTcpPort();
   context = await firefox.launchPersistentContext('',{headless:true,args:['-start-debugger-server',String(port)],
@@ -73,14 +88,22 @@ try {
   await context.route(productUrl,route=>route.fulfill({contentType:'text/html',body:
     '<html><body><script type="application/ld+json">'+JSON.stringify({'@type':'Product',sku:'123456',name:'Firefox test product',offers:{price:150,priceCurrency:'RUB'}})+'</script></body></html>'}));
   await context.route(categoryUrl,route=>route.fulfill({contentType:'text/html',body:'<html><title>Category</title></html>'}));
+  let mobileRequests=0;
+  await context.route('https://4pda.to/**',route=>{
+    mobileRequests++;
+    if(new URL(route.request().url()).searchParams.has('st'))return route.fulfill({status:403,body:'Must use loaded page'});
+    return route.fulfill({contentType:'text/html; charset=utf-8',body:'<html><head><title>Fixture mobile topic</title></head><body><div class="topic_title_post">Fixture mobile topic</div><div data-post="123"><div class="post_header"><span class="post_nick"><a href="?showuser=1">Fixture author</a></span><span class="post_date">08.12.26, 10:00 | <a href="?showtopic=777&amp;p=123">#1</a></span></div><div class="post_body">Fixture mobile body</div></div></body></html>'});
+  });
+  const forum=await context.newPage();await forum.goto(mobileForumUrl);
   const category=await context.newPage();
   await category.goto(categoryUrl);
   const tab=await context.newPage();
   await tab.goto(productUrl);
   const remote=await connectWithMaxRetries({port});
   try {await remote.installTemporaryAddon(temp,false);} finally {remote.disconnect();}
-  const timeout=AbortSignal.timeout(25000);
+  const timeout=AbortSignal.timeout(40000);
   const outcome=await Promise.race([received,new Promise((_,reject)=>timeout.addEventListener('abort',()=>reject(Error('Firefox popup did not report a result'))))]);
   assert.equal(outcome,'OK');
-  console.log('Firefox installed add-on: popup, background, watch controls and product read OK');
+  assert.equal(mobileRequests,1,'already loaded mobile forum must not be fetched again');
+  console.log('Firefox installed add-on: popup, background, Ozon, and mobile-layout 4PDA export OK (desktop Gecko, not Fenix)');
 } finally { await context?.close();server.close();await fs.rm(temp,{recursive:true,force:true}); }

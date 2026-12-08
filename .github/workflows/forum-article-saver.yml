@@ -92,5 +92,5 @@ jobs:
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
             --title "Forum & Article Saver ${VERSION}" \
-            --notes "3.17.0: Wildberries product, search, category, seller and brand collection; expanded details, seller metrics, independent recording and browser-based price history. Existing Ozon/AliExpress and customs tools preserved. Chrome and Firefox builds; store approval may be pending." \
+            --notes "3.17.1: Mobile 4PDA post layout, pagination and encoding fixes; reuse loaded mobile pages, better Firefox receiver recovery and precise local export diagnostics. Chrome and Firefox builds; store approval may be pending." \
             --latest
