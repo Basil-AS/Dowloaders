@@ -62,7 +62,7 @@ describe('4PDA: ограничение запросов и докачка', () =
     expect(b.st.urls.sort()).toEqual([2, 3, 4, 5]); // страницы 0 и 1 уже в кэше
     expect(r.v.items.map((i: any) => i.id)).toEqual(['1', '2', '3', '4', '5', '6']);
     expect(r.v.warnings).toEqual([]);
-    expect(cache.has('4pda:1:0')).toBe(false); // кэш очищен после успеха
+    expect(cache.has('4pda:https://4pda.to:1:20:0')).toBe(false); // кэш очищен после успеха
   });
 
   it('«Пропустить»: заблокированная страница исключается, остальные докачиваются, в предупреждении её номер', async () => {
@@ -135,7 +135,7 @@ describe('4PDA: ограничение запросов и докачка', () =
     const r = await run(fourpda.extract(ctxWith(f, cache), o, noop));
     expect(r.v.items).toHaveLength(5);
     expect(r.v.warnings.join(' ')).toContain('стр. 3');
-    expect(cache.has('4pda:1:2')).toBe(false);
+    expect(cache.has('4pda:https://4pda.to:1:20:2')).toBe(false);
   });
 
   it('темп мягкий даже при высоком параллелизме в настройках', async () => {

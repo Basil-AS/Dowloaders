@@ -21,7 +21,7 @@ import { createToast } from '../core/toast';
 import { t } from '../core/i18n';
 import type { DetectResult, Msg, RunResult } from '../core/messages';
 import { TtlCache } from '../core/cache';
-import { PausedError, RateLimitError, sleep } from '../core/http';
+import { HttpError, PausedError, RateLimitError, parseRetryAfter, sleep } from '../core/http';
 import type { GateReply, TabPhase } from '../core/messages';
 import type { BgFetchResult } from '../core/messages';
 import type { Ctx, SiteAdapter } from '../core/types';
@@ -76,8 +76,8 @@ const makeGated = (clear: boolean): typeof fetch => {
     init?.signal?.throwIfAborted();
     const res = await globalThis.fetch(input, init);
     if (res.status === 429) {
-      const ra = Number(res.headers.get('retry-after'));
-      browser.runtime.sendMessage({ type: 'fas/ban', host, status: 429, retryAfterMs: ra > 0 ? ra * 1000 : null } satisfies Msg).catch(() => {});
+      const retryAfterMs=parseRetryAfter(res.headers.get('retry-after'));
+      await browser.runtime.sendMessage({ type: 'fas/ban', host, status: 429, retryAfterMs } satisfies Msg).catch(() => {});
     }
     return res;
   };
@@ -285,13 +285,13 @@ export default defineContentScript({
           if (e instanceof RateLimitError) {
             const error = t(msg.opts.lang, 'w_paused', { site: label(adapter, c), status: e.status, done: 0, total: 0 });
             toast.pause(error);
-            await phase({ kind: 'paused', action: msg.action, done: 0, total: 0, skippable: false, text: error });
+            await phase({ kind: 'paused', action: msg.action, done: 0, total: 0, skippable: false, text: error,httpStatus:e.status });
             return { ok: false, error, paused: { done: 0, total: 0 } };
           }
           const error = (e as Error).message ?? String(e);
           toast.fail(error);
-          await phase({kind:'failed',text:error,adapter:adapter.id,reason:e instanceof ExportReadError?e.code:'FAILED',
-            detail:e instanceof ExportReadError?e.detail:undefined,platform:(msg.mobile??isFirefoxAndroid(navigator.userAgent))?'android':'desktop'});
+          await phase({kind:'failed',text:error,adapter:adapter.id,reason:e instanceof ExportReadError?e.code:e instanceof HttpError?'HTTP_ERROR':'FAILED',
+            detail:e instanceof ExportReadError?e.detail:e instanceof HttpError?{httpStatus:e.status}:undefined,platform:(msg.mobile??isFirefoxAndroid(navigator.userAgent))?'android':'desktop'});
           return { ok: false, error };
         }
       })()

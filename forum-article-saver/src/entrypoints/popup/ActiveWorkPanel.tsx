@@ -69,8 +69,8 @@ export function ActiveWorkPanel({ru}:{ru:boolean}) {
       </div>)}
       {items.length>3&&<div class="muted">{l('И ещё ','And ')}{items.length-3}{l(' задач',' more')}</div>}
       {session&&<div class="actions">
-        {session.active?<button class="btn" disabled={busy} onClick={()=>void command(()=>marketCommand(market,'stop'))}>{l('Остановить','Stop')}</button>:
-          <button class="link" disabled={busy} onClick={()=>ask(l('Удалить запись '+market.site+' (товары, продавцы и очередь)?','Delete '+market.site+' recording (products, sellers and queue)?'),()=>void command(()=>marketCommand(market,'clear')))}>{l('Очистить запись','Clear recording')}</button>}
+        {session.active?<button class="btn" disabled={busy} onClick={()=>void command(()=>marketCommand(market,'stop'))}>{l('Остановить ','Stop ')+market.site}</button>:
+          <button class="link" disabled={busy} onClick={()=>ask(l('Удалить запись '+market.site+' (товары, продавцы и очередь)?','Delete '+market.site+' recording (products, sellers and queue)?'),()=>void command(()=>marketCommand(market,'clear')))}>{l('Очистить ','Clear ')+market.site}</button>}
       </div>}
     </div>)}
     {work.tabs.map(({tabId,phase})=><div class="small" key={tabId}>

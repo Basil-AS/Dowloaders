@@ -16,7 +16,7 @@ const TEMP_TTL = 30 * 60_000;
 const CACHE_TIMEOUT = 10_000;
 const PAGE_TIMEOUT = 30_000;
 
-class PageBufferLimitError extends Error {}
+class PageBufferLimitError extends ExportReadError {constructor(message:string){super('BUFFER_LIMIT',message);}}
 /** Only pages not safely persisted need this per-tab, per-topic fallback.
  * The short-lived LRU is not a complete export store (128 entries).
  */
@@ -298,9 +298,10 @@ export const fourpda: SiteAdapter = {
     const available = new Set<number>();
     const errors = new Map<number,string>();
     const failureCodes = new Map<number,ExportFailureCode>();
+    const statuses = new Map<number,number>();
     const done = () => available.size;
-    const report = (stage: 'cache'|'download'|'parse', current: string, page?: number, pageError?: ExportFailureCode) =>
-      progress({done:done(),total:total(),stage,current,page,failed:errors.size,pageError});
+    const report = (stage: 'cache'|'download'|'parse', current: string, page?: number, pageError?: ExportFailureCode,httpStatus?:number) =>
+      progress({done:done(),total:total(),stage,current,page,failed:errors.size,pageError,httpStatus});
     report('cache',ru?'Проверка кэша':'Checking cache');
     if(scope && pageCache){
       try{
@@ -308,7 +309,7 @@ export const fourpda: SiteAdapter = {
         if(!o.partial && [...persisted.keys()].some(p=>p>=totalPages)){
           await boundedCache(pageCache.clear(scope));persisted.clear();cache.deletePrefix(prefix);temporary.clear();rebuilt=true;
         }
-      }catch{storageProblem=true;writeEnabled=false;persisted.clear();}
+      }catch{storageProblem=true;writeEnabled=false;persisted.clear();report('cache',ru?'Кэш недоступен':'Cache unavailable',undefined,'CACHE_UNAVAILABLE');}
     }
     check();
     // Never scan the LRU for every progress update; that also mutates its recency.
@@ -337,7 +338,8 @@ export const fourpda: SiteAdapter = {
         const abort=()=>request.abort(signal?.reason);
         signal?.addEventListener('abort',abort,{once:true});
         if(signal?.aborted)abort();
-        const timer=setTimeout(()=>request.abort(new Error('4PDA page request timed out')),PAGE_TIMEOUT);
+        let timedOut=false;
+        const timer=setTimeout(()=>{timedOut=true;request.abort(new Error('4PDA page request timed out'));},PAGE_TIMEOUT);
         try{
           const response=await fetchRetry(f,target,{signal:request.signal}, {blockStatuses:[403]});
           if(response.url){
@@ -347,7 +349,8 @@ export const fourpda: SiteAdapter = {
           }
           html=decodeForumHtml(await response.arrayBuffer(),response.headers.get('content-type'));
           postDoc=new DOMParser().parseFromString(html,'text/html');
-        }finally{clearTimeout(timer);signal?.removeEventListener('abort',abort);}
+        }catch(e){if(timedOut)throw new ExportReadError('TIMEOUT',ru?'Тайм-аут загрузки страницы':'Page download timed out');throw e;}
+        finally{clearTimeout(timer);signal?.removeEventListener('abort',abort);}
         check();
       }
       const snapshot=snapshotPosts(postDoc);
@@ -368,7 +371,7 @@ export const fourpda: SiteAdapter = {
           saved=await boundedCache(pageCache.write(snapshot));
           if(saved){const {html:_,...meta}=snapshot;persisted.set(snapshot.page,meta);}
         }catch{/* fall back to bounded temporary storage */}
-        if(!saved){storageProblem=true;writeEnabled=false;}
+        if(!saved){storageProblem=true;writeEnabled=false;report('cache',ru?'Постоянный кэш недоступен; временный буфер':'Persistent cache unavailable; using temporary buffer',snapshot.page+1,'CACHE_UNAVAILABLE');}
       }
       check();
       if(!saved) temporary.set(snapshot.page,snapshot.html,ru);
@@ -378,9 +381,10 @@ export const fourpda: SiteAdapter = {
     function onPageError(page:number,e:unknown){
       check();
       if(e instanceof PageBufferLimitError)throw e;
-      if(e instanceof RateLimitError){hit.add(page);cache.set(hitKey,[...hit]);throw e;}
+      if(e instanceof RateLimitError){hit.add(page);cache.set(hitKey,[...hit]);report('download',(ru?'Ограничение HTTP ':'HTTP restriction ')+e.status,page+1,'HTTP_ERROR',e.status);throw e;}
       const code=e instanceof ExportReadError?e.code:e instanceof HttpError?'HTTP_ERROR':'REQUEST_FAILED';
       failureCodes.set(page,code);
+      if(e instanceof HttpError)statuses.set(page,e.status);
       errors.set(page,e instanceof ExportReadError||e instanceof HttpError?e.message:(ru?'Ошибка или тайм-аут сетевого запроса':'Network request failed or timed out'));
     }
     const fetchPage=async(page:number)=>{
@@ -388,10 +392,10 @@ export const fourpda: SiteAdapter = {
       report('download',(ru?'Загрузка стр. ':'Loading page ')+(page+1),page+1);
       try{
         await saveSnapshot(await readPage(page));
-        errors.delete(page);failureCodes.delete(page);
+        errors.delete(page);failureCodes.delete(page);statuses.delete(page);
       }catch(e){onPageError(page,e);}
       const code=failureCodes.get(page);
-      report('download',(code?(ru?'Ошибка стр. ':'Failed page '):(ru?'Загружена стр. ':'Loaded page '))+(page+1)+(code?' · '+code:''),page+1,code);
+      report('download',(code?(ru?'Ошибка стр. ':'Failed page '):(ru?'Загружена стр. ':'Loaded page '))+(page+1)+(code?' · '+code:''),page+1,code,statuses.get(page));
     };
     if(!o.partial){
       try{
@@ -421,24 +425,24 @@ export const fourpda: SiteAdapter = {
       }catch(e){
         check();
         if(!(e instanceof RateLimitError))throw e;
-        if(e.status===403&&done()===0)throw new Error(L('e_denied',{site:'4PDA',status:403}));
+        if(e.status===403&&done()===0)throw new ExportReadError('HTTP_ERROR',L('e_denied',{site:'4PDA',status:403}),{httpStatus:403});
         throw new PausedError(L('w_paused',{site:'4PDA',status:e.status,done:done(),total:total()}),done(),total(),null,true);
       }
     }
     const seen = new Set<string>();
     const items:Item[]=[];
-    let reused=0;
+    let reused=0,readEnabled=true;
     report('parse',ru?'Сборка файла':'Assembling file');
     for(const p of pages){
       check();
       if(!selected.has(p))continue;
       let html=temporary.pages.get(p)??cache.get<string>(key(p));
-      if(!html&&scope&&persisted.has(p)){
+      if(!html&&scope&&persisted.has(p)&&readEnabled){
         try{
           const saved=await boundedCache(pageCache!.read(scope,p));
           if(saved)html=saved.html;
           else {persisted.delete(p);available.delete(p);errors.set(p,'cache entry missing');}
-        }catch{persisted.delete(p);available.delete(p);errors.set(p,'cache unavailable');storageProblem=true;}
+        }catch{persisted.delete(p);available.delete(p);errors.set(p,'cache unavailable');storageProblem=true;readEnabled=false;report('cache',ru?'Ошибка чтения кэша':'Cache read failed',p+1,'CACHE_UNAVAILABLE');}
       }
       if(html){
         if(scope&&!fetched.has(p))reused++;
@@ -454,7 +458,7 @@ export const fourpda: SiteAdapter = {
       const reason=first===undefined?(o.lang==='ru'?'нет сохранённых сообщений':'no saved posts'):((o.lang==='ru'?'стр. ':'page ')+(first+1)+': '+errors.get(first));
       throw new ExportReadError(first===undefined?'NO_POSTS':failureCodes.get(first)??'NO_POSTS',
         (o.lang==='ru'?'4PDA: не удалось прочитать сообщения. ':'4PDA: no messages captured. ')+reason,
-        {layout:mobilePage(doc)?'mobile':postRoots(doc).length?'desktop':'unknown',discovered:postRoots(doc).length});
+        {layout:mobilePage(doc)?'mobile':postRoots(doc).length?'desktop':'unknown',discovered:postRoots(doc).length,httpStatus:first===undefined?undefined:statuses.get(first)});
     }
     const warnings: string[] = [];
     const failed = pages.filter(p => errors.has(p) && !has(p));

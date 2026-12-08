@@ -122,6 +122,7 @@ export interface Progress {
   page?: number;
   failed?: number;
   pageError?: import('./export-failure').ExportFailureCode;
+  httpStatus?:number;
 }
 export type ProgressFn = (p: Progress) => void;
 

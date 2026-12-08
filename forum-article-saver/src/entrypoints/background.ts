@@ -1,7 +1,7 @@
 import { installExportInbox } from '../core/export-inbox-handler';
 import { installWbRecording } from '../core/wildberries-session';
 import { wbKind } from '../core/wildberries';
-import { clearDiagnostics, logDiagnostic, readDiagnostics } from '../core/diagnostics';
+import { clearDiagnostics, diagnosticSite, logDiagnostic, readDiagnostics } from '../core/diagnostics';
 import { listWork } from '../core/active-work';
 import { installPriceWatch } from "../background/price-watch";
 import { installAliRecording } from '../core/aliexpress-session';
@@ -129,18 +129,19 @@ export default defineBackground(() => {
     void saveTab(tabId);
   });
 
-  const drop = (id: number) => {
+  const drop = (id: number,interrupted=false) => {
     const phase=phases.get(id);
     const hadPhase = phases.delete(id);
     diagnosticProgress.delete(id);
+    if(interrupted&&phase?.kind==='run')void logDiagnostic({site:diagnosticSite(phase.adapter),stage:'lifecycle',code:'INTERRUPTED',adapter:phase.adapter,tabId:id,taskId:phase.runId,done:phase.done,total:phase.total});
     if(phase?.runId)void clearExportBadge(id,phase.runId).catch(()=>{});
     const wasRecent = recentWebTab?.id === id;
     if (wasRecent) recentWebTab = null;
     if (hadPhase || wasRecent) persist();
   };
-  browser.tabs.onRemoved.addListener(id=>void ready.then(()=>drop(id)));
+  browser.tabs.onRemoved.addListener(id=>void ready.then(()=>drop(id,true)));
   browser.tabs.onUpdated.addListener((id, info) => {
-    if (info.status === 'loading' || info.discarded) void ready.then(()=>drop(id));
+    if (info.status === 'loading' || info.discarded) void ready.then(()=>drop(id,true));
     if (recentWebTab?.id === id && info.url && !/^https?:\/\//i.test(info.url)) {
       recentWebTab = null; persist();
     }
@@ -148,23 +149,23 @@ export default defineBackground(() => {
 
   // прогресс из content-скрипта → бейдж иконки
   browser.runtime.onMessage.addListener((raw: unknown, sender, sendResponse) => {
+    if(!raw||typeof raw!=='object')return;
     const msg = raw as Msg;
     if(msg.type==='fas/progress'&&sender.tab?.id!=null&&sender.frameId===0){
       const id=sender.tab.id, p=msg.progress;
       void ready.then(()=>{
         const cur=phases.get(id);
         if(cur?.kind!=='run'||cur.runId!==msg.runId)return;
-        phases.set(id,{...cur,done:p.done,total:p.total,current:p.current?.slice(0,160),stage:p.stage,page:p.page,failed:p.failed,pageError:p.pageError});
+        const now=Date.now();
+        phases.set(id,{...cur,done:p.done,total:p.total,current:p.current?.slice(0,160),stage:p.stage,page:p.page,failed:p.failed,pageError:p.pageError,httpStatus:p.httpStatus,updatedAt:now});
         persist();
         const text=p.total>0?badgeProgress(p.done,p.total):p.done>0?badgeCount(p.done):'…';
         if(cur.runId)void setExportBadge(id,cur.runId,text,p.failed?'#c47c15':'#0b7a6f');
         else void setBadge(id,text,'#0b7a6f');
-        if(cur.adapter==='4pda'&&p.stage){
-          const previous=diagnosticProgress.get(id),now=Date.now();
-          if(!previous||previous.stage!==p.stage||p.pageError||previous.failed!==p.failed||now-previous.at>=2000){
-            diagnosticProgress.set(id,{at:now,stage:p.stage,failed:p.failed});
-            void logDiagnostic({site:'4PDA',adapter:'4pda',stage:p.stage,tabId:id,code:p.pageError??'RUN',done:p.done,total:p.total,failed:p.failed,page:p.page});
-          }
+        const previous=diagnosticProgress.get(id);
+        if(!previous||previous.stage!==p.stage||p.pageError||previous.failed!==p.failed||now-previous.at>=2000){
+          diagnosticProgress.set(id,{at:now,stage:p.stage,failed:p.failed});
+          void logDiagnostic({site:diagnosticSite(cur.adapter),adapter:cur.adapter,stage:p.stage??'progress',tabId:id,taskId:cur.runId,code:p.pageError??'RUN',done:p.done,total:p.total,failed:p.failed,page:p.page,httpStatus:p.httpStatus,waitMs:p.waitMs});
         }
       });
     }
@@ -172,14 +173,19 @@ export default defineBackground(() => {
       void ready.then(() => {
         if (msg.clear) gate.clear(msg.host);
         const ban = gate.banned(msg.host);
-        persist();
-        sendResponse({ waitMs: ban ? 0 : gate.slot(msg.host), ban } satisfies GateReply);
+        if(msg.clear)persist();
+        const waitMs=ban?0:gate.slot(msg.host);
+        const id=sender.tab?.id,p=id==null?undefined:phases.get(id);
+        if(ban&&p?.kind==='run')void logDiagnostic({site:diagnosticSite(p.adapter),stage:'gate',code:'RATE_LIMIT',adapter:p.adapter,tabId:id,taskId:p.runId,httpStatus:ban.status,waitMs:Math.max(0,ban.until-Date.now())});
+        sendResponse({waitMs,ban} satisfies GateReply);
       });
       return true;
     }
     if (msg.type === 'fas/ban') {
       void ready.then(() => {
-        gate.ban(msg.host, msg.status, msg.retryAfterMs);
+        const ban=gate.ban(msg.host, msg.status, msg.retryAfterMs);
+        const id=sender.tab?.id,p=id==null?undefined:phases.get(id);
+        if(p?.kind==='run')void logDiagnostic({site:diagnosticSite(p.adapter),stage:'gate',code:'RATE_LIMIT',adapter:p.adapter,tabId:id,taskId:p.runId,httpStatus:ban.status,waitMs:Math.max(0,ban.until-Date.now())});
         persist();
         sendResponse(true);
       });
@@ -189,13 +195,15 @@ export default defineBackground(() => {
       const id=sender.tab.id;
       void ready.then(()=>{
         const previous=phases.get(id);
-        const phase={...msg.phase,site:msg.phase.site??previous?.site};
+        const now=Date.now();
+        const phase={...msg.phase,site:msg.phase.site??previous?.site,startedAt:msg.phase.kind==='run'?now:previous?.startedAt??now,updatedAt:now};
         if(phase.kind!=='run'&&(!previous||previous.runId!==phase.runId)){sendResponse(false);return;}
-        if(phase.kind==='run'&&previous?.kind==='run'&&previous.runId!==phase.runId){sendResponse(false);return;}
+        if(phase.kind==='run'&&previous?.kind==='run'&&previous.runId!==phase.runId)void logDiagnostic({site:diagnosticSite(previous.adapter),stage:'lifecycle',code:'INTERRUPTED',tabId:id,adapter:previous.adapter,taskId:previous.runId,done:previous.done,total:previous.total});
         if(phase.kind==='run')diagnosticProgress.delete(id);
-        void logDiagnostic({site:phase.adapter==='4pda'?'4PDA':'Export',stage:'phase',tabId:id,adapter:phase.adapter,
-          code:phase.kind==='run'?'RUN':phase.kind==='done'?'DONE':phase.kind==='cancelled'?'CANCELLED':phase.kind==='paused'?'PAUSED':phase.kind==='ready'?'READY':phase.reason??'FAILED',
-          ...(phase.kind==='failed'?{platform:phase.platform,layout:phase.detail?.layout,discovered:phase.detail?.discovered}:{}),
+        void logDiagnostic({site:diagnosticSite(phase.adapter),stage:'phase',tabId:id,adapter:phase.adapter,taskId:phase.runId,
+          ...(phase.kind!=='run'&&phase.startedAt?{durationMs:now-phase.startedAt}:{}),
+          code:phase.kind==='run'?'RUN':phase.kind==='done'?(phase.warning?'WARNING':'DONE'):phase.kind==='cancelled'?'CANCELLED':phase.kind==='paused'?'PAUSED':phase.kind==='ready'?'READY':phase.reason??'FAILED',
+          ...(phase.kind==='failed'?{platform:phase.platform,layout:phase.detail?.layout,discovered:phase.detail?.discovered,httpStatus:phase.detail?.httpStatus}:phase.kind==='paused'?{httpStatus:phase.httpStatus}:{}),
           ...(previous?.kind==='run'?{done:previous.done,total:previous.total,failed:previous.failed,page:previous.page}:{})});
         phases.set(id,phase);
         const paint=(text:string,color:string,clearAfter=0)=>phase.runId
@@ -211,6 +219,11 @@ export default defineBackground(() => {
       },()=>sendResponse(false));
       return true;
     }
+    if(msg.type==='fas/diagnostic'){
+      if(!sender.url?.startsWith(browser.runtime.getURL('/')))return;
+      void logDiagnostic(msg.diagnostic).then(()=>sendResponse(true),()=>sendResponse(false));
+      return true;
+    }
     if(msg.type==='fas/debug-read'||msg.type==='fas/debug-clear'){
       if(!sender.url?.startsWith(browser.runtime.getURL('/')))return;
       void (msg.type==='fas/debug-read'?readDiagnostics():clearDiagnostics().then(()=>true)).then(sendResponse,()=>sendResponse(null));
@@ -223,16 +236,18 @@ export default defineBackground(() => {
           const phase=phases.get(msg.tabId);
           if(phase?.kind!=='run'||phase.adapter!=='4pda'||phase.runId!==msg.runId)return {ok:false};
           const ok=await browser.tabs.sendMessage(msg.tabId,{type:'fas/cancel-run',runId:msg.runId} satisfies Msg,{frameId:0}).catch(()=>false);
+          void logDiagnostic({site:'4PDA',stage:'control',command:'cancel',code:ok===true?'OK':'CONTROL_FAILED',tabId:msg.tabId,taskId:msg.runId});
           return {ok:ok===true};
         }
         // A persisted phase may outlive a closed/discarded document after a background restart.
+        let changed=false;
         const open=await browser.tabs.query({}).catch(()=>null);
         if(open){
           const ids=new Map(open.filter(t=>t.id!=null).map(t=>[t.id!,t]));
           for(const [id,p] of phases){
             const tab=ids.get(id);
             if(!tab||tab.discarded){
-              phases.delete(id);diagnosticProgress.delete(id);
+              phases.delete(id);diagnosticProgress.delete(id);changed=true;changed=true;
               if(p.runId)void clearExportBadge(id,p.runId).catch(()=>{});
             }
           }
@@ -244,7 +259,7 @@ export default defineBackground(() => {
             if(p.runId)void clearExportBadge(id,p.runId).catch(()=>{});
           }
         }
-        persist();
+        if(changed)persist();
         return {marketplace:listWork(),recordings:recordingCounts(),pauses:recordingPauses(),sessions:recordingSessions(),
           tabs:[...phases.entries()].map(([tabId,phase])=>({tabId,phase}))} satisfies WorkOverview;
       }).then(sendResponse,()=>sendResponse(null));

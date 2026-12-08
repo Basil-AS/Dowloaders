@@ -52,7 +52,8 @@ export async function readWbPage(includeListing=true,expand=false,expected?:stri
 export function createWbWatcher(){
   let observer:MutationObserver|undefined,timer:ReturnType<typeof setTimeout>|undefined,interval:ReturnType<typeof setInterval>|undefined;
   let generation=0;
-  const stop=()=>{generation++;observer?.disconnect();clearTimeout(timer);clearInterval(interval);};
+  let unlisten:(()=>void)|undefined;
+  const stop=()=>{generation++;observer?.disconnect();clearTimeout(timer);clearInterval(interval);unlisten?.();unlisten=undefined;};
   function watch(sessionId:string,includeListing:boolean,initial?:WbCapture){
     stop();
     const token=generation;
@@ -80,6 +81,12 @@ export function createWbWatcher(){
     const debounce=()=>{clearTimeout(timer);timer=setTimeout(()=>void tick(),500);};
     observer=new MutationObserver(debounce);
     observer.observe(document.documentElement,{childList:true,subtree:true,characterData:true});
+    const changed=(changes:Record<string,{newValue?:unknown}>,area:string)=>{
+      if(area!=='local'||!changes.wbSession)return;
+      const s=changes.wbSession.newValue as {id?:string;active?:boolean;includeListing?:boolean}|undefined;
+      if(!s?.active||s.id!==sessionId||!!s.includeListing!==includeListing)stop();
+    };
+    browser.storage.onChanged.addListener(changed);unlisten=()=>browser.storage.onChanged.removeListener(changed);
     interval=setInterval(()=>void tick(),2500);
     debounce();
   }

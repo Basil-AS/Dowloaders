@@ -1,7 +1,7 @@
 import { beforeEach,expect,it,vi } from 'vitest';
-const store=vi.hoisted(()=>({data:{} as Record<string,unknown>}));
+const store=vi.hoisted(()=>({data:{} as Record<string,unknown>,writes:0}));
 vi.mock('wxt/browser',()=>({browser:{runtime:{getManifest:()=>({version:'test'})},storage:{local:{
-  get:async(k:string)=>({[k]:store.data[k]}),set:async(v:Record<string,unknown>)=>Object.assign(store.data,v),remove:async(k:string)=>{delete store.data[k];}
+  get:async(k:string)=>({[k]:store.data[k]}),set:async(v:Record<string,unknown>)=>{store.writes++;Object.assign(store.data,v);},remove:async(k:string)=>{delete store.data[k];}
 }}}}));
 import {clearDiagnostics,logDiagnostic,readDiagnostics,sanitizeDiagnostic} from './diagnostics';
 beforeEach(async()=>{await clearDiagnostics();});
@@ -11,10 +11,10 @@ it('strips URLs, free text, credentials and arbitrary response data',()=>{
   expect(JSON.stringify(e)).not.toContain('SECRET');
   expect(e?.item).toBeUndefined();
 });
-it('serializes parallel events, caps at 200, and clears',async()=>{
-  await Promise.all(Array.from({length:220},(_,i)=>logDiagnostic({site:i%2?'AliExpress':'Ozon',stage:'queue-result',code:'OK',item:String(1000+i)})));
+it('serializes parallel events, caps at 600, and clears',async()=>{
+  await Promise.all(Array.from({length:620},(_,i)=>logDiagnostic({site:i%2?'AliExpress':'Ozon',stage:'queue-result',code:'OK',item:String(1000+i)})));
   const report=await readDiagnostics();
-  expect(report.events).toHaveLength(200);
+  expect(report.events).toHaveLength(600);
   expect(report.events[0]?.item).toBe('1020');
   await clearDiagnostics();expect((await readDiagnostics()).events).toEqual([]);
 });
@@ -36,4 +36,16 @@ it('records bounded 4PDA page progress and never arbitrary page text',()=>{
   expect(e).toMatchObject({site:'4PDA',stage:'download',code:'NO_POSTS',tabId:4,done:129,total:180,failed:1,page:130});
   expect(JSON.stringify(e)).not.toContain('SECRET');
   expect(sanitizeDiagnostic({site:'4PDA',stage:'parse',code:'OK',page:-1,done:Infinity} as never)?.page).toBeUndefined();
+});
+
+it('batches simultaneous writes, preserves task correlation and removes unknown fields',async()=>{
+  store.writes=0;
+  const taskId='m123abcd-123-456';
+  await Promise.all(Array.from({length:40},(_,i)=>logDiagnostic({site:'4PDA',stage:'download',code:'RUN',taskId,page:i+1,httpStatus:200})));
+  const report=await readDiagnostics();
+  expect(store.writes).toBe(1);
+  expect(report.events.map(e=>e.page)).toEqual(Array.from({length:40},(_,i)=>i+1));
+  expect(report.events[0]).toMatchObject({taskId,httpStatus:200});
+  const bad=sanitizeDiagnostic({site:'4PDA',stage:'gate',code:'WAIT',taskId:'token=SECRET',httpStatus:900,waitMs:-1,command:'PRIVATE'} as never);
+  expect(JSON.stringify(bad)).not.toMatch(/SECRET|PRIVATE|httpStatus|waitMs/);
 });

@@ -21,6 +21,7 @@ export type Msg =
   | { type: 'fas/ali-rendered-read'; url:string }
   | { type: 'fas/debug-read' }
   | { type: 'fas/debug-clear' }
+  | { type:'fas/diagnostic'; diagnostic:import('./diagnostics').DiagnosticInput }
   | { type: 'fas/ozon-read'; watchId?: string }
   | { type: 'fas/ozon-seller-read' }
   | { type: 'fas/ozon-copy'; format: OzonFormat }
@@ -51,9 +52,9 @@ export interface GateReply {
   ban: { until: number; status: number } | null;
 }
 
-export type TabPhase = { site?: string; runId?:string; adapter?:string } & (
+export type TabPhase = { site?: string; runId?:string; adapter?:string; startedAt?:number; updatedAt?:number } & (
   | ({ kind: 'run' } & Partial<Progress>)
-  | { kind: 'paused'; action: Action; done: number; total: number; skippable: boolean; text: string }
+  | { kind: 'paused'; action: Action; done: number; total: number; skippable: boolean; text: string;httpStatus?:number }
   | { kind: 'ready'; filename: string; inboxId?:string }
   | { kind: 'done'; warning?:boolean }
   | { kind: 'cancelled'; text:string }

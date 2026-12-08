@@ -1,7 +1,7 @@
 import { isPriceHelperTab } from './price-helper-tabs';
 import { androidRuntime } from './platform-runtime';
 import { collectionMode,mergeMobileOzon,type OzonMobileCandidate,type QueueMode } from './mobile-queue';
-import { logDiagnostic } from './diagnostics';
+import { controlDiagnostic, logDiagnostic } from './diagnostics';
 import { withWork } from './active-work';
 import { browser } from 'wxt/browser';
 import { ozonSku, type OzonProduct, type OzonSeller } from './ozon';
@@ -131,14 +131,14 @@ export function installOzonRecording(refreshBadge: (tabId?: number) => Promise<v
           const latest=await getOzonSession();
           const source=await browser.tabs.get(job.tabId).catch(()=>undefined);
           if(stopping||!latest?.active||!latest.listingEnabled||latest.id!==job.sessionId||collectionMode(await androidRuntime(),latest.mobileMode)==='guided'||safeOzonListingUrl(source?.url??'')!==job.listingUrl)continue;
-          await logDiagnostic({site:'Ozon',stage:'request',code:'RUN',item:job.sku,tabId:job.tabId});
+          await logDiagnostic({site:'Ozon',stage:'request',code:'RUN',item:job.sku,tabId:job.tabId,taskId:job.sessionId});
           const res = await withWork({site:'Ozon',tabId:job.tabId,kind:'product',item:job.sku,position:job.position},
             ()=>fetchOzonListingTab(job.tabId,job.url));
           if (!res?.product || res.product.sku !== job.sku) throw new Error(res?.error ?? 'Ozon detail was not available');
           // Navigation during fetch must not write a stale listing's product.
           const current = await browser.tabs.get(job.tabId).catch(() => undefined);
           if (safeOzonListingUrl(current?.url ?? '') !== job.listingUrl) continue;
-          await logDiagnostic({site:'Ozon',stage:'queue-result',code:'OK',item:job.sku,tabId:job.tabId});
+          await logDiagnostic({site:'Ozon',stage:'queue-result',code:'OK',item:job.sku,tabId:job.tabId,taskId:job.sessionId});
           consecutiveFailures = 0;
           await put(job.sessionId, {
             ...res.product,
@@ -156,7 +156,7 @@ export function installOzonRecording(refreshBadge: (tabId?: number) => Promise<v
               await write({...latest,mobileMode:'guided',mobileCandidates:merged.candidates,lastError:'ANDROID_FOREGROUND_REQUIRED',listingStats:{attempted:0,added:0,failed:0,...latest.listingStats,queued:merged.candidates.length,phase:'waiting'}});});
             pendingListings.length=0;break;
           }
-          await logDiagnostic({site:'Ozon',stage:'queue-result',code:rateLimited?'BLOCKED':'FAILED',item:job.sku,tabId:job.tabId});
+          await logDiagnostic({site:'Ozon',stage:'queue-result',code:rateLimited?'BLOCKED':'FAILED',item:job.sku,tabId:job.tabId,taskId:job.sessionId});
           consecutiveFailures++;
           const halted = rateLimited || consecutiveFailures >= (await ozonOptions()).failureLimit;
           await serialize(async () => {
@@ -214,7 +214,7 @@ export function installOzonRecording(refreshBadge: (tabId?: number) => Promise<v
       if (watchedListings.get(tabId) === key) return;
       try {
         if (await watchOzonListingTab(tabId, s.id)) watchedListings.set(tabId, key);
-      } catch (e) { await fail(s.id, e).catch(() => {}); }
+      } catch (e) { void logDiagnostic({site:'Ozon',stage:'messaging',code:'MESSAGING',tabId,taskId:s.id});await fail(s.id, e).catch(() => {}); }
       return;
     }
     const sku = ozonSku(tab.url);
@@ -226,9 +226,10 @@ export function installOzonRecording(refreshBadge: (tabId?: number) => Promise<v
       try {
         const p = await withWork({site:'Ozon',tabId,kind:'product',item:sku},()=>readOzonTab(tabId,s.id));
         const current = await browser.tabs.get(tabId).catch(() => undefined);
-        if (p?.sku === sku && ozonSku(current?.url) === sku) await put(s.id, p, tabId);
-        else if (ozonSku(current?.url) === sku) await fail(s.id, 'Ozon: product ' + sku + ' not detected');
-      } catch (e) { await fail(s.id, e).catch(() => {}); }
+        if (p?.sku === sku && ozonSku(current?.url) === sku){await put(s.id, p, tabId);void logDiagnostic({site:'Ozon',stage:'capture',code:'OK',item:sku,tabId,taskId:s.id});}
+        else if (ozonSku(current?.url) === sku){void logDiagnostic({site:'Ozon',stage:'capture',code:'DETAILS_MISSING',item:sku,tabId,taskId:s.id});await fail(s.id, 'Ozon: product ' + sku + ' not detected');}
+        else void logDiagnostic({site:'Ozon',stage:'capture',code:'NAVIGATED',item:sku,tabId,taskId:s.id});
+      } catch (e) { void logDiagnostic({site:'Ozon',stage:'messaging',code:'MESSAGING',item:sku,tabId,taskId:s.id});await fail(s.id, e).catch(() => {}); }
     })();
     jobs.set(key, job);
     try { await job; } finally { jobs.delete(key); }
@@ -415,7 +416,7 @@ export function installOzonRecording(refreshBadge: (tabId?: number) => Promise<v
       }
       return { session: await getOzonSession() };
     };
-    void run().then(reply, e => reply({ error: (e as Error).message }));
+    void run().then(r=>{void controlDiagnostic('Ozon',m.type,true,m.tabId,r.session?.id);reply(r);},e=>{void controlDiagnostic('Ozon',m.type,false,m.tabId);reply({error:String((e as Error).message??e)});});
     return true;
   });
 }

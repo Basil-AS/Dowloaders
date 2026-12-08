@@ -355,7 +355,14 @@ html[data-mobile="true"] .mobile-tab-picker .field {width:100%;min-width:0;max-w
 
 .debug-panel { border-top:1px solid var(--line); padding-top:6px; }
 .debug-panel>summary { color:var(--fg-2); font-size:11px; }
-.debug-events { max-height:148px; overflow:auto; overflow-wrap:anywhere; display:grid; gap:4px; }
+.debug-events { max-height:256px; overflow:auto; overflow-wrap:anywhere; display:grid; gap:5px; }
+.debug-heading { display:flex; justify-content:space-between; align-items:center; gap:6px; }
+.debug-filters { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:5px; margin-block:6px; }
+.debug-filters .field { min-width:0; width:100%; font-size:11px; }
+.debug-event { border-inline-start:3px solid #6b7280; padding:4px 6px; border-bottom:1px solid var(--line); }
+.debug-event.success { border-inline-start-color:#2f7d32; }
+.debug-event.warning { border-inline-start-color:#c47c15; }
+.debug-event.error { border-inline-start-color:#b3261e; }
 
 /* Compact in-extension confirmation; uses existing theme tokens. */
 .fas-confirm { box-sizing:border-box; width:min(300px, calc(100vw - 24px)); max-width:calc(100vw - 24px); max-height:calc(100vh - 24px); overflow:auto; margin:auto; padding:14px; color:var(--fg); background:var(--surface); border:1px solid var(--line-strong); border-radius:12px; box-shadow:0 6px 24px #0003; font:inherit; }

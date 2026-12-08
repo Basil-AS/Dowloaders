@@ -1,7 +1,7 @@
 import { isPriceHelperTab } from './price-helper-tabs';
 import { androidRuntime } from './platform-runtime';
 import { collectionMode,type QueueMode } from './mobile-queue';
-import { logDiagnostic } from './diagnostics';
+import { controlDiagnostic, logDiagnostic } from './diagnostics';
 import { isAliHelperTab, renderAliDocument } from './aliexpress-rendered';
 import { withWork } from './active-work';
 import { browser } from 'wxt/browser';
@@ -125,7 +125,7 @@ export function installAliRecording(refreshBadge:(tabId?:number)=>Promise<void>)
           if(source&&s.includeListing&&!data?.products.length)
             void logDiagnostic({site:'AliExpress',stage:'discover',code:'DETAILS_MISSING',tabId,catalog:source,discovered:0});
         }
-      }catch{/* Page closed, blocked, or permission missing. Manual refresh remains available. */}
+      }catch{void logDiagnostic({site:'AliExpress',stage:'messaging',code:'MESSAGING',tabId,taskId:s.id});}
     })();
     jobs.set(jobKey,job);
     try{await job;}finally{jobs.delete(jobKey);kick();}
@@ -184,7 +184,7 @@ export function installAliRecording(refreshBadge:(tabId?:number)=>Promise<void>)
           if(task.kind!=='product'||!useRendered){
             const started=Date.now();
             const result:AliFetchResult=await fetchAliTab(tabId,task.url)??{error:'No document response',diagnostic:{code:'TAB_UNAVAILABLE'}};
-            await logDiagnostic({site:'AliExpress',stage:'html',item:itemId,tabId,durationMs:Date.now()-started,code:result.diagnostic?.code??(result.capture?'OK':'FAILED'),detail:result.diagnostic});
+            await logDiagnostic({site:'AliExpress',stage:'html',item:itemId,tabId,taskId:s.id,durationMs:Date.now()-started,code:result.diagnostic?.code??(result.capture?'OK':'FAILED'),detail:result.diagnostic});
             if(task.kind!=='product'||!['HTML_SHELL','PARTIAL','DETAILS_MISSING'].includes(result.diagnostic?.code??'')||result.blocked)return result;
             const switched=await serialize(async()=>{
               const current=await getAliSession();
@@ -206,11 +206,11 @@ export function installAliRecording(refreshBadge:(tabId?:number)=>Promise<void>)
             if(!permitted)return {error:'AliExpress: сбор остановлен',diagnostic:{code:'CANCELLED'}};
           }
           if(!await stillAllowed())return {error:'AliExpress: сбор остановлен',diagnostic:{code:'CANCELLED'}};
-          await logDiagnostic({site:'AliExpress',stage:'render-start',code:'RUN',item:itemId,tabId});
+          await logDiagnostic({site:'AliExpress',stage:'render-start',code:'RUN',item:itemId,tabId,taskId:s.id});
           const started=Date.now();
           renderedUsed=true;
           const rendered=await renderAliDocument(tabId,task.url,stillAllowed);
-          await logDiagnostic({site:'AliExpress',stage:'render-result',item:itemId,tabId,durationMs:Date.now()-started,code:rendered.diagnostic?.code??(rendered.capture?'OK':'FAILED'),detail:rendered.diagnostic});
+          await logDiagnostic({site:'AliExpress',stage:'render-result',item:itemId,tabId,taskId:s.id,durationMs:Date.now()-started,code:rendered.diagnostic?.code??(rendered.capture?'OK':'FAILED'),detail:rendered.diagnostic});
           return rendered;
         };
         let result:AliFetchResult;
@@ -220,7 +220,7 @@ export function installAliRecording(refreshBadge:(tabId?:number)=>Promise<void>)
         }catch{
           result={error:'AliExpress: не удалось связаться с вкладкой',diagnostic:{code:'TAB_UNAVAILABLE'}};
         }
-        if(result.diagnostic?.code==='CANCELLED'){await logDiagnostic({site:'AliExpress',stage:'queue-result',code:'CANCELLED',item:itemId,tabId});return;}
+        if(result.diagnostic?.code==='CANCELLED'){await logDiagnostic({site:'AliExpress',stage:'queue-result',code:'CANCELLED',item:itemId,tabId,taskId:s.id});return;}
         const data=result.capture;
         const product=data?.products[0];
         const seller=data?.sellers[0];
@@ -229,7 +229,7 @@ export function installAliRecording(refreshBadge:(tabId?:number)=>Promise<void>)
           (task.kind==='product'?!!product&&hasAliDetails(product)&&product.id===aliProductId(task.url)&&
             (!expectedSku||product.skuId===expectedSku):!!seller&&seller.storeId===aliStoreId(task.url));
         if(!valid&&!result.error)result={error:'AliExpress: данные не соответствуют запрошенной карточке',diagnostic:{code:'IDENTITY_MISMATCH'}};
-        await logDiagnostic({site:'AliExpress',stage:'queue-result',item:itemId,tabId,code:valid?(task.kind==='product'&&!completeAliProduct(product)?'PARTIAL':'OK'):result.diagnostic?.code??'FAILED',detail:result.diagnostic});
+        await logDiagnostic({site:'AliExpress',stage:'queue-result',item:itemId,tabId,taskId:s.id,code:valid?(task.kind==='product'&&!completeAliProduct(product)?'PARTIAL':'OK'):result.diagnostic?.code??'FAILED',detail:result.diagnostic});
         const halted=await serialize(async()=>{
           const current=await getAliSession();if(!current?.active||current.id!==s.id)return true;
           const item=current.tasks?.find(t=>t.url===task.url);
@@ -267,6 +267,7 @@ export function installAliRecording(refreshBadge:(tabId?:number)=>Promise<void>)
   function kick(){
     if(draining||stopping)return;
     draining=drain().catch(async()=>{
+      void logDiagnostic({site:'AliExpress',stage:'storage',code:'STORAGE_ERROR'});
       // Never silently spin when the browser's storage or permissions fail.
       const s=await getAliSession().catch(()=>null);
       if(s?.active)await pause(s.id,'Не удалось сохранить или обработать очередь').catch(()=>{});
@@ -351,7 +352,7 @@ export function installAliRecording(refreshBadge:(tabId?:number)=>Promise<void>)
       }
       return {session:await getAliSession()};
     };
-    void run().then(reply,e=>reply({error:String((e as Error).message??e)}));
+    void run().then(r=>{void controlDiagnostic('AliExpress',m.type,true,m.tabId,r.session?.id);reply(r);},e=>{void controlDiagnostic('AliExpress',m.type,false,m.tabId);reply({error:String((e as Error).message??e)});});
     return true;
   });
   // Resume persisted work on service-worker startup, not only popup opens.
