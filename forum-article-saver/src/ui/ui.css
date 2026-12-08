@@ -403,3 +403,5 @@ html[data-mobile="true"] .mobile-tab-picker .field {width:100%;min-width:0;max-w
   .customs-result { padding:12px; }
 }
 
+
+.mobile-workspace{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-block:8px}.mobile-workspace .btn{min-width:0;white-space:normal;padding-inline:5px;font-size:13px}.mobile-source{display:flex;align-items:center;justify-content:space-between;gap:8px}.mobile-source span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.prepared-files{max-width:680px;margin:auto;padding:16px}.prepared-item{padding:12px 0;border-bottom:1px solid var(--border);overflow-wrap:anywhere}.prepared-item .actions{display:flex;flex-wrap:wrap;gap:8px}.prepared-item .btn{min-height:44px;text-decoration:none}.prepared-files .opt-head{display:flex;align-items:center;justify-content:space-between;gap:8px}.prepared-files .opt-head h1{font-size:20px}

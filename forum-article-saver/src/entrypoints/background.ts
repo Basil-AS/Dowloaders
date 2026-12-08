@@ -1,3 +1,4 @@
+import { installExportInbox } from '../core/export-inbox-handler';
 import { installWbRecording } from '../core/wildberries-session';
 import { wbKind } from '../core/wildberries';
 import { clearDiagnostics, logDiagnostic, readDiagnostics } from '../core/diagnostics';
@@ -81,6 +82,7 @@ export default defineBackground(() => {
   installWbRecording(id=>syncRecordingBadge(id,'wb'));
   installBadge();
   installPageCache();
+  installExportInbox();
   const createMenu = async () => {
     const s = await loadSettings();
     if (!browser.contextMenus) return; // Firefox для Android: контекстного меню расширений нет

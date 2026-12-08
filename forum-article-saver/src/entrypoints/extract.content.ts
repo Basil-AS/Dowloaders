@@ -1,3 +1,4 @@
+import { deliverExport } from '../core/export-delivery';
 import { ExportReadError } from '../core/export-failure';
 import { isFirefoxAndroid } from '../core/platform';
 import { isOzonUrl } from '../core/ozon';
@@ -14,7 +15,7 @@ import { parseOzonSellerPage } from '../core/ozon-details';
 import { copyOzonProduct, createOzonWatcher, revealOzonDetails, waitForOzonProduct } from '../core/ozon-content';
 import { browser } from 'wxt/browser';
 import { ADAPTERS } from '../sites';
-import { hostLabel, pickAdapter, runAdapter, saveBlob } from '../core/run';
+import { hostLabel, pickAdapter, runAdapter } from '../core/run';
 import { createToast } from '../core/toast';
 import { t } from '../core/i18n';
 import type { DetectResult, Msg, RunResult } from '../core/messages';
@@ -210,13 +211,16 @@ export default defineContentScript({
             new Date(),
             msg.action === 'download',
           );
-          const manualDownload = msg.action === 'download'
-            ? saveBlob(out.archive ?? out.text, out.filename, msg.opts.format)
-            : false;
+          const mobile=msg.mobile??isFirefoxAndroid(navigator.userAgent);
+          const delivery=msg.action==='download'||mobile
+            ? await deliverExport(msg.action==='copy'?out.text:out.archive??out.text,
+              msg.action==='copy'?out.filename.replace(/\.zip$/i,'.'+msg.opts.format):out.filename,msg.opts.format,mobile)
+            : {manualDownload:false};
+          const {manualDownload,inboxId}=delivery;
           if (manualDownload) {
             // The archive was generated, but Android has not saved it yet.
             // A real, user-tappable link is now shown on the source page.
-            phase({ kind: 'ready', filename: out.filename });
+            phase({kind:'ready',filename:out.filename,...(inboxId?{inboxId}:{})});
             toast.close();
           } else {
             phase({ kind: 'done' });
@@ -232,6 +236,7 @@ export default defineContentScript({
           return {
             ok: true,
             ...(manualDownload && { manualDownload: true }),
+            ...(inboxId?{inboxId}:{}),
             ...(out.doc.warnings.length && { warnings: out.doc.warnings }),
             cacheStats: out.doc.cacheStats,
             site: out.doc.site,
@@ -241,7 +246,7 @@ export default defineContentScript({
             format: msg.opts.format,
             count: out.doc.kind === 'repo' ? (out.doc.files?.length ?? 0) : out.doc.kind === 'list' ? out.doc.items.filter(i => i.level === 0).length : out.doc.items.length,
             unit: out.doc.kind === 'repo' ? 'files' : (out.doc.kind === 'topic' || out.doc.kind === 'conversation') ? 'posts' : out.doc.kind === 'list' ? 'items' : 'comments',
-            text: msg.action === 'copy' ? out.text : undefined,
+            text: msg.action === 'copy'&&!manualDownload ? out.text : undefined,
           };
         } catch (e) {
           if (e instanceof PausedError) {
@@ -258,7 +263,7 @@ export default defineContentScript({
           const error = (e as Error).message ?? String(e);
           toast.fail(error);
           phase({kind:'failed',text:error,adapter:adapter.id,reason:e instanceof ExportReadError?e.code:'FAILED',
-            detail:e instanceof ExportReadError?e.detail:undefined,platform:isFirefoxAndroid(navigator.userAgent)?'android':'desktop'});
+            detail:e instanceof ExportReadError?e.detail:undefined,platform:(msg.mobile??isFirefoxAndroid(navigator.userAgent))?'android':'desktop'});
           return { ok: false, error };
         }
       })()

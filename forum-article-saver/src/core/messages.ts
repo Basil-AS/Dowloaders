@@ -27,7 +27,7 @@ export type Msg =
   | { type: 'fas/ozon-listing-fetch'; url: string }
   | { type: 'fas/ozon-listing-candidates'; sessionId: string; sourceUrl: string; candidates: OzonListingCandidate[] }
   | { type: 'fas/detect'; fallback: boolean }
-  | { type: 'fas/run'; action: Action; opts: ExtractOptions; template: string; metaHeader: boolean; fallback: boolean; theme: Theme; recordHistory?: boolean }
+  | { type: 'fas/run'; action: Action; opts: ExtractOptions; template: string; metaHeader: boolean; fallback: boolean; theme: Theme; recordHistory?: boolean; mobile?:boolean }
   | { type: 'fas/progress'; progress: Progress }
   /** Запрос к API GitHub через фон: хост-права и токен есть только у фона. */
   /** Перед каждым запросом к сайту: общая очередь и общий бан для всех вкладок (clear — пользователь сам продолжил). */
@@ -49,7 +49,7 @@ export interface GateReply {
 export type TabPhase = { site?: string } & (
   | { kind: 'run'; done?: number; total?: number; current?: string }
   | { kind: 'paused'; action: Action; done: number; total: number; skippable: boolean; text: string }
-  | { kind: 'ready'; filename: string }
+  | { kind: 'ready'; filename: string; inboxId?:string }
   | { kind: 'done' }
   | { kind: 'failed'; text: string; reason?:ExportFailureCode; adapter?:string; detail?:ExportFailureDetail; platform?:'android'|'desktop' });
 
@@ -99,6 +99,7 @@ export interface RunResult {
   unit?: 'files' | 'posts' | 'items' | 'comments';
   /** Firefox Android: user must tap a real download link on the source page. */
   manualDownload?: boolean;
+  inboxId?:string;
   /** Explicit caveats: partial API or size-excluded files. */
   warnings?: string[];
   /** Только для action=copy */

@@ -1,3 +1,4 @@
+import { androidRuntime } from './platform-runtime';
 import type { WbReadResult } from './wildberries-content';
 import type { AliCapture, AliFormat, AliFetchResult } from './aliexpress';
 import type { OzonFormat, OzonProduct, OzonSeller } from './ozon';
@@ -38,10 +39,12 @@ export const detect = (tabId: number, fallback = true) => send<DetectResult | nu
 export async function runOnTab(tabId: number, action: Action, settings?: Settings, over: Partial<ExtractOptions> = {}, fallback?: boolean): Promise<RunResult> {
   const s = settings ?? (await loadSettings());
   try {
+    const mobile=await androidRuntime();
     const res = await send<RunResult>(tabId, {
       type: 'fas/run',
       action,
-      opts: toExtractOptions(s, over),
+      opts: toExtractOptions(s, {...over,...(mobile?{concurrency:Math.min(over.concurrency??s.concurrency,2)}:{})}),
+      mobile,
       template: s.filenameTemplate,
       metaHeader: s.metaHeader,
       fallback: fallback ?? s.generic,
