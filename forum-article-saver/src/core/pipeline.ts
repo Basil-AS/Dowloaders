@@ -1,3 +1,4 @@
+import type { WatchRead } from './price-watch-reader';
 import { androidRuntime } from './platform-runtime';
 import type { WbReadResult } from './wildberries-content';
 import type { AliCapture, AliFormat, AliFetchResult } from './aliexpress';
@@ -16,6 +17,7 @@ const send = createContentMessenger({
   inject: tabId => browser.scripting.executeScript({ target: { tabId }, files: [CONTENT_FILE] }),
 }, CONTENT_FILE).send;
 
+export const readWatchProductTab=(tabId:number,url:string)=>send<WatchRead>(tabId,{type:'fas/price-read',url});
 export const readWbTab=(tabId:number,includeListing=true,watchId?:string,expand=false,expected?:string)=>send<WbReadResult>(tabId,{type:'fas/wb-read',includeListing,watchId,expand,expected});
 export const copyWbTab=(tabId:number,format:AliFormat)=>send<{ok:boolean;error?:string}>(tabId,{type:'fas/wb-copy',format});
 export const readAliTab = (tabId:number,includeListing=true,watchId?:string,loadStore=false) => send<AliCapture|null>(tabId,{type:'fas/ali-read',includeListing,watchId,loadStore});

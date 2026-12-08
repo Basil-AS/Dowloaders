@@ -42,7 +42,6 @@ export function WbPanel({tabId,lang,format,onFormat}:Props){
     return()=>{live=false;browser.storage.onChanged.removeListener(changed);};
   },[]);
   const p=page?.kind==='product'?page.products[0]:undefined,seller=page?.sellers[0];
-  const fmt=(n:number|null|undefined)=>n==null?'—':n.toLocaleString(ru?'ru-RU':'en-GB')+' ₽';
   const progress=session?summarizeWb(session):null;
   const download=(value:WbCapture|WbSession,name:string)=>{
     void exportRate(value.products).then(rate=>deliverExport(formatWb(value.products,value.sellers,format,'active' in value?summarizeWb(value):undefined,rate),name+'.'+format,format)).then(result=>setStatus(deliveryLabel(result,ru)),e=>setStatus(String(e)));
@@ -57,8 +56,8 @@ export function WbPanel({tabId,lang,format,onFormat}:Props){
     }catch(e){setStatus(String(e));}finally{setBusy(false);}
   };
   const start=async(replace:boolean)=>{
-    if(!await browser.permissions.request({origins:WB_ORIGINS})){setStatus(l('Разрешите доступ к WB','Allow WB access'));return;}
-    await command('fas/wb-start',{includeListing:listing,replace,mobileMode});
+    try{if(!await browser.permissions.request({origins:WB_ORIGINS})){setStatus(l('Разрешите доступ к WB','Allow WB access'));return;}
+    await command('fas/wb-start',{includeListing:listing,replace,mobileMode});}catch(e){setStatus((e as Error).message??String(e));}
   };
   const begin=()=>{
     if(session?.products.length||session?.sellers.length)ask(l('Предыдущая запись будет удалена. Начать новую?','Replace the previous recording?'),()=>void start(true),l('Заменить','Replace'));
@@ -73,8 +72,8 @@ export function WbPanel({tabId,lang,format,onFormat}:Props){
     {page===undefined&&<p class="muted small">{l('Чтение страницы…','Reading page…')}</p>}
     {page===null&&<p class="muted small">{l('Карточка ещё не загрузилась.','The page has not loaded yet.')}</p>}
     {p&&<><h3>{p.title}</h3><CustomsPreview product={p} ru={ru}/>
-      <p class="muted small">{[p.originalPrice!=null?l('До скидки ','Original ')+fmt(p.originalPrice):'',p.discountPercent!=null?'−'+p.discountPercent+'%':'',p.rating!=null?'★ '+p.rating:'',p.ratingsCount!=null?p.ratingsCount+' '+l('оценок','ratings'):'',p.delivery??'',p.warehouse??''].filter(Boolean).join(' · ')}</p>
-      <WatchButton product={p} ru={ru}/>
+      <p class="muted small">{[p.discountPercent!=null?'−'+p.discountPercent+'%':'',p.rating!=null?'★ '+p.rating:'',p.ratingsCount!=null?p.ratingsCount+' '+l('оценок','ratings'):'',p.delivery??'',p.warehouse??''].filter(Boolean).join(' · ')}</p>
+      <WatchButton product={p} ru={ru} tabId={tabId} onRead={value=>{if("walletPrice" in value)setPage(prev=>prev?{...prev,products:prev.products.map(p=>p.id===value.id?value:p)}:prev);}}/>
       <details class="ozon-meta"><summary>{l('Характеристики и описание','Details and description')} ({p.characteristics.length})</summary>
         {p.detailsLevel!=='expanded'&&<button class="link" disabled={busy} onClick={()=>{setBusy(true);void read(true).then(setPage,e=>setStatus(String(e))).finally(()=>setBusy(false));}}>{l('Раскрыть полные характеристики','Open full details')}</button>}
         {p.characteristics.map(c=><p key={c.name} class="small">{c.name}: {c.values.join('; ')}</p>)}

@@ -1,11 +1,12 @@
+import { WATCH_ERRORS,type WatchErrorCode } from './price-watch-reader';
 import { EXPORT_FAILURE_CODES,type ExportFailureCode,type ExportFailureDetail } from './export-failure';
 import { browser } from 'wxt/browser';
 import { ALI_READ_CODES,type AliReadDiagnostic, type AliListingSource } from './aliexpress';
 const KEY='fasDiagnosticLog',LIMIT=200;
 const SITES=['AliExpress','Ozon','Wildberries','Export'] as const;
-const STAGES=['html','render-start','render-result','queue-result','phase','request','discover'] as const;
+const STAGES=['html','render-start','render-result','queue-result','phase','request','discover','price-check'] as const;
 const EXTRA_CODES=['OK','FAILED','PAUSED','DONE','RUN','READY','BLOCKED','CANCELLED','MESSAGING'] as const;
-type Code=AliReadDiagnostic['code']|typeof EXTRA_CODES[number]|ExportFailureCode;
+type Code=AliReadDiagnostic['code']|typeof EXTRA_CODES[number]|ExportFailureCode|WatchErrorCode;
 export interface DiagnosticInput {
   site:typeof SITES[number];stage:typeof STAGES[number];code:Code;
   item?:string;tabId?:number;durationMs?:number;detail?:AliReadDiagnostic;catalog?:AliListingSource|'brand';discovered?:number;adapter?:string;platform?:'android'|'desktop';layout?:ExportFailureDetail['layout'];
@@ -14,7 +15,7 @@ interface Event extends DiagnosticInput{at:number}
 const int=(n:unknown,max:number):n is number=>typeof n==='number'&&Number.isSafeInteger(n)&&n>=0&&n<=max;
 /** Whitelist fields, codes and public numeric marketplace IDs. Never accept arbitrary messages/URLs/HTML. */
 export function sanitizeDiagnostic(input:DiagnosticInput,at=Date.now()):Event|null{
-  if(!SITES.includes(input.site)||!STAGES.includes(input.stage)||![...ALI_READ_CODES,...EXTRA_CODES,...EXPORT_FAILURE_CODES].includes(input.code))return null;
+  if(!SITES.includes(input.site)||!STAGES.includes(input.stage)||![...ALI_READ_CODES,...EXTRA_CODES,...EXPORT_FAILURE_CODES,...WATCH_ERRORS].includes(input.code))return null;
   const e:Event={at,site:input.site,stage:input.stage,code:input.code};
   if(typeof input.item==='string'&&/^(?:1_)?\d{3,20}$/.test(input.item))e.item=input.item;
   if(int(input.tabId,2**31-1))e.tabId=input.tabId;

@@ -175,7 +175,7 @@ export function OzonPanel({ tabId, lang, format, onFormat }: Props) {
     ) : <>
       <div class="ozon-summary">
         <h3 class="ozon-title">{product.title}</h3>
-      <WatchButton product={product} ru={lang==="ru"}/>
+      <WatchButton product={product} ru={lang==="ru"} tabId={tabId} onRead={p=>{if("cardPrice" in p)setProduct(p);}}/>
         <CustomsPreview product={product} ru={ru}/>
         <p class="muted small num">#{product.sku}</p>
         {!!product.categoryPath?.length && <p class="muted small">{product.categoryPath.join(' › ')}</p>}

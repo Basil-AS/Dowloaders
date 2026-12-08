@@ -60,7 +60,7 @@ export function createContentMessenger(api: ContentMessagingApi, contentFile: st
         result = await api.sendMessage(tabId, msg);
       } catch (error) {
         // Navigation can discard the document between the ping and the read.
-        const recoverable=['fas/detect','fas/page-context','fas/ali-read','fas/ozon-read','fas/ozon-seller-read','fas/ozon-listing-watch'].includes(msg.type)||(msg.type==='fas/wb-read'&&!msg.expand);
+        const recoverable=['fas/price-read','fas/detect','fas/page-context','fas/ali-read','fas/ozon-read','fas/ozon-seller-read','fas/ozon-listing-watch'].includes(msg.type)||(msg.type==='fas/wb-read'&&!msg.expand);
         // Browser errors may be localized. Retry only read-like messages and
         // only after confirming the old receiver really disappeared.
         if(!recoverable||await ping(tabId))throw error;

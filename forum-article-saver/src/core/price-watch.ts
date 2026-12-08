@@ -41,6 +41,14 @@ export function watchTarget(value: string) {
   return { id: 'ali:' + id + (variant ? ':' + variant : ''), url, market: 'AliExpress' };
 }
 
+export function watchOrigins(url:string):string[]{
+  const t=watchTarget(url);if(!t)return [];
+  const origins=t.market==='AliExpress'?['https://aliexpress.ru','https://www.aliexpress.ru']:t.market==='Ozon'?['https://ozon.ru','https://www.ozon.ru']:['https://www.wildberries.ru','https://wildberries.ru'];
+  return [...new Set([new URL(t.url).origin,...origins])].map(origin=>origin+'/*');
+}
+export function priceVariantKey(p:{variantId?:string|null;selectedOption?:string|null}){
+  return p.variantId?'id:'+p.variantId:p.selectedOption?'label:'+p.selectedOption:null;
+}
 export function pricePoint(p: Product, at = Date.now(), source: ObservationSource = 'page', rate: CustomsRate | null = null) {
   const ali = 'skuId' in p ? p : null;
   const ozon = 'cardPrice' in p ? p : null;
@@ -52,6 +60,7 @@ export function pricePoint(p: Product, at = Date.now(), source: ObservationSourc
     dutyApproximate: input.quoteApproximate,
     customs: customsSnapshot(input,rate) as CustomsSnapshot | undefined,
     card: ozon?.cardPrice ?? null, coupon: ali?.couponPrice ?? null,
+    ...(ali?{variantId:ali.skuId}:{}),
     ...(wb?{wallet:wb.walletPrice,variantId:wb.variantId,selectedOption:wb.selectedOption,delivery:wb.delivery,warehouse:wb.warehouse,sellerRating:wb.sellerRating,rating:wb.rating,ratingsCount:wb.ratingsCount}:{}),
     discount: ali?.discountPercent ?? (p.price != null && p.originalPrice && p.originalPrice > p.price
       ? Math.round(100 * (1 - p.price / p.originalPrice)) : null),
@@ -68,7 +77,7 @@ export interface Watch {
   intervalMinutes?: WatchMinutes | null;
 }
 export function fell(previous: PricePoint | undefined, current: PricePoint) {
-  return !!previous && previous.source === current.source && previous.variantId===current.variantId && previous.selectedOption===current.selectedOption && !!current.currency && previous.currency === current.currency &&
+  return !!previous && previous.source === current.source && priceVariantKey(previous)===priceVariantKey(current) && !!current.currency && previous.currency === current.currency &&
     samePriceDrop(previous,current);
 }
 

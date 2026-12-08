@@ -1,3 +1,4 @@
+import { isPriceHelperTab } from './price-helper-tabs';
 import { androidRuntime } from './platform-runtime';
 import { collectionMode,type QueueMode } from './mobile-queue';
 import { logDiagnostic } from './diagnostics';
@@ -102,7 +103,7 @@ export function installAliRecording(refreshBadge:(tabId?:number)=>Promise<void>)
     return true;
   });
   const capture=async(tabId:number|undefined,force=false)=>{
-    if(tabId==null||isAliHelperTab(tabId)||stopping&&!force)return;
+    if(tabId==null||isPriceHelperTab(tabId)||isAliHelperTab(tabId)||stopping&&!force)return;
     const s=await getAliSession();if(!s?.active)return;
     const tab=await browser.tabs.get(tabId).catch(()=>undefined);
     const url=tab?.url??tab?.pendingUrl;
@@ -132,12 +133,12 @@ export function installAliRecording(refreshBadge:(tabId?:number)=>Promise<void>)
   async function sourceTab(task:AliTask):Promise<number|null>{
     if(task.tabId!==null){
       const tab=await browser.tabs.get(task.tabId).catch(()=>undefined);
-      if(tab?.id!=null&&!isAliHelperTab(tab.id)&&aliKind(tab.url)&&tab.status!=='loading')return tab.id;
+      if(tab?.id!=null&&!isPriceHelperTab(tab.id)&&!isAliHelperTab(tab.id)&&aliKind(tab.url)&&tab.status!=='loading')return tab.id;
     }
     // A closed/navigated source tab can be replaced only by an already-open
     // AliExpress tab, never as a way to retry a blocked request.
     const tabs=await browser.tabs.query({});
-    return tabs.find(t=>t.id!=null&&!isAliHelperTab(t.id)&&aliKind(t.url)&&t.status!=='loading')?.id??null;
+    return tabs.find(t=>t.id!=null&&!isPriceHelperTab(t.id)&&aliKind(t.url)&&t.status!=='loading')?.id??null;
   }
   const pause=async(id:string,error:string,until=0)=>serialize(async()=>{
     const s=await getAliSession();if(s?.active&&s.id===id)await write({...s,paused:true,pausedUntil:until,lastError:error});

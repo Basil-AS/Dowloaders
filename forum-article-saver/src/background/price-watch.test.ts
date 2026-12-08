@@ -18,7 +18,11 @@ const mock = vi.hoisted(()=>{
 });
 vi.mock('wxt/browser',()=>({browser:mock}));
 vi.mock('../core/wildberries-rendered',()=>({renderWbDocument:vi.fn()}));
-vi.mock('../core/pipeline',()=>({readWbTab:vi.fn()}));
+vi.mock('./price-browser',()=>({renderWatchProduct:vi.fn()}));
+vi.mock('../core/diagnostics',()=>({logDiagnostic:vi.fn(async()=>{})}));
+import { renderWatchProduct } from './price-browser';
+import { parseOzonProduct } from '../core/ozon';
+import { DOMParser } from 'linkedom/worker';
 import { installPriceWatch } from './price-watch';
 
 it('restores a due watch, deduplicates simultaneous alarms and preserves history on restriction',async()=>{
@@ -35,10 +39,13 @@ it('restores a due watch, deduplicates simultaneous alarms and preserves history
   await send({action:'notify',id,enabled:true});
   const tick=()=>mock.alarms.onAlarm.addListener.mock.calls[0]![0]({name:'price-watch'});
   let price=1150;
-  const request=vi.fn(async()=>new Response('<html><body><script type="application/ld+json">'+JSON.stringify({
-    '@type':'Product',sku:'123',name:'Phone',offers:{price,priceCurrency:'RUB'}
-  })+'</script></body></html>',{headers:{'content-type':'text/html'}}));
-  vi.stubGlobal('fetch',request);
+  const request=vi.mocked(renderWatchProduct);
+  request.mockImplementation(async url=>{
+    const d=new DOMParser().parseFromString('<html><body><script type="application/ld+json">'+JSON.stringify({'@type':'Product',sku:'123',name:'Phone',offers:{price,priceCurrency:'RUB'}})+'</script></body></html>','text/html') as unknown as Document;
+    return {product:parseOzonProduct(d,new URL(url))!};
+  });
+  const network=vi.fn(async()=>{throw Error('anonymous fetch must not be used');});
+  vi.stubGlobal('fetch',network);
   try {
     await Promise.all([tick(),tick()]);
     expect(request).toHaveBeenCalledTimes(1);
@@ -69,11 +76,13 @@ it('restores a due watch, deduplicates simultaneous alarms and preserves history
     expect(watch().points).toEqual(originalPoints);
     watch().next=0;
     await send({action:'snapshot',product});
+    expect(watch().next-watch().checked).toBe(660*60_000);
+    watch().next=0;
     price=1000;
     await mock.runtime.onStartup.addListener.mock.calls[0]![0]();
     expect(mock.notifications.create).toHaveBeenCalledTimes(1);
     watch().next=0;
-    request.mockResolvedValueOnce(new Response('',{status:429}));
+    request.mockResolvedValueOnce({error:'HTTP 429',blocked:true});
     await tick();
     expect(watch().error).toBe('HTTP 429');
     const block=mock.data['priceBlock:Ozon'];
@@ -85,6 +94,8 @@ it('restores a due watch, deduplicates simultaneous alarms and preserves history
     watch().next=0;
     await tick();
     expect(request).toHaveBeenCalledTimes(3);
+    expect(network).not.toHaveBeenCalled();
+    expect(await send({action:'check-now',id})).toMatchObject({error:expect.any(String)});
     await send({action:'remove',id});
     expect(watch()).toBeUndefined();
   } finally {vi.unstubAllGlobals();}

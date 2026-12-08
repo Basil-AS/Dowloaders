@@ -1,3 +1,4 @@
+import { isPriceHelperTab } from './price-helper-tabs';
 import { androidRuntime } from './platform-runtime';
 import { collectionMode,mergeMobileOzon,type OzonMobileCandidate,type QueueMode } from './mobile-queue';
 import { logDiagnostic } from './diagnostics';
@@ -191,7 +192,7 @@ export function installOzonRecording(refreshBadge: (tabId?: number) => Promise<v
   };
 
   const capture = async (tabId: number | undefined, force = false): Promise<void> => {
-    if (tabId === undefined || (stopping && !force)) return;
+    if (tabId === undefined || isPriceHelperTab(tabId) || (stopping && !force)) return;
     const s = await getOzonSession();
     if (!s?.active) return;
     const tab = await browser.tabs.get(tabId).catch(() => undefined);

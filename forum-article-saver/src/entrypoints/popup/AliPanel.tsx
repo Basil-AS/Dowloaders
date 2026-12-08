@@ -96,7 +96,7 @@ export function AliPanel({tabId,lang,format,onFormat}:Props){
     {page===undefined?<p class="muted small">{l('Проверка страницы…','Detecting page…')}</p>:page===null?<p class="muted small">{l('Откройте товар, магазин, категорию или поиск AliExpress.ru','Open an AliExpress.ru product, store, category or search')}</p>:null}
     {p&&<div class="ozon-summary">
       <h3 class="ozon-title">{p.title}</h3>
-      <WatchButton product={p} ru={lang==="ru"}/>
+      <WatchButton product={p} ru={lang==="ru"} tabId={tabId} onRead={value=>{if("skuId" in value)setPage(prev=>prev?{...prev,products:prev.products.map(p=>p.id===value.id&&p.skuId===value.skuId?value:p)}:prev);}}/>
       <CustomsPreview product={p} ru={ru}/>
       {!completeAliProduct(p)&&<p class="muted small">{l('Карточка прочитана частично — можно подгрузить подробности.','Partial product data — load details to complete it.')}</p>}
       <p class="muted small">★ {num(p.rating)} · {l('купили','sold')} {num(p.ordersCount)} · {num(p.reviewCount)} {l('отзывов','reviews')}</p>
