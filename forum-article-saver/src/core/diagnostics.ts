@@ -52,9 +52,9 @@ export function diagnosticSite(adapter?:string):DiagnosticInput['site']{
     case 'xenforo':return 'XenForo';case 'generic':return 'Generic';default:return 'Export';
   }
 }
-export function controlDiagnostic(site:DiagnosticInput['site'],type:string|undefined,ok:boolean,tabId?:number,taskId?:string){
+export function controlDiagnostic(site:DiagnosticInput['site'],type:string|undefined,ok:boolean|null,tabId?:number,taskId?:string){
   const command=type?.replace(/^fas\/(?:ozon|ali|wb)-/,'') as DiagnosticInput['command'];
-  return logDiagnostic({site,stage:'control',code:ok?'OK':'CONTROL_FAILED',command,tabId,taskId});
+  return logDiagnostic({site,stage:'control',code:ok===null?'RUN':ok?'OK':'CONTROL_FAILED',command,tabId,taskId});
 }
 let queue:Promise<unknown>=Promise.resolve(),pending:DiagnosticEvent[]=[],scheduled:Promise<void>|undefined,writeFailures=0;
 const serial=<T>(fn:()=>Promise<T>):Promise<T>=>{const job=queue.then(fn);queue=job.catch(()=>{});return job;};

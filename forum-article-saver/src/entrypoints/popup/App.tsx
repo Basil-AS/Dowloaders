@@ -128,7 +128,7 @@ export function App() {
       else if (ph.kind === 'paused') {
         setPaused({ action: ph.action, done: ph.done, skippable: ph.skippable });
         setStatus({ kind: 'paused', text: ph.text });
-      } else if (ph.kind === 'failed') setStatus({ kind: 'err', text: tr('p_failed', { msg: ph.text }) });
+      } else if (ph.kind === 'failed') {setPaused(null);setProg(null);setMobileReady(false);setInboxReady(false);setStatus({ kind: 'err', text: tr('p_failed', { msg: ph.text }) });}
       else if (ph.kind === 'done') {setPaused(null);setProg(null);setStatus({kind:ph.warning?'ready':'ok',text:ph.warning?(lang==='ru'?'Готово с предупреждениями':'Done with warnings'):tr('p_saved')});}
       else if(ph.kind==='cancelled'){setPaused(null);setProg(null);setStatus({kind:'idle',text:ph.text});}
     };

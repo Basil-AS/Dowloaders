@@ -62,6 +62,7 @@ export function ActiveWorkPanel({ru}:{ru:boolean}) {
       {session&&<span class={session.paused?'warn':session.active&&session.error?'err':'muted'}> · {
         !session.active?l('остановлено','stopped'):session.paused?l('пауза','paused'):session.error?l('ошибка','error'):
         items.length?l('сбор','collecting'):l('ожидание карточек','waiting for cards')}</span>}
+      {session&&(session.pending>0||session.failed>0)&&<div class="muted work-item">{l('В очереди: ','Pending: ')}{session.pending} · {l('Ошибки: ','Errors: ')}{session.failed}</div>}
       {items.slice(0,3).map(w=><div class="muted work-item" key={w.id}>
         {w.kind==='product'?l('Товар','Product'):w.kind==='store'?l('Магазин','Store'):l('Выдача','Listing')}
         {w.item?' #'+w.item:''}{w.title?' · '+w.title:''}{w.position?' · '+l('позиция ','result ')+w.position:''}
@@ -73,7 +74,7 @@ export function ActiveWorkPanel({ru}:{ru:boolean}) {
           <button class="link" disabled={busy} onClick={()=>ask(l('Удалить запись '+market.site+' (товары, продавцы и очередь)?','Delete '+market.site+' recording (products, sellers and queue)?'),()=>void command(()=>marketCommand(market,'clear')))}>{l('Очистить ','Clear ')+market.site}</button>}
       </div>}
     </div>)}
-    {work.tabs.map(({tabId,phase})=><div class="small" key={tabId}>
+    {[...work.tabs.filter(x=>['run','paused','ready'].includes(x.phase.kind)),...work.tabs.filter(x=>!['run','paused','ready'].includes(x.phase.kind)).sort((a,b)=>(b.phase.updatedAt??0)-(a.phase.updatedAt??0)).slice(0,4)].map(({tabId,phase})=><div class="small" key={tabId}>
       <b>{phase.site??l('Экспорт','Export')}</b>{' · '}
       <button class="link" onClick={()=>void browser.tabs.update(tabId,{active:true}).catch(()=>{})}>{l('вкладка','tab')} {tabId}</button>
       <div class={phase.kind==='failed'?'err work-item':phase.kind==='paused'?'warn work-item':'muted work-item'}>{

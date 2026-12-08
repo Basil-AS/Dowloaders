@@ -1,7 +1,7 @@
 import { browser } from 'wxt/browser';
 import { PersistentPageCache } from './page-cache-db';
 import { PAGE_MAX_BYTES, scopeMatchesUrl, type PageCacheRequest } from './page-cache';
-export function installPageCache() {
+export function installPageCache(canClear:(scope:string|undefined,owner?:number)=>Promise<boolean>=async()=>true) {
   const db = new PersistentPageCache();
   browser.runtime.onMessage.addListener((raw:unknown,sender,reply)=>{
     const m=raw as PageCacheRequest;
@@ -14,7 +14,9 @@ export function installPageCache() {
       }
       switch(m.type) {
         case 'fas/page-cache-list': return db.list(m.scope);
-        case 'fas/page-cache-clear': return db.clear(m.scope);
+        case 'fas/page-cache-clear':
+          if(!await canClear(m.scope,extension?undefined:sender.tab?.id))throw new Error('4PDA: остановите активный экспорт перед очисткой кэша / Stop active export before clearing cache');
+          return db.clear(m.scope);
         case 'fas/page-cache-read':
           if(!Number.isSafeInteger(m.page)||m.page<0) throw new Error('Invalid page');
           return db.read(m.scope,m.page);

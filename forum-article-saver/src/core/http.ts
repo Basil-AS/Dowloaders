@@ -119,3 +119,14 @@ export async function runPool<T, R>(
   if (stop != null) throw stop;
   return out;
 }
+
+/** A browser-message wait must also stop when the user aborts a network job.
+ * The underlying promise may finish later; its result must not start a fetch. */
+export async function abortable<T>(job:Promise<T>,signal?:AbortSignal):Promise<T>{
+  if(!signal)return job;
+  if(signal.aborted){void job.catch(()=>{});throw signal.reason;}
+  let abort:()=>void=()=>{};
+  try{return await Promise.race([job,new Promise<T>((_,reject)=>{
+    abort=()=>reject(signal.reason);signal.addEventListener('abort',abort,{once:true});
+  })]);}finally{signal.removeEventListener('abort',abort);}
+}

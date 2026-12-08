@@ -35,7 +35,7 @@ export type Msg =
   | { type: 'fas/progress'; progress: Progress; runId?:string }
   /** Запрос к API GitHub через фон: хост-права и токен есть только у фона. */
   /** Перед каждым запросом к сайту: общая очередь и общий бан для всех вкладок (clear — пользователь сам продолжил). */
-  | { type: 'fas/gate'; host: string; clear?: boolean }
+  | { type: 'fas/gate'; host: string; clear?: boolean; checkOnly?:boolean }
   | { type: 'fas/ban'; host: string; status: number; retryAfterMs: number | null }
   /** Состояние сохранения во вкладке: нужно, чтобы закрытый и снова открытый popup не терял паузу. */
   | { type: 'fas/phase'; phase: TabPhase }
@@ -52,15 +52,15 @@ export interface GateReply {
   ban: { until: number; status: number } | null;
 }
 
-export type TabPhase = { site?: string; runId?:string; adapter?:string; startedAt?:number; updatedAt?:number } & (
+export type TabPhase = { site?: string; runId?:string; adapter?:string; startedAt?:number; updatedAt?:number; forumCache?:boolean; topicKey?:string; platform?:'android'|'desktop'; command?:Action } & (
   | ({ kind: 'run' } & Partial<Progress>)
   | { kind: 'paused'; action: Action; done: number; total: number; skippable: boolean; text: string;httpStatus?:number }
   | { kind: 'ready'; filename: string; inboxId?:string }
   | { kind: 'done'; warning?:boolean }
   | { kind: 'cancelled'; text:string }
-  | { kind: 'failed'; text: string; reason?:ExportFailureCode; adapter?:string; detail?:ExportFailureDetail; platform?:'android'|'desktop' });
+  | { kind: 'failed'; text: string; reason?:ExportFailureCode; detail?:ExportFailureDetail });
 
-export interface RecordingSummary {active:boolean;count:number;paused:boolean;error:boolean}
+export interface RecordingSummary {active:boolean;count:number;paused:boolean;error:boolean;pending:number;failed:number}
 export interface WorkOverview {
   marketplace: (import('./active-work').MarketplaceWork & {id:number})[];
   recordings: { ozon: number; ali: number; wb:number };

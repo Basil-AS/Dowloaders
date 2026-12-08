@@ -156,6 +156,7 @@ export function createAliWatcher(){
         sending=true;
         try{
           const accepted=await browser.runtime.sendMessage({type:'fas/ali-observed',sessionId,capture:c});
+          if(stopped)return;
           if(accepted===true)previous=next;
           else if(aliPageKey(location.href)===c.pageKey)stop();
         }catch{/* Worker may be suspended; retain observer and retry on heartbeat. */}finally{sending=false;if(!stopped)schedule();}
@@ -168,7 +169,7 @@ export function createAliWatcher(){
         if(!s?.active||s.id!==sessionId||!!s.includeListing!==includeListing)stop();
       };
       browser.storage.onChanged.addListener(changed);
-      heartbeat=setInterval(()=>{schedule();void browser.runtime.sendMessage({type:'fas/ali-wake',sessionId}).catch(()=>{});},5000);
+      heartbeat=setInterval(()=>{if(stopped)return;schedule();void browser.runtime.sendMessage({type:'fas/ali-wake',sessionId}).then(ok=>{if(ok===false&&!stopped)stop();}).catch(()=>{});},5000);
       document.addEventListener('visibilitychange',schedule);
       stop=()=>{
         stopped=true;if(timer)clearTimeout(timer);if(heartbeat)clearInterval(heartbeat);observer.disconnect();

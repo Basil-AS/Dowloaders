@@ -65,15 +65,17 @@ export function createOzonListingWatcher() {
         try {
           const result = scanOzonListing(document, new URL(location.href));
           const batchSize = (await loadSettings().catch(() => DEFAULT_SETTINGS)).ozon.batchSize;
+          if(stopped)return;
           const candidates: OzonListingCandidate[] = result.candidates.filter(c => !seen.has(c.sku)).slice(0, batchSize);
           // Send an explicit heartbeat even when the page has no recognizable results.
           // This distinguishes an empty/changed Ozon layout from a stalled extension.
           await browser.runtime.sendMessage({ type: 'fas/ozon-listing-scan-status', sessionId, sourceUrl: initialUrl,
             foundResults: result.foundResults, candidateCount: result.candidates.length }).catch(() => {});
-          if (!candidates.length) return;
+          if (stopped||!candidates.length) return;
           const accepted = await browser.runtime.sendMessage({
             type: 'fas/ozon-listing-candidates', sessionId, sourceUrl: initialUrl, candidates,
           }) as { ok?: boolean; acceptedSkus?: string[] } | undefined;
+          if(stopped)return;
           if (!accepted?.ok) { stop(); return; }
           // The background deduplicates by session/SKU; do not resend while the
           // main page mutates or the user scrolls inside the same listing.

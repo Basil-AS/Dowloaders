@@ -21,7 +21,7 @@ import { createToast } from '../core/toast';
 import { t } from '../core/i18n';
 import type { DetectResult, Msg, RunResult } from '../core/messages';
 import { TtlCache } from '../core/cache';
-import { HttpError, PausedError, RateLimitError, parseRetryAfter, sleep } from '../core/http';
+import { HttpError, PausedError, RateLimitError, abortable, parseRetryAfter, sleep } from '../core/http';
 import type { GateReply, TabPhase } from '../core/messages';
 import type { BgFetchResult } from '../core/messages';
 import type { Ctx, SiteAdapter } from '../core/types';
@@ -58,23 +58,31 @@ const bgFetch: typeof fetch = async (input, init) => {
  * fetch с общими для всех вкладок правилами: очередь по хосту и общий бан живут в фоне.
  * Своих (same-origin) запросов касается только он; GitHub идёт через bgFetch и свои лимиты.
  */
-const makeGated = (clear: boolean): typeof fetch => {
+const makeGated = (clear: boolean,runSignal?:AbortSignal): typeof fetch => {
   let first = clear;
   return async (input, init) => {
     const url = new URL(String(input), location.href);
     const host = url.host;
-    init?.signal?.throwIfAborted();
+    const signal=init?.signal??runSignal;
+    signal?.throwIfAborted();
     const clearNow=first;first=false;
-    let g: GateReply | undefined;
-    try {
-      g = (await browser.runtime.sendMessage({ type: 'fas/gate', host, clear: clearNow || undefined } satisfies Msg)) as GateReply | undefined;
-    } catch {
-      /* фон недоступен — работаем без общих правил */
+    const ask=async(checkOnly=false)=>{
+      try{
+        return await abortable(browser.runtime.sendMessage({type:'fas/gate',host,clear:!checkOnly&&clearNow||undefined,checkOnly} satisfies Msg),signal??undefined) as GateReply|undefined;
+      }catch(e){signal?.throwIfAborted();throw new Error('Background request gate unavailable');}
+    };
+    const checkBan=(g:GateReply|undefined)=>{
+      if(!g)throw new Error('Background request gate unavailable');
+      if(g.ban)throw new RateLimitError(g.ban.status,Math.max(0,g.ban.until-Date.now()),g.ban.until);
+    };
+    const g=await ask();checkBan(g);
+    if(g?.waitMs){
+      await sleep(g.waitMs,signal??undefined);
+      // A different tab may have received 429 while this request was waiting.
+      checkBan(await ask(true));
     }
-    if (g?.ban) throw new RateLimitError(g.ban.status, Math.max(0, g.ban.until - Date.now()), g.ban.until);
-    if (g?.waitMs) await sleep(g.waitMs,init?.signal??undefined);
-    init?.signal?.throwIfAborted();
-    const res = await globalThis.fetch(input, init);
+    signal?.throwIfAborted();
+    const res=await globalThis.fetch(input,signal?{...init,signal}:init);
     if (res.status === 429) {
       const retryAfterMs=parseRetryAfter(res.headers.get('retry-after'));
       await browser.runtime.sendMessage({ type: 'fas/ban', host, status: 429, retryAfterMs } satisfies Msg).catch(() => {});
@@ -106,7 +114,7 @@ export default defineContentScript({
     const wbWatcher=createWbWatcher();
     g.__fasWbStop=wbWatcher.stop;
     let busy = false;
-    let running:{id:string;adapter:string;controller:AbortController}|undefined;
+    let running:{id:string;adapter:string;controller:AbortController;cancellable:boolean}|undefined;
     const ctx = (clear = false): Ctx => ({ url: new URL(location.href), doc: document, fetch: makeGated(clear), bgFetch, cache, pageCache });
 
     const onMessage = (raw: unknown, _sender: unknown, sendResponse: (r: unknown) => void) => {
@@ -118,7 +126,7 @@ export default defineContentScript({
       }
       if(msg.type==='fas/run-status'){sendResponse({busy,runId:running?.id});return;}
       if(msg.type==='fas/cancel-run'){
-        if(!running||running.id!==msg.runId||running.adapter!=='4pda'){sendResponse(false);return;}
+        if(!running||running.id!==msg.runId||!running.cancellable){sendResponse(false);return;}
         running.controller.abort();sendResponse(true);return;
       }
       if(msg.type==='fas/page-context'){
@@ -204,16 +212,22 @@ export default defineContentScript({
       busy=true;
       const runId=Date.now().toString(36)+'-'+crypto.getRandomValues(new Uint32Array(2)).join('-');
       const controller=new AbortController();
-      running={id:runId,adapter:adapter.id,controller};
-      if(adapter.id==='4pda')c.signal=controller.signal;
-      const phase=(p:TabPhase)=>browser.runtime.sendMessage({type:'fas/phase',phase:{...p,runId,adapter:adapter.id,site:label(adapter,c)}} satisfies Msg).then(r=>r===true,()=>false);
+      running={id:runId,adapter:adapter.id,controller,cancellable:adapter.id==='4pda'};
+      if(adapter.id==='4pda'){c.signal=controller.signal;c.fetch=makeGated(!!(msg.opts.resume||msg.opts.skip),controller.signal);}
+      const platform=(msg.mobile??isFirefoxAndroid(navigator.userAgent))?'android':'desktop';
+      const phase=(p:TabPhase)=>browser.runtime.sendMessage({type:'fas/phase',phase:{...p,runId,adapter:adapter.id,site:label(adapter,c),platform,command:msg.action,forumCache:adapter.id==='4pda'&&!!msg.opts.forumCache}} satisfies Msg)
+        .then(r=>r as true|false|{reason:'TOPIC_BUSY';tabId:number},()=>false);
       const detached=msg.detached===true&&msg.mobile===true;
       if(detached)sendResponse({ok:true,started:true} satisfies RunResult);
       (async (): Promise<RunResult> => {
         const toast = createToast({ site: label(adapter, c), lang: msg.opts.lang, theme: msg.theme });
         let last = 0;
         try {
-          if(!await phase({kind:'run'}))throw new Error(msg.opts.lang==='ru'?'Фоновый обработчик не подтвердил запуск.':'Background did not acknowledge the export.');
+          const admitted=await phase({kind:'run'});
+          if(admitted!==true){
+            if(typeof admitted==='object'&&admitted.reason==='TOPIC_BUSY')throw new ExportReadError('BUSY',msg.opts.lang==='ru'?'Эта тема 4PDA уже сохраняется во вкладке #'+admitted.tabId+'. Остановите ту задачу или дождитесь её завершения.':'This 4PDA topic is already being exported in tab #'+admitted.tabId+'.');
+            throw new Error(msg.opts.lang==='ru'?'Фоновый обработчик не подтвердил запуск.':'Background did not acknowledge the export.');
+          }
           c.signal?.throwIfAborted();
           const out = await runAdapter(
             adapter,
@@ -233,7 +247,7 @@ export default defineContentScript({
           );
           c.signal?.throwIfAborted();
           // Delivery has started; cancellation cannot retract an already saved file.
-          running=undefined;
+          if(running)running.cancellable=false;
           const mobile=msg.mobile??isFirefoxAndroid(navigator.userAgent);
           const delivery=msg.action==='download'||mobile
             ? await deliverExport(msg.action==='copy'?out.text:out.archive??out.text,

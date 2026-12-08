@@ -76,9 +76,10 @@ export function createOzonWatcher() {
         sending = true;
         try {
           const accepted = await browser.runtime.sendMessage({ type: 'fas/ozon-observed', sessionId, product });
+          if(stopped)return;
           if (accepted === true) previous = fingerprint(product);
           else stop();
-        } catch { stop(); }
+        } catch { if(!stopped)stop(); }
         finally { sending = false; if (!stopped) schedule(); }
       };
       const observer = new MutationObserver(schedule);

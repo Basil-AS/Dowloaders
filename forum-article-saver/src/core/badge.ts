@@ -19,8 +19,8 @@ const recordingTabs = new Map<number,Market>();
 const exportTabs = new Map<number,string>();
 let sessions: WorkOverview['sessions']={ozon:null,ali:null,wb:null};
 export const recordingSessions=()=>sessions;
-const summary=(s:{active:boolean;lastError?:string|null}|null,count:number,paused:boolean):RecordingSummary|null=>
-  s?{active:s.active,count,paused,error:!!s.lastError&&s.lastError!=='ANDROID_FOREGROUND_REQUIRED'}:null;
+const summary=(s:{active:boolean;lastError?:string|null}|null,count:number,paused:boolean,pending=0,failed=0):RecordingSummary|null=>
+  s?{active:s.active,count,paused,error:!!s.lastError&&s.lastError!=='ANDROID_FOREGROUND_REQUIRED',pending,failed}:null;
 const colorFor=(market:Market)=>sessions[market]?.paused?'#c47c15':sessions[market]?.error?'#b3261e':'#0b7a6f';
 function globalColor(){
   const active=(Object.keys(sessions) as Market[]).filter(m=>sessions[m]?.active);
@@ -34,6 +34,8 @@ const enqueue = (fn: () => Promise<void>): Promise<void> => {
 const clearTab = async (tabId: number) => {
   // Firefox requires explicit null to remove tab-local override.
   await browser.action.setBadgeText({ tabId, text: null as unknown as string }).catch(() => {});
+  // Firefox accepts null to restore the global colour; Chromium may reject it.
+  await browser.action.setBadgeBackgroundColor({tabId,color:null as unknown as string}).catch(()=>{});
 };
 const countFor=(market:Market|undefined)=>market==='ozon'?ozonCount:market==='ali'?aliCount:market==='wb'?wbCount:-1;
 export const recordingCounts=()=>({ozon:ozonCount,ali:aliCount,wb:wbCount});
@@ -66,7 +68,9 @@ export function syncRecordingBadge(sourceTabId?:number,sourceMarket?:Market):Pro
     wbPaused=!!(w?.active&&w.paused);
     ozonPaused=!!(s?.active&&!s.listingEnabled&&s.listingStats?.phase==='paused'&&s.lastError);
     aliPaused=!!(a?.active&&a.paused);
-    sessions={ozon:summary(s,oc,ozonPaused),ali:summary(a,ac,aliPaused),wb:summary(w,wc,wbPaused)};
+    sessions={ozon:summary(s,oc,ozonPaused,s?.listingStats?.queued??0,s?.listingStats?.failed??0),
+      ali:summary(a,ac,aliPaused,a?.tasks?.filter(t=>t.state==='pending').length??0,a?.tasks?.filter(t=>t.state==='failed').length??0),
+      wb:summary(w,wc,wbPaused,w?.tasks?.filter(t=>t.state==='pending').length??0,w?.tasks?.filter(t=>t.state==='failed').length??0)};
     const first=!initialized;
     const colors=(['ozon','ali','wb'] as const).map(colorFor).join();
     if(!first&&o===ozonCount&&al===aliCount&&wb===wbCount&&colors===oldColors&&sourceTabId==null)return;
