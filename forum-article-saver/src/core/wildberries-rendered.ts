@@ -1,5 +1,5 @@
 import { browser } from 'wxt/browser';
-import { wbKind,wbPageKey,wbProductId,wbStoreId } from './wildberries';
+import { wbKind,wbPageKey,wbProductId,wbStoreId,wbFullDetails } from './wildberries';
 import { readWbTab } from './pipeline';
 import type { WbReadResult } from './wildberries-content';
 const helpers=new Set<number>();
@@ -36,7 +36,7 @@ async function render(url:string,allowed:()=>Promise<boolean>,expand:boolean):Pr
     if(!await allowed())return {error:'CANCELLED'};
     await browser.tabs.update(id,{url:target.href});
     const deadline=Date.now()+24000;
-    let last:WbReadResult={error:'DETAILS_MISSING'};
+    let last:WbReadResult={error:'DETAILS_MISSING'},best:WbReadResult|undefined;
     while(Date.now()<deadline){
       if(!await allowed())return {error:'CANCELLED'};
       const current=await browser.tabs.get(id);
@@ -47,15 +47,31 @@ async function render(url:string,allowed:()=>Promise<boolean>,expand:boolean):Pr
           await browser.storage.local.set({[WB_BLOCK]:Date.now()+COOLDOWN});
           return {error:'REDIRECT_OR_RESTRICTION',blocked:true};
         }
-        try{last=await readWbTab(id,false,undefined,expand,key);}
-        catch{last={error:'MESSAGING'};}
+        let timer:ReturnType<typeof setTimeout>|undefined;
+        try{
+          last=await Promise.race([
+            readWbTab(id,false,undefined,expand,key),
+            new Promise<WbReadResult>(r=>{timer=setTimeout(()=>r({error:'TIMEOUT'}),Math.max(1,deadline-Date.now()));})
+          ]);
+        }catch{last={error:'MESSAGING'};}
+        finally{clearTimeout(timer);}
+        if(!await allowed())return {error:'CANCELLED'};
         if(last.blocked){await browser.storage.local.set({[WB_BLOCK]:Date.now()+COOLDOWN});return last;}
         const c=last.capture;
-        if(c?.pageKey===key&&(kind==='product'?c.products.some(p=>p.id===wbProductId(key)&&p.source==='product'&&(p.price!=null||p.walletPrice!=null)):c.sellers.some(s=>s.id===wbStoreId(key)&&s.source==='store')))return last;
+        if(c?.pageKey===key){
+          if(kind==='store'&&c.sellers.some(s=>s.id===wbStoreId(key)&&s.source==='store'))return last;
+          const product=c.products.find(p=>p.id===wbProductId(key)&&p.source==='product'&&(p.price!=null||p.walletPrice!=null));
+          if(kind==='product'&&product){
+            if(!expand||wbFullDetails(product))return {...last,error:undefined};
+            best={capture:c,error:'PARTIAL'};
+            if(last.error==='PARTIAL')return best;
+          }
+        }
+        if(last.error==='TIMEOUT')break;
       }
       await wait(700);
     }
-    return last.capture?last:{error:last.error??'DETAILS_MISSING'};
+    return best??{error:last.error??'DETAILS_MISSING'};
   }catch{return {error:'TAB_UNAVAILABLE'};}
   finally{
     if(id!=null){
