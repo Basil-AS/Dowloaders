@@ -5,6 +5,7 @@ import { aliKind } from './aliexpress';
 import { browser } from 'wxt/browser';
 import { getOzonSession } from './ozon-session';
 import { badgeCount, isOzonPage } from './badge-format';
+import type { RecordingSummary, WorkOverview } from './messages';
 export { badgeCount, badgeProgress, isOzonPage } from './badge-format';
 
 type Market = 'ozon' | 'ali' | 'wb';
@@ -15,6 +16,16 @@ let initialized=false;
 let ozonPaused=false,aliPaused=false,wbPaused=false;
 const revisions = new Map<number, number>();
 const recordingTabs = new Map<number,Market>();
+const exportTabs = new Map<number,string>();
+let sessions: WorkOverview['sessions']={ozon:null,ali:null,wb:null};
+export const recordingSessions=()=>sessions;
+const summary=(s:{active:boolean;lastError?:string|null}|null,count:number,paused:boolean):RecordingSummary|null=>
+  s?{active:s.active,count,paused,error:!!s.lastError&&s.lastError!=='ANDROID_FOREGROUND_REQUIRED'}:null;
+const colorFor=(market:Market)=>sessions[market]?.paused?'#c47c15':sessions[market]?.error?'#b3261e':'#0b7a6f';
+function globalColor(){
+  const active=(Object.keys(sessions) as Market[]).filter(m=>sessions[m]?.active);
+  return active.some(m=>colorFor(m)==='#b3261e')?'#b3261e':active.some(m=>colorFor(m)==='#c47c15')?'#c47c15':'#0b7a6f';
+}
 const enqueue = (fn: () => Promise<void>): Promise<void> => {
   const job = queue.then(fn);
   queue = job.catch(() => {});
@@ -30,35 +41,39 @@ export const recordingPauses=()=>({ozon:ozonPaused,ali:aliPaused,wb:wbPaused});
 
 async function paint(tabId:number,market:Market) {
   const count=countFor(market);
-  if(count<0)return;
+  if(count<0||exportTabs.has(tabId))return;
   if(recordingTabs.get(tabId)!==market){
     revisions.set(tabId,(revisions.get(tabId)??0)+1);
     await clearTab(tabId);
   }
   recordingTabs.set(tabId,market);
-  await browser.action.setBadgeBackgroundColor({tabId,color:'#b3261e'}).catch(()=>{});
+  await browser.action.setBadgeBackgroundColor({tabId,color:colorFor(market)}).catch(()=>{});
   await browser.action.setBadgeText({tabId,text:badgeCount(count)}).catch(()=>{});
 }
 async function forget(tabId:number) {
-  if(!recordingTabs.delete(tabId))return;
+  if(!recordingTabs.delete(tabId)||exportTabs.has(tabId))return;
   revisions.set(tabId,(revisions.get(tabId)??0)+1);
   await clearTab(tabId);
 }
 export function syncRecordingBadge(sourceTabId?:number,sourceMarket?:Market):Promise<void> {
   return enqueue(async()=>{
     const [s,a,w]=await Promise.all([getOzonSession(),getAliSession(),getWbSession()]);
-    const o=s?.active?s.products.length:-1;
-    const al=a?.active?a.products.filter(p=>p.source==='product').length:-1;
-    const wb=w?.active?w.products.filter(p=>p.source==='product').length:-1;
+    const oc=s?.products.length??0,ac=a?.products.filter(p=>p.source==='product').length??0,wc=w?.products.filter(p=>p.source==='product').length??0;
+    const o=s?.active?oc:-1;
+    const al=a?.active?ac:-1;
+    const wb=w?.active?wc:-1;
+    const oldColors=(['ozon','ali','wb'] as const).map(colorFor).join();
     wbPaused=!!(w?.active&&w.paused);
     ozonPaused=!!(s?.active&&!s.listingEnabled&&s.listingStats?.phase==='paused'&&s.lastError);
     aliPaused=!!(a?.active&&a.paused);
+    sessions={ozon:summary(s,oc,ozonPaused),ali:summary(a,ac,aliPaused),wb:summary(w,wc,wbPaused)};
     const first=!initialized;
-    if(!first&&o===ozonCount&&al===aliCount&&wb===wbCount&&sourceTabId==null)return;
+    const colors=(['ozon','ali','wb'] as const).map(colorFor).join();
+    if(!first&&o===ozonCount&&al===aliCount&&wb===wbCount&&colors===oldColors&&sourceTabId==null)return;
     initialized=true;
     ozonCount=o;aliCount=al;wbCount=wb;
     const active=o>=0||al>=0||wb>=0;
-    await browser.action.setBadgeBackgroundColor({color:'#b3261e'}).catch(()=>{});
+    await browser.action.setBadgeBackgroundColor({color:globalColor()}).catch(()=>{});
     await browser.action.setBadgeText({text:active?badgeCount(Math.max(o,0)+Math.max(al,0)+Math.max(wb,0)):''});
     await browser.action.setTitle({title:['Forum & Article Saver',...(o>=0?['Ozon: '+o]:[]),...(al>=0?['AliExpress: '+al]:[]),...(wb>=0?['Wildberries: '+wb]:[])].join(' · ')});
     const tabs=await browser.tabs.query({});
@@ -66,6 +81,7 @@ export function syncRecordingBadge(sourceTabId?:number,sourceMarket?:Market):Pro
     for(const tab of tabs){
       if(tab.id==null)continue;
       present.add(tab.id);
+      if(exportTabs.has(tab.id))continue;
       const market=tab.url?marketOf(tab.url):recordingTabs.get(tab.id)??(tab.id===sourceTabId?sourceMarket:undefined);
       if(market&&countFor(market)>=0)await paint(tab.id,market);
       else if(first&&market&&!recordingTabs.has(tab.id))await clearTab(tab.id);
@@ -73,7 +89,7 @@ export function syncRecordingBadge(sourceTabId?:number,sourceMarket?:Market):Pro
     }
     if(sourceTabId!=null&&!present.has(sourceTabId)){
       const tab=await browser.tabs.get(sourceTabId).catch(()=>undefined);
-      if(tab){
+      if(tab&&!exportTabs.has(sourceTabId)){
         const market=tab.url?marketOf(tab.url):sourceMarket??recordingTabs.get(sourceTabId);
         if(market&&countFor(market)>=0)await paint(sourceTabId,market);
         else await forget(sourceTabId);
@@ -86,7 +102,7 @@ export function installBadge() {
   browser.storage.onChanged.addListener((changes,area)=>{
     if(area==='local'&&(changes.ozonSession||changes.aliSession||changes.wbSession))void syncRecordingBadge().catch(()=>{});
   });
-  browser.tabs.onRemoved.addListener(id=>{revisions.delete(id);recordingTabs.delete(id);});
+  browser.tabs.onRemoved.addListener(id=>{revisions.delete(id);recordingTabs.delete(id);exportTabs.delete(id);});
   browser.tabs.onUpdated.addListener((id,change,tab)=>{
     if(change.url||change.status==='complete'){
       const url=change.url??tab.url;
@@ -101,6 +117,7 @@ export function installBadge() {
 }
 export function setBadge(tabId:number,text:string,color:string,clearAfter=0):Promise<void>{
   return enqueue(async()=>{
+    if(exportTabs.has(tabId))return;
     if(ozonCount>=0||aliCount>=0||wbCount>=0){
       const tab=await browser.tabs.get(tabId).catch(()=>undefined);
       if(!tab)return;
@@ -117,6 +134,34 @@ export function setBadge(tabId:number,text:string,color:string,clearAfter=0):Pro
           if(revisions.get(tabId)===revision)await clearTab(tabId);
         }).catch(()=>{});
       },clearAfter);
+    }catch{/* closed tab */}
+  });
+}
+
+/** A tab-local export owns its badge until completion/dismissal, regardless of
+ * marketplace sessions, missing tab URL permissions or transient copy marks. */
+async function releaseExport(tabId:number,runId:string){
+  if(exportTabs.get(tabId)!==runId)return;
+  exportTabs.delete(tabId);
+  revisions.set(tabId,(revisions.get(tabId)??0)+1);
+  await clearTab(tabId);
+  const tab=await browser.tabs.get(tabId).catch(()=>undefined);
+  const market=marketOf(tab?.url);
+  if(market&&countFor(market)>=0)await paint(tabId,market);
+}
+export function clearExportBadge(tabId:number,runId:string):Promise<void>{
+  return enqueue(()=>releaseExport(tabId,runId));
+}
+export function setExportBadge(tabId:number,runId:string,text:string,color:string,clearAfter=0):Promise<void>{
+  return enqueue(async()=>{
+    exportTabs.set(tabId,runId);recordingTabs.delete(tabId);
+    const revision=(revisions.get(tabId)??0)+1;revisions.set(tabId,revision);
+    try{
+      await browser.action.setBadgeBackgroundColor({tabId,color});
+      await browser.action.setBadgeText({tabId,text});
+      if(clearAfter)setTimeout(()=>void enqueue(async()=>{
+        if(revisions.get(tabId)===revision)await releaseExport(tabId,runId);
+      }).catch(()=>{}),clearAfter);
     }catch{/* closed tab */}
   });
 }

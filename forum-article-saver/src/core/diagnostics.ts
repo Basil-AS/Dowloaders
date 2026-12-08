@@ -3,12 +3,13 @@ import { EXPORT_FAILURE_CODES,type ExportFailureCode,type ExportFailureDetail } 
 import { browser } from 'wxt/browser';
 import { ALI_READ_CODES,type AliReadDiagnostic, type AliListingSource } from './aliexpress';
 const KEY='fasDiagnosticLog',LIMIT=200;
-const SITES=['AliExpress','Ozon','Wildberries','Export'] as const;
-const STAGES=['html','render-start','render-result','queue-result','phase','request','discover','price-check'] as const;
+const SITES=['AliExpress','Ozon','Wildberries','Export','4PDA'] as const;
+const STAGES=['html','render-start','render-result','queue-result','phase','request','discover','price-check','cache','download','parse'] as const;
 const EXTRA_CODES=['OK','FAILED','PAUSED','DONE','RUN','READY','BLOCKED','CANCELLED','MESSAGING'] as const;
 type Code=AliReadDiagnostic['code']|typeof EXTRA_CODES[number]|ExportFailureCode|WatchErrorCode;
 export interface DiagnosticInput {
   site:typeof SITES[number];stage:typeof STAGES[number];code:Code;
+  done?:number;total?:number;failed?:number;page?:number;
   item?:string;tabId?:number;durationMs?:number;detail?:AliReadDiagnostic;catalog?:AliListingSource|'brand';discovered?:number;adapter?:string;platform?:'android'|'desktop';layout?:ExportFailureDetail['layout'];
 }
 interface Event extends DiagnosticInput{at:number}
@@ -19,6 +20,7 @@ export function sanitizeDiagnostic(input:DiagnosticInput,at=Date.now()):Event|nu
   const e:Event={at,site:input.site,stage:input.stage,code:input.code};
   if(typeof input.item==='string'&&/^(?:1_)?\d{3,20}$/.test(input.item))e.item=input.item;
   if(int(input.tabId,2**31-1))e.tabId=input.tabId;
+  for(const key of ['done','total','failed','page'] as const)if(int(input[key],1_000_000))e[key]=input[key];
   if(int(input.durationMs,3600000))e.durationMs=input.durationMs;
   if(input.catalog==='search'||input.catalog==='category'||input.catalog==='store'||input.catalog==='brand')e.catalog=input.catalog;
   if(int(input.discovered,100000))e.discovered=input.discovered;

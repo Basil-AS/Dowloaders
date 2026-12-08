@@ -21,7 +21,7 @@ import { createToast } from '../core/toast';
 import { t } from '../core/i18n';
 import type { DetectResult, Msg, RunResult } from '../core/messages';
 import { TtlCache } from '../core/cache';
-import { PausedError, RateLimitError } from '../core/http';
+import { PausedError, RateLimitError, sleep } from '../core/http';
 import type { GateReply, TabPhase } from '../core/messages';
 import type { BgFetchResult } from '../core/messages';
 import type { Ctx, SiteAdapter } from '../core/types';
@@ -53,8 +53,6 @@ const bgFetch: typeof fetch = async (input, init) => {
   return new Response(r.status === 204 || r.status === 304 ? null : r.body, { status: r.status, headers: r.headers });
 };
 
-const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
-const phase = (p: TabPhase) => void browser.runtime.sendMessage({ type: 'fas/phase', phase: p } satisfies Msg).catch(() => {});
 
 /**
  * fetch с общими для всех вкладок правилами: очередь по хосту и общий бан живут в фоне.
@@ -65,15 +63,17 @@ const makeGated = (clear: boolean): typeof fetch => {
   return async (input, init) => {
     const url = new URL(String(input), location.href);
     const host = url.host;
+    init?.signal?.throwIfAborted();
+    const clearNow=first;first=false;
     let g: GateReply | undefined;
     try {
-      g = (await browser.runtime.sendMessage({ type: 'fas/gate', host, clear: first || undefined } satisfies Msg)) as GateReply | undefined;
+      g = (await browser.runtime.sendMessage({ type: 'fas/gate', host, clear: clearNow || undefined } satisfies Msg)) as GateReply | undefined;
     } catch {
       /* фон недоступен — работаем без общих правил */
     }
-    first = false;
     if (g?.ban) throw new RateLimitError(g.ban.status, Math.max(0, g.ban.until - Date.now()), g.ban.until);
-    if (g?.waitMs) await sleep(g.waitMs);
+    if (g?.waitMs) await sleep(g.waitMs,init?.signal??undefined);
+    init?.signal?.throwIfAborted();
     const res = await globalThis.fetch(input, init);
     if (res.status === 429) {
       const ra = Number(res.headers.get('retry-after'));
@@ -106,6 +106,7 @@ export default defineContentScript({
     const wbWatcher=createWbWatcher();
     g.__fasWbStop=wbWatcher.stop;
     let busy = false;
+    let running:{id:string;adapter:string;controller:AbortController}|undefined;
     const ctx = (clear = false): Ctx => ({ url: new URL(location.href), doc: document, fetch: makeGated(clear), bgFetch, cache, pageCache });
 
     const onMessage = (raw: unknown, _sender: unknown, sendResponse: (r: unknown) => void) => {
@@ -115,7 +116,11 @@ export default defineContentScript({
         sendResponse(true);
         return;
       }
-      if(msg.type==='fas/run-status'){sendResponse({busy});return;}
+      if(msg.type==='fas/run-status'){sendResponse({busy,runId:running?.id});return;}
+      if(msg.type==='fas/cancel-run'){
+        if(!running||running.id!==msg.runId||running.adapter!=='4pda'){sendResponse(false);return;}
+        running.controller.abort();sendResponse(true);return;
+      }
       if(msg.type==='fas/page-context'){
         sendResponse({origin:location.origin,marketplace:isOzonUrl(location.href)?'ozon':aliKind(location.href)?'ali':wbKind(location.href)?'wb':null,ozonListing:ozonListingType(location.href)});
         return;
@@ -197,29 +202,38 @@ export default defineContentScript({
       const adapter=pickAdapter(ADAPTERS,c,{fallback:msg.fallback});
       if(!adapter){sendResponse({ok:false,unsupported:true,error:t(msg.opts.lang,'e_unsupported')} satisfies RunResult);return;}
       busy=true;
-      phase({kind:'run',site:label(adapter,c)});
+      const runId=Date.now().toString(36)+'-'+crypto.getRandomValues(new Uint32Array(2)).join('-');
+      const controller=new AbortController();
+      running={id:runId,adapter:adapter.id,controller};
+      if(adapter.id==='4pda')c.signal=controller.signal;
+      const phase=(p:TabPhase)=>browser.runtime.sendMessage({type:'fas/phase',phase:{...p,runId,adapter:adapter.id,site:label(adapter,c)}} satisfies Msg).then(r=>r===true,()=>false);
       const detached=msg.detached===true&&msg.mobile===true;
       if(detached)sendResponse({ok:true,started:true} satisfies RunResult);
       (async (): Promise<RunResult> => {
         const toast = createToast({ site: label(adapter, c), lang: msg.opts.lang, theme: msg.theme });
         let last = 0;
         try {
+          if(!await phase({kind:'run'}))throw new Error(msg.opts.lang==='ru'?'Фоновый обработчик не подтвердил запуск.':'Background did not acknowledge the export.');
+          c.signal?.throwIfAborted();
           const out = await runAdapter(
             adapter,
             c,
             msg.opts,
             p => {
               const now = Date.now();
-              if (now - last < 200 && (p.total <= 0 || p.done < p.total)) return;
+              if (now - last < 200 && !p.pageError && (p.total <= 0 || p.done < p.total)) return;
               last = now;
               toast.update(p.done, p.total, p.waitMs,p.current);
-              browser.runtime.sendMessage({ type: 'fas/progress', progress: p } satisfies Msg).catch(() => {});
+              browser.runtime.sendMessage({ type: 'fas/progress', progress: p,runId } satisfies Msg).catch(() => {});
             },
             msg.template,
             msg.metaHeader,
             new Date(),
             msg.action === 'download',
           );
+          c.signal?.throwIfAborted();
+          // Delivery has started; cancellation cannot retract an already saved file.
+          running=undefined;
           const mobile=msg.mobile??isFirefoxAndroid(navigator.userAgent);
           const delivery=msg.action==='download'||mobile
             ? await deliverExport(msg.action==='copy'?out.text:out.archive??out.text,
@@ -229,10 +243,10 @@ export default defineContentScript({
           if (manualDownload) {
             // The archive was generated, but Android has not saved it yet.
             // A real, user-tappable link is now shown on the source page.
-            phase({kind:'ready',filename:out.filename,...(inboxId?{inboxId}:{})});
+            await phase({kind:'ready',filename:out.filename,...(inboxId?{inboxId}:{})});
             toast.close();
           } else {
-            phase({ kind: 'done' });
+            await phase({ kind: 'done',warning:out.doc.warnings.length>0 });
             toast.done(out.filename);
           }
           if(msg.recordHistory&&!manualDownload){
@@ -258,28 +272,33 @@ export default defineContentScript({
             text: msg.action === 'copy'&&!manualDownload ? out.text : undefined,
           };
         } catch (e) {
+          if(controller.signal.aborted){
+            const text=msg.opts.lang==='ru'?'Остановлено. Загруженные страницы сохранены в доступном кэше.':'Stopped. Downloaded pages retained in available cache.';
+            toast.close();await phase({kind:'cancelled',text});
+            return {ok:false,cancelled:true,error:text};
+          }
           if (e instanceof PausedError) {
             toast.pause(e.message);
-            phase({ kind: 'paused', action: msg.action, done: e.done, total: e.total, skippable: e.skippable, text: e.message });
+            await phase({ kind: 'paused', action: msg.action, done: e.done, total: e.total, skippable: e.skippable, text: e.message });
             return { ok: false, error: e.message, paused: { done: e.done, total: e.total, skippable: e.skippable } };
           }
           if (e instanceof RateLimitError) {
             const error = t(msg.opts.lang, 'w_paused', { site: label(adapter, c), status: e.status, done: 0, total: 0 });
             toast.pause(error);
-            phase({ kind: 'paused', action: msg.action, done: 0, total: 0, skippable: false, text: error });
+            await phase({ kind: 'paused', action: msg.action, done: 0, total: 0, skippable: false, text: error });
             return { ok: false, error, paused: { done: 0, total: 0 } };
           }
           const error = (e as Error).message ?? String(e);
           toast.fail(error);
-          phase({kind:'failed',text:error,adapter:adapter.id,reason:e instanceof ExportReadError?e.code:'FAILED',
+          await phase({kind:'failed',text:error,adapter:adapter.id,reason:e instanceof ExportReadError?e.code:'FAILED',
             detail:e instanceof ExportReadError?e.detail:undefined,platform:(msg.mobile??isFirefoxAndroid(navigator.userAgent))?'android':'desktop'});
           return { ok: false, error };
         }
       })()
-        .finally(()=>{busy=false;})
+        .finally(()=>{busy=false;running=undefined;})
         .then(r=>{if(!detached)sendResponse(r);},()=>{
           const error=msg.opts.lang==='ru'?'Экспорт прерван':'Export interrupted';
-          phase({kind:'failed',text:error,adapter:adapter.id,reason:'FAILED'});
+          void phase({kind:'failed',text:error,adapter:adapter.id,reason:'FAILED'});
           if(!detached)sendResponse({ok:false,error});
         });
       return detached?undefined:true; // Android acknowledges before the popup is dismissed

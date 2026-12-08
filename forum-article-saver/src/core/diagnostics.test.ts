@@ -30,3 +30,10 @@ it('records safe Android export diagnostics without raw page contents or arbitra
   const bad=sanitizeDiagnostic({site:'Export',stage:'phase',code:'NO_POSTS',adapter:'https://example.test/SECRET',platform:'PRIVATE',layout:'PRIVATE',html:'SECRET'} as never);
   expect(JSON.stringify(bad)).not.toMatch(/SECRET|PRIVATE/);
 });
+
+it('records bounded 4PDA page progress and never arbitrary page text',()=>{
+  const e=sanitizeDiagnostic({site:'4PDA',stage:'download',code:'NO_POSTS',tabId:4,done:129,total:180,failed:1,page:130,current:'SECRET'} as never);
+  expect(e).toMatchObject({site:'4PDA',stage:'download',code:'NO_POSTS',tabId:4,done:129,total:180,failed:1,page:130});
+  expect(JSON.stringify(e)).not.toContain('SECRET');
+  expect(sanitizeDiagnostic({site:'4PDA',stage:'parse',code:'OK',page:-1,done:Infinity} as never)?.page).toBeUndefined();
+});

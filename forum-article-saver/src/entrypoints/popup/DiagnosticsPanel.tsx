@@ -22,7 +22,7 @@ export function DiagnosticsPanel({ru}:{ru:boolean}){
     {report&&<><p class="muted small">v{report.version} · {report.events.length} {l('событий','events')}</p>
       <div class="debug-events">{report.events.slice(-8).reverse().map((e,i)=><div class="small" key={i}>
         <span class="muted">{new Date(e.at).toLocaleTimeString()}</span> · {e.site} · {e.stage} · <strong>{e.code}</strong>{e.item?' #'+e.item:''}
-        {e.detail?.status!=null?' · HTTP '+e.detail.status:''}{e.detail?.skeleton?' · skeleton':''}{e.catalog?' · '+e.catalog:''}{e.adapter?' · '+e.adapter:''}{e.platform?' · '+e.platform:''}{e.layout?' · '+e.layout:''}{e.discovered!=null?' · '+(e.stage==='discover'?'+':'')+e.discovered:''}
+        {e.tabId!=null?' · '+l('вкладка ','tab ')+e.tabId:''}{e.page!=null?' · '+l('стр. ','page ')+e.page:''}{e.total!=null?' · '+(e.done??0)+'/'+e.total:''}{e.failed?' · '+l('ошибки ','errors ')+e.failed:''}{e.detail?.status!=null?' · HTTP '+e.detail.status:''}{e.detail?.skeleton?' · skeleton':''}{e.catalog?' · '+e.catalog:''}{e.adapter?' · '+e.adapter:''}{e.platform?' · '+e.platform:''}{e.layout?' · '+e.layout:''}{e.discovered!=null?' · '+(e.stage==='discover'?'+':'')+e.discovered:''}
       </div>)}</div></>}
     <div class="actions">
       <button class="btn" onClick={()=>void refresh()}>{l('Обновить','Refresh')}</button>

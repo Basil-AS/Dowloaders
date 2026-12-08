@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   session: { active: false, products: [] as { sku: string }[] },
-  aliSession:{active:false,products:[] as {id:string;source:'product'|'listing'}[]},
+  aliSession:{active:false,paused:false,lastError:null as string|null,products:[] as {id:string;source:'product'|'listing'}[]},
   wbSession:{active:false,products:[] as {id:string;source:'product'|'listing'}[]},
   setBadgeText: vi.fn(async (_args: { tabId?: number; text: string | null }) => {}),
   setBadgeBackgroundColor: vi.fn(async () => {}),
@@ -29,13 +29,13 @@ vi.mock('./ozon-session', () => ({
 }));
 vi.mock('./aliexpress-session',()=>({getAliSession:async()=>({...mocks.aliSession,id:'ali-test'})}));
 vi.mock('./wildberries-session',()=>({getWbSession:async()=>({...mocks.wbSession,id:'wb-test'})}));
-import { syncRecordingBadge, setBadge } from './badge';
+import { syncRecordingBadge, setBadge, setExportBadge, clearExportBadge } from './badge';
 
 describe('Firefox toolbar badge inheritance', () => {
   beforeEach(async () => {
     mocks.session.active = false;
     mocks.session.products = [];
-    mocks.aliSession.active=false;mocks.aliSession.products=[];
+    mocks.aliSession.active=false;mocks.aliSession.paused=false;mocks.aliSession.lastError=null;mocks.aliSession.products=[];
     mocks.wbSession.active=false;mocks.wbSession.products=[];
     await syncRecordingBadge();
     vi.clearAllMocks();
@@ -84,6 +84,26 @@ describe('Firefox toolbar badge inheritance', () => {
     expect(mocks.setBadgeText).toHaveBeenCalledWith({tabId:9,text:'2'});
     expect(mocks.setBadgeText).toHaveBeenCalledWith({tabId:7,text:'1'});
     expect(mocks.setBadgeText).not.toHaveBeenCalledWith({tabId:5,text:null});
+  });
+  it('updates colors even when the product count is unchanged',async()=>{
+    mocks.aliSession.active=true;
+    await syncRecordingBadge();
+    expect(mocks.setBadgeBackgroundColor).toHaveBeenCalledWith({tabId:7,color:'#0b7a6f'});
+    mocks.aliSession.paused=true;await syncRecordingBadge();
+    expect(mocks.setBadgeBackgroundColor).toHaveBeenCalledWith({tabId:7,color:'#c47c15'});
+    mocks.aliSession.paused=false;mocks.aliSession.lastError='failed';await syncRecordingBadge();
+    expect(mocks.setBadgeBackgroundColor).toHaveBeenCalledWith({tabId:7,color:'#b3261e'});
+  });
+  it('export owns its badge until released, even on a recording tab',async()=>{
+    mocks.session.active=true;await syncRecordingBadge();
+    await setExportBadge(3,'run-one','25%','#0b7a6f');
+    mocks.session.products=[{sku:'1'}];await syncRecordingBadge();
+    await setBadge(3,'✓','#2f7d32');
+    expect(mocks.setBadgeText.mock.calls.filter(([a])=>a.tabId===3).at(-1)?.[0].text).toBe('25%');
+    await clearExportBadge(3,'stale-run');
+    expect(mocks.setBadgeText.mock.calls.filter(([a])=>a.tabId===3).at(-1)?.[0].text).toBe('25%');
+    await clearExportBadge(3,'run-one');
+    expect(mocks.setBadgeText.mock.calls.filter(([a])=>a.tabId===3).at(-1)?.[0].text).toBe('1');
   });
   it('removes tab overrides when recording stops', async () => {
     mocks.session.active = true;
