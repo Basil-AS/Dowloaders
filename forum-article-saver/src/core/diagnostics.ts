@@ -29,6 +29,7 @@ export function sanitizeDiagnostic(input:DiagnosticInput,at=Date.now()):Event|nu
     e.detail={code:d.code};
     if(int(d.status,599))e.detail.status=d.status;
     if(int(d.bytes,8000000))e.detail.bytes=d.bytes;
+    if(d.identity&&['url','canonical','widget','sku','sku-unverified','redirect'].includes(d.identity))e.detail.identity=d.identity;
     for(const k of ['context','skeleton','price','description','characteristics'] as const)if(typeof d[k]==='boolean')e.detail[k]=d[k];
   }
   return e;

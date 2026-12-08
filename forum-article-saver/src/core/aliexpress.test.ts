@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Window } from 'happy-dom';
-import { aliKind, aliListingSource, aliPageKey, aliProductId, aliStoreId, captureAli, formatAli, hasAliDetails, inspectAliDocument, mergeAliProducts, mergeAliSellers, parseAliProduct } from './aliexpress';
+import { aliKind, aliListingSource, aliPageKey, aliProductId, aliStoreId, captureAli, formatAli, hasAliDetails, completeAliProduct, aliRequestMismatch, inspectAliRequest, inspectAliDocument, mergeAliProducts, mergeAliSellers, parseAliProduct } from './aliexpress';
 
 const productId='5550000000001', sku='5550000000002', storeId='5550000003';
 const url=new URL('https://aliexpress.ru/item/'+productId+'.html?sku_id='+sku+'&spm=PRIVATE_TOKEN');
@@ -202,4 +202,30 @@ describe('AliExpress store and SEO category catalogs (December 2026 public DOM s
     expect(mergeAliProducts(a.products,b.products)).toHaveLength(21);
     expect(mergeAliSellers(a.sellers,b.sellers)).toHaveLength(1);
   });
+});
+
+it('allows a verified default SKU or trusted canonical host alias, never another product or explicit variant',()=>{
+  const base='https://aliexpress.ru/item/'+productId+'.html';
+  const alias=base.replace('://', '://www.');
+  expect(aliRequestMismatch(base,alias+'?sku_id='+sku)).toBeNull();
+  const r=inspectAliRequest(product(),base,alias+'?sku_id='+sku);
+  expect(r.capture?.pageKey).toBe(base);
+  expect(r.capture?.products[0]?.skuId).toBe(sku);
+  expect(aliRequestMismatch(base+'?sku_id='+sku,base+'?sku_id=999')).toBe('SKU_MISMATCH');
+  expect(inspectAliRequest(product(),base+'?sku_id='+sku,base)).toMatchObject({capture:{pageKey:base+'?sku_id='+sku}});
+  expect(inspectAliRequest(product(),base+'?sku_id=999',base)).toMatchObject({diagnostic:{code:'SKU_MISMATCH'}});
+  expect(aliRequestMismatch(base,base.replace(productId,'5550000009999'))).toBe('IDENTITY_MISMATCH');
+  expect(aliRequestMismatch(base,'https://evil.test/item/'+productId+'.html')).toBe('REDIRECTED');
+});
+it('marks price-only captures partial and reads bounded inert widget text without scripts',()=>{
+  const doc=new Window().document as unknown as Document;
+  doc.body.innerHTML=el('HazeProductPrice_SnowPrice__container',el('HazeProductPrice_SnowPrice__mainM','1 234 ₽'));
+  data(doc,[{widgetId:'bx/GlowAsyncProductContextWidget/1',props:{id:productId,activeSkuId:sku,name:'Phone',description:'',characteristics:[]}}]);
+  expect(inspectAliDocument(doc,url)).toMatchObject({diagnostic:{code:'PARTIAL',price:true,description:false,characteristics:false}});
+  expect(completeAliProduct(parseAliProduct(doc,url)!)).toBe(false);
+  doc.querySelector('#__AER_DATA__')?.remove();
+  data(doc,[{widgetId:'bx/GlowAsyncProductContextWidget/1',props:{id:productId,activeSkuId:sku,name:'Phone',description:'<p>Safe details</p><script>PRIVATE_SCRIPT</script>',characteristics:[{name:'Вес с упаковкой, г',value:'750'}]}}]);
+  const full=inspectAliDocument(doc,url);
+  expect(full.diagnostic?.code).toBe('OK');
+  expect(full.capture?.products[0]).toMatchObject({description:'Safe details',characteristics:[{name:'Вес с упаковкой, г',value:'750'}]});
 });
