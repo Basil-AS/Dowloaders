@@ -114,6 +114,7 @@ export default defineContentScript({
         sendResponse(true);
         return;
       }
+      if(msg.type==='fas/run-status'){sendResponse({busy});return;}
       if(msg.type==='fas/page-context'){
         sendResponse({origin:location.origin,marketplace:isOzonUrl(location.href)?'ozon':aliKind(location.href)?'ali':wbKind(location.href)?'wb':null});
         return;
@@ -186,12 +187,14 @@ export default defineContentScript({
         sendResponse({ ok: false, error: t(msg.opts.lang, 'e_busy') } satisfies RunResult);
         return;
       }
-      busy = true;
+      const c=ctx(!!(msg.opts.resume||msg.opts.skip));
+      const adapter=pickAdapter(ADAPTERS,c,{fallback:msg.fallback});
+      if(!adapter){sendResponse({ok:false,unsupported:true,error:t(msg.opts.lang,'e_unsupported')} satisfies RunResult);return;}
+      busy=true;
+      phase({kind:'run',site:label(adapter,c)});
+      const detached=msg.detached===true&&msg.mobile===true;
+      if(detached)sendResponse({ok:true,started:true} satisfies RunResult);
       (async (): Promise<RunResult> => {
-        const c = ctx(!!(msg.opts.resume || msg.opts.skip));
-        const adapter = pickAdapter(ADAPTERS, c, { fallback: msg.fallback });
-        if (!adapter) return { ok: false, unsupported: true, error: t(msg.opts.lang, 'e_unsupported') };
-        phase({kind:'run',site:label(adapter,c)});
         const toast = createToast({ site: label(adapter, c), lang: msg.opts.lang, theme: msg.theme });
         let last = 0;
         try {
@@ -267,9 +270,13 @@ export default defineContentScript({
           return { ok: false, error };
         }
       })()
-        .finally(() => (busy = false))
-        .then(sendResponse);
-      return true; // ответ асинхронный
+        .finally(()=>{busy=false;})
+        .then(r=>{if(!detached)sendResponse(r);},()=>{
+          const error=msg.opts.lang==='ru'?'Экспорт прерван':'Export interrupted';
+          phase({kind:'failed',text:error,adapter:adapter.id,reason:'FAILED'});
+          if(!detached)sendResponse({ok:false,error});
+        });
+      return detached?undefined:true; // Android acknowledges before the popup is dismissed
     };
     g[HANDLER] = onMessage as never;
     browser.runtime.onMessage.addListener(onMessage as never);

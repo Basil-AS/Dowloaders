@@ -108,7 +108,7 @@ export function App() {
   useEffect(() => {
     if (typeof tabId !== 'number') return;
     const apply = (ph: TabPhase | null | undefined) => {
-      if (!ph || own.current) return;
+      if(!ph||own.current)return;
       if (ph.kind === 'run') {
         setStatus({ kind: 'run', text: tr('p_saving') });
         setProg({ done: ph.done ?? 0, total: ph.total ?? 0,current:ph.current });
@@ -123,14 +123,26 @@ export function App() {
       } else if (ph.kind === 'failed') setStatus({ kind: 'err', text: tr('p_failed', { msg: ph.text }) });
       else if (ph.kind === 'done') setStatus({ kind: 'ok', text: tr('p_saved') });
     };
-    browser.runtime.sendMessage({ type: 'fas/state', tabId } satisfies Msg).then(r => apply(r as TabPhase | null), () => {});
+    browser.runtime.sendMessage({type:'fas/state',tabId} satisfies Msg).then(async r=>{
+      const ph=r as TabPhase|null;
+      if(ph?.kind==='run'&&mobile){
+        // No reinjection or re-execution: query the existing receiver only.
+        const live=await browser.tabs.sendMessage(tabId,{type:'fas/run-status'},{frameId:0}).catch(()=>null) as {busy?:boolean}|null;
+        if(live?.busy===false){apply({kind:'failed',text:lang==='ru'?'Предыдущая задача прервана. Можно запустить снова.':'Previous task was interrupted. You can run it again.'});return;}
+        if(!live){
+          const tab=await browser.tabs.get(tabId).catch(()=>null);
+          if(!tab||tab.discarded){apply({kind:'failed',text:lang==='ru'?'Браузер выгрузил страницу. Откройте её и повторите.':'The browser discarded the page. Open it and retry.'});return;}
+        }
+      }
+      apply(ph);
+    },()=>{});
     const onPhase = (raw: unknown, sender: { tab?: { id?: number } }) => {
       const m = raw as Msg;
       if (m.type === 'fas/phase' && sender.tab?.id === tabId) apply(m.phase);
     };
     browser.runtime.onMessage.addListener(onPhase as never);
     return () => browser.runtime.onMessage.removeListener(onPhase as never);
-  }, [tabId]);
+  }, [tabId,mobile,revision]);
 
   const generic = s?.generic;
   useEffect(() => {
@@ -184,6 +196,7 @@ export function App() {
   const needsToken = mode === 'discussions' && !hasToken;
 
   const finish = async (res: RunResult, action: Action) => {
+    if(res.started)return;
     setProg(null);
     const caveat = res.warnings?.[0];
     if (res.manualDownload && res.ok) {
@@ -227,7 +240,12 @@ export function App() {
     setProg({ done: 0, total: 0 });
     setPaused(null);
     try {
-      await finish(await runOnTab(tabId, action, s, { mode, ...(mobile && { concurrency: Math.min(s.concurrency, 2) }), ...over }), action);
+      const result=await runOnTab(tabId,action,s,{mode,...over},undefined,mobile);
+      if(result.started){
+        // Continue the content-side task with the source in the foreground.
+        // Completion is independent of the lifetime of this popup.
+        await browser.tabs.update(tabId,{active:true}).catch(()=>{});
+      }else await finish(result,action);
     } catch (e) {
       setStatus({ kind: 'err', text: tr('p_failed', { msg: (e as Error).message ?? String(e) }) });
     } finally {
@@ -297,7 +315,7 @@ export function App() {
         <button class="btn" onClick={()=>void browser.tabs.create({url:browser.runtime.getURL('/options.html')+'#monitor'})}>{lang==='ru'?'Цены':'Prices'}</button>
       </nav>}
       {mobile&&<div class="mobile-source"><span class="muted small">{tabsList.find(t=>t.id===tabId)?.title??targetOrigin??(lang==='ru'?'Исходная страница':'Source page')}</span>
-        <button class="link small" disabled={running} onClick={()=>{setStatus({kind:'idle',text:''});setSite(undefined);setRevision(v=>v+1);}}>{lang==='ru'?'Обновить':'Refresh'}</button></div>}
+        <button class="link small" onClick={()=>{if(!running){setStatus({kind:'idle',text:''});setSite(undefined);}setRevision(v=>v+1);}}>{lang==='ru'?'Обновить':'Refresh'}</button></div>}
       {mobile && tabsList.length > 1 && <div class="mobile-tab-picker">
         <label for="mobile-tab">{lang==='ru'?'Страница':'Page'}</label>
         <select id="mobile-tab" class="field" value={typeof tabId==='number'?String(tabId):''}

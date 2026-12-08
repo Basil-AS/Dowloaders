@@ -7,7 +7,7 @@ import { getOzonSession, type OzonSession } from '../../core/ozon-session';
 import { OzonBackgroundUnavailable, sendOzonControl } from '../../core/ozon-background';
 import { ozonListingType, type OzonListingType } from '../../core/ozon-listing';
 import { readOzonSellerTab, readOzonTab, revealOzonDetails } from '../../core/pipeline';
-import { saveBlob } from '../../core/run';
+import { deliverExport,deliveryLabel } from '../../core/export-delivery';
 import { copyTextToClipboard } from '../../core/clipboard';
 import { isFirefoxAndroid } from '../../core/platform';
 import { loadSettings, watchSettings } from '../../core/settings';
@@ -90,9 +90,8 @@ export function OzonPanel({ tabId, lang, format, onFormat }: Props) {
   const exportSession = (s: OzonSession) => {
     if (!s.products.length && !(s.sellers?.length)) { setStatus(l('Нет собранных данных', 'No recorded data')); return; }
     const stamp = s.startedAt.replace(/[:.]/g, '-').slice(0, 19);
-    const manual = saveBlob(formatOzonProducts(s.products, format, s.sellers), 'ozon-products-' + stamp + '.' + format, format);
-    setStatus(manual ? l('Файл готов. Нажмите «Скачать» ниже.', 'File ready. Tap Download below.')
-      : l('Экспорт запущен; запись сохранена локально', 'Export started; recording retained locally'));
+    void deliverExport(formatOzonProducts(s.products,format,s.sellers),'ozon-products-'+stamp+'.'+format,format)
+      .then(result=>setStatus(deliveryLabel(result,lang==='ru')),e=>setStatus(String(e)));
   };
   const run = async (type: 'fas/ozon-start' | 'fas/ozon-stop' | 'fas/ozon-add' | 'fas/ozon-clear' | 'fas/ozon-listing-mode' | 'fas/ozon-listing-rescan', replace = false, enabled = wantListing) => {
     setBusy(true); setStatus(''); setBackgroundUnavailable(false);
@@ -158,9 +157,7 @@ export function OzonPanel({ tabId, lang, format, onFormat }: Props) {
           setStatus(l('Текст готов. Нажмите «Копировать» снова.', 'Text ready. Tap Copy again.'));
         }
       } else {
-        const manual = saveBlob(formatOzonProducts([p], format), 'ozon-' + p.sku + '.' + format, format);
-        setStatus(manual ? l('Файл готов. Нажмите «Скачать» ниже.', 'File ready. Tap Download below.')
-          : l('Экспорт запущен', 'Export started'));
+        setStatus(deliveryLabel(await deliverExport(formatOzonProducts([p],format),'ozon-'+p.sku+'.'+format,format),lang==='ru'));
       }
     } catch (e) { setStatus((e as Error).message); }
     finally { setBusy(false); }

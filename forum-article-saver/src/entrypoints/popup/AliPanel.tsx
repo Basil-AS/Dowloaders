@@ -6,7 +6,7 @@ import { browser } from 'wxt/browser';
 import { ALI_ORIGINS, aliListingSource, formatAli, type AliCapture, type AliFormat } from '../../core/aliexpress';
 import { getAliSession, summarizeAli, type AliSession } from '../../core/aliexpress-session';
 import { readAliTab, revealAliDetails } from '../../core/pipeline';
-import { saveBlob } from '../../core/run';
+import { deliverExport,deliveryLabel } from '../../core/export-delivery';
 import { copyTextToClipboard } from '../../core/clipboard';
 import type { Lang } from '../../core/types';
 interface Props {tabId:number|null|undefined;lang:Lang;format:AliFormat;onFormat:(f:AliFormat)=>void}
@@ -36,8 +36,8 @@ export function AliPanel({tabId,lang,format,onFormat}:Props){
     return()=>{alive=false;browser.storage.onChanged.removeListener(changed);};
   },[]);
   const download=(p:{products:AliCapture['products'];sellers:AliCapture['sellers']},name:string)=>{
-    const manual=saveBlob(formatAli(p.products,p.sellers,format,'active' in p?summarizeAli(p as AliSession):undefined),name+'.'+format,format);
-    setStatus(manual?l('Файл готов. Нажмите «Скачать».','File ready. Tap Download.'):l('Экспорт запущен','Export started'));
+    void deliverExport(formatAli(p.products,p.sellers,format,'active' in p?summarizeAli(p as AliSession):undefined),name+'.'+format,format)
+      .then(result=>setStatus(deliveryLabel(result,ru)),e=>setStatus(String(e)));
   };
   const command=async(type:string,extra:Record<string,unknown>={})=>{
     setBusy(true);setStatus('');

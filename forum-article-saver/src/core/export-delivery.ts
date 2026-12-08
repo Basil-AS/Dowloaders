@@ -13,7 +13,7 @@ export async function deliverExport(value:string|Blob,name:string,format:Format,
   if(!(mobile??await androidRuntime()))return {manualDownload:saveBlob(value,name,format)};
   const blob=typeof value==='string'?new Blob([value],{type:MIME[format]}):value;
   try{
-    if(!browser.extension.inIncognitoContext&&blob.size>0&&blob.size<=INBOX_MAX_FILE){
+    if(!browser.extension?.inIncognitoContext&&blob.size>0&&blob.size<=INBOX_MAX_FILE){
       // Firefox supports structured clone; keep binary ZIP bytes intact.
       const r=await browser.runtime.sendMessage({type:'fas/prepare-file',filename:name,data:await blob.arrayBuffer()}) as {meta?:ExportMeta;error?:string}|undefined;
       if(r?.meta?.id)return {manualDownload:true,inboxId:r.meta.id};

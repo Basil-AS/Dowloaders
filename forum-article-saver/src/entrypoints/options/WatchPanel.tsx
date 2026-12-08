@@ -1,6 +1,6 @@
 import { CustomsCalculator } from './CustomsCalculator';
 import { exportPriceHistoryCsv,exportPriceHistoryJson } from '../../core/price-watch-export';
-import { saveBlob } from '../../core/run';
+import { deliverExport,deliveryLabel,openPreparedFiles } from '../../core/export-delivery';
 import { useConfirmDialog } from '../../ui/ConfirmDialog';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { browser } from 'wxt/browser';
@@ -72,7 +72,8 @@ export function WatchPanel({ru}:{ru:boolean}) {
     const suffix=selected.length===1?'-'+selected[0]!.id.replace(/[^\w-]/g,'-'):'';
     const name='price-history'+suffix+'-'+new Date().toISOString().slice(0,10)+'.'+format;
     const data=format==='json'?exportPriceHistoryJson(selected,minutes):exportPriceHistoryCsv(selected);
-    saveBlob(new Blob([data],{type:format==='json'?'application/json;charset=utf-8':'text/csv;charset=utf-8'}),name,'txt');
+    void deliverExport(new Blob([data],{type:format==='json'?'application/json;charset=utf-8':'text/csv;charset=utf-8'}),name,'txt')
+      .then(result=>{if(result.inboxId)void openPreparedFiles();},e=>setError(String(e)));
   }
   function openCalculator(id:string){
     setCalculator(prev=>({id,revision:(prev?.revision??0)+1}));

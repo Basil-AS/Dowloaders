@@ -36,7 +36,7 @@ export const revealOzonDetails = (tabId: number) => send<boolean>(tabId, { type:
 export const readPageContext=(tabId:number)=>send<PageContext>(tabId,{type:'fas/page-context'});
 export const detect = (tabId: number, fallback = true) => send<DetectResult | null>(tabId, { type: 'fas/detect', fallback });
 
-export async function runOnTab(tabId: number, action: Action, settings?: Settings, over: Partial<ExtractOptions> = {}, fallback?: boolean): Promise<RunResult> {
+export async function runOnTab(tabId: number, action: Action, settings?: Settings, over: Partial<ExtractOptions> = {}, fallback?: boolean,detach=false): Promise<RunResult> {
   const s = settings ?? (await loadSettings());
   try {
     const mobile=await androidRuntime();
@@ -44,7 +44,7 @@ export async function runOnTab(tabId: number, action: Action, settings?: Setting
       type: 'fas/run',
       action,
       opts: toExtractOptions(s, {...over,...(mobile?{concurrency:Math.min(over.concurrency??s.concurrency,2)}:{})}),
-      mobile,
+      mobile,detached:mobile&&detach,
       template: s.filenameTemplate,
       metaHeader: s.metaHeader,
       fallback: fallback ?? s.generic,

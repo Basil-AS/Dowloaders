@@ -11,6 +11,7 @@ export type Msg =
   | { type:'fas/wb-copy'; format:OzonFormat }
   | { type: 'fas/ping' }
   | { type: 'fas/page-context' }
+  | { type:'fas/run-status' }
   | { type: 'fas/ali-read'; includeListing: boolean; watchId?: string; loadStore?:boolean }
   | { type: 'fas/ali-copy'; format: OzonFormat }
   | { type: 'fas/ali-details' }
@@ -27,7 +28,7 @@ export type Msg =
   | { type: 'fas/ozon-listing-fetch'; url: string }
   | { type: 'fas/ozon-listing-candidates'; sessionId: string; sourceUrl: string; candidates: OzonListingCandidate[] }
   | { type: 'fas/detect'; fallback: boolean }
-  | { type: 'fas/run'; action: Action; opts: ExtractOptions; template: string; metaHeader: boolean; fallback: boolean; theme: Theme; recordHistory?: boolean; mobile?:boolean }
+  | { type: 'fas/run'; action: Action; opts: ExtractOptions; template: string; metaHeader: boolean; fallback: boolean; theme: Theme; recordHistory?: boolean; mobile?:boolean; detached?:boolean }
   | { type: 'fas/progress'; progress: Progress }
   /** Запрос к API GitHub через фон: хост-права и токен есть только у фона. */
   /** Перед каждым запросом к сайту: общая очередь и общий бан для всех вкладок (clear — пользователь сам продолжил). */
@@ -100,6 +101,7 @@ export interface RunResult {
   /** Firefox Android: user must tap a real download link on the source page. */
   manualDownload?: boolean;
   inboxId?:string;
+  started?:boolean;
   /** Explicit caveats: partial API or size-excluded files. */
   warnings?: string[];
   /** Только для action=copy */

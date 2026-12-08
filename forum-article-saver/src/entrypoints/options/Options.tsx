@@ -6,7 +6,7 @@ import { browser } from 'wxt/browser';
 import { DEFAULT_SETTINGS, ghToken, history as historyStore, sanitizeSettings } from '../../core/settings';
 import { buildFilename } from '../../core/filename';
 import { EXT, FORMAT_LABEL, FORMATS } from '../../core/format';
-import { saveBlob } from '../../core/run';
+import { deliverExport,openPreparedFiles } from '../../core/export-delivery';
 import { count, type Key } from '../../core/i18n';
 import type { ImageMode, OzonOptions, Settings, Theme } from '../../core/types';
 import { Radios } from '../../ui/Radios';
@@ -84,7 +84,7 @@ export function Options() {
     set({ filenameTemplate: s.filenameTemplate.slice(0, at) + tok + s.filenameTemplate.slice(el?.selectionEnd ?? at) });
   };
 
-  const download = (name: string, data: unknown) => saveBlob(JSON.stringify(data, null, 2), name, 'json');
+  const download=(name:string,data:unknown)=>void deliverExport(JSON.stringify(data,null,2),name,'json').then(r=>{if(r.inboxId)void openPreparedFiles();});
   const importSettings = async (file: File) => {
     try {
       const j = JSON.parse(await file.text());
