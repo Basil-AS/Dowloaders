@@ -1,3 +1,5 @@
+import { androidRuntime } from './platform-runtime';
+import { collectionMode,type QueueMode } from './mobile-queue';
 import { logDiagnostic } from './diagnostics';
 import { isAliHelperTab, renderAliDocument } from './aliexpress-rendered';
 import { withWork } from './active-work';
@@ -17,6 +19,7 @@ export interface AliSession {
   tasks?:AliTask[];
   /** Remember SSR shell behavior for the remainder of this recording. */
   renderedProducts?:boolean;
+  mobileMode?:QueueMode;
   paused?:boolean;pausedUntil?:number;lastError?:string|null;consecutiveFailures?:number;nextRequestAt?:number;
 }
 export async function getAliSession():Promise<AliSession|null>{
@@ -141,7 +144,7 @@ export function installAliRecording(refreshBadge:(tabId?:number)=>Promise<void>)
   async function drain(){
     while(!stopping){
       const s=await getAliSession();
-      if(!s?.active||s.paused)return;
+      if(!s?.active||s.paused||collectionMode(await androidRuntime(),s.mobileMode)==='guided')return;
       const config=await options();
       const window=(s.tasks??[]).filter(t=>allowed(s,t)).slice(0,config.queueLimit);
       const batch=window.slice(0,config.batchSize);
@@ -149,7 +152,7 @@ export function installAliRecording(refreshBadge:(tabId?:number)=>Promise<void>)
       for(const task of batch){
         if(stopping)return;
         let latest=await getAliSession();
-        if(!latest?.active||latest.id!==s.id||latest.paused)return;
+        if(!latest?.active||latest.id!==s.id||latest.paused||collectionMode(await androidRuntime(),latest.mobileMode)==='guided')return;
         const live=latest.tasks?.find(t=>t.url===task.url);
         if(!live||!allowed(latest,live))continue;
         const remaining=(latest.nextRequestAt??0)-Date.now();
@@ -161,7 +164,7 @@ export function installAliRecording(refreshBadge:(tabId?:number)=>Promise<void>)
         const permit=await serialize(async()=>{
           const current=await getAliSession();
           const item=current?.tasks?.find(t=>t.url===task.url);
-          if(stopping||!current?.active||current.id!==s.id||current.paused||!item||!allowed(current,item))return false;
+          if(stopping||!current?.active||current.id!==s.id||current.paused||collectionMode(await androidRuntime(),current.mobileMode)==='guided'||!item||!allowed(current,item))return false;
           // Persist pacing before the request, including across worker suspension.
           await write({...current,nextRequestAt:Date.now()+cfg.requestIntervalMs});
           return true;
@@ -171,7 +174,7 @@ export function installAliRecording(refreshBadge:(tabId?:number)=>Promise<void>)
         const stillAllowed=async()=>{
           const current=await getAliSession();
           const item=current?.tasks?.find(t=>t.url===task.url);
-          return !stopping&&!!current?.active&&current.id===s.id&&!current.paused&&!!item&&allowed(current,item);
+          return !stopping&&!!current?.active&&current.id===s.id&&!current.paused&&collectionMode(await androidRuntime(),current.mobileMode)!=='guided'&&!!item&&allowed(current,item);
         };
         const useRendered=!!(await getAliSession())?.renderedProducts;
         let renderedUsed=false;
@@ -242,6 +245,11 @@ export function installAliRecording(refreshBadge:(tabId?:number)=>Promise<void>)
             await write(next);await refreshBadge(tabId).catch(()=>{});
             return !!next.paused;
           }
+          // Android can suspend inactive tabs. Keep the candidate pending and
+          // offer the guided queue instead of counting a browser lifecycle failure as a bad product.
+          if(await androidRuntime()&&!result.blocked&&(result.diagnostic?.code==='TAB_UNAVAILABLE'||renderedUsed&&!valid)){
+            await write({...current,mobileMode:'guided',lastError:'ANDROID_FOREGROUND_REQUIRED'});return true;
+          }
           const consecutive=(current.consecutiveFailures??0)+1;
           const blocked=!!result.blocked;
           const halt=blocked||result.diagnostic?.code==='TAB_UNAVAILABLE'||consecutive>=cfg.failureLimit;
@@ -268,7 +276,7 @@ export function installAliRecording(refreshBadge:(tabId?:number)=>Promise<void>)
   browser.tabs.onActivated.addListener(info=>{void capture(info.tabId).catch(()=>{});kick();});
   browser.runtime.onMessage.addListener((raw:unknown,sender,reply)=>{
     if(!raw||typeof raw!=='object')return;
-    const m=raw as {type?:string;sessionId?:string;capture?:AliCapture;tabId?:number;replace?:boolean;includeListing?:boolean};
+    const m=raw as {type?:string;sessionId?:string;capture?:AliCapture;tabId?:number;replace?:boolean;includeListing?:boolean;mobileMode?:QueueMode};
     if(m.type==='fas/ali-wake'){
       if(sender.tab?.id==null||sender.frameId!==0||!aliKind(sender.url)){reply(false);return;}
       void getAliSession().then(s=>{if(s?.active&&s.id===m.sessionId){kick();reply(true);}else reply(false);},()=>reply(false));
@@ -283,7 +291,7 @@ export function installAliRecording(refreshBadge:(tabId?:number)=>Promise<void>)
       }).then(ok=>{reply(ok);if(ok)kick();},()=>reply(false));
       return true;
     }
-    if(!['fas/ali-start','fas/ali-stop','fas/ali-add','fas/ali-clear','fas/ali-listing-mode','fas/ali-resume','fas/ali-pause'].includes(m.type??''))return;
+    if(!['fas/ali-start','fas/ali-stop','fas/ali-add','fas/ali-clear','fas/ali-listing-mode','fas/ali-resume','fas/ali-pause','fas/ali-mode'].includes(m.type??''))return;
     if(!sender.url?.startsWith(browser.runtime.getURL('/'))){reply({error:'Forbidden'});return;}
     const run=async()=>{
       if(m.type==='fas/ali-start'){
@@ -292,10 +300,13 @@ export function installAliRecording(refreshBadge:(tabId?:number)=>Promise<void>)
           const old=await getAliSession();if(old?.active)return;
           if((old?.products.length||old?.sellers.length)&&!m.replace)throw Error('Export or confirm replacement of previous recording');
           await write({id:crypto.randomUUID(),active:true,startedAt:new Date().toISOString(),stoppedAt:null,
-            includeListing:!!m.includeListing,products:[],sellers:[],tasks:[],renderedProducts:false,paused:false,consecutiveFailures:0});
+            includeListing:!!m.includeListing,products:[],sellers:[],tasks:[],renderedProducts:false,paused:false,consecutiveFailures:0,mobileMode:m.mobileMode==='auto'?'auto':'guided'});
         });
         await capture(m.tabId,true);await refreshBadge(m.tabId).catch(()=>{});kick();
       }else if(m.type==='fas/ali-add'){await capture(m.tabId,true);kick();}
+      else if(m.type==='fas/ali-mode'){
+        await serialize(async()=>{const s=await getAliSession();if(s?.active)await write({...s,mobileMode:m.mobileMode==='auto'?'auto':'guided'});});kick();
+      }
       else if(m.type==='fas/ali-listing-mode'){
         await serialize(async()=>{const s=await getAliSession();if(s?.active)await write({...s,includeListing:!!m.includeListing});});
         await capture(m.tabId,true);kick();

@@ -1,3 +1,6 @@
+import { MobileQueue } from './MobileQueue';
+import { androidRuntime } from '../../core/platform-runtime';
+import { collectionMode,type QueueMode } from '../../core/mobile-queue';
 import { useEffect,useState } from 'preact/hooks';
 import { browser } from 'wxt/browser';
 import { WB_ORIGINS,formatWb,type WbCapture } from '../../core/wildberries';
@@ -16,6 +19,8 @@ export function WbPanel({tabId,lang,format,onFormat}:Props){
   const [session,setSession]=useState<WbSession|null>(null);
   const [busy,setBusy]=useState(false),[status,setStatus]=useState(''),[listing,setListing]=useState(true);
   const [prepared,setPrepared]=useState<string|null>(null);
+  const [mobile,setMobile]=useState(false),[mobileMode,setMobileMode]=useState<QueueMode>('guided');
+  useEffect(()=>{void androidRuntime().then(setMobile);},[]);
   const read=async(expand=false)=>{
     if(tabId==null)return null;
     const r=await readWbTab(tabId,true,undefined,expand);
@@ -53,7 +58,7 @@ export function WbPanel({tabId,lang,format,onFormat}:Props){
   };
   const start=async(replace:boolean)=>{
     if(!await browser.permissions.request({origins:WB_ORIGINS})){setStatus(l('Разрешите доступ к WB','Allow WB access'));return;}
-    await command('fas/wb-start',{includeListing:listing,replace});
+    await command('fas/wb-start',{includeListing:listing,replace,mobileMode});
   };
   const begin=()=>{
     if(session?.products.length||session?.sellers.length)ask(l('Предыдущая запись будет удалена. Начать новую?','Replace the previous recording?'),()=>void start(true),l('Заменить','Replace'));
@@ -87,6 +92,8 @@ export function WbPanel({tabId,lang,format,onFormat}:Props){
       <button class="btn" disabled={!page||busy} onClick={()=>{if(page){const value=formatWb(page.products,page.sellers,format);void copyTextToClipboard(value).then(()=>{setPrepared(null);setStatus(l('Скопировано','Copied'));},()=>{setPrepared(value);setStatus(l('Текст готов. Нажмите «Копировать готовый текст».','Text prepared. Tap Copy prepared text.'));});}}}>{l('Копировать','Copy')}</button>
     </div>
     {!session?.active&&<label class="small"><input type="checkbox" checked={listing} onChange={e=>setListing(e.currentTarget.checked)}/> {l('Собирать карточки из каталогов','Collect catalog product details')}</label>}
+    {mobile&&<MobileQueue market="Wildberries" mode={collectionMode(true,session?.active?session.mobileMode:mobileMode)} changeMode={mode=>{setMobileMode(mode);if(session?.active)void command('fas/wb-mode',{mobileMode:mode});}} tasks={session?.active?session.tasks.map(t=>({...t,title:session.products.find(p=>p.url===t.url)?.title})):[]} tabId={tabId} current={page?.pageKey} paused={session?.paused} ru={ru} busy={busy}/>}
+    <button class="btn" disabled={busy} onClick={()=>{setBusy(true);void read().then(async value=>{setPage(value);if(session?.active)await command('fas/wb-add');},e=>setStatus(String(e))).finally(()=>setBusy(false));}}>{l('Обновить данные','Refresh data')}</button>
     {session?.active?<div class="actions">
       <button class="btn primary" disabled={busy} onClick={stop}>{l('Стоп и скачать','Stop and download')}</button>
       <button class="btn" disabled={busy} onClick={()=>void command(session.paused?'fas/wb-resume':'fas/wb-pause')}>{session.paused?l('Продолжить / повторить','Resume / retry'):l('Пауза','Pause')}</button>
@@ -99,7 +106,7 @@ export function WbPanel({tabId,lang,format,onFormat}:Props){
     </div>}
     {progress&&<p class="small muted">{l('Карточки прочитаны: ','Products read: ')}<b>{progress.productsRead}/{progress.discovered}</b> · {l('Расширенные: ','Expanded: ')}{progress.expanded} · {l('Продавцы: ','Sellers: ')}{progress.storesRead}<br/>
       {l('Ожидают: ','Pending: ')}{progress.pending} · {l('Ошибки: ','Errors: ')}{progress.failed} · {progress.phase==='paused'?l('Пауза','Paused'):progress.phase==='collecting'?l('Сбор','Collecting'):progress.phase==='stopped'?l('Остановлено','Stopped'):l('Ожидание','Waiting')}
-      {progress.lastError&&<span> · {progress.lastError}</span>}</p>}
+      {progress.lastError&&<span> · {progress.lastError==='ANDROID_FOREGROUND_REQUIRED'?l('Очередь сохранена. Открывайте карточки в браузере.','Queue retained. Open cards in the browser.'):progress.lastError}</span>}</p>}
     {prepared!==null&&<button class="btn" onClick={()=>void copyTextToClipboard(prepared).then(()=>{setPrepared(null);setStatus(l('Скопировано','Copied'));},e=>setStatus(String(e)))}>{l('Копировать готовый текст','Copy prepared text')}</button>}
     {status&&<p class="small muted" role="status">{status}</p>}
   </section>;

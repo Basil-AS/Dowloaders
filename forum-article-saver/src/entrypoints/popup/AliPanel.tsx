@@ -1,3 +1,6 @@
+import { MobileQueue } from './MobileQueue';
+import { androidRuntime } from '../../core/platform-runtime';
+import { collectionMode,type QueueMode } from '../../core/mobile-queue';
 import { useConfirmDialog } from '../../ui/ConfirmDialog';
 import { CustomsPreview } from '../../ui/CustomsPreview';
 import { WatchButton } from '../../ui/WatchButton';
@@ -16,6 +19,8 @@ export function AliPanel({tabId,lang,format,onFormat}:Props){
   const [page,setPage]=useState<AliCapture|null|undefined>(undefined);
   const [session,setSession]=useState<AliSession|null>(null);
   const [includeListing,setIncludeListing]=useState(true);
+  const [mobile,setMobile]=useState(false),[mobileMode,setMobileMode]=useState<QueueMode>('guided');
+  useEffect(()=>{void androidRuntime().then(setMobile);},[]);
   const [busy,setBusy]=useState(false);
   const [status,setStatus]=useState('');
   const [prepared,setPrepared]=useState<string|null>(null);
@@ -52,7 +57,7 @@ export function AliPanel({tabId,lang,format,onFormat}:Props){
   const begin=async(replace:boolean)=>{
     try{
       if(!(await browser.permissions.request({origins:ALI_ORIGINS})))throw Error(l('Нет доступа к AliExpress','AliExpress access denied'));
-      await command('fas/ali-start',{replace,includeListing});
+      await command('fas/ali-start',{replace,includeListing,mobileMode});
     }catch(e){setStatus(String((e as Error).message??e));}
   };
   const start=()=>{
@@ -122,12 +127,13 @@ export function AliPanel({tabId,lang,format,onFormat}:Props){
         const enabled=e.currentTarget.checked;setIncludeListing(enabled);if(session?.active)void command('fas/ali-listing-mode',{includeListing:enabled});
       }}/><i/></span></div>
     <div class="row"><label for="ali-format">{l('Формат','Format')}</label><select class="field" id="ali-format" value={format} onChange={e=>onFormat(e.currentTarget.value==='json'?'json':'md')}><option value="md">Markdown</option><option value="json">JSON</option></select></div>
+    {mobile&&<MobileQueue market="AliExpress" mode={collectionMode(true,session?.active?session.mobileMode:mobileMode)} changeMode={mode=>{setMobileMode(mode);if(session?.active)void command('fas/ali-mode',{mobileMode:mode});}} tasks={session?.active?(session.tasks??[]).filter(t=>t.kind==='store'||session.includeListing).map(t=>({...t,title:session.products.find(p=>p.url===t.url)?.title})):[]} tabId={tabId} current={page?.pageKey} paused={session?.paused} ru={ru} busy={busy}/>}
     {session?.active&&progress&&<div class="ozon-meta">
       <p class="muted small num">{l('Карточки прочитаны','Product pages read')}: <strong>{progress.productsRead}/{progress.discovered}</strong> · {l('Магазины прочитаны','Stores read')}: {progress.storesRead}</p>
       <progress style={{width:'100%'}} value={progress.productsRead} max={Math.max(1,progress.discovered)} />
       <p class="muted small num">{l('Ожидают','Pending')}: {progress.pending} · {l('Ошибки','Failed')}: {progress.failed} · {session.paused?l('Пауза','Paused'):progress.phase==='collecting'?l('Сбор','Collecting'):progress.pending?l('Ожидание','Waiting'):l('Готово','Ready')}</p>
-      {session.renderedProducts&&<p class="muted small">{l('Карточки загружаются в фоновой вкладке','Loading cards in a background tab')}</p>}
-      {progress.lastError&&<p class="muted small" role="status">{progress.lastError}</p>}
+      {session.renderedProducts&&collectionMode(mobile,session.mobileMode)==='auto'&&<p class="muted small">{l('Карточки загружаются в фоновой вкладке','Loading cards in a background tab')}</p>}
+      {progress.lastError&&<p class="muted small" role="status">{progress.lastError==='ANDROID_FOREGROUND_REQUIRED'?l('Firefox не загрузил фоновую вкладку. Очередь сохранена — откройте следующую карточку.','Firefox could not load an inactive tab. Queue retained; open the next item.'):progress.lastError}</p>}
       <div class="actions">
         {session.paused||progress.failed>0&&!progress.pending?<button class="btn" disabled={busy} onClick={()=>void command('fas/ali-resume')}>{l('Продолжить / повторить','Resume / retry')}</button>:progress.pending>0?<button class="btn" disabled={busy} onClick={()=>void command('fas/ali-pause')}>{l('Пауза','Pause')}</button>:null}
         <button class="link" onClick={()=>void browser.runtime.openOptionsPage()}>{l('Настройки сбора','Collection settings')}</button>
