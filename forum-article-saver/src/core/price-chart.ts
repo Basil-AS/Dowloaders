@@ -1,7 +1,7 @@
-import type { PricePoint } from './price-watch';
+import { priceVariantKey,type PricePoint } from './price-watch';
 import { totalPricing,comparablePricing } from './price-total';
 export function priceSeriesKey(p:PricePoint){
-  return JSON.stringify([p.currency,p.source,p.variantId??null,p.selectedOption??null]);
+  return JSON.stringify([p.currency,p.source,priceVariantKey(p)]);
 }
 export function chartObservations(points:readonly PricePoint[],key:string,days:number){
   const valid=points.filter(p=>Number.isFinite(p.at)&&priceSeriesKey(p)===key&&totalPricing(p).displayAmount!=null)

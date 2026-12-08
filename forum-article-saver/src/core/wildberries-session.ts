@@ -1,3 +1,4 @@
+import { isPriceHelperTab } from './price-helper-tabs';
 import { androidRuntime } from './platform-runtime';
 import { collectionMode,type QueueMode } from './mobile-queue';
 import { browser } from 'wxt/browser';
@@ -60,7 +61,7 @@ export function installWbRecording(refreshBadge:(tabId?:number)=>Promise<void>){
   });
   const capturing=new Map<number,Promise<void>>();
   const capture=async(tabId:number|undefined)=>{
-    if(tabId==null||isWbHelperTab(tabId))return;
+    if(tabId==null||isPriceHelperTab(tabId)||isWbHelperTab(tabId))return;
     if(capturing.has(tabId))return capturing.get(tabId);
     const job=(async()=>{
       const s=await getWbSession();if(!s?.active)return;

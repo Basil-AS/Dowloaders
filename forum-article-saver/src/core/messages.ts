@@ -7,6 +7,7 @@ import type { DocKind, ExtractOptions, Format, Progress, Theme } from './types';
 export type Action = 'download' | 'copy';
 
 export type Msg =
+  | {type:'fas/price-read';url:string}
   | { type:'fas/wb-read'; includeListing:boolean; watchId?:string; expand?:boolean; expected?:string }
   | { type:'fas/wb-copy'; format:OzonFormat }
   | { type: 'fas/ping' }

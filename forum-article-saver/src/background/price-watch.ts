@@ -1,15 +1,14 @@
 import { totalPricing,pricingText } from '../core/price-total';
 import { androidRuntime } from '../core/platform-runtime';
-import { readWbTab } from '../core/pipeline';
+import { renderWatchProduct } from './price-browser';
+import { restricted,watchProductMatches,hasWatchPrice,WATCH_ERRORS,type WatchErrorCode } from '../core/price-watch-reader';
+import { logDiagnostic } from '../core/diagnostics';
 import { renderWbDocument } from '../core/wildberries-rendered';
 import { customsInput, customsSnapshot } from '../core/customs';
 import { getCbrRate } from './customs-rate';
 import { browser } from 'wxt/browser';
-import { DOMParser as WorkerParser } from 'linkedom/worker';
-import { parseOzonProduct } from '../core/ozon';
-import { parseAliProduct } from '../core/aliexpress';
 import { listWatches } from '../core/watch-storage';
-import { fell, INTERVAL, pricePoint, WATCH_PREFIX, WATCH_INTERVAL_KEY, defaultWatchMinutes, isWatchMinutes, watchMinutes, nextWatchCheck, watchTarget, type Watch, type Product, type ObservationSource } from '../core/price-watch';
+import { fell, INTERVAL, pricePoint, WATCH_PREFIX, WATCH_INTERVAL_KEY, defaultWatchMinutes, isWatchMinutes, watchMinutes, nextWatchCheck, watchTarget, priceVariantKey, type Watch, type Product, type ObservationSource } from '../core/price-watch';
 
 const alarm = 'price-watch';
 const key = (id: string) => WATCH_PREFIX + id;
@@ -17,31 +16,6 @@ async function readDefaultMinutes(){return defaultWatchMinutes((await browser.st
 async function getWatch(id: string): Promise<Watch | undefined> {
   return (await browser.storage.local.get(key(id)))[key(id)] as Watch | undefined;
 }
-async function readProduct(url: string) {
-  const res = await fetch(url, { credentials: 'omit', redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(15000) });
-  if (!res.ok) throw Error('HTTP ' + res.status);
-  if (!res.headers.get('content-type')?.includes('text/html') || !res.body) throw Error('HTML');
-  const reader = res.body.getReader(), decoder = new TextDecoder();
-  let html = '', size = 0;
-  try {
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      size += value.byteLength;
-      if (size > 8_000_000) { await reader.cancel(); throw Error('HTML > 8 MB'); }
-      html += decoder.decode(value, {stream:true});
-    }
-  } finally { reader.releaseLock(); }
-  html += decoder.decode();
-  if (/"action"\s*:\s*"captcha"/i.test(html) && html.length < 64000) throw Error('VERIFICATION');
-  const doc = new WorkerParser().parseFromString(html, 'text/html') as unknown as Document;
-  const u = new URL(url);
-  const p = parseAliProduct(doc,u) ?? parseOzonProduct(doc,u);
-  if (!p || watchTarget(p.url)?.id !== watchTarget(url)?.id ||
-      p.price == null && ('cardPrice' in p ? p.cardPrice : p.couponPrice) == null) throw Error('NO_PRICE');
-  return p;
-}
-
 async function observedPoint(p: Product, at = Date.now(), source: ObservationSource = 'page') {
   const input=customsInput(p);
   const rate=input.automatic && input.priceRub != null ? await getCbrRate() : null;
@@ -55,39 +29,39 @@ export function installPriceWatch() {
     pending = next.then(() => {}, () => {});
     return next;
   }
-  async function check(id: string) {
+  async function check(id: string,force=false) {
     const w = await getWatch(id);
-    if (!w || w.next > Date.now()) return;
+    if(!w||!force&&w.next>Date.now())return;
     const minutes=watchMinutes(w,await readDefaultMinutes());
-    if(minutes===0)return;
+    if(minutes===0&&!force)return;
     const origin = new URL(w.url).origin;
     const blockedKey = 'priceBlock:' + w.market;
     const blocked = Number((await browser.storage.local.get(blockedKey))[blockedKey]) || 0;
-    if (blocked > Date.now()) return;
+    if(blocked>Date.now()){if(force)throw Error('MARKETPLACE_COOLDOWN');return;}
     const at = Date.now();
     const mobile=await androidRuntime();
-    const source:ObservationSource=w.market==='Wildberries'?(mobile?'page':'browser'):'public';
+    const source:ObservationSource=mobile?'page':'browser';
+    let failureBlocked=false;
+    const allowed=async()=>!!await getWatch(id)&&!(Number((await browser.storage.local.get(blockedKey))[blockedKey])>Date.now());
     let previous:Watch['points'][number]|undefined;
     let drop = false;
     try {
       if (!await browser.permissions.contains({ origins: [origin+'/*'] })) throw Error('PERMISSION');
       let p:Product;
-      if(w.market==='Wildberries'){
-        // On Android the engine may suspend inactive tabs. Never manufacture
-        // a price check from an unloaded helper; use the open matching card.
-        let r:Awaited<ReturnType<typeof renderWbDocument>>;
-        if(mobile){
-          const tabs=await browser.tabs.query({active:true});
-          const tab=tabs.find(t=>t.id!=null&&!t.discarded&&t.status==='complete'&&watchTarget(t.url??'')?.id===w.id);
-          if(tab?.id==null)throw Error('OPEN_CARD_REQUIRED');
-          r=await readWbTab(tab.id,false,undefined,false,w.url);
-        }else r=await renderWbDocument(w.url,async()=>true,false);
+      if(w.market==='Wildberries'&&!mobile){
+        const r=await renderWbDocument(w.url,allowed,false);
         const product=r.capture?.products[0];
-        if(!product||product.source!=='product'||watchTarget(product.url)?.id!==w.id||(product.price==null&&product.walletPrice==null))throw Error(r.error??'NO_PRICE');
+        failureBlocked=!!r.blocked;
+        if(!product||!watchProductMatches(w.url,product)||!hasWatchPrice(product))throw Error(r.error??'NO_PRICE');
         p=product;
-      }else p=await readProduct(w.url);
+      }else{
+        const r=await renderWatchProduct(w.url,allowed,mobile);
+        failureBlocked=!!r.blocked;
+        if(!r.product)throw Error(r.error);
+        p=r.product;
+      }
       const point = await observedPoint(p,at,source);
-      previous=w.points.slice().reverse().find(x=>x.source===source&&x.variantId===point.variantId&&x.selectedOption===point.selectedOption);
+      previous=w.points.slice().reverse().find(x=>x.source===source&&priceVariantKey(x)===priceVariantKey(point));
       drop = fell(previous,point);
       w.points.push(point);
       w.points = w.points.slice(-180);
@@ -95,9 +69,12 @@ export function installPriceWatch() {
       w.error = '';
     } catch (e) {
       w.error = e instanceof Error ? e.message : 'FETCH';
-      if (w.error === 'VERIFICATION' || /^HTTP (401|403|429)$/.test(w.error)) await browser.storage.local.set({[blockedKey]:at+INTERVAL});
+      if(failureBlocked||restricted(w.error))await browser.storage.local.set({[blockedKey]:at+INTERVAL});
     }
-    if(w.error!=='OPEN_CARD_REQUIRED')w.checked=at;
+    w.checked=at;
+    const site=watchTarget(w.url)?.market as 'Ozon'|'AliExpress'|'Wildberries'|undefined;
+    const code=w.error?(WATCH_ERRORS.includes(w.error as WatchErrorCode)?w.error as WatchErrorCode:'FAILED'):'OK';
+    if(site)void logDiagnostic({site,stage:'price-check',code,item:w.id.split(':')[1],durationMs:Date.now()-at,platform:mobile?'android':'desktop'});
     w.next = nextWatchCheck(at,minutes);
     await browser.storage.local.set({[key(id)]:w});
     if (drop && w.notify && await browser.permissions.contains({permissions:['notifications']})) {
@@ -143,7 +120,10 @@ export function installPriceWatch() {
       return true;
     }
     serial(async () => {
-      if(msg.action==='default-interval'){
+      if(msg.action==='check-now'){
+        if(typeof msg.id!=='string')throw Error('NO_WATCH');
+        await check(msg.id,true);
+      }else if(msg.action==='default-interval'){
         const minutes=msg.minutes;
         if(!isWatchMinutes(minutes))throw Error('INVALID_INTERVAL');
         const previous=await readDefaultMinutes();
@@ -178,6 +158,7 @@ export function installPriceWatch() {
           if (!existing || !hasPrice) throw Error('NO_PRICE');
           existing.points = [...existing.points,point].slice(-180);
           existing.title = p.title;
+          existing.error='';
           await browser.storage.local.set({[key(t.id)]:existing});
           return;
         }

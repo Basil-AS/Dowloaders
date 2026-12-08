@@ -1,3 +1,4 @@
+import { readWatchDocument } from '../core/price-watch-reader';
 import { deliverExport } from '../core/export-delivery';
 import { ExportReadError } from '../core/export-failure';
 import { isFirefoxAndroid } from '../core/platform';
@@ -117,6 +118,11 @@ export default defineContentScript({
       if(msg.type==='fas/run-status'){sendResponse({busy});return;}
       if(msg.type==='fas/page-context'){
         sendResponse({origin:location.origin,marketplace:isOzonUrl(location.href)?'ozon':aliKind(location.href)?'ali':wbKind(location.href)?'wb':null,ozonListing:ozonListingType(location.href)});
+        return;
+      }
+      if(msg.type==='fas/price-read'){
+        const nav=performance.getEntriesByType('navigation')[0] as (PerformanceNavigationTiming&{responseStatus?:number})|undefined;
+        sendResponse(readWatchDocument(document,msg.url,location.href,nav?.responseStatus));
         return;
       }
       if(msg.type==='fas/wb-read'){
