@@ -65,6 +65,34 @@ describe('Persistent 4PDA page cache',()=>{
   const r=await run(api,[[1],[2]],{...settings,forumCache:false});
   expect(r.v?.items).toHaveLength(2);expect(spy).not.toHaveBeenCalled();expect(data.size).toBe(0);
  });
+ it('progress and output survive eviction of the 128-entry resume LRU when cache is disabled',async()=>{
+   const {api}=store(), rows=Array.from({length:140},(_,i)=>[i+1]);
+   const s=server(rows), updates:number[]=[];
+   const result=fourpda.extract({url,doc:title(rows.length),fetch:s.fetcher,cache:new TtlCache(30*60_000,Date.now,128),pageCache:api},
+     {...settings,forumCache:false},p=>{if(p.stage==='download')updates.push(p.done);});
+   await vi.advanceTimersByTimeAsync(300000);
+   const v=await result;
+   expect(v.items.map(i=>Number(i.id))).toEqual(rows.flat());
+   expect(updates.at(-1)).toBe(140);
+   expect(updates.every((n,i)=>i===0||n>=updates[i-1]!)).toBe(true);
+ });
+ it('does not silently lose pages after persistent writes fail',async()=>{
+   const {api}=store(), rows=Array.from({length:8},(_,i)=>[i+1]);
+   vi.spyOn(api,'write').mockResolvedValue(false);
+   const result=await run(api,rows,settings,undefined,new TtlCache(30*60_000,Date.now,2));
+   expect(result.v?.items.map(i=>Number(i.id))).toEqual(rows.flat());
+   expect(result.v?.warnings.join(' ')).toContain('could not be cached');
+   expect(api.write).toHaveBeenCalledTimes(1);
+ });
+ it('keeps failed-page counts distinct from validated pages',async()=>{
+   const {api}=store(), s=server([[1],[],[3]]), updates:import('../core/types').Progress[]=[];
+   const result=fourpda.extract({url,doc:title(3),fetch:s.fetcher,cache:new TtlCache(),pageCache:api},settings,p=>updates.push(p));
+   await vi.advanceTimersByTimeAsync(300000);
+   const v=await result;
+   expect(v.items.map(i=>i.id)).toEqual(['1','3']);
+   expect(updates).toContainEqual(expect.objectContaining({page:2,pageError:'NO_POSTS',failed:1}));
+   expect(updates.at(-1)).toMatchObject({done:2,total:3,failed:1,stage:'parse'});
+ });
  it('keeps only post blocks, strips executable elements, preserves stable dates',()=>{
   const d=new DOMParser().parseFromString('<html><body><div>navigation</div><table class="ipbtable" data-post="10"><tr><td class="row2" id="ph-10-d2">Сегодня, 08:15</td><td><div class="postcolor" onclick="evil()">Text<script>evil()</script><a href="/forum/">Link</a></div></td></tr></table></body></html>','text/html');
   const s=snapshotPosts(d,new Date(2026,11,2,12));

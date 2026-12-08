@@ -22,6 +22,12 @@ describe('fetchRetry: лимиты', () => {
     const f = vi.fn().mockResolvedValueOnce(res(502)).mockResolvedValueOnce(res(200));
     expect((await fetchRetry(f as never, 'u', {}, { tries: 3, baseDelay: 1 })).status).toBe(200);
   });
+  it('does not retry after an export is cancelled', async()=>{
+    const controller=new AbortController();
+    const f=vi.fn(async()=>{controller.abort();throw controller.signal.reason;});
+    await expect(fetchRetry(f as never,'u',{signal:controller.signal})).rejects.toMatchObject({name:'AbortError'});
+    expect(f).toHaveBeenCalledTimes(1);
+  });
   it('Retry-After: секунды и дата', () => {
     expect(parseRetryAfter('5')).toBe(5000);
     expect(parseRetryAfter('Wed, 21 Oct 2026 07:28:10 GMT', Date.parse('Wed, 21 Oct 2026 07:28:00 GMT'))).toBe(10_000);
