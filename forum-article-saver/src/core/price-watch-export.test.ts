@@ -1,5 +1,6 @@
 import { expect,it } from 'vitest';
 import { exportPriceHistoryCsv,exportPriceHistoryJson } from './price-watch-export';
+import { totalPricing } from './price-total';
 import type { Watch } from './price-watch';
 import { RU_CUSTOMS_RULES } from './customs';
 const watch:Watch={id:'ozon:123',market:'Ozon',url:'https://www.ozon.ru/product/item-123/',title:' =HYPERLINK("bad","bad")',checked:0,next:0,error:'',notify:false,
@@ -10,7 +11,7 @@ const watch:Watch={id:'ozon:123',market:'Ozon',url:'https://www.ozon.ru/product/
   }}]};
 it('keeps observations and original nested metadata intact in JSON',()=>{
   const exported=JSON.parse(exportPriceHistoryJson([watch],60,0));
-  expect(exported).toEqual({schemaVersion:1,exportedAt:'1970-01-01T00:00:00.000Z',defaultIntervalMinutes:60,items:[watch]});
+  expect(exported).toEqual({schemaVersion:1,exportedAt:'1970-01-01T00:00:00.000Z',defaultIntervalMinutes:60,items:[{...watch,points:watch.points.map(p=>({pricing:totalPricing(p),...p}))}]});
 });
 it('exports one UTF-8 CSV row per observation, blanks absent values, escapes spreadsheet formulas and quotes',()=>{
   const csv=exportPriceHistoryCsv([watch,{...watch,id:'ozon:456',points:[{...watch.points[0]!,price:0,customs:undefined,dutyRub:0,dutyApproximate:false}]}]);

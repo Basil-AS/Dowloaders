@@ -96,10 +96,8 @@ export function AliPanel({tabId,lang,format,onFormat}:Props){
     {p&&<div class="ozon-summary">
       <h3 class="ozon-title">{p.title}</h3>
       <WatchButton product={p} ru={lang==="ru"}/>
-      <p class="num"><strong>{rub(p.price)}</strong>{p.couponPrice!==null?' · '+l('с купоном','with coupon')+' '+rub(p.couponPrice):''}</p>
-      <p class="muted small">★ {num(p.rating)} · {l('купили','sold')} {num(p.ordersCount)} · {num(p.reviewCount)} {l('отзывов','reviews')}</p>
-      {p.customsPayment!==null&&<p class="muted small">{l('Пошлина','Customs')}: {p.customsApproximate?'≈ ':''}{rub(p.customsPayment)}{p.couponPrice!==null?' · '+l('с купоном + пошлина','coupon + duty')+' '+rub(p.couponPrice+p.customsPayment):''}</p>}
       <CustomsPreview product={p} ru={ru}/>
+      <p class="muted small">★ {num(p.rating)} · {l('купили','sold')} {num(p.ordersCount)} · {num(p.reviewCount)} {l('отзывов','reviews')}</p>
       <p class="muted small">{p.deliveries.map(d=>[d.etaText,d.method,d.priceText].filter(Boolean).join(' · ')).join('; ')}</p>
       <details class="ozon-meta"><summary>{l('Подробнее о товаре','Product details')}</summary>
         <p class="muted small">{l('SKU','SKU')}: {p.skuId??'—'} · {l('Старая цена','Original price')}: {rub(p.originalPrice)} · {l('Скидка','Discount')}: {p.discountPercent??'—'}%</p>

@@ -1,3 +1,5 @@
+import { productPricing,type CustomsRate } from './customs';
+import { pricingText } from './price-total';
 /** AliExpress.ru public marketplace snapshots. No account data or raw site state. */
 export const ALI_ORIGINS = ['https://aliexpress.ru/*', 'https://www.aliexpress.ru/*'];
 export type AliFormat = 'md' | 'json';
@@ -476,10 +478,10 @@ export function inspectAliDocument(doc:Document,url:URL):AliFetchResult{
   }
   return {capture:capture!,diagnostic};
 }
-export function formatAli(products:AliProduct[],sellers:AliSeller[],format:AliFormat,collection?:AliCollectionSummary):string{
+export function formatAli(products:AliProduct[],sellers:AliSeller[],format:AliFormat,collection?:AliCollectionSummary,rate:CustomsRate|null=null):string{
   if(format==='json')return JSON.stringify({schemaVersion:1,marketplace:'aliexpress.ru',exportedAt:new Date().toISOString(),...(collection?{collection}:{}),sellers,
     sellerMissingFields:sellers.map(s=>({storeId:s.storeId,missingFields:[!s.joinedAt?'joinedAt':null,s.sellerRatingPercent===null?'sellerRatingPercent':null,s.productRating===null?'productRating':null,s.deliveredOrders===null?'deliveredOrders':null,s.reviewsCount===null?'reviewsCount':null,s.subscribers===null?'subscribers':null,s.averageShippingDays===null?'averageShippingDays':null].filter(Boolean)})),
-    products:products.map(p=>({...p,priceWithCustoms:p.price!==null&&p.customsPayment!==null?p.price+p.customsPayment:null,
+    products:products.map(p=>({pricing:productPricing(p,rate),...p,priceWithCustoms:p.price!==null&&p.customsPayment!==null?p.price+p.customsPayment:null,
       couponPriceWithCustoms:p.couponPrice!==null&&p.customsPayment!==null?p.couponPrice+p.customsPayment:null,
       missingFields:[p.price===null?'price':null,p.rating===null?'rating':null,p.ordersCount===null?'ordersCount':null,
         p.reviewCount===null?'reviewCount':null,!p.description?'description':null,!p.characteristics.length?'characteristics':null,
@@ -501,13 +503,12 @@ export function formatAli(products:AliProduct[],sellers:AliSeller[],format:AliFo
   out.push('## Товары ('+products.length+')','');
   for(const p of products)out.push('### '+esc(p.title),'- ID: '+p.id,'- SKU: '+esc(p.skuId),'- URL: '+p.url,
     '- Источник: '+(p.source==='product'?'карточка':'выдача (неполные данные)')+'; '+p.capturedAt,
-    '- Цена: '+rub(p.price),'- С купоном: '+rub(p.couponPrice),'- Купон: '+rub(p.couponAmount)+'; '+esc(p.couponTerms),
+    '- **'+pricingText(productPricing(p,rate)).label+': '+pricingText(productPricing(p,rate)).amount+'** · '+pricingText(productPricing(p,rate)).payment+' · '+pricingText(productPricing(p,rate)).duty,
+    '- Обычная цена: '+rub(p.price),'- С купоном: '+rub(p.couponPrice),'- Купон: '+rub(p.couponAmount)+'; '+esc(p.couponTerms),
     '- Старая цена: '+rub(p.originalPrice),'- Скидка: '+(p.discountPercent===null?'—':p.discountPercent+'%'),
     '- Акция: '+esc(p.promotionText)+'; остаток времени: '+esc(p.promoRemainingText)+'; остаток ('+esc(p.stockSource)+'): '+esc(p.stockCount),
     ...(p.coupons??[]).map(c=>'- Купон '+rub(c.amount)+', минимум заказа: '+rub(c.minimumOrder)+'; '+esc(c.terms)+'; '+esc(c.expiresText)),
     '- Таможенная пошлина (оценка AliExpress): '+rub(p.customsPayment),
-    ...(p.customsPayment!==null&&p.price!==null?['- Цена + пошлина (без доставки): '+rub(p.price+p.customsPayment)]:[]),
-    ...(p.customsPayment!==null&&p.couponPrice!==null?['- С купоном + пошлина (без доставки): '+rub(p.couponPrice+p.customsPayment)]:[]),
     '- Рейтинг: '+esc(p.rating),'- Купили: '+count(p.ordersCount,p.ordersApproximate),'- Отзывы: '+count(p.reviewCount,p.reviewCountApproximate),
     ...(p.ratingsDistribution??[]).map(x=>'- '+x.stars+' ★: '+count(x.count)),
     '- Магазин (ID): '+esc(p.storeId),'- Бренд: '+esc(p.brand),'- Категории: '+esc(p.breadcrumbs.join(' → ')),

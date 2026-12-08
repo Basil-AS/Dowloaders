@@ -91,7 +91,6 @@ export function OzonPanel({ tabId, lang, format, onFormat }: Props) {
   }, [tabId]);
 
   const money = (v: number | null) => v === null ? '—' : v.toLocaleString(lang === 'ru' ? 'ru-RU' : 'en-US') + (product?.currency === 'RUB' ? ' ₽' : product?.currency ? ' ' + product.currency : '');
-  const rub = (v: number) => v.toLocaleString(lang === 'ru' ? 'ru-RU' : 'en-US') + ' ₽';
   const exportSession = (s: OzonSession) => {
     if (!s.products.length && !(s.sellers?.length)) { setStatus(l('Нет собранных данных', 'No recorded data')); return; }
     const stamp = s.startedAt.replace(/[:.]/g, '-').slice(0, 19);
@@ -176,9 +175,8 @@ export function OzonPanel({ tabId, lang, format, onFormat }: Props) {
       <div class="ozon-summary">
         <h3 class="ozon-title">{product.title}</h3>
       <WatchButton product={product} ru={lang==="ru"}/>
-        <p class="muted small num">#{product.sku} · {money(product.cardPrice ?? product.price)}</p>
-        {product.customsPayment && <p class="muted small">{l('Таможенный платёж Ozon', 'Ozon customs surcharge')}: {product.customsPayment.approximate?'≈ ':''}{rub(product.customsPayment.amountRub)}</p>}
         <CustomsPreview product={product} ru={ru}/>
+        <p class="muted small num">#{product.sku}</p>
         {!!product.categoryPath?.length && <p class="muted small">{product.categoryPath.join(' › ')}</p>}
       </div>
       <details class="ozon-meta">
@@ -190,7 +188,6 @@ export function OzonPanel({ tabId, lang, format, onFormat }: Props) {
         <p class="muted small">{l('Средний рейтинг товаров продавца', 'Seller product average')}: {product.seller?.productAverageRating ?? '—'} · {l('Купили товар', 'Product purchases')}: {product.purchasesCount ?? '—'}</p>
         <p class="muted small">{l('Доставка', 'Delivery')}: {product.deliveries?.length ? product.deliveries.map(d => [d.method,d.etaText,d.costText].filter(Boolean).join(' · ')).join('; ') : '—'}</p>
         <p class="muted small">{l('Международная доставка', 'International shipping')}: {product.globalDelivery === true ? l('да', 'yes') : l('не установлено', 'unknown')}</p>
-        {product.customsPayment && <p class="muted small">{l('Оценка Ozon, не окончательная сумма', 'Ozon estimate, not the final payment')}{product.currency === 'RUB' && product.price != null ? ' · ' + l('Цена + доплата', 'Price plus surcharge') + ': ' + rub(product.price + product.customsPayment.amountRub) : ''}</p>}
         <p class="muted small">{l('Характеристик', 'Specifications')}: {product.characteristics.length} · {l('Нет данных', 'Missing')}: {missingFields(product).length}</p>
       </details>
       <div class="actions">

@@ -1,3 +1,4 @@
+import { bestPayment } from '../../core/price-total';
 import { useEffect, useState } from 'preact/hooks';
 import { browser } from 'wxt/browser';
 import { estimateRuCustomsPayment, moscowDate, validRate, RU_CUSTOMS_RULES, type CustomsRate } from '../../core/customs';
@@ -37,7 +38,8 @@ export function CustomsCalculator({ru,initialId=''}:{ru:boolean;initialId?:strin
     const item=available.find(w=>w.id===id);
     setSelected(item?.id??'');
     const p=item?.points.at(-1);
-    setPrice(p?.currency==='RUB'&&p.price!=null?String(p.price):'');
+    const amount=p?bestPayment(p).amount:null;
+    setPrice(p?.currency==='RUB'&&amount!=null?String(amount):'');
     setWeight(p?.customs?.weight?.kind==='gross'?String(p.customs.weight.kg):'');
   }
   useEffect(()=>{

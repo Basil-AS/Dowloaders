@@ -72,10 +72,8 @@ export function WbPanel({tabId,lang,format,onFormat}:Props){
   return <section aria-label="Wildberries" class="ozon-panel">
     {page===undefined&&<p class="muted small">{l('Чтение страницы…','Reading page…')}</p>}
     {page===null&&<p class="muted small">{l('Карточка ещё не загрузилась.','The page has not loaded yet.')}</p>}
-    {p&&<><h3>{p.title}</h3><p><strong>{fmt(p.price)}</strong>{p.walletPrice!=null?' · '+l('WB Кошелёк ','WB Wallet ')+fmt(p.walletPrice):''}</p>
+    {p&&<><h3>{p.title}</h3><CustomsPreview product={p} ru={ru}/>
       <p class="muted small">{[p.originalPrice!=null?l('До скидки ','Original ')+fmt(p.originalPrice):'',p.discountPercent!=null?'−'+p.discountPercent+'%':'',p.rating!=null?'★ '+p.rating:'',p.ratingsCount!=null?p.ratingsCount+' '+l('оценок','ratings'):'',p.delivery??'',p.warehouse??''].filter(Boolean).join(' · ')}</p>
-      {p.customsPayment!=null&&<p>{l('Пошлина площадки: ','Marketplace duty: ')}{fmt(p.customsPayment)}{p.price!=null?' · '+l('Итого ≈ ','Total ≈ ')+fmt(p.price+p.customsPayment):''}</p>}
-      <CustomsPreview product={p} ru={ru}/>
       <WatchButton product={p} ru={ru}/>
       <details class="ozon-meta"><summary>{l('Характеристики и описание','Details and description')} ({p.characteristics.length})</summary>
         {p.detailsLevel!=='expanded'&&<button class="link" disabled={busy} onClick={()=>{setBusy(true);void read(true).then(setPage,e=>setStatus(String(e))).finally(()=>setBusy(false));}}>{l('Раскрыть полные характеристики','Open full details')}</button>}

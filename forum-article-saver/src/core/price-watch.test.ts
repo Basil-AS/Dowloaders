@@ -21,8 +21,8 @@ describe('price monitoring',()=>{
     expect(pricePoint({...p,customsPayment:{amountRub:3100,approximate:true,displayedText:'≈ 3100 ₽',detailsUrl:null,source:'ozon-product-page'}})).toMatchObject({dutyRub:3100,dutyApproximate:true});
     const point=pricePoint(p,10,'public');
     expect(point).toMatchObject({price:1000,card:900,terms:['Купон 50 ₽']});
-    expect(fell(point,{...point,card:800})).toBe(false);
-    expect(fell(point,{...point,price:999})).toBe(true);
+    expect(fell(point,{...point,card:800})).toBe(true);
+    expect(fell(point,{...point,price:999})).toBe(false);
     expect(fell(point,{...point,price:999,currency:'USD'})).toBe(false);
     expect(fell(point,{...point,price:999,source:'page'})).toBe(false);
   });
@@ -54,7 +54,8 @@ it('tracks WB article, separates wallet and duty, never compares different WB va
   const p:WbProduct={market:'Wildberries',id:'2066921922',url,title:'Fixture',source:'product',brand:null,price:49969,listingPrice:null,walletPrice:48969,originalPrice:85741,currency:'RUB',discountPercent:null,customsPayment:5486,customsApproximate:true,variantId:'1234',selectedOption:'512 ГБ',characteristics:[{name:'Вес с упаковкой, г',values:['750']}],promotions:[],sellerId:null,sellerName:null,sellerRating:null,rating:null,ratingsCount:null,questionsCount:null,delivery:null,warehouse:null,returnPolicy:null,description:null,detailsLevel:'summary',categories:[],brandUrl:null,imageUrls:[],originalBadge:null,variants:[],observedAt:new Date(1).toISOString()};
   const point=pricePoint(p,1,'browser');
   expect(point).toMatchObject({price:49969,wallet:48969,dutyRub:5486,customs:{scope:'international',weight:{kg:.75,kind:'gross'}},source:'browser',variantId:'1234'});
-  expect(fell(point,{...point,price:49000})).toBe(true);
+  expect(fell(point,{...point,wallet:48000})).toBe(true);
+  expect(fell(point,{...point,price:49000})).toBe(false);
   expect(fell(point,{...point,price:49000,variantId:'5678'})).toBe(false);
   expect(fell(point,{...point,price:49000,source:'page'})).toBe(false);
 });

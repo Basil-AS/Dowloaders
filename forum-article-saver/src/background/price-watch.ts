@@ -1,3 +1,4 @@
+import { totalPricing,pricingText } from '../core/price-total';
 import { androidRuntime } from '../core/platform-runtime';
 import { readWbTab } from '../core/pipeline';
 import { renderWbDocument } from '../core/wildberries-rendered';
@@ -102,7 +103,7 @@ export function installPriceWatch() {
     if (drop && w.notify && await browser.permissions.contains({permissions:['notifications']})) {
       const last = w.points.at(-1)!;
       await browser.notifications.create(key(id),{ type:'basic', iconUrl:browser.runtime.getURL('/icons/96.png'),
-        title:w.title, message:previous!.price+' → '+last.price+' '+last.currency });
+        title:w.title, message:pricingText(totalPricing(last)).label+': '+pricingText(totalPricing(previous!)).amount+' → '+pricingText(totalPricing(last)).amount });
     }
   }
   let running = false;
