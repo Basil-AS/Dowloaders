@@ -67,7 +67,7 @@ export interface BgFetchResult {
   body: string;
 }
 
-export interface PageContext {origin:string;marketplace:'ozon'|'ali'|'wb'|null}
+export interface PageContext {origin:string;marketplace:'ozon'|'ali'|'wb'|null;ozonListing?:import('./ozon-listing').OzonListingType|null}
 
 export interface DetectResult {
   id: string;

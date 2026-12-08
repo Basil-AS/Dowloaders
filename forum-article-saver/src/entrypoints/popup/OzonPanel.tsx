@@ -9,7 +9,7 @@ import { OZON_ORIGINS, formatOzonProducts, missingFields, type OzonFormat, type 
 import { getOzonSession, type OzonSession } from '../../core/ozon-session';
 import { OzonBackgroundUnavailable, sendOzonControl } from '../../core/ozon-background';
 import { ozonListingType, type OzonListingType } from '../../core/ozon-listing';
-import { readOzonSellerTab, readOzonTab, revealOzonDetails } from '../../core/pipeline';
+import { readPageContext,readOzonSellerTab, readOzonTab, revealOzonDetails } from '../../core/pipeline';
 import { deliverExport,deliveryLabel } from '../../core/export-delivery';
 import { copyTextToClipboard } from '../../core/clipboard';
 import { isFirefoxAndroid } from '../../core/platform';
@@ -75,9 +75,10 @@ export function OzonPanel({ tabId, lang, format, onFormat }: Props) {
     setSellerProfile(null);
     if (typeof tabId !== 'number') return;
     let alive = true;
-    void browser.tabs.get(tabId).then(t => {
-      if (!alive) return;
-      const type = ozonListingType(t.url);
+    void browser.tabs.get(tabId).then(async t => {
+      if(!alive)return;
+      const type=t.url?ozonListingType(t.url):(await readPageContext(tabId)).ozonListing??null;
+      if(!alive)return;
       setListingPage(type);
       if (type) {
         setProduct(null);
@@ -85,7 +86,7 @@ export function OzonPanel({ tabId, lang, format, onFormat }: Props) {
         return;
       }
       void readOzonTab(tabId).then(p => { if (alive) setProduct(p); }, () => { if (alive) setProduct(null); });
-    }, () => { if (alive) setProduct(null); });
+    }).catch(()=>{if(alive)setProduct(null);});
     return () => { alive = false; };
   }, [tabId]);
 

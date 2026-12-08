@@ -39,15 +39,16 @@ const SITES: [string, Key][] = [
 const KIND: Record<DocKind, Key> = { article: 'p_kind_article', post: 'p_kind_post', topic: 'p_kind_topic', repo: 'p_kind_repo', list: 'p_kind_list', conversation: 'p_kind_conversation' };
 const LIST_MODES = new Set(['issues', 'pulls', 'discussions']);
 
-async function currentTabId(): Promise<number | undefined> {
+async function currentTabId(mobile=false): Promise<number | undefined> {
   const q = new URLSearchParams(location.search).get('tabId'); // для автотестов
   if (q !== null) {
     const id = Number(q);
     return Number.isSafeInteger(id) && id >= 0 ? id : undefined;
   }
   return resolveActiveWebTabId(
-    filter => browser.tabs.query(filter),
-    async () => (await browser.runtime.sendMessage({ type: 'fas/recent-web-tab' } satisfies Msg)) as TabCandidate | undefined,
+    filter=>browser.tabs.query(filter),
+    async()=>await browser.runtime.sendMessage({type:'fas/recent-web-tab'} satisfies Msg) as TabCandidate|undefined,
+    mobile?async id=>{try{const info=await readPageContext(id);return /^https?:\/\//i.test(info.origin);}catch{return false;}}:undefined,
   );
 }
 
@@ -80,7 +81,7 @@ export function App() {
   // Вкладку ищем сразу, параллельно с загрузкой настроек; определение страницы ждёт только флаг generic.
   useEffect(() => {
     void Promise.all([
-      currentTabId().catch(() => undefined),
+      (revision>0&&typeof tabId==='number'?Promise.resolve(tabId):currentTabId(mobile)).catch(()=>undefined),
       mobile ? browser.tabs.query({}).catch(() => []) : Promise.resolve([]),
     ]).then(([id, tabs]) => {
       const known = tabs.flatMap(tab => {
@@ -281,7 +282,7 @@ export function App() {
   const setGh = (p: Partial<typeof s.github>) => patch({ github: { ...s.github, ...p } });
 
   return (
-    <main class="popup" data-site-state={site===undefined?'loading':ozonPage?'ozon':aliPage?'aliexpress':wbPage?'wildberries':site?'ready':'unsupported'}>
+    <main class="popup" data-site-state={ozonPage?'ozon':aliPage?'aliexpress':wbPage?'wildberries':site===undefined?'loading':site?'ready':'unsupported'}>
       <header class="head">
         <div class="head-top">
           <div class="where">
@@ -316,6 +317,7 @@ export function App() {
       </nav>}
       {mobile&&<div class="mobile-source"><span class="muted small">{tabsList.find(t=>t.id===tabId)?.title??targetOrigin??(lang==='ru'?'Исходная страница':'Source page')}</span>
         <button class="link small" onClick={()=>{if(!running){setStatus({kind:'idle',text:''});setSite(undefined);}setRevision(v=>v+1);}}>{lang==='ru'?'Обновить':'Refresh'}</button></div>}
+      {mobile&&tabsList.length<2&&<button class="link small" onClick={()=>void browser.permissions.request({permissions:['tabs']}).then(granted=>{if(granted)setRevision(v=>v+1);},()=>setStatus({kind:'err',text:lang==='ru'?'Не удалось получить список вкладок':'Could not access tab list'}))}>{lang==='ru'?'Выбрать другую вкладку':'Choose another tab'}</button>}
       {mobile && tabsList.length > 1 && <div class="mobile-tab-picker">
         <label for="mobile-tab">{lang==='ru'?'Страница':'Page'}</label>
         <select id="mobile-tab" class="field" value={typeof tabId==='number'?String(tabId):''}
@@ -330,27 +332,21 @@ export function App() {
           {tabsList.map(t=><option value={t.id} title={t.url}>{t.title}</option>)}
         </select>
       </div>}
-      {mobile && site===null && status.kind==='err' && targetOrigin && (
+      {mobile && status.kind==='err' && targetOrigin && (
         <button type="button" class="btn" onClick={()=>{
           void browser.permissions.request({origins:[targetOrigin+'/*']}).then(granted=>{
             if(!granted)return;
-            setStatus({kind:'idle',text:''});
-            setSite(undefined);
-            if(typeof tabId==='number'){
-              void detect(tabId,s.generic).then(d=>{
-                setSite(d);setMode(d?.defaultMode);
-              },e=>{setSite(null);setStatus({kind:'err',text:String((e as Error).message??e)});});
-            }
+            setStatus({kind:'idle',text:''});setSite(undefined);setRevision(v=>v+1);
           },e=>setStatus({kind:'err',text:String((e as Error).message??e)}));
         }}>{lang==='ru'?'Разрешить доступ к сайту':'Allow access to this site'}</button>
       )}
 
       <ActiveWorkPanel ru={lang==='ru'}/>
-      {ozonPage && <OzonPanel tabId={tabId} lang={lang} format={s.format === 'json' ? 'json' : 'md'} onFormat={format => patch({ format })} />}
+      {ozonPage && <OzonPanel key={String(tabId)+':'+revision} tabId={tabId} lang={lang} format={s.format === 'json' ? 'json' : 'md'} onFormat={format => patch({ format })} />}
 
-      {aliPage && <AliPanel tabId={tabId} lang={lang} format={s.format==='json'?'json':'md'} onFormat={format=>patch({format})}/>}
+      {aliPage && <AliPanel key={String(tabId)+':'+revision} tabId={tabId} lang={lang} format={s.format==='json'?'json':'md'} onFormat={format=>patch({format})}/>}
 
-      {wbPage && <WbPanel tabId={tabId} lang={lang} format={s.format==='json'?'json':'md'} onFormat={format=>patch({format})}/>}
+      {wbPage && <WbPanel key={String(tabId)+':'+revision} tabId={tabId} lang={lang} format={s.format==='json'?'json':'md'} onFormat={format=>patch({format})}/>}
       {!ozonPage && !aliPage && !wbPage && site === null && (
         <section>
           <p class="muted">{tabId === null

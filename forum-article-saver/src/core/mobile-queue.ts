@@ -24,7 +24,7 @@ export function mergeMobileOzon(existing:readonly OzonMobileCandidate[],incoming
   const done=new Set(recorded),map=new Map(existing.filter(c=>!done.has(c.sku)).map(c=>[c.sku,c]));
   const acceptedSkus:string[]=[];
   for(const c of incoming){
-    if(!c||typeof c.sku!=='string'||ozonSku(c.url)!==c.sku||!Number.isSafeInteger(c.position)||c.position<1||c.position>10000)continue;
+    if(!c||typeof c.sku!=='string'||typeof c.url!=='string'||ozonSku(c.url)!==c.sku||!Number.isSafeInteger(c.position)||c.position<1||c.position>10000)continue;
     if(done.has(c.sku)||map.has(c.sku)){acceptedSkus.push(c.sku);continue;}
     if(map.size>=limit)break;
     const u=new URL(c.url);u.search='';u.hash='';

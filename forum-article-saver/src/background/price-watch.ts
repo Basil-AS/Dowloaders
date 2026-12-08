@@ -1,3 +1,5 @@
+import { androidRuntime } from '../core/platform-runtime';
+import { readWbTab } from '../core/pipeline';
 import { renderWbDocument } from '../core/wildberries-rendered';
 import { customsInput, customsSnapshot } from '../core/customs';
 import { getCbrRate } from './customs-rate';
@@ -62,14 +64,23 @@ export function installPriceWatch() {
     const blocked = Number((await browser.storage.local.get(blockedKey))[blockedKey]) || 0;
     if (blocked > Date.now()) return;
     const at = Date.now();
-    const source:ObservationSource=w.market==='Wildberries'?'browser':'public';
+    const mobile=await androidRuntime();
+    const source:ObservationSource=w.market==='Wildberries'?(mobile?'page':'browser'):'public';
     let previous:Watch['points'][number]|undefined;
     let drop = false;
     try {
       if (!await browser.permissions.contains({ origins: [origin+'/*'] })) throw Error('PERMISSION');
       let p:Product;
       if(w.market==='Wildberries'){
-        const r=await renderWbDocument(w.url,async()=>true,false);
+        // On Android the engine may suspend inactive tabs. Never manufacture
+        // a price check from an unloaded helper; use the open matching card.
+        let r:Awaited<ReturnType<typeof renderWbDocument>>;
+        if(mobile){
+          const tabs=await browser.tabs.query({active:true});
+          const tab=tabs.find(t=>t.id!=null&&!t.discarded&&t.status==='complete'&&watchTarget(t.url??'')?.id===w.id);
+          if(tab?.id==null)throw Error('OPEN_CARD_REQUIRED');
+          r=await readWbTab(tab.id,false,undefined,false,w.url);
+        }else r=await renderWbDocument(w.url,async()=>true,false);
         const product=r.capture?.products[0];
         if(!product||product.source!=='product'||watchTarget(product.url)?.id!==w.id||(product.price==null&&product.walletPrice==null))throw Error(r.error??'NO_PRICE');
         p=product;
@@ -85,7 +96,7 @@ export function installPriceWatch() {
       w.error = e instanceof Error ? e.message : 'FETCH';
       if (w.error === 'VERIFICATION' || /^HTTP (401|403|429)$/.test(w.error)) await browser.storage.local.set({[blockedKey]:at+INTERVAL});
     }
-    w.checked = at;
+    if(w.error!=='OPEN_CARD_REQUIRED')w.checked=at;
     w.next = nextWatchCheck(at,minutes);
     await browser.storage.local.set({[key(id)]:w});
     if (drop && w.notify && await browser.permissions.contains({permissions:['notifications']})) {

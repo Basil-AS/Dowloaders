@@ -116,7 +116,7 @@ export default defineContentScript({
       }
       if(msg.type==='fas/run-status'){sendResponse({busy});return;}
       if(msg.type==='fas/page-context'){
-        sendResponse({origin:location.origin,marketplace:isOzonUrl(location.href)?'ozon':aliKind(location.href)?'ali':wbKind(location.href)?'wb':null});
+        sendResponse({origin:location.origin,marketplace:isOzonUrl(location.href)?'ozon':aliKind(location.href)?'ali':wbKind(location.href)?'wb':null,ozonListing:ozonListingType(location.href)});
         return;
       }
       if(msg.type==='fas/wb-read'){

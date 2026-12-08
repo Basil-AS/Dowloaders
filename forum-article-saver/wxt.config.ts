@@ -36,7 +36,7 @@ export default defineConfig({
     description: 'Экспорт статей, форумов, GitHub, ChatGPT, Ozon, AliExpress и Wildberries. TXT, Markdown, JSON, HTML, запись товаров и ZIP.',
     version: '3.17.1',
     // Только activeTab: расширение трогает страницу лишь по клику / хоткею / из меню.
-    optional_permissions: ['notifications'],
+    optional_permissions: ['notifications','tabs'],
     permissions: ['alarms', 'activeTab', 'scripting', 'storage', 'contextMenus', 'clipboardWrite'],
     // Нужно только для режима «все вкладки» (запрашивается по кнопке).
     optional_host_permissions: ['https://ozon.ru/*', 'https://*.ozon.ru/*', 'https://aliexpress.ru/*', 'https://www.aliexpress.ru/*', 'https://www.wildberries.ru/*', 'https://wildberries.ru/*', '<all_urls>'],
