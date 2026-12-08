@@ -5,7 +5,7 @@ import { isAliHelperTab } from '../core/aliexpress-rendered';
 import { isWbHelperTab } from '../core/wildberries-rendered';
 import { isPriceHelperTab } from '../core/price-helper-tabs';
 import { watchTarget } from '../core/price-watch';
-import { watchRouteMatches,watchProductMatches,hasWatchPrice,restricted,type WatchRead } from '../core/price-watch-reader';
+import { watchRouteMatches,watchProductMatches,hasWatchPrice,restricted,watchPriceFingerprint,type WatchRead } from '../core/price-watch-reader';
 const wait=(ms:number)=>new Promise<void>(r=>setTimeout(r,ms));
 const granted=(url:string)=>browser.permissions.contains({origins:[new URL(url).origin+'/*']});
 const normalize=(r:WatchRead|undefined,url:string):WatchRead=>{
@@ -44,11 +44,13 @@ async function read(url:string,allowed:()=>Promise<boolean>,mobile:boolean):Prom
     await browser.tabs.update(id,{url:target.url});
     const deadline=Date.now()+25000;
     let last:WatchRead={error:'TAB_UNAVAILABLE'};
+    let fingerprint='',stableSince=0,loadedAt=0;
     while(Date.now()<deadline){
       if(!await allowed())return {error:'CANCELLED'};
       const current=await browser.tabs.get(id);
       if(current.active||current.discarded)return {error:'TAB_UNAVAILABLE'};
       if(current.status==='complete'&&current.url&&current.url!=='about:blank'){
+        if(!loadedAt)loadedAt=Date.now();
         if(!watchRouteMatches(target.url,current.url)){
           // A same-site restriction page can be inspected with an existing
           // grant, but no other product or external redirect is accepted.
@@ -67,12 +69,17 @@ async function read(url:string,allowed:()=>Promise<boolean>,mobile:boolean):Prom
         if(!await granted(current.url))return {error:'PERMISSION'};
         try{last=normalize(await readWatchProductTab(id,target.url),target.url);}
         catch{last={error:'MESSAGING'};}
-        if(last.product||last.blocked||restricted(last.error))return last;
+        if(last.blocked||restricted(last.error))return last;
+        if(last.product){
+          const signature=watchPriceFingerprint(last.product),now=Date.now();
+          if(signature!==fingerprint){fingerprint=signature;stableSince=now;}
+          if(now-loadedAt>=2500&&now-stableSince>=1300)return last;
+        }else{fingerprint='';stableSince=0;}
         // Hydration may initially show an empty or previous SPA widget.
       }
       await wait(650);
     }
-    return last;
+    return last.product?{error:'NO_PRICE'}:last;
   }catch{return {error:'TAB_UNAVAILABLE'};}
   finally{
     if(id!=null){

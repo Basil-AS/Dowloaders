@@ -7,8 +7,9 @@ const url = 'https://www.ozon.ru/product/watch-123456/';
 const key = 'priceWatch:ozon:123456';
 let price = 1200, status = 200;
 const served = [];
-const {ctx,close} = await launchLocal({extraHosts:{'www.ozon.ru':({url:request})=>{
-  served.push({path:request.pathname,price,status});
+const {ctx,close} = await launchLocal({extraHosts:{'www.ozon.ru':({url:request,headers})=>{
+  served.push({path:request.pathname,price,status,dest:headers['sec-fetch-dest']});
+  if(status===429)return {status,body:'<html><head><title>429 Too many requests</title></head><body>Too many requests</body></html>'};
   return {status, headers:{'cache-control':'no-store'}, body:'<html><body><script type="application/ld+json">'+JSON.stringify({
     '@type':'Product',sku:'123456',name:'Watch fixture',url,offers:{price,priceCurrency:'RUB'}
   })+'</script><div data-widget="webPrice">'+(price-50)+' ₽ С Ozon Картой</div><div data-widget="webIconWithText"><a href="/modal/customs-duty?product_id=123456">≈ 100 ₽ доплата за таможенный платёж</a></div></body></html>'
@@ -40,6 +41,8 @@ try {
   await snapshotCount(3);
   const stored = await options.evaluate(async key=>(await chrome.storage.local.get(key))[key].points.at(-1), key);
   assert.equal(stored.price,1050,JSON.stringify(served));
+  assert.equal(stored.source,'browser');
+  assert.ok(served.every(r=>r.dest==='document'),JSON.stringify(served));
   await item.locator('.watch-price').filter({hasText:/1\s?100/}).waitFor();
   await item.locator('svg.price-plot').waitFor();
   await item.getByRole('button',{name:'7 д',exact:true}).click();

@@ -10,3 +10,9 @@ it('sorts by time, preserves old observations, filters source/variant and leaves
   expect(primarySegments(rows).map(s=>s.length)).toEqual([2,1]);
   expect(data.map(x=>x.at)).toEqual([3,1,2,4,5]);
 });
+
+it('keeps observations of the same stable variant together when a display label is missing',()=>{
+ const a=p(1,{variantId:'1234',selectedOption:'512 ГБ'}),b=p(2,{variantId:'1234',selectedOption:null});
+ expect(priceSeriesKey(a)).toBe(priceSeriesKey(b));
+ expect(priceSeriesKey(a)).not.toBe(priceSeriesKey(p(3,{variantId:'9876',selectedOption:'512 ГБ'})));
+});

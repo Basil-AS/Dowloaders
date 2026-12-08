@@ -33,10 +33,11 @@ export function hasWatchPrice(p:Product){
 export function readWatchDocument(doc:Document,expected:string,actual:string,status?:number):WatchRead{
   if(status===401||status===403||status===429)return {error:'HTTP '+status as WatchErrorCode,blocked:true};
   if(status!=null&&status>=400)return {error:'HTTP_ERROR'};
-  const title=doc.title.trim();
+  const title=(doc.title??'').trim();
   const body=(doc.body?.textContent??'').trim();
-  const signal=title+' '+(body.length<1200?body:'');
-  if(/^(?:HTTP\s*)?(?:401|403|429)\b/i.test(title)||/^(?:HTTP\s*)?(?:401|403|429)\b/i.test(body)&&body.length<1200){
+  const productMarkup=!!doc.querySelector('.product-page,[data-widget="webPrice"],[data-widget="webProductHeading"],[class*="HazeProductPrice_"],script[type="application/ld+json"],#__AER_DATA__');
+  const signal=title+' '+(!productMarkup&&body.length<1200?body:'');
+  if(/^(?:HTTP\s*)?(?:401|403|429)\b/i.test(title)||/^(?:HTTP\s*)?(?:401|403|429)\b/i.test(body)&&!productMarkup&&body.length<1200){
     const code=(title.match(/^(?:HTTP\s*)?(401|403|429)\b/i)??body.match(/^(?:HTTP\s*)?(401|403|429)\b/i))?.[1];
     if(code)return {error:('HTTP '+code) as WatchErrorCode,blocked:true};
   }
@@ -55,4 +56,12 @@ export function readWatchDocument(doc:Document,expected:string,actual:string,sta
   else p=parseWbProduct(doc,new URL(actual));
   if(!p||!hasWatchPrice(p))return {error:'NO_PRICE'};
   return watchProductMatches(expected,p)?{product:p}:{error:'IDENTITY_MISMATCH'};
+}
+
+/** Wait for the same monetary fields, not just for the first SSR price.
+ * A late coupon/duty changes this fingerprint and restarts the settling period. */
+export function watchPriceFingerprint(p:Product){
+  return JSON.stringify([p.url,p.currency,p.price,p.originalPrice,
+    'cardPrice' in p?p.cardPrice:null,'couponPrice' in p?p.couponPrice:null,'walletPrice' in p?p.walletPrice:null,
+    p.customsPayment,'skuId' in p?p.skuId:'variantId' in p?p.variantId:null]);
 }

@@ -21,7 +21,7 @@ export function PriceChart({points,ru}:{points:PricePoint[];ru:boolean}){
   const money=(n:number|null)=>n==null?'—':n.toLocaleString(ru?'ru-RU':'en-GB',{maximumFractionDigits:2})+(latest.point.currency==='RUB'?' ₽':latest.point.currency?' '+latest.point.currency:'');
   const shortDate=(at:number)=>new Date(at).toLocaleDateString(ru?'ru-RU':'en-GB',{month:'short',day:'numeric'});
   const date=(at:number)=>new Date(at).toLocaleString(ru?'ru-RU':'en-GB',{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});
-  const source=(p:PricePoint)=>p.source==='page'?l('Вкладка','Tab'):p.source==='browser'?l('Браузер WB','WB browser'):l('Фоновая','Background');
+  const source=(p:PricePoint)=>p.source==='page'?l('Вкладка','Tab'):p.source==='browser'?l('Браузер','Browser'):l('Фоновая','Background');
   const totals=rows.filter(r=>comparablePricing(r.pricing,latest.pricing));
   const low=Math.min(...totals.map(r=>r.pricing.displayAmount!));
   const regular:typeof rows[]=[];let segment:typeof rows=[];

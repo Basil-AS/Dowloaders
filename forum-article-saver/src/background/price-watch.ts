@@ -32,6 +32,7 @@ export function installPriceWatch() {
   async function check(id: string,force=false) {
     const w = await getWatch(id);
     if(!w||!force&&w.next>Date.now())return;
+    if(force&&Date.now()-w.checked<15000)throw Error('CHECK_TOO_SOON');
     const minutes=watchMinutes(w,await readDefaultMinutes());
     if(minutes===0&&!force)return;
     const origin = new URL(w.url).origin;
@@ -60,7 +61,8 @@ export function installPriceWatch() {
         if(!r.product)throw Error(r.error);
         p=r.product;
       }
-      const point = await observedPoint(p,at,source);
+      if(!watchProductMatches(w.url,p)||!hasWatchPrice(p))throw Error('IDENTITY_MISMATCH');
+      const point = await observedPoint(p,Date.now(),source);
       previous=w.points.slice().reverse().find(x=>x.source===source&&priceVariantKey(x)===priceVariantKey(point));
       drop = fell(previous,point);
       w.points.push(point);
