@@ -1,37 +1,51 @@
-import { useState, useEffect } from 'preact/hooks';
+import { useState,useEffect,useRef } from 'preact/hooks';
 import { browser } from 'wxt/browser';
-import { WATCH_PREFIX, watchTarget, watchOrigins, type Product } from '../core/price-watch';
-
-export function WatchButton({product,ru}:{product:Product;ru:boolean}) {
-  const target = watchTarget(product.url);
-  const [added,setAdded] = useState(false);
-  const [error,setError] = useState('');
-  const [saved,setSaved] = useState(false);
-  useEffect(() => {
-    if (!target) return;
-    let active = true;
-    setSaved(false);
-    const k = WATCH_PREFIX + target.id;
-    const refresh = () => { void browser.storage.local.get(k).then(v => { if (active) setAdded(!!v[k]); }); };
-    refresh();
-    browser.storage.local.onChanged.addListener(refresh);
-    return () => { active=false; browser.storage.local.onChanged.removeListener(refresh); };
+import { WATCH_PREFIX,watchTarget,watchOrigins,type Product } from '../core/price-watch';
+import { readWatchProductTab } from '../core/pipeline';
+import { hasWatchPrice,watchProductMatches } from '../core/price-watch-reader';
+export function WatchButton({product,ru,tabId,onRead}:{product:Product;ru:boolean;tabId?:number|null;onRead?:(p:Product)=>void}){
+  const target=watchTarget(product.url),l=(r:string,e:string)=>ru?r:e;
+  const [added,setAdded]=useState(false),[error,setError]=useState(''),[saved,setSaved]=useState(false),[busy,setBusy]=useState(false);
+  const inFlight=useRef(false);
+  useEffect(()=>{
+    if(!target)return;
+    let active=true;
+    setAdded(false);setSaved(false);setError('');
+    const k=WATCH_PREFIX+target.id;
+    const refresh=()=>void browser.storage.local.get(k).then(v=>{if(active)setAdded(!!v[k]);},()=>{if(active)setError(l('Хранилище недоступно','Storage unavailable'));});
+    const changed=(changes:Record<string,unknown>)=>{if(k in changes)refresh();};
+    refresh();browser.storage.local.onChanged.addListener(changed);
+    return()=>{active=false;browser.storage.local.onChanged.removeListener(changed);};
   },[target?.id]);
-  if (!target) return null;
-  async function save(action:'add'|'snapshot') {
-    try {
-      if (!await browser.permissions.request({origins:watchOrigins(target!.url)})) {
-        throw Error(ru?'Нужен доступ к площадке для фоновой проверки':'Site access is required for background checks');
+  if(!target)return null;
+  async function save(action:'add'|'snapshot'){
+    if(inFlight.current)return;
+    inFlight.current=true;setBusy(true);setError('');setSaved(false);
+    try{
+      if(!await browser.permissions.request({origins:watchOrigins(target!.url)}))throw Error(l('Разрешите доступ к площадке','Allow marketplace access'));
+      if(tabId==null)throw Error(l('Откройте карточку товара','Open the product page'));
+      const tab=await browser.tabs.get(tabId);
+      if(tab.incognito)throw Error(l('Мониторинг недоступен в приватной вкладке','Price watch is unavailable in private tabs'));
+      // Always read the current document instead of saving the previous
+      // popup snapshot after SPA navigation or a change of SKU/price.
+      const r=await readWatchProductTab(tabId,target!.url);
+      if(!r.product||!watchProductMatches(target!.url,r.product)||!hasWatchPrice(r.product)){
+        throw Error(l('Не удалось подтвердить цену выбранной карточки. Обновите данные.','Could not verify the selected card price. Refresh the page data.')+(r.error?' · '+r.error:''));
       }
-      const result = await browser.runtime.sendMessage({type:'price-watch',action,product});
-      if (!result?.ok) throw Error(result?.error || 'Storage error');
-      setError(''); setAdded(true); setSaved(action==='snapshot');
-    } catch (e) { setError(String(e)); }
+      const result=await browser.runtime.sendMessage({type:'price-watch',action,product:r.product});
+      if(!result?.ok)throw Error(result?.error||'Storage error');
+      onRead?.(r.product);setAdded(true);setSaved(action==='snapshot');
+    }catch(e){setError((e as Error).message??String(e));}
+    finally{inFlight.current=false;setBusy(false);}
   }
-  return <div>{!added&&<p class="muted small">{ru?'Проверки используют условия текущего браузера. На Android нужна открытая карточка.':'Checks use the current browser terms. Android requires an open product card.'}</p>}<button class="btn sm" onClick={()=>added
-    ? void browser.tabs.create({url:browser.runtime.getURL('/options.html')+'#monitor'})
-     : void save('add')}>{added ? (ru?'Открыть мониторинг':'Open price watch') : (ru?'Следить за ценой':'Track price')}</button>
-    {added && <button class="btn sm" disabled={saved} onClick={()=>void save('snapshot')}>
-      {saved ? (ru?'Замер сохранён':'Observation saved') : (ru?'Сохранить цену из вкладки':'Save displayed price')}</button>}
-    {error && <p role="alert">{error}</p>}</div>;
+  return <div class="watch-buttons">
+    <div class="actions">
+      <button class="btn sm" disabled={busy} onClick={()=>added
+        ?void browser.tabs.create({url:browser.runtime.getURL('/options.html')+'#monitor'}).catch(()=>setError(l('Не удалось открыть мониторинг','Could not open price watch')))
+        :void save('add')}>{busy?l('Чтение цены…','Reading price…'):added?l('Открыть мониторинг','Open price watch'):l('Следить за ценой','Track price')}</button>
+      {added&&<button class="btn sm" disabled={busy} onClick={()=>void save('snapshot')}>{l('Сохранить цену из вкладки','Save displayed price')}</button>}
+    </div>
+    {saved&&<p class="muted small" role="status">{l('Замер сохранён','Observation saved')}</p>}
+    {error&&<p class="warn small" role="alert">{error}</p>}
+  </div>;
 }

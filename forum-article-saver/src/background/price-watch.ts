@@ -32,10 +32,14 @@ export function installPriceWatch() {
   async function check(id: string,force=false) {
     const w = await getWatch(id);
     if(!w||!force&&w.next>Date.now())return;
-    if(force&&Date.now()-w.checked<15000)throw Error('CHECK_TOO_SOON');
+    if(force&&Date.now()-w.checked<15000&&!w.error)throw Error('CHECK_TOO_SOON');
     const minutes=watchMinutes(w,await readDefaultMinutes());
     if(minutes===0&&!force)return;
-    const origin = new URL(w.url).origin;
+    const target=watchTarget(w.url);
+    if(!target||target.id!==w.id||target.market!==w.market){
+      await browser.storage.local.set({[key(id)]:{...w,error:'IDENTITY_MISMATCH',checked:Date.now(),next:nextWatchCheck(Date.now(),minutes)}});return;
+    }
+    const origin=new URL(target.url).origin;
     const blockedKey = 'priceBlock:' + w.market;
     const blocked = Number((await browser.storage.local.get(blockedKey))[blockedKey]) || 0;
     if(blocked>Date.now()){if(force)throw Error('MARKETPLACE_COOLDOWN');return;}
@@ -79,11 +83,11 @@ export function installPriceWatch() {
     if(site)void logDiagnostic({site,stage:'price-check',code,item:w.id.split(':')[1],durationMs:Date.now()-at,platform:mobile?'android':'desktop'});
     w.next = nextWatchCheck(at,minutes);
     await browser.storage.local.set({[key(id)]:w});
-    if (drop && w.notify && await browser.permissions.contains({permissions:['notifications']})) {
+    try{if (drop && w.notify && await browser.permissions.contains({permissions:['notifications']})) {
       const last = w.points.at(-1)!;
       await browser.notifications.create(key(id),{ type:'basic', iconUrl:browser.runtime.getURL('/icons/96.png'),
         title:w.title, message:pricingText(totalPricing(last)).label+': '+pricingText(totalPricing(previous!)).amount+' → '+pricingText(totalPricing(last)).amount });
-    }
+    }}catch{/* Notification failure must not stop other watches. */}
   }
   let running = false;
   async function sweep() {
@@ -97,7 +101,7 @@ export function installPriceWatch() {
         .sort((a,b) => a.next-b.next).slice(0,8);
       for (const [i,w] of due.entries()) {
         if (i) await new Promise(resolve => setTimeout(resolve,2000));
-        await serial(() => check(w.id));
+        await serial(()=>check(w.id)).catch(()=>{/* One failed storage/notification operation must not starve other watches. */});
       }
     } finally { running = false; }
   }
@@ -152,6 +156,7 @@ export function installPriceWatch() {
         const p = msg.product as Product;
         const t = watchTarget(p.url);
         if (!t || !await browser.permissions.contains({origins:[new URL(t.url).origin+'/*']})) throw Error('PERMISSION');
+        if(!watchProductMatches(t.url,p)||!hasWatchPrice(p))throw Error('NO_PRICE');
         const existing = await getWatch(t.id);
         if (msg.action === 'add' && existing) return;
         const point = await observedPoint(p);
@@ -161,6 +166,9 @@ export function installPriceWatch() {
           existing.points = [...existing.points,point].slice(-180);
           existing.title = p.title;
           existing.error='';
+          // A manual fresh observation should not immediately trigger another navigation.
+          existing.checked=point.at;
+          existing.next=nextWatchCheck(point.at,watchMinutes(existing,await readDefaultMinutes()));
           await browser.storage.local.set({[key(t.id)]:existing});
           return;
         }

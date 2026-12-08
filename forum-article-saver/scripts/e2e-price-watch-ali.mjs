@@ -7,6 +7,7 @@ const key='priceWatch:ali:'+id+':'+sku;
 let price=1200,mode='normal';
 const requests=[];
 const handle=({url:u,headers})=>{
+  if(u.pathname==='/favicon.ico')return {status:204,body:''};
   requests.push({host:u.hostname,dest:headers['sec-fetch-dest'],path:u.pathname,mode});
   if(mode==='blocked')return {status:429,body:'<html><head><title>429 Too many requests</title></head><body>Too many requests</body></html>'};
   if(headers['sec-fetch-dest']!=='document')return {status:403,body:'Document navigation required'};

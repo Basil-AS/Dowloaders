@@ -76,6 +76,8 @@ it('restores a due watch, deduplicates simultaneous alarms and preserves history
     expect(watch().points).toEqual(originalPoints);
     watch().next=0;
     await send({action:'snapshot',product});
+    expect(watch().next-watch().checked).toBe(660*60_000);
+    watch().next=0;
     price=1000;
     await mock.runtime.onStartup.addListener.mock.calls[0]![0]();
     expect(mock.notifications.create).toHaveBeenCalledTimes(1);

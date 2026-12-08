@@ -8,6 +8,7 @@ const key = 'priceWatch:ozon:123456';
 let price = 1200, status = 200;
 const served = [];
 const {ctx,close} = await launchLocal({extraHosts:{'www.ozon.ru':({url:request,headers})=>{
+  if(request.pathname==='/favicon.ico')return {status:204,body:''};
   served.push({path:request.pathname,price,status,dest:headers['sec-fetch-dest']});
   if(status===429)return {status,body:'<html><head><title>429 Too many requests</title></head><body>Too many requests</body></html>'};
   return {status, headers:{'cache-control':'no-store'}, body:'<html><body><script type="application/ld+json">'+JSON.stringify({
@@ -93,6 +94,7 @@ try {
   await check();
   await item.getByText(/HTTP 429/).waitFor();
   await snapshotCount(3);
+  assert.equal(await item.getByRole('button',{name:'Проверить сейчас'}).isDisabled(),true);
   await item.getByRole('button',{name:'Удалить'}).click();
   const confirm=options.getByRole('dialog');
   await confirm.getByRole('button',{name:'Отмена'}).click();

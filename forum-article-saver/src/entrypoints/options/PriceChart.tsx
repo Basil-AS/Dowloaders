@@ -48,6 +48,6 @@ export function PriceChart({points,ru}:{points:PricePoint[];ru:boolean}){
     <div class="price-legend muted small"><span><i class="legend-line total"/>{l('Итоговая','Total')}</span><span><i class="legend-line regular"/>{l('Обычная','Regular')}</span><span><i class="legend-line uncertain"/>{l('Пошлина неизвестна / условно','Unknown / conditional duty')}</span></div>
     {rows.length>1&&<input class="price-scrubber" type="range" min="0" max={rows.length-1} step="1" value={rows.indexOf(current)} aria-label={l('Выбрать замер на графике','Select observation')} onInput={e=>setSelection(Number(e.currentTarget.value))}/>}
     <div class="price-chart-selection"><span class="muted small">{date(current.point.at)}</span><strong>{label.amount}</strong><span class="small">{label.label} · {label.payment}</span><span class="muted small">{label.duty}</span></div>
-    <p class="muted small">{l('Минимум сравнимых замеров','Comparable low')}: {money(low)} · {source(latest.point)} · {rows.length} {l('замеров','observations')}</p>
+    <p class="muted small">{l('Минимум сравнимых замеров','Comparable low')}: {money(low)} · {source(latest.point)} · {rows.length} {ru?(rows.length%10===1&&rows.length%100!==11?'замер':[2,3,4].includes(rows.length%10)&&![12,13,14].includes(rows.length%100)?'замера':'замеров'):'observations'}</p>
   </div>;
 }
