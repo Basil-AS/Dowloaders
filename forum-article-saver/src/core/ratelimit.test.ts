@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { TtlCache } from './cache';
-import { fetchRetry, parseRetryAfter, PausedError, RateLimitError, runPool } from './http';
+import { abortable, fetchRetry, parseRetryAfter, PausedError, RateLimitError, runPool } from './http';
 
 const res = (status: number, headers: Record<string, string> = {}) => new Response(status === 200 ? 'ok' : '', { status, headers });
 
@@ -78,4 +78,12 @@ describe('TtlCache', () => {
     const e = new PausedError('m', 3, 10, 123);
     expect([e.done, e.total, e.retryAt]).toEqual([3, 10, 123]);
   });
+});
+
+it('cancels a pending message wait without waiting for the background response',async()=>{
+  const controller=new AbortController();let resolve!:(n:number)=>void;
+  const waiting=abortable(new Promise<number>(r=>{resolve=r;}),controller.signal);
+  controller.abort();
+  await expect(waiting).rejects.toMatchObject({name:'AbortError'});
+  resolve(1);
 });

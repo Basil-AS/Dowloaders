@@ -346,7 +346,9 @@ html[data-mobile="true"] .mobile-tab-picker .field {width:100%;min-width:0;max-w
 .workspace-tabs { display:flex; flex-wrap:wrap; gap:4px; background:var(--surface); padding:3px; border:1px solid var(--line); border-radius:10px; margin-inline-start:auto; }
 .workspace-tabs a { border-radius:7px; color:var(--fg-2); padding:7px 12px; text-decoration:none; }
 .workspace-tabs a[aria-current] { background:var(--accent-soft); color:var(--accent); font-weight:650; }
-.opt.monitoring > nav, .opt.monitoring section:not(#monitor) { display:none; }
+.opt.monitoring > nav, .opt.monitoring section:not(#monitor), .opt.diagnostics-mode > nav, .opt.diagnostics-mode section:not(#diagnostics):not(.active-work) { display:none; }
+.opt.diagnostics-mode .debug-events {max-height:60vh;}
+.opt.diagnostics-mode .active-work {padding:8px 0;margin-bottom:12px;border:0;border-bottom:1px solid var(--line);border-radius:0;}
 .opt.monitoring > div { grid-column:1 / -1; }
 
 .active-work { display:grid; gap:5px; border-bottom:1px solid var(--line); padding:7px 0; overflow-wrap:anywhere; }

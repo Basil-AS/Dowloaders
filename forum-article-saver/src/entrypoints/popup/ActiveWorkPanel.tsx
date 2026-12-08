@@ -79,7 +79,7 @@ export function ActiveWorkPanel({ru}:{ru:boolean}) {
       <button class="link" onClick={()=>void browser.tabs.update(tabId,{active:true}).catch(()=>{})}>{l('вкладка','tab')} {tabId}</button>
       <div class={phase.kind==='failed'?'err work-item':phase.kind==='paused'?'warn work-item':'muted work-item'}>{
         phase.kind==='run'?[phase.total?String(phase.done??0)+'/'+phase.total:l('Выполняется','Running'),phase.current,phase.failed?l('Ошибки: ','Errors: ')+phase.failed:null].filter(Boolean).join(' · ')
-        :phase.kind==='paused'?l('Пауза','Paused'):phase.kind==='ready'?l('Файл готов','File ready'):phase.kind==='done'?
+        :phase.kind==='paused'?[l('Пауза','Paused'),phase.total?phase.done+'/'+phase.total:null,phase.text].filter(Boolean).join(' · '):phase.kind==='ready'?l('Файл готов','File ready'):phase.kind==='done'?
           phase.warning?l('Готово с предупреждениями','Done with warnings'):l('Готово','Done'):phase.kind==='cancelled'?l('Остановлено','Stopped'):phase.text}</div>
       {phase.kind==='run'&&phase.adapter==='4pda'&&phase.runId&&<button class="link" disabled={busy} onClick={()=>void command(async()=>{
         const r=await browser.runtime.sendMessage({type:'fas/work-cancel',tabId,runId:phase.runId!} satisfies Msg) as {ok?:boolean}|undefined;

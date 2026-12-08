@@ -35,7 +35,7 @@ const clearTab = async (tabId: number) => {
   // Firefox requires explicit null to remove tab-local override.
   await browser.action.setBadgeText({ tabId, text: null as unknown as string }).catch(() => {});
   // Firefox accepts null to restore the global colour; Chromium may reject it.
-  await browser.action.setBadgeBackgroundColor({tabId,color:null as unknown as string}).catch(()=>{});
+  try{await browser.action.setBadgeBackgroundColor({tabId,color:null as unknown as string});}catch{/* Chromium does not support null here. */}
 };
 const countFor=(market:Market|undefined)=>market==='ozon'?ozonCount:market==='ali'?aliCount:market==='wb'?wbCount:-1;
 export const recordingCounts=()=>({ozon:ozonCount,ali:aliCount,wb:wbCount});

@@ -242,7 +242,7 @@ export default defineBackground(() => {
       void ready.then(()=>{
         const previous=phases.get(id);
         const now=Date.now();
-        const topicKey=msg.phase.kind==='run'&&msg.phase.adapter==='4pda'&&msg.phase.forumCache?forumTopicKey(sender.url):previous?.topicKey;
+        const topicKey=msg.phase.kind==='run'?(msg.phase.adapter==='4pda'&&msg.phase.forumCache?forumTopicKey(sender.url):undefined):previous?.topicKey;
         if(msg.phase.kind==='run'&&topicKey){
           const other=[...phases.entries()].find(([tab,p])=>tab!==id&&p.kind==='run'&&p.topicKey===topicKey);
           if(other){

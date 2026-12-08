@@ -1,5 +1,7 @@
 import { WatchPanel } from './WatchPanel';
 import { CachePanel } from './CachePanel';
+import { DiagnosticsPanel } from '../popup/DiagnosticsPanel';
+import { ActiveWorkPanel } from '../popup/ActiveWorkPanel';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
 import { browser } from 'wxt/browser';
@@ -30,8 +32,9 @@ export function Options() {
   const { s, lang, patch, tr, replace } = useSettings();
   const hist = useHistory();
   const [monitor,setMonitor]=useState(location.hash==='#monitor');
+  const [diagnostics,setDiagnostics]=useState(location.hash==='#diagnostics');
   useEffect(() => {
-    const change = () => setMonitor(location.hash==='#monitor');
+    const change = () => {setMonitor(location.hash==='#monitor');setDiagnostics(location.hash==='#diagnostics');};
     window.addEventListener('hashchange',change);
     return () => window.removeEventListener('hashchange',change);
   },[]);
@@ -98,13 +101,14 @@ export function Options() {
 
   const version = browser.runtime.getManifest().version;
   return (
-    <div class={`opt${monitor ? ' monitoring' : ''}`}>
+    <div class={`opt${monitor ? ' monitoring' : diagnostics?' diagnostics-mode':''}`}>
       <header class="opt-head">
-        <h1>{monitor ? 'Forum & Article Saver' : tr('o_title')}</h1>
+        <h1>{monitor||diagnostics ? 'Forum & Article Saver' : tr('o_title')}</h1>
         <span class={`saved${saved ? ' on' : ''}`} role="status">{saved ? tr('o_saved') : ''}</span>
         <div class="workspace-tabs">
-          <a href="#appearance" aria-current={!monitor?'page':undefined}>{lang==='ru'?'Настройки':'Settings'}</a>
+          <a href="#appearance" aria-current={!monitor&&!diagnostics?'page':undefined}>{lang==='ru'?'Настройки':'Settings'}</a>
           <a href="#monitor" aria-current={monitor?'page':undefined}>{lang==='ru'?'Мониторинг цен':'Price watch'}</a>
+          <a href="#diagnostics" aria-current={diagnostics?'page':undefined}>{lang==='ru'?'Диагностика':'Diagnostics'}</a>
         </div>
       </header>
 
@@ -117,6 +121,7 @@ export function Options() {
 
       <div>
         {monitor && <WatchPanel ru={lang==="ru"}/>}
+        {diagnostics&&<section id="diagnostics"><h2>{lang==='ru'?'Задачи и журнал':'Tasks and log'}</h2><ActiveWorkPanel ru={lang==='ru'}/><DiagnosticsPanel ru={lang==='ru'} standalone/></section>}
         <section id="appearance">
           <h2>{tr('o_appearance')}</h2>
           <Setting label={tr('o_theme')}>

@@ -7,9 +7,9 @@ import { diagnosticDetails,diagnosticLine,diagnosticReason,diagnosticSeverity,di
 import type { readDiagnostics } from '../../core/diagnostics';
 type Report=Awaited<ReturnType<typeof readDiagnostics>>;
 const emptyFilter:DiagnosticFilter={site:'',severity:'',tab:'',task:''};
-export function DiagnosticsPanel({ru}:{ru:boolean}){
+export function DiagnosticsPanel({ru,standalone=false}:{ru:boolean;standalone?:boolean}){
   const ask=useConfirmDialog();
-  const [report,setReport]=useState<Report|null>(null),[open,setOpen]=useState(false),[live,setLive]=useState(true);
+  const [report,setReport]=useState<Report|null>(null),[open,setOpen]=useState(standalone),[live,setLive]=useState(true);
   const [note,setNote]=useState(''),[unavailable,setUnavailable]=useState(false),[filter,setFilter]=useState(emptyFilter),[limit,setLimit]=useState(40);
   const l=(r:string,e:string)=>ru?r:e;
   const read=async()=>await browser.runtime.sendMessage({type:'fas/debug-read'}) as Report|null;
@@ -37,7 +37,7 @@ export function DiagnosticsPanel({ru}:{ru:boolean}){
     try{await copyTextToClipboard('Forum & Article Saver '+r.version+'\n'+lines.join('\n'));setNote(l('Скопировано событий: ','Copied events: ')+lines.length);}
     catch{setNote(l('Не удалось скопировать; скачайте JSON','Copy failed; download JSON'));}
   };
-  return <details class="debug-panel ozon-meta" onToggle={e=>setOpen(e.currentTarget.open)}>
+  return <details class="debug-panel ozon-meta" open={open} onToggle={e=>setOpen(e.currentTarget.open)}>
     <summary>{l('Диагностика и логи','Diagnostics & logs')}</summary>
     {unavailable&&<p class="err small" role="status">{l('Нет связи с журналом. Показаны последние доступные данные.','Log unavailable. Showing last available data.')}</p>}
     {report&&<>
@@ -59,7 +59,7 @@ export function DiagnosticsPanel({ru}:{ru:boolean}){
       </div>
       <div class="debug-events">
         {shown.slice(0,limit).map((e,i)=><div class={'debug-event '+diagnosticSeverity(e)} key={e.at+':'+i}>
-          <div class="small"><span class="muted">{new Date(e.at).toLocaleTimeString(ru?'ru-RU':undefined,{hour12:false})}.{String(e.at%1000).padStart(3,'0')}</span> · <b>{e.site}</b> · {diagnosticStage(e.stage,ru)}</div>
+          <div class="small"><span class="muted">{new Date(e.at).toLocaleString(ru?'ru-RU':undefined,{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false})}.{String(e.at%1000).padStart(3,'0')}</span> · <b>{e.site}</b> · {diagnosticStage(e.stage,ru)}</div>
           <div class="small">{diagnosticReason(e,ru)} <span class="muted">({e.code})</span></div>
           {diagnosticDetails(e,ru)&&<div class="muted small">{diagnosticDetails(e,ru)}</div>}
         </div>)}
@@ -68,6 +68,7 @@ export function DiagnosticsPanel({ru}:{ru:boolean}){
       {shown.length>limit&&<button class="link small" onClick={()=>setLimit(n=>n+40)}>{l('Показать ещё','Show more')} ({shown.length-limit})</button>}
     </>}
     <div class="actions">
+      {!standalone&&<button class="btn" onClick={()=>void browser.tabs.create({url:browser.runtime.getURL('/options.html')+'#diagnostics'}).catch(()=>setNote(l('Не удалось открыть журнал','Could not open log')))}>{l('Открыть в отдельной вкладке','Open in a tab')}</button>}
       <button class="btn" onClick={()=>void refresh()}>{l('Обновить','Refresh')}</button>
       <button class="btn" onClick={()=>void copy()}>{l('Копировать','Copy')} TXT</button>
       <button class="btn" onClick={()=>void refresh().then(r=>{if(r)void deliverExport(JSON.stringify(r,null,2),'fas-debug-'+new Date().toISOString().slice(0,10)+'.json','json').then(result=>setNote(deliveryLabel(result,ru)),()=>setNote(l('Ошибка скачивания','Download failed')));})}>JSON</button>
