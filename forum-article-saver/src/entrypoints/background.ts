@@ -174,7 +174,8 @@ export default defineBackground(() => {
       const id=sender.tab.id;
       void ready.then(()=>{
         const phase={...msg.phase,site:msg.phase.site??phases.get(id)?.site};
-        void logDiagnostic({site:'Export',stage:'phase',tabId:id,code:phase.kind==='run'?'RUN':phase.kind==='done'?'DONE':phase.kind==='paused'?'PAUSED':phase.kind==='ready'?'READY':'FAILED'});
+        void logDiagnostic({site:'Export',stage:'phase',tabId:id,code:phase.kind==='run'?'RUN':phase.kind==='done'?'DONE':phase.kind==='paused'?'PAUSED':phase.kind==='ready'?'READY':phase.reason??'FAILED',
+          ...(phase.kind==='failed'?{adapter:phase.adapter,platform:phase.platform,layout:phase.detail?.layout,discovered:phase.detail?.discovered}:{})});
         if(phase.kind==='done'){
           phases.delete(id);
           void setBadge(id,'✓','#2f7d32',4000);

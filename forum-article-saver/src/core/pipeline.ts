@@ -4,7 +4,7 @@ import type { OzonFormat, OzonProduct, OzonSeller } from './ozon';
 import { browser } from 'wxt/browser';
 import { runPool } from './http';
 import { createContentMessenger, InjectError } from './content-messaging';
-import { CONTENT_FILE, type Action, type DetectResult, type Msg, type RunResult } from './messages';
+import { CONTENT_FILE, type Action, type DetectResult, type PageContext, type Msg, type RunResult } from './messages';
 import { loadSettings, toExtractOptions } from './settings';
 import type { ExtractOptions, Settings } from './types';
 import { resolveActiveWebTabId } from './tab-target';
@@ -32,6 +32,7 @@ export const fetchOzonListingTab = (tabId: number, url: string) =>
   send<{ product?: OzonProduct; error?: string }>(tabId, { type: 'fas/ozon-listing-fetch', url });
 export const revealOzonDetails = (tabId: number) => send<boolean>(tabId, { type: 'fas/ozon-details' });
 
+export const readPageContext=(tabId:number)=>send<PageContext>(tabId,{type:'fas/page-context'});
 export const detect = (tabId: number, fallback = true) => send<DetectResult | null>(tabId, { type: 'fas/detect', fallback });
 
 export async function runOnTab(tabId: number, action: Action, settings?: Settings, over: Partial<ExtractOptions> = {}, fallback?: boolean): Promise<RunResult> {

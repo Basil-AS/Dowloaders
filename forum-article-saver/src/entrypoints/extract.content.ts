@@ -1,3 +1,8 @@
+import { ExportReadError } from '../core/export-failure';
+import { isFirefoxAndroid } from '../core/platform';
+import { isOzonUrl } from '../core/ozon';
+import { aliKind } from '../core/aliexpress';
+import { wbKind } from '../core/wildberries';
 import { readWbPage,createWbWatcher,copyWbPage } from '../core/wildberries-content';
 import { wbPageKey } from '../core/wildberries';
 import { aliPageKey } from '../core/aliexpress';
@@ -106,6 +111,10 @@ export default defineContentScript({
 
       if (msg.type === 'fas/ping') {
         sendResponse(true);
+        return;
+      }
+      if(msg.type==='fas/page-context'){
+        sendResponse({origin:location.origin,marketplace:isOzonUrl(location.href)?'ozon':aliKind(location.href)?'ali':wbKind(location.href)?'wb':null});
         return;
       }
       if(msg.type==='fas/wb-read'){
@@ -248,7 +257,8 @@ export default defineContentScript({
           }
           const error = (e as Error).message ?? String(e);
           toast.fail(error);
-          phase({ kind: 'failed', text: error });
+          phase({kind:'failed',text:error,adapter:adapter.id,reason:e instanceof ExportReadError?e.code:'FAILED',
+            detail:e instanceof ExportReadError?e.detail:undefined,platform:isFirefoxAndroid(navigator.userAgent)?'android':'desktop'});
           return { ok: false, error };
         }
       })()

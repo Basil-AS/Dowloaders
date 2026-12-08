@@ -9,7 +9,7 @@ import { cacheStatsLabel, summarizePages, type PageMeta } from '../../core/page-
 import { cacheRequest } from '../../core/page-cache-client';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { browser } from 'wxt/browser';
-import { detect, runOnTab, saveAllTabs } from '../../core/pipeline';
+import { detect, readPageContext, runOnTab, saveAllTabs } from '../../core/pipeline';
 import { ghToken, history as historyStore } from '../../core/settings';
 import { buildFilename } from '../../core/filename';
 import { EXT, FORMAT_LABEL, FORMATS } from '../../core/format';
@@ -134,14 +134,18 @@ export function App() {
     if (generic === undefined || tabId === undefined) return;
     if (tabId === null) return setSite(null);
     let alive = true;
-    void browser.tabs.get(tabId).then(tab => {
-      if (!alive) return;
-      const url = tab.url ?? tab.pendingUrl;
-      setTargetOrigin(url && /^https?:\/\//i.test(url) ? new URL(url).origin : null);
-      const ozon = isOzonUrl(url);
+    void browser.tabs.get(tabId).then(async tab => {
+      if(!alive)return;
+      const url=tab.url??tab.pendingUrl;
+      // Firefox may redact URL metadata; the content script can identify the
+      // real document after the existing activeTab/host grant is verified.
+      const info=!url?await readPageContext(tabId):null;
+      if(!alive)return;
+      setTargetOrigin(url&&/^https?:\/\//i.test(url)?new URL(url).origin:info?.origin??null);
+      const ozon=isOzonUrl(url)||info?.marketplace==='ozon';
       setOzonPage(ozon);
-      const ali=!!aliKind(url);setAliPage(ali);
-      const wb=!!wbKind(url);setWbPage(wb);
+      const ali=!!aliKind(url)||info?.marketplace==='ali';setAliPage(ali);
+      const wb=!!wbKind(url)||info?.marketplace==='wb';setWbPage(wb);
       if (ozon||ali||wb) { setSite(null); return; }
       return detect(tabId, generic).then(
       d => {
@@ -156,7 +160,7 @@ export function App() {
         setStatus({ kind: 'err', text: `${tr('p_cantInject')} (${detail})` });
       },
       );
-    }).catch(() => { if (alive) setSite(null); });
+    }).catch(error=>{if(alive){setSite(null);setStatus({kind:'err',text:tr('p_cantInject')+' · '+String((error as Error).message??error)});}});
     return () => { alive = false; };
   }, [generic, tabId]);
 
