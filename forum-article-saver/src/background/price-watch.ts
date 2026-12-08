@@ -1,3 +1,4 @@
+import { renderWbDocument } from '../core/wildberries-rendered';
 import { customsInput, customsSnapshot } from '../core/customs';
 import { getCbrRate } from './customs-rate';
 import { browser } from 'wxt/browser';
@@ -5,7 +6,7 @@ import { DOMParser as WorkerParser } from 'linkedom/worker';
 import { parseOzonProduct } from '../core/ozon';
 import { parseAliProduct } from '../core/aliexpress';
 import { listWatches } from '../core/watch-storage';
-import { fell, INTERVAL, pricePoint, WATCH_PREFIX, WATCH_INTERVAL_KEY, defaultWatchMinutes, isWatchMinutes, watchMinutes, nextWatchCheck, watchTarget, type Watch, type Product } from '../core/price-watch';
+import { fell, INTERVAL, pricePoint, WATCH_PREFIX, WATCH_INTERVAL_KEY, defaultWatchMinutes, isWatchMinutes, watchMinutes, nextWatchCheck, watchTarget, type Watch, type Product, type ObservationSource } from '../core/price-watch';
 
 const alarm = 'price-watch';
 const key = (id: string) => WATCH_PREFIX + id;
@@ -38,7 +39,7 @@ async function readProduct(url: string) {
   return p;
 }
 
-async function observedPoint(p: Product, at = Date.now(), source: 'page'|'public' = 'page') {
+async function observedPoint(p: Product, at = Date.now(), source: ObservationSource = 'page') {
   const input=customsInput(p);
   const rate=input.automatic && input.priceRub != null ? await getCbrRate() : null;
   return pricePoint(p,at,source,rate);
@@ -61,12 +62,20 @@ export function installPriceWatch() {
     const blocked = Number((await browser.storage.local.get(blockedKey))[blockedKey]) || 0;
     if (blocked > Date.now()) return;
     const at = Date.now();
-    const previous = w.points.slice().reverse().find(point => point.source === 'public');
+    const source:ObservationSource=w.market==='Wildberries'?'browser':'public';
+    let previous:Watch['points'][number]|undefined;
     let drop = false;
     try {
       if (!await browser.permissions.contains({ origins: [origin+'/*'] })) throw Error('PERMISSION');
-      const p = await readProduct(w.url);
-      const point = await observedPoint(p,at,'public');
+      let p:Product;
+      if(w.market==='Wildberries'){
+        const r=await renderWbDocument(w.url,async()=>true,false);
+        const product=r.capture?.products[0];
+        if(!product||product.source!=='product'||watchTarget(product.url)?.id!==w.id||(product.price==null&&product.walletPrice==null))throw Error(r.error??'NO_PRICE');
+        p=product;
+      }else p=await readProduct(w.url);
+      const point = await observedPoint(p,at,source);
+      previous=w.points.slice().reverse().find(x=>x.source===source&&x.variantId===point.variantId&&x.selectedOption===point.selectedOption);
       drop = fell(previous,point);
       w.points.push(point);
       w.points = w.points.slice(-180);
@@ -91,7 +100,7 @@ export function installPriceWatch() {
     running = true;
     try {
       const watches = await listWatches();
-      const blocks = await browser.storage.local.get(['priceBlock:AliExpress','priceBlock:Ozon',WATCH_INTERVAL_KEY]);
+      const blocks = await browser.storage.local.get(['priceBlock:AliExpress','priceBlock:Ozon','priceBlock:Wildberries',WATCH_INTERVAL_KEY]);
       const fallback=defaultWatchMinutes(blocks[WATCH_INTERVAL_KEY]);
       const due = watches.filter(w => watchMinutes(w,fallback)!==0 && w.next <= Date.now() && !(Number(blocks['priceBlock:'+w.market]) > Date.now()))
         .sort((a,b) => a.next-b.next).slice(0,8);
@@ -152,7 +161,7 @@ export function installPriceWatch() {
         const existing = await getWatch(t.id);
         if (msg.action === 'add' && existing) return;
         const point = await observedPoint(p);
-        const hasPrice = [point.price,point.card,point.coupon].some(v=>v!=null);
+        const hasPrice = [point.price,point.card,point.coupon,point.wallet].some(v=>v!=null);
         if (msg.action === 'snapshot') {
           if (!existing || !hasPrice) throw Error('NO_PRICE');
           existing.points = [...existing.points,point].slice(-180);

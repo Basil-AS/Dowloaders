@@ -119,3 +119,7 @@ If the dated Bank of Russia XML endpoint is unavailable, the extension fetches o
 При недоступности XML ЦБ расширение читает публичный JSON курсов с www.cbr-xml-daily.ru без cookies, данных товара, аккаунта или поиска. Источник курса сохраняется локально; удалённый JavaScript не выполняется. Ручные значения используются только в текущем расчёте.
 
 Price monitoring intervals are stored locally. Users can export their retained price observations as CSV or JSON for a single product or all products. Export is generated locally, without uploading monitoring history to a server. / Интервалы мониторинга сохраняются локально. Историю цен можно выгрузить в CSV и JSON по товару или целиком; данные не отправляются на сервер.
+
+### Wildberries
+
+WB recording and monitoring use explicit optional WB host access. Ordinary background product/seller navigation may use the current browser session and its regional/payment terms. The extension records only product and public seller fields; no account, address, cart, cookies, payment data, reviewer identities or opaque API responses are collected or exported. An optional data-only public card.json fetch derived from the product's image URL uses credentials: omit and no referrer; it is not replayed from HAR. All snapshots, logs, and exports remain local. / WB использует предоставляемый пользователем доступ к площадке. Фоновые вкладки используют обычную сессию браузера, но сохраняются только публичные сведения о товаре и продавце. Курс запрашивается отдельно. История и экспорт локальные.

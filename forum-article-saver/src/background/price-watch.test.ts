@@ -17,6 +17,7 @@ const mock = vi.hoisted(()=>{
   };
 });
 vi.mock('wxt/browser',()=>({browser:mock}));
+vi.mock('../core/wildberries-rendered',()=>({renderWbDocument:vi.fn()}));
 import { installPriceWatch } from './price-watch';
 
 it('restores a due watch, deduplicates simultaneous alarms and preserves history on restriction',async()=>{

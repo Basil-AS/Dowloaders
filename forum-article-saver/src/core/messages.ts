@@ -6,6 +6,8 @@ import type { DocKind, ExtractOptions, Format, Progress, Theme } from './types';
 export type Action = 'download' | 'copy';
 
 export type Msg =
+  | { type:'fas/wb-read'; includeListing:boolean; watchId?:string; expand?:boolean; expected?:string }
+  | { type:'fas/wb-copy'; format:OzonFormat }
   | { type: 'fas/ping' }
   | { type: 'fas/ali-read'; includeListing: boolean; watchId?: string; loadStore?:boolean }
   | { type: 'fas/ali-copy'; format: OzonFormat }
@@ -51,8 +53,8 @@ export type TabPhase = { site?: string } & (
 
 export interface WorkOverview {
   marketplace: (import('./active-work').MarketplaceWork & {id:number})[];
-  recordings: { ozon: number; ali: number };
-  pauses: { ozon: boolean; ali: boolean };
+  recordings: { ozon: number; ali: number; wb:number };
+  pauses: { ozon: boolean; ali: boolean; wb:boolean };
   tabs: {tabId:number;phase:TabPhase}[];
 }
 

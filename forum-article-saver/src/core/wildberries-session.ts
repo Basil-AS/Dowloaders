@@ -1,0 +1,161 @@
+import { browser } from 'wxt/browser';
+import { wbKind,wbPageKey,wbProductId,wbStoreId,wbStoreUrl,mergeWbProducts,mergeWbSellers,type WbCapture,type WbProduct,type WbSeller } from './wildberries';
+import { readWbTab } from './pipeline';
+import { renderWbDocument,isWbHelperTab,WB_BLOCK } from './wildberries-rendered';
+import { logDiagnostic } from './diagnostics';
+import { withWork } from './active-work';
+
+export interface WbTask {url:string;kind:'product'|'store';state:'pending'|'done'|'failed';tabId:number;error?:string}
+export interface WbSession {
+  id:string;active:boolean;paused:boolean;startedAt:string;stoppedAt:string|null;includeListing:boolean;
+  products:WbProduct[];sellers:WbSeller[];tasks:WbTask[];failures:number;lastError:string|null;
+}
+const KEY='wbSession',ALARM='wb-recording-wake';
+export async function getWbSession():Promise<WbSession|null>{
+  return ((await browser.storage.local.get(KEY))[KEY] as WbSession|undefined)??null;
+}
+export function summarizeWb(s:WbSession){
+  return {discovered:s.products.length,productsRead:s.products.filter(p=>p.source==='product').length,
+    expanded:s.products.filter(p=>p.detailsLevel==='expanded').length,storesRead:s.sellers.filter(p=>p.source==='store').length,
+    pending:s.tasks.filter(t=>t.state==='pending').length,failed:s.tasks.filter(t=>t.state==='failed').length,
+    phase:!s.active?'stopped':s.paused?'paused':s.tasks.some(t=>t.state==='pending')?'collecting':'waiting',lastError:s.lastError};
+}
+export function applyWbCapture(s:WbSession,c:WbCapture,tabId:number):WbSession{
+  const products=mergeWbProducts(s.products,c.products),sellers=mergeWbSellers(s.sellers,c.sellers);
+  const map=new Map(s.tasks.map(t=>[t.url,t]));
+  const add=(url:string,kind:WbTask['kind'],done:boolean)=>{
+    if(wbKind(url)!==kind)return;
+    const key=wbPageKey(url)!;
+    const old=map.get(key);
+    if(done)map.set(key,{url:key,kind,state:'done',tabId});
+    else if(!old)map.set(key,{url:key,kind,state:'pending',tabId});
+  };
+  if(s.includeListing)for(const p of products)if(p.source==='listing')add(p.url,'product',false);
+  for(const p of products)if(p.source==='product'){
+    add(p.url,'product',p.detailsLevel==='expanded');
+    if(p.sellerId)add(wbStoreUrl(p.sellerId),'store',sellers.some(x=>x.id===p.sellerId&&x.source==='store'));
+  }
+  for(const seller of sellers)add(seller.url,'store',seller.source==='store');
+  return {...s,products,sellers,tasks:[...map.values()]};
+}
+export function installWbRecording(refreshBadge:(tabId?:number)=>Promise<void>){
+  let pending:Promise<unknown>=Promise.resolve(),draining=false;
+  const serial=<T>(fn:()=>Promise<T>):Promise<T>=>{const job=pending.then(fn);pending=job.catch(()=>{});return job;};
+  const write=(s:WbSession)=>browser.storage.local.set({[KEY]:s});
+  const put=(sessionId:string,c:WbCapture,url:string,tabId:number)=>serial(async()=>{
+    const s=await getWbSession(),kind=wbKind(url);
+    if(!s?.active||s.id!==sessionId||!kind||c?.kind!==kind||c.pageKey!==wbPageKey(url)||!Array.isArray(c.products)||!Array.isArray(c.sellers))return false;
+    const products=c.products.filter(p=>p?.market==='Wildberries'&&wbProductId(p.url)===p.id&&(kind==='product'?p.source==='product'&&p.id===wbProductId(url):s.includeListing&&p.source==='listing'&&(kind!=='store'||p.sellerId===wbStoreId(url))));
+    const sellers=c.sellers.filter(p=>wbStoreId(p?.url)===p?.id&&(kind==='store'?p.id===wbStoreId(url):kind==='product'&&products.some(x=>x.sellerId===p.id)));
+    if(products.length||sellers.length){
+      const next=applyWbCapture(s,{...c,products,sellers},tabId);
+      await write(next);
+      if(next.products.length>s.products.length)void logDiagnostic({site:'Wildberries',stage:'discover',code:'OK',tabId,discovered:next.products.length-s.products.length,catalog:c.catalog??undefined});
+      await refreshBadge(tabId).catch(()=>{});
+    }
+    return true;
+  });
+  const capturing=new Map<number,Promise<void>>();
+  const capture=async(tabId:number|undefined)=>{
+    if(tabId==null||isWbHelperTab(tabId))return;
+    if(capturing.has(tabId))return capturing.get(tabId);
+    const job=(async()=>{
+      const s=await getWbSession();if(!s?.active)return;
+      const tab=await browser.tabs.get(tabId).catch(()=>undefined);
+      if(!tab?.url||!wbKind(tab.url)||tab.status==='loading')return;
+      const key=wbPageKey(tab.url);
+      const data=await readWbTab(tabId,s.includeListing,s.id,false);
+      const current=await browser.tabs.get(tabId).catch(()=>undefined);
+      if(current?.url&&wbPageKey(current.url)===key&&data.capture)await put(s.id,data.capture,current.url,tabId);
+    })().catch(()=>{}).finally(()=>capturing.delete(tabId));
+    capturing.set(tabId,job);return job;
+  };
+  async function drain(){
+    if(draining)return;draining=true;
+    try{
+      for(;;){
+        const s=await getWbSession();
+        if(!s?.active||s.paused)return;
+        const task=s.tasks.find(t=>t.state==='pending');
+        if(!task)return;
+        const allowed=async()=>{
+          const now=await getWbSession();return !!now?.active&&!now.paused&&now.id===s.id&&now.tasks.some(t=>t.url===task.url&&t.state==='pending');
+        };
+        const item=task.kind==='product'?wbProductId(task.url):wbStoreId(task.url);
+        const title=task.kind==='product'?s.products.find(p=>p.id===item)?.title:s.sellers.find(x=>x.id===item)?.name;
+        const result=await withWork({site:'Wildberries',tabId:task.tabId,kind:task.kind,item:item??'',title},()=>renderWbDocument(task.url,allowed));
+        if(result.error==='CANCELLED')return;
+        const halted=await serial(async()=>{
+          const current=await getWbSession();
+          if(!current?.active||current.id!==s.id||current.paused)return true;
+          if(!current.tasks.some(t=>t.url===task.url&&t.state==='pending'))return false;
+          const c=result.capture;
+          const product=c?.products.find(p=>p.id===item&&p.source==='product'&&(p.price!=null||p.walletPrice!=null));
+          const seller=c?.sellers.find(p=>p.id===item&&p.source==='store');
+          const valid=c&&c.pageKey===task.url&&(task.kind==='product'?!!product:!!seller);
+          const code=valid?'OK':result.blocked?'BLOCKED':'FAILED';
+          void logDiagnostic({site:'Wildberries',stage:'queue-result',code,item:item??undefined,tabId:task.tabId});
+          if(valid&&c){
+            const next=applyWbCapture(current,{...c,products:task.kind==='product'&&product?[product]:[],sellers:task.kind==='store'&&seller?[seller]:c.sellers.filter(x=>x.id===product?.sellerId)},task.tabId);
+            await write({...next,tasks:next.tasks.map(t=>t.url===task.url?{...t,state:'done',error:undefined}:t),failures:0,lastError:null});
+            await refreshBadge(task.tabId).catch(()=>{});
+            return false;
+          }
+          const failures=current.failures+1,paused=!!result.blocked||failures>=3||result.error==='PERMISSION';
+          await write({...current,failures,paused,lastError:result.error??'DETAILS_MISSING',
+            tasks:current.tasks.map(t=>t.url===task.url?{...t,state:'failed',error:result.error??'DETAILS_MISSING'}:t)});
+          return paused;
+        });
+        if(halted)return;
+      }
+    }catch{
+      await serial(async()=>{const s=await getWbSession();if(s?.active)await write({...s,paused:true,lastError:'STORAGE_OR_QUEUE'});}).catch(()=>{});
+    }finally{draining=false;}
+  }
+  const kick=()=>void drain();
+  browser.tabs.onUpdated.addListener((id,change,tab)=>{if(change.status==='complete'||change.url&&tab.status==='complete')void capture(id).then(kick);});
+  browser.tabs.onActivated.addListener(info=>{void capture(info.tabId).then(kick);});
+  browser.alarms.onAlarm.addListener(a=>{if(a.name===ALARM)kick();});
+  const schedule=async()=>{if(!await browser.alarms.get(ALARM))await browser.alarms.create(ALARM,{periodInMinutes:1});kick();};
+  browser.runtime.onStartup.addListener(schedule);
+  browser.runtime.onInstalled.addListener(schedule);
+  void schedule().catch(()=>{});
+  browser.runtime.onMessage.addListener((raw:unknown,sender,reply)=>{
+    if(!raw||typeof raw!=='object')return;
+    const m=raw as {type?:string;sessionId?:string;capture?:WbCapture;tabId?:number;replace?:boolean;includeListing?:boolean};
+    if(m.type==='fas/wb-observed'){
+      const id=sender.tab?.id,url=sender.url;
+      if(id==null||isWbHelperTab(id)||sender.frameId!==0||!url||!m.sessionId||!m.capture||!wbKind(url)){reply(false);return;}
+      void browser.tabs.get(id).then(t=>wbPageKey(t.url)===wbPageKey(url)?put(m.sessionId!,m.capture!,url,id):false).then(ok=>{reply(ok);if(ok)kick();},()=>reply(false));
+      return true;
+    }
+    if(!['fas/wb-start','fas/wb-stop','fas/wb-add','fas/wb-clear','fas/wb-resume','fas/wb-pause'].includes(m.type??''))return;
+    if(!sender.url?.startsWith(browser.runtime.getURL('/'))){reply({error:'Forbidden'});return;}
+    const run=async()=>{
+      if(m.type==='fas/wb-start'){
+        if(!await browser.permissions.contains({origins:['https://www.wildberries.ru/*']}))throw Error('PERMISSION');
+        await serial(async()=>{
+          const old=await getWbSession();if(old?.active)return;
+          if((old?.products.length||old?.sellers.length)&&!m.replace)throw Error('Confirm replacement of previous recording');
+          await write({id:crypto.randomUUID(),active:true,paused:false,startedAt:new Date().toISOString(),stoppedAt:null,includeListing:m.includeListing!==false,products:[],sellers:[],tasks:[],failures:0,lastError:null});
+        });
+        await capture(m.tabId);kick();
+      }else if(m.type==='fas/wb-add'){await capture(m.tabId);kick();}
+      else if(m.type==='fas/wb-resume'){
+        const block=Number((await browser.storage.local.get(WB_BLOCK))[WB_BLOCK])||0;
+        if(block>Date.now())throw Error('Marketplace cooldown until '+new Date(block).toLocaleString());
+        await serial(async()=>{const s=await getWbSession();if(s)await write({...s,active:true,paused:false,stoppedAt:null,failures:0,lastError:null,tasks:s.tasks.map(t=>t.state==='failed'?{...t,state:'pending',error:undefined}:t)});});
+        await capture(m.tabId);kick();
+      }else if(m.type==='fas/wb-pause'){
+        await serial(async()=>{const s=await getWbSession();if(s?.active)await write({...s,paused:true});});
+      }else if(m.type==='fas/wb-stop'){
+        await serial(async()=>{const s=await getWbSession();if(s?.active)await write({...s,active:false,stoppedAt:new Date().toISOString()});});
+      }else if(m.type==='fas/wb-clear'){
+        await serial(async()=>{const s=await getWbSession();if(s?.active)throw Error('Stop recording before clearing');await browser.storage.local.remove(KEY);});
+      }
+      await refreshBadge(m.tabId).catch(()=>{});
+      return {session:await getWbSession()};
+    };
+    void run().then(reply,e=>reply({error:String(e)}));return true;
+  });
+}

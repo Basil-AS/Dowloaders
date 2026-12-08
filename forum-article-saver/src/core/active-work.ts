@@ -1,6 +1,6 @@
 /** Background-only transient work registry. Each operation has its own token. */
 export interface MarketplaceWork {
-  site: 'Ozon' | 'AliExpress';
+  site: 'Ozon' | 'AliExpress' | 'Wildberries';
   tabId: number;
   kind: 'product' | 'store' | 'listing';
   item: string;

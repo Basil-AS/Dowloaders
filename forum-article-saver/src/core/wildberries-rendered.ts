@@ -1,0 +1,67 @@
+import { browser } from 'wxt/browser';
+import { wbKind,wbPageKey,wbProductId,wbStoreId } from './wildberries';
+import { readWbTab } from './pipeline';
+import type { WbReadResult } from './wildberries-content';
+const helpers=new Set<number>();
+export const isWbHelperTab=(id:number)=>helpers.has(id);
+const wait=(ms:number)=>new Promise<void>(r=>setTimeout(r,ms));
+export const WB_BLOCK='priceBlock:Wildberries';
+const NEXT='wbNetworkNextAt';
+const COOLDOWN=11*60*60*1000;
+let pending:Promise<unknown>=Promise.resolve();
+/** A single ordinary navigation at a time shared by recording and monitoring.
+ * No undocumented API replay, header fabrication, token handling or bypass.
+ * The current browser's visible regional/payment terms apply. */
+export function renderWbDocument(url:string,allowed:()=>Promise<boolean>,expand=true):Promise<WbReadResult>{
+  const job=pending.then(()=>render(url,allowed,expand));
+  pending=job.catch(()=>{});
+  return job;
+}
+async function render(url:string,allowed:()=>Promise<boolean>,expand:boolean):Promise<WbReadResult>{
+  const key=wbPageKey(url),kind=wbKind(url);
+  if(!key||!kind||kind==='listing')return {error:'IDENTITY_MISMATCH'};
+  const target=new URL(key);
+  let id:number|undefined;
+  try{
+    if(!await allowed())return {error:'CANCELLED'};
+    if(!await browser.permissions.contains({origins:[target.origin+'/*']}))return {error:'PERMISSION'};
+    const state=await browser.storage.local.get([WB_BLOCK,NEXT]);
+    if(Number(state[WB_BLOCK])>Date.now())return {error:'MARKETPLACE_COOLDOWN',blocked:true};
+    const delay=Math.max(0,Number(state[NEXT])||0)-Date.now();
+    if(delay>0)await wait(Math.min(delay,15000));
+    if(!await allowed())return {error:'CANCELLED'};
+    const tab=await browser.tabs.create({active:false,url:'about:blank'});
+    id=tab.id;if(id==null)return {error:'TAB_UNAVAILABLE'};
+    helpers.add(id);
+    if(!await allowed())return {error:'CANCELLED'};
+    await browser.tabs.update(id,{url:target.href});
+    const deadline=Date.now()+24000;
+    let last:WbReadResult={error:'DETAILS_MISSING'};
+    while(Date.now()<deadline){
+      if(!await allowed())return {error:'CANCELLED'};
+      const current=await browser.tabs.get(id);
+      if(current.active)return {error:'HELPER_ACTIVATED'};
+      if(current.discarded)return {error:'TAB_UNAVAILABLE'};
+      if(current.status==='complete'&&current.url&&current.url!=='about:blank'){
+        if(wbPageKey(current.url)!==key){
+          await browser.storage.local.set({[WB_BLOCK]:Date.now()+COOLDOWN});
+          return {error:'REDIRECT_OR_RESTRICTION',blocked:true};
+        }
+        try{last=await readWbTab(id,false,undefined,expand,key);}
+        catch{last={error:'MESSAGING'};}
+        if(last.blocked){await browser.storage.local.set({[WB_BLOCK]:Date.now()+COOLDOWN});return last;}
+        const c=last.capture;
+        if(c?.pageKey===key&&(kind==='product'?c.products.some(p=>p.id===wbProductId(key)&&p.source==='product'&&(p.price!=null||p.walletPrice!=null)):c.sellers.some(s=>s.id===wbStoreId(key)&&s.source==='store')))return last;
+      }
+      await wait(700);
+    }
+    return last.capture?last:{error:last.error??'DETAILS_MISSING'};
+  }catch{return {error:'TAB_UNAVAILABLE'};}
+  finally{
+    if(id!=null){
+      try{const tab=await browser.tabs.get(id);if(!tab.active)await browser.tabs.remove(id);}catch{/* already closed */}
+      helpers.delete(id);
+      await browser.storage.local.set({[NEXT]:Date.now()+3000}).catch(()=>{});
+    }
+  }
+}

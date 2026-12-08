@@ -1,3 +1,5 @@
+import { installWbRecording } from '../core/wildberries-session';
+import { wbKind } from '../core/wildberries';
 import { clearDiagnostics, logDiagnostic, readDiagnostics } from '../core/diagnostics';
 import { listWork } from '../core/active-work';
 import { installPriceWatch } from "../background/price-watch";
@@ -5,7 +7,7 @@ import { installAliRecording } from '../core/aliexpress-session';
 import { aliKind } from '../core/aliexpress';
 import { installPageCache } from '../core/page-cache-handler';
 import { browser } from 'wxt/browser';
-import { copyAliTab, copyOzonTab, runOnTab } from '../core/pipeline';
+import { copyAliTab, copyOzonTab, copyWbTab, runOnTab } from '../core/pipeline';
 import { badgeCount, badgeProgress, installBadge, recordingCounts, recordingPauses, setBadge, syncRecordingBadge } from '../core/badge';
 import { installOzonRecording } from '../core/ozon-session';
 import { history, loadSettings } from '../core/settings';
@@ -76,6 +78,7 @@ export default defineBackground(() => {
   installPriceWatch();
   installOzonRecording(id=>syncRecordingBadge(id,'ozon'));
   installAliRecording(id=>syncRecordingBadge(id,'ali'));
+  installWbRecording(id=>syncRecordingBadge(id,'wb'));
   installBadge();
   installPageCache();
   const createMenu = async () => {
@@ -115,7 +118,7 @@ export default defineBackground(() => {
       if (tabId == null) return;
       const s = await loadSettings();
       const tab = await browser.tabs.get(tabId).catch(()=>undefined);
-      const copy=aliKind(tab?.url??tab?.pendingUrl)?copyAliTab:copyOzonTab;
+      const copy=wbKind(tab?.url??tab?.pendingUrl)?copyWbTab:aliKind(tab?.url??tab?.pendingUrl)?copyAliTab:copyOzonTab;
       const r = await copy(tabId, s.format === 'json' ? 'json' : 'md').catch(() => ({ ok: false }));
       await setBadge(tabId, r.ok ? '✓' : '!', r.ok ? '#2f7d32' : '#b3261e', 4000);
       return;

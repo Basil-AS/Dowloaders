@@ -1,0 +1,104 @@
+import { useEffect,useState } from 'preact/hooks';
+import { browser } from 'wxt/browser';
+import { WB_ORIGINS,formatWb,type WbCapture } from '../../core/wildberries';
+import { getWbSession,summarizeWb,type WbSession } from '../../core/wildberries-session';
+import { readWbTab } from '../../core/pipeline';
+import { WatchButton } from '../../ui/WatchButton';
+import { CustomsPreview } from '../../ui/CustomsPreview';
+import { useConfirmDialog } from '../../ui/ConfirmDialog';
+import { saveBlob } from '../../core/run';
+import { copyTextToClipboard } from '../../core/clipboard';
+import type { Lang } from '../../core/types';
+interface Props{tabId:number|null|undefined;lang:Lang;format:'md'|'json';onFormat:(f:'md'|'json')=>void}
+export function WbPanel({tabId,lang,format,onFormat}:Props){
+  const ru=lang==='ru',l=(r:string,e:string)=>ru?r:e,ask=useConfirmDialog();
+  const [page,setPage]=useState<WbCapture|null|undefined>(undefined);
+  const [session,setSession]=useState<WbSession|null>(null);
+  const [busy,setBusy]=useState(false),[status,setStatus]=useState(''),[listing,setListing]=useState(true);
+  const read=async(expand=false)=>{
+    if(tabId==null)return null;
+    const r=await readWbTab(tabId,true,undefined,expand);
+    if(!r.capture)throw Error(r.error??'DETAILS_MISSING');
+    return r.capture;
+  };
+  useEffect(()=>{
+    let live=true;setPage(undefined);setStatus('');
+    void read().then(p=>{if(live)setPage(p);},e=>{if(live){setPage(null);setStatus(String(e));}});
+    return()=>{live=false;};
+  },[tabId]);
+  useEffect(()=>{
+    let live=true;
+    const apply=(s:WbSession|null)=>{if(live){setSession(s);if(s?.active)setListing(s.includeListing);}};
+    void getWbSession().then(apply,()=>{});
+    const changed=(changes:Record<string,{newValue?:unknown}>,area:string)=>{if(area==='local'&&changes.wbSession)apply((changes.wbSession.newValue as WbSession|undefined)??null);};
+    browser.storage.onChanged.addListener(changed);
+    return()=>{live=false;browser.storage.onChanged.removeListener(changed);};
+  },[]);
+  const p=page?.kind==='product'?page.products[0]:undefined,seller=page?.sellers[0];
+  const fmt=(n:number|null|undefined)=>n==null?'—':n.toLocaleString(ru?'ru-RU':'en-GB')+' ₽';
+  const progress=session?summarizeWb(session):null;
+  const download=(value:WbCapture|WbSession,name:string)=>{
+    const text=formatWb(value.products,value.sellers,format,'active' in value?summarizeWb(value):undefined);
+    saveBlob(text,name+'.'+format,format);
+  };
+  const command=async(type:string,extra:Record<string,unknown>={})=>{
+    setBusy(true);setStatus('');
+    try{
+      const r=await browser.runtime.sendMessage({type,tabId:tabId??undefined,...extra}) as {session?:WbSession|null;error?:string}|undefined;
+      if(!r||r.error)throw Error(r?.error??'MESSAGING');
+      if(r.session!==undefined)setSession(r.session);
+      if(type==='fas/wb-stop'&&r.session)download(r.session,'wildberries-'+new Date().toISOString().slice(0,10));
+    }catch(e){setStatus(String(e));}finally{setBusy(false);}
+  };
+  const start=async(replace:boolean)=>{
+    if(!await browser.permissions.request({origins:WB_ORIGINS})){setStatus(l('Разрешите доступ к WB','Allow WB access'));return;}
+    await command('fas/wb-start',{includeListing:listing,replace});
+  };
+  const begin=()=>{
+    if(session?.products.length||session?.sellers.length)ask(l('Предыдущая запись будет удалена. Начать новую?','Replace the previous recording?'),()=>void start(true),l('Заменить','Replace'));
+    else void start(false);
+  };
+  const stop=()=>{
+    const action=()=>void command('fas/wb-stop');
+    if(progress&&(progress.pending||progress.failed))ask(l('Не все карточки обработаны. Скачать неполный результат?','Export unfinished results?'),action,l('Остановить','Stop'),false);
+    else action();
+  };
+  return <section aria-label="Wildberries" class="ozon-panel">
+    {page===undefined&&<p class="muted small">{l('Чтение страницы…','Reading page…')}</p>}
+    {page===null&&<p class="muted small">{l('Карточка ещё не загрузилась.','The page has not loaded yet.')}</p>}
+    {p&&<><h3>{p.title}</h3><p><strong>{fmt(p.price)}</strong>{p.walletPrice!=null?' · '+l('WB Кошелёк ','WB Wallet ')+fmt(p.walletPrice):''}</p>
+      <p class="muted small">{[p.originalPrice!=null?l('До скидки ','Original ')+fmt(p.originalPrice):'',p.discountPercent!=null?'−'+p.discountPercent+'%':'',p.rating!=null?'★ '+p.rating:'',p.ratingsCount!=null?p.ratingsCount+' '+l('оценок','ratings'):'',p.delivery??'',p.warehouse??''].filter(Boolean).join(' · ')}</p>
+      {p.customsPayment!=null&&<p>{l('Пошлина площадки: ','Marketplace duty: ')}{fmt(p.customsPayment)}{p.price!=null?' · '+l('Итого ≈ ','Total ≈ ')+fmt(p.price+p.customsPayment):''}</p>}
+      <CustomsPreview product={p} ru={ru}/>
+      <WatchButton product={p} ru={ru}/>
+      <details class="ozon-meta"><summary>{l('Характеристики и описание','Details and description')} ({p.characteristics.length})</summary>
+        {p.detailsLevel!=='expanded'&&<button class="link" disabled={busy} onClick={()=>{setBusy(true);void read(true).then(setPage,e=>setStatus(String(e))).finally(()=>setBusy(false));}}>{l('Раскрыть полные характеристики','Open full details')}</button>}
+        {p.characteristics.map(c=><p key={c.name} class="small">{c.name}: {c.values.join('; ')}</p>)}
+        {p.description&&<p class="small">{p.description}</p>}
+      </details></>}
+    {seller&&<details class="ozon-meta"><summary>{seller.name} {seller.rating!=null?' · ★ '+seller.rating:''}</summary>
+      <p class="muted small">{[seller.ratingsCount!=null?seller.ratingsCount.toLocaleString()+' '+l('оценок','ratings'):'',seller.soldCount!=null?seller.soldCount.toLocaleString()+' '+l('продано','sold'):'',seller.buyoutPercent!=null?seller.buyoutPercent+'% '+l('выкуп','buyout'):'',seller.tenure??'',seller.premium?l('Премиум','Premium'):''].filter(Boolean).join(' · ')}</p>
+      <button class="link" onClick={()=>void browser.tabs.create({url:seller.url})}>{l('Открыть продавца','Open seller')}</button></details>}
+    {page&&page.kind!=='product'&&<p class="muted small">{page.catalog==='store'?l('Каталог продавца','Seller catalog'):page.catalog==='brand'?l('Бренд','Brand'):page.catalog==='category'?l('Категория','Category'):l('Поиск','Search')} · {l('товаров: ','items: ')}{page.products.length}</p>}
+    <div class="actions">
+      <select aria-label={l('Формат','Format')} class="field" value={format} onChange={e=>onFormat(e.currentTarget.value==='json'?'json':'md')}><option value="md">Markdown</option><option value="json">JSON</option></select>
+      <button class="btn" disabled={!page||busy} onClick={()=>{if(page)download(page,'wildberries-page');}}>{l('Скачать','Download')}</button>
+      <button class="btn" disabled={!page||busy} onClick={()=>{if(page)void copyTextToClipboard(formatWb(page.products,page.sellers,format)).then(()=>setStatus(l('Скопировано','Copied')),e=>setStatus(String(e)));}}>{l('Копировать','Copy')}</button>
+    </div>
+    {!session?.active&&<label class="small"><input type="checkbox" checked={listing} onChange={e=>setListing(e.currentTarget.checked)}/> {l('Собирать карточки из каталогов','Collect catalog product details')}</label>}
+    {session?.active?<div class="actions">
+      <button class="btn primary" disabled={busy} onClick={stop}>{l('Стоп и скачать','Stop and download')}</button>
+      <button class="btn" disabled={busy} onClick={()=>void command(session.paused?'fas/wb-resume':'fas/wb-pause')}>{session.paused?l('Продолжить / повторить','Resume / retry'):l('Пауза','Pause')}</button>
+      <button class="btn" disabled={busy} onClick={()=>void command('fas/wb-add')}>{l('Добавить страницу','Add page')}</button>
+    </div>:<div class="actions">
+      <button class="btn primary" disabled={busy||!page} onClick={begin}>{l('Начать запись','Start recording')}</button>
+      {progress&&(progress.pending||progress.failed)>0&&<button class="btn" disabled={busy} onClick={()=>void command('fas/wb-resume')}>{l('Продолжить / повторить','Resume / retry')}</button>}
+      {session&&<button class="btn" onClick={()=>download(session,'wildberries-recording')}>{l('Скачать запись','Download recording')}</button>}
+      {session&&<button class="link" disabled={busy} onClick={()=>ask(l('Удалить собранные товары, продавцов и очередь?','Delete products, sellers and queue?'),()=>void command('fas/wb-clear'))}>{l('Очистить запись','Clear recording')}</button>}
+    </div>}
+    {progress&&<p class="small muted">{l('Карточки прочитаны: ','Products read: ')}<b>{progress.productsRead}/{progress.discovered}</b> · {l('Расширенные: ','Expanded: ')}{progress.expanded} · {l('Продавцы: ','Sellers: ')}{progress.storesRead}<br/>
+      {l('Ожидают: ','Pending: ')}{progress.pending} · {l('Ошибки: ','Errors: ')}{progress.failed} · {progress.phase==='paused'?l('Пауза','Paused'):progress.phase==='collecting'?l('Сбор','Collecting'):progress.phase==='stopped'?l('Остановлено','Stopped'):l('Ожидание','Waiting')}
+      {progress.lastError&&<span> · {progress.lastError}</span>}</p>}
+    {status&&<p class="small muted" role="status">{status}</p>}
+  </section>;
+}

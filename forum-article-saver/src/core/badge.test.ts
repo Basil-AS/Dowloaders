@@ -3,11 +3,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   session: { active: false, products: [] as { sku: string }[] },
   aliSession:{active:false,products:[] as {id:string;source:'product'|'listing'}[]},
+  wbSession:{active:false,products:[] as {id:string;source:'product'|'listing'}[]},
   setBadgeText: vi.fn(async (_args: { tabId?: number; text: string | null }) => {}),
   setBadgeBackgroundColor: vi.fn(async () => {}),
   setTitle: vi.fn(async () => {}),
-  query: vi.fn(async () => [{ id: 3, url: 'https://www.ozon.ru/product/item-123/' }, { id: 5, url: 'https://chatgpt.com/c/12345678' },{id:7,url:'https://aliexpress.ru/item/123456789.html'}]),
-  get: vi.fn(async (id: number) => ({ id, url: id===7?'https://aliexpress.ru/item/123456789.html':id===5?'https://chatgpt.com/c/12345678':'https://www.ozon.ru/product/item-123/' })),
+  query: vi.fn(async () => [{ id: 3, url: 'https://www.ozon.ru/product/item-123/' }, { id: 5, url: 'https://chatgpt.com/c/12345678' },{id:7,url:'https://aliexpress.ru/item/123456789.html'},{id:9,url:'https://www.wildberries.ru/catalog/123456789/detail.aspx'}]),
+  get: vi.fn(async (id: number) => ({ id, url: id===9?'https://www.wildberries.ru/catalog/123456789/detail.aspx':id===7?'https://aliexpress.ru/item/123456789.html':id===5?'https://chatgpt.com/c/12345678':'https://www.ozon.ru/product/item-123/' })),
   onChanged: { addListener: vi.fn() },
   onRemoved: { addListener: vi.fn() },
   onUpdated: { addListener: vi.fn() },
@@ -27,6 +28,7 @@ vi.mock('./ozon-session', () => ({
   getOzonSession: async () => ({ ...mocks.session, id: 'test' }),
 }));
 vi.mock('./aliexpress-session',()=>({getAliSession:async()=>({...mocks.aliSession,id:'ali-test'})}));
+vi.mock('./wildberries-session',()=>({getWbSession:async()=>({...mocks.wbSession,id:'wb-test'})}));
 import { syncRecordingBadge, setBadge } from './badge';
 
 describe('Firefox toolbar badge inheritance', () => {
@@ -34,6 +36,7 @@ describe('Firefox toolbar badge inheritance', () => {
     mocks.session.active = false;
     mocks.session.products = [];
     mocks.aliSession.active=false;mocks.aliSession.products=[];
+    mocks.wbSession.active=false;mocks.wbSession.products=[];
     await syncRecordingBadge();
     vi.clearAllMocks();
   });
@@ -71,6 +74,16 @@ describe('Firefox toolbar badge inheritance', () => {
     mocks.aliSession.active=false;await syncRecordingBadge(7,'ali');
     const chat=mocks.setBadgeText.mock.calls.map(([args])=>args).filter(x=>x.tabId===5);
     expect(chat.map(x=>x.text)).toEqual(['25%','50%']);
+  });
+  it('counts WB verified products independently from Ali, Ozon and unrelated tab progress',async()=>{
+    mocks.session.active=true;mocks.session.products=[{sku:'1'}];
+    mocks.aliSession.active=true;mocks.aliSession.products=[{id:'100',source:'product'}];
+    mocks.wbSession.active=true;mocks.wbSession.products=[{id:'200',source:'listing'},{id:'300',source:'product'},{id:'400',source:'product'}];
+    await syncRecordingBadge(9,'wb');
+    expect(mocks.setBadgeText).toHaveBeenCalledWith({text:'4'});
+    expect(mocks.setBadgeText).toHaveBeenCalledWith({tabId:9,text:'2'});
+    expect(mocks.setBadgeText).toHaveBeenCalledWith({tabId:7,text:'1'});
+    expect(mocks.setBadgeText).not.toHaveBeenCalledWith({tabId:5,text:null});
   });
   it('removes tab overrides when recording stops', async () => {
     mocks.session.active = true;

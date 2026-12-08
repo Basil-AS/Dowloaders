@@ -1,3 +1,5 @@
+import { WbPanel } from './WbPanel';
+import { wbKind } from '../../core/wildberries';
 import { useConfirmDialog } from '../../ui/ConfirmDialog';
 import { DiagnosticsPanel } from './DiagnosticsPanel';
 import { ActiveWorkPanel } from './ActiveWorkPanel';
@@ -55,6 +57,7 @@ export function App() {
   const [tabId, setTabId] = useState<number | null | undefined>(undefined);
   const [ozonPage, setOzonPage] = useState(false);
   const [aliPage,setAliPage]=useState(false);
+  const [wbPage,setWbPage]=useState(false);
   const [targetOrigin, setTargetOrigin] = useState<string | null>(null);
   const [tabsList, setTabsList] = useState<{ id:number; title:string; url:string }[]>([]);
   const [site, setSite] = useState<DetectResult | null | undefined>(undefined);
@@ -138,7 +141,8 @@ export function App() {
       const ozon = isOzonUrl(url);
       setOzonPage(ozon);
       const ali=!!aliKind(url);setAliPage(ali);
-      if (ozon||ali) { setSite(null); return; }
+      const wb=!!wbKind(url);setWbPage(wb);
+      if (ozon||ali||wb) { setSite(null); return; }
       return detect(tabId, generic).then(
       d => {
         if (!alive) return;
@@ -253,11 +257,11 @@ export function App() {
   const setGh = (p: Partial<typeof s.github>) => patch({ github: { ...s.github, ...p } });
 
   return (
-    <main class="popup" data-site-state={site===undefined?'loading':ozonPage?'ozon':aliPage?'aliexpress':site?'ready':'unsupported'}>
+    <main class="popup" data-site-state={site===undefined?'loading':ozonPage?'ozon':aliPage?'aliexpress':wbPage?'wildberries':site?'ready':'unsupported'}>
       <header class="head">
         <div class="head-top">
           <div class="where">
-            {ozonPage ? <b>Ozon</b> : aliPage ? <b>AliExpress</b> : site ? (
+            {ozonPage ? <b>Ozon</b> : aliPage ? <b>AliExpress</b> : wbPage ? <b>Wildberries</b> : site ? (
               <>
                 <b>{site.label}</b>
                 <span aria-hidden="true">·</span>
@@ -287,7 +291,7 @@ export function App() {
           disabled={status.kind==='run'} onChange={e=>{
             const next=Number(e.currentTarget.value);
             if(!Number.isSafeInteger(next))return;
-            setSite(undefined);setOzonPage(false);setAliPage(false);setMode(undefined);
+            setSite(undefined);setOzonPage(false);setAliPage(false);setWbPage(false);setMode(undefined);
             setMobileReady(false);setCopyRetry(null);setTargetOrigin(null);
             setStatus({kind:'idle',text:''});setProg(null);setPaused(null);setTabId(next);
           }}>
@@ -315,7 +319,8 @@ export function App() {
 
       {aliPage && <AliPanel tabId={tabId} lang={lang} format={s.format==='json'?'json':'md'} onFormat={format=>patch({format})}/>}
 
-      {!ozonPage && !aliPage && site === null && (
+      {wbPage && <WbPanel tabId={tabId} lang={lang} format={s.format==='json'?'json':'md'} onFormat={format=>patch({format})}/>}
+      {!ozonPage && !aliPage && !wbPage && site === null && (
         <section>
           <p class="muted">{tabId === null
             ? lang === 'ru' ? 'Не удалось определить открытую страницу. Вернитесь на сайт и откройте расширение снова.'
@@ -338,7 +343,7 @@ export function App() {
         </section>
       )}
 
-      {!ozonPage && !aliPage && site && (
+      {!ozonPage && !aliPage && !wbPage && site && (
         <>
           <section class="controls" aria-label={tr('p_format')}>
             {site.modes && site.modes.length > 1 && mode && (
