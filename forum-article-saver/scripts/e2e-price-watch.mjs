@@ -11,7 +11,7 @@ const {ctx,close} = await launchLocal({extraHosts:{'www.ozon.ru':({url:request})
   served.push({path:request.pathname,price,status});
   return {status, headers:{'cache-control':'no-store'}, body:'<html><body><script type="application/ld+json">'+JSON.stringify({
     '@type':'Product',sku:'123456',name:'Watch fixture',url,offers:{price,priceCurrency:'RUB'}
-  })+'</script></body></html>'
+  })+'</script><div data-widget="webPrice">'+(price-50)+' ₽ С Ozon Картой</div><div data-widget="webIconWithText"><a href="/modal/customs-duty?product_id=123456">≈ 100 ₽ доплата за таможенный платёж</a></div></body></html>'
 };}}});
 try {
   const {page,pop} = await openPopup(ctx,url);
@@ -40,8 +40,12 @@ try {
   await snapshotCount(3);
   const stored = await options.evaluate(async key=>(await chrome.storage.local.get(key))[key].points.at(-1), key);
   assert.equal(stored.price,1050,JSON.stringify(served));
-  await item.locator('.watch-price').filter({hasText:/1\s?050/}).waitFor();
-  await item.locator('svg').waitFor();
+  await item.locator('.watch-price').filter({hasText:/1\s?100/}).waitFor();
+  await item.locator('svg.price-plot').waitFor();
+  await item.getByRole('button',{name:'7 д',exact:true}).click();
+  await item.getByRole('slider',{name:'Выбрать замер на графике'}).fill('0');
+  await item.locator('.price-chart-selection strong').filter({hasText:/1\s?250/}).waitFor();
+  await item.getByRole('button',{name:'Всё',exact:true}).click();
   const interval=options.locator('#watch-default-interval');
   const itemInterval=item.locator('select');
   await interval.selectOption('30');
@@ -73,6 +77,8 @@ try {
   assert.equal(report.items.length,1);
   assert.equal(report.items[0].points.length,3);
   assert.equal(report.items[0].points.at(-1).price,1050);
+  assert.equal(report.items[0].points.at(-1).pricing.total,1100);
+  assert.equal(report.items[0].points.at(-1).pricing.paymentBasis,'card');
   const allCsv=await save(options.locator('.watch-export-all').getByRole('button',{name:'CSV',exact:true}));
   assert.match(allCsv.name,/\.csv$/);
   assert.equal(allCsv.text.trim().split('\r\n').length,4);

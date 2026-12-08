@@ -1,3 +1,4 @@
+import { exportRate } from '../../core/customs-export-rate';
 import { MobileQueue } from './MobileQueue';
 import { androidRuntime } from '../../core/platform-runtime';
 import { collectionMode,type QueueMode } from '../../core/mobile-queue';
@@ -44,8 +45,7 @@ export function WbPanel({tabId,lang,format,onFormat}:Props){
   const fmt=(n:number|null|undefined)=>n==null?'—':n.toLocaleString(ru?'ru-RU':'en-GB')+' ₽';
   const progress=session?summarizeWb(session):null;
   const download=(value:WbCapture|WbSession,name:string)=>{
-    const text=formatWb(value.products,value.sellers,format,'active' in value?summarizeWb(value):undefined);
-    void deliverExport(text,name+'.'+format,format).then(result=>setStatus(deliveryLabel(result,ru)),e=>setStatus(String(e)));
+    void exportRate(value.products).then(rate=>deliverExport(formatWb(value.products,value.sellers,format,'active' in value?summarizeWb(value):undefined,rate),name+'.'+format,format)).then(result=>setStatus(deliveryLabel(result,ru)),e=>setStatus(String(e)));
   };
   const command=async(type:string,extra:Record<string,unknown>={})=>{
     setBusy(true);setStatus('');
@@ -87,7 +87,7 @@ export function WbPanel({tabId,lang,format,onFormat}:Props){
     <div class="actions">
       <select aria-label={l('Формат','Format')} class="field" value={format} onChange={e=>onFormat(e.currentTarget.value==='json'?'json':'md')}><option value="md">Markdown</option><option value="json">JSON</option></select>
       <button class="btn" disabled={!page||busy} onClick={()=>{if(page)download(page,'wildberries-page');}}>{l('Скачать','Download')}</button>
-      <button class="btn" disabled={!page||busy} onClick={()=>{if(page){const value=formatWb(page.products,page.sellers,format);void copyTextToClipboard(value).then(()=>{setPrepared(null);setStatus(l('Скопировано','Copied'));},()=>{setPrepared(value);setStatus(l('Текст готов. Нажмите «Копировать готовый текст».','Text prepared. Tap Copy prepared text.'));});}}}>{l('Копировать','Copy')}</button>
+      <button class="btn" disabled={!page||busy} onClick={()=>{if(page){void exportRate(page.products).then(async rate=>{const value=formatWb(page.products,page.sellers,format,undefined,rate);await copyTextToClipboard(value).then(()=>{setPrepared(null);setStatus(l('Скопировано','Copied'));},()=>{setPrepared(value);setStatus(l('Текст готов. Нажмите «Копировать готовый текст».','Text prepared. Tap Copy prepared text.'));});});}}}>{l('Копировать','Copy')}</button>
     </div>
     {!session?.active&&<label class="small"><input type="checkbox" checked={listing} onChange={e=>setListing(e.currentTarget.checked)}/> {l('Собирать карточки из каталогов','Collect catalog product details')}</label>}
     {mobile&&<MobileQueue market="Wildberries" mode={collectionMode(true,session?.active?session.mobileMode:mobileMode)} changeMode={mode=>{setMobileMode(mode);if(session?.active)void command('fas/wb-mode',{mobileMode:mode});}} tasks={session?.active?session.tasks.map(t=>({...t,title:session.products.find(p=>p.url===t.url)?.title})):[]} tabId={tabId} current={page?.pageKey} paused={session?.paused} ru={ru} busy={busy}/>}

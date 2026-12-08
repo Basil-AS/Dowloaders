@@ -1,3 +1,4 @@
+import { DOMParser as TextParser } from 'linkedom/worker';
 import { productPricing,type CustomsRate } from './customs';
 import { pricingText } from './price-total';
 /** AliExpress.ru public marketplace snapshots. No account data or raw site state. */
@@ -324,10 +325,10 @@ export function parseAliProduct(doc:Document,url:URL,now=new Date()):AliProduct|
   r.brand=r.characteristics.find(s=>/^(?:Название бренда|Бренд)$/i.test(s.name))?.value??null;
   r.description=descriptionText(one(doc,'SnowProductContent_SnowProductContent__content'));
   if(!r.description&&stateMatchesSku&&typeof p.description==='string'&&p.description.length<=300000&&!/^\s*https?:\/\//i.test(p.description)){
-    // Parse in an inert template, never append HTML or execute remote content.
-    const template=doc.createElement('template');
-    template.innerHTML=p.description;
-    r.description=descriptionText(template.content);
+    // linkedom is a data-only parser: no browsing context, scripts, resource
+    // loads, or insertion of untrusted markup into the actual document.
+    const parsed=new TextParser().parseFromString('<html><body>'+p.description+'</body></html>','text/html');
+    r.description=descriptionText(parsed.body as unknown as Node);
   }
   r.selectedOptions=all(doc,'SnowSku_SkuPropertyItem__propNameWrap').map(txt).slice(0,40).map(s=>{
     const i=s.indexOf(':');return {name:i>0?s.slice(0,i).trim():'',value:i>0?s.slice(i+1).trim():''};
@@ -487,16 +488,18 @@ export function aliRequestFailure(code:AliReadCode):AliFetchResult{
  * If an explicit SKU disappears from the URL, the actual widget must prove it. */
 export function inspectAliRequest(doc:Document,expected:string|URL,actual:string|URL):AliFetchResult{
   const mismatch=aliRequestMismatch(expected,actual);
-  const target=new URL(String(expected)),here=new URL(String(actual));
   if(mismatch)return aliRequestFailure(mismatch);
+  const target=new URL(String(expected)),here=new URL(String(actual));
   const wanted=digits(target.searchParams.get('sku_id'));
   const got=digits(here.searchParams.get('sku_id'));
+  let result=inspectAliDocument(doc,here);
+  if(result.blocked)return result;
   if(aliKind(target)==='product'&&wanted&&!got){
     const state=digits(widget(doc,'GlowAsyncProductContextWidget').activeSkuId);
     if(state!==wanted)return aliRequestFailure(state?'SKU_MISMATCH':'SKU_UNVERIFIED');
     here.searchParams.set('sku_id',wanted);
+    result=inspectAliDocument(doc,here);
   }
-  const result=inspectAliDocument(doc,here);
   return result.capture?{...result,capture:{...result.capture,pageKey:aliPageKey(target)!}}:result;
 }
 /** Inspect only public field presence and identity. Never export raw HTML or widget state. */
@@ -507,7 +510,7 @@ export function inspectAliDocument(doc:Document,url:URL):AliFetchResult{
   // explicit server error pages without scraping or replaying verification.
   if(/^(?:HTTP\s*)?(?:429\b|too many requests\b|403\b|forbidden\b)/i.test(title.trim()))
     return {error:'AliExpress: сервер ограничил доступ',blocked:true,diagnostic:{code:'VERIFICATION'}};
-  if(/captcha|access denied|проверка безопасности|подтвердите, что вы|verify you are human/i.test(title))
+  if(/captcha|access denied|проверка безопасности|подтвердите, что вы|verify you are human/i.test(title)||!!doc.querySelector('iframe[src*="captcha"],form[action*="captcha"]'))
     return {error:'AliExpress verification required',blocked:true,diagnostic:{code:'VERIFICATION'}};
   if(!kind||kind==='listing'||!pageMatches(doc,url,kind))return {error:'AliExpress document identity mismatch',diagnostic:{code:'IDENTITY_MISMATCH',identity:'canonical'}};
   const context=kind==='product'?widget(doc,'GlowAsyncProductContextWidget'):widget(doc,'SnowShopContext');

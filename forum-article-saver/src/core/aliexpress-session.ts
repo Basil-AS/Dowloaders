@@ -4,7 +4,7 @@ import { logDiagnostic } from './diagnostics';
 import { isAliHelperTab, renderAliDocument } from './aliexpress-rendered';
 import { withWork } from './active-work';
 import { browser } from 'wxt/browser';
-import { aliKind, aliListingSource, aliPageKey, aliProductId, aliStoreId, mergeAliProducts, mergeAliSellers, hasAliDetails, completeAliProduct,
+import { aliKind, aliListingSource, aliPageKey, aliProductId, aliStoreId, mergeAliProducts, mergeAliSellers, hasAliDetails, completeAliProduct, aliRequestMismatch,
   type AliCapture, type AliProduct, type AliSeller, type AliCollectionSummary, type AliFetchResult } from './aliexpress';
 import { fetchAliTab, readAliTab } from './pipeline';
 import { DEFAULT_SETTINGS, loadSettings } from './settings';
@@ -118,7 +118,7 @@ export function installAliRecording(refreshBadge:(tabId?:number)=>Promise<void>)
         const data=await withWork({site:'AliExpress',tabId,kind,item:aliProductId(url)??aliStoreId(url)??''},
           ()=>readAliTab(tabId,s.includeListing,s.id));
         const current=await browser.tabs.get(tabId).catch(()=>undefined);
-        if(aliPageKey(current?.url)===key){
+        if(current?.url&&(aliPageKey(current.url)===key||data?.pageKey===aliPageKey(current.url)&&kind==='product'&&!new URL(key).searchParams.has('sku_id')&&!aliRequestMismatch(key,current.url))){
           if(data)await put(s.id,data,current!.url!,tabId);
           const source=aliListingSource(url);
           if(source&&s.includeListing&&!data?.products.length)
@@ -320,8 +320,10 @@ export function installAliRecording(refreshBadge:(tabId?:number)=>Promise<void>)
           const tasks=new Map((s.tasks??[]).map(t=>[t.url,t]));
           for(const p of s.products.filter(x=>hasAliDetails(x)&&!completeAliProduct(x))){
             const key=aliPageKey(p.url);if(!key)continue;
-            const existing=[...tasks.values()].find(t=>t.kind==='product'&&t.url===key)??[...tasks.values()].find(t=>t.kind==='product'&&aliProductId(t.url)===p.id&&!new URL(t.url).searchParams.has('sku_id'));
-            const url=existing?.url??key;
+            const existing=tasks.get(key);
+            // Re-read the exact saved variant, not whichever default SKU the
+            // server selects today. Multiple variants remain separate tasks.
+            const url=key;
             tasks.set(url,{url,kind:'product',tabId:m.tabId??existing?.tabId??null,state:'pending',enrich:true});
           }
           await write({...s,active:true,stoppedAt:null,renderedProducts:true,tasks:[...tasks.values()],lastError:null,consecutiveFailures:0});

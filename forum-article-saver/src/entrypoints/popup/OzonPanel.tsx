@@ -1,3 +1,4 @@
+import { exportRate } from '../../core/customs-export-rate';
 import { MobileQueue } from './MobileQueue';
 import { androidRuntime } from '../../core/platform-runtime';
 import { collectionMode,type QueueMode } from '../../core/mobile-queue';
@@ -94,7 +95,7 @@ export function OzonPanel({ tabId, lang, format, onFormat }: Props) {
   const exportSession = (s: OzonSession) => {
     if (!s.products.length && !(s.sellers?.length)) { setStatus(l('Нет собранных данных', 'No recorded data')); return; }
     const stamp = s.startedAt.replace(/[:.]/g, '-').slice(0, 19);
-    void deliverExport(formatOzonProducts(s.products,format,s.sellers),'ozon-products-'+stamp+'.'+format,format)
+    void exportRate(s.products).then(rate=>deliverExport(formatOzonProducts(s.products,format,s.sellers,rate),'ozon-products-'+stamp+'.'+format,format))
       .then(result=>setStatus(deliveryLabel(result,lang==='ru')),e=>setStatus(String(e)));
   };
   const run = async (type: 'fas/ozon-start' | 'fas/ozon-stop' | 'fas/ozon-add' | 'fas/ozon-clear' | 'fas/ozon-listing-mode' | 'fas/ozon-listing-rescan' | 'fas/ozon-mode' | 'fas/ozon-resume', replace = false, enabled = wantListing,mode=mobileMode) => {
@@ -152,7 +153,7 @@ export function OzonPanel({ tabId, lang, format, onFormat }: Props) {
         if (session?.active) await run('fas/ozon-add');
         setStatus(l('Подробности перечитаны. При необходимости прокрутите страницу ниже.', 'Details re-read. Scroll further on the page if needed.'));
       } else if (action === 'copy') {
-        const value = formatOzonProducts([p], format);
+        const value = formatOzonProducts([p],format,[],await exportRate([p]));
         try {
           await copyTextToClipboard(value);
           setStatus(l('Скопировано', 'Copied'));
@@ -161,7 +162,7 @@ export function OzonPanel({ tabId, lang, format, onFormat }: Props) {
           setStatus(l('Текст готов. Нажмите «Копировать» снова.', 'Text ready. Tap Copy again.'));
         }
       } else {
-        setStatus(deliveryLabel(await deliverExport(formatOzonProducts([p],format),'ozon-'+p.sku+'.'+format,format),lang==='ru'));
+        setStatus(deliveryLabel(await deliverExport(formatOzonProducts([p],format,[],await exportRate([p])),'ozon-'+p.sku+'.'+format,format),lang==='ru'));
       }
     } catch (e) { setStatus((e as Error).message); }
     finally { setBusy(false); }

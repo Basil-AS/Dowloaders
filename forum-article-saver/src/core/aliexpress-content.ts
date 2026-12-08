@@ -1,3 +1,4 @@
+import { exportRate } from './customs-export-rate';
 import { browser } from 'wxt/browser';
 import { aliKind, aliPageKey, captureAli, formatAli, hasAliDetails, completeAliProduct, inspectAliRequest, aliRequestMismatch, aliRequestFailure, mergeAliSellers, aliProductId, aliStoreId, type AliCapture, type AliFormat, type AliSeller, type AliFetchResult } from './aliexpress';
 import { copyTextToClipboard } from './clipboard';
@@ -89,16 +90,18 @@ async function withStore(c:AliCapture|null,loadStore:boolean):Promise<AliCapture
 }
 export async function readAliPage(includeListing: boolean,loadStore=false): Promise<AliCapture | null> {
   const key=aliPageKey(location.href);if(!key)return null;
+  const sameDocument=()=>aliPageKey(location.href)===key||
+    aliKind(key)==='product'&&!new URL(key).searchParams.has('sku_id')&&!aliRequestMismatch(key,location.href);
   let latest:AliCapture|null=null;
   for(let i=0;i<14;i++){
-    if(aliPageKey(location.href)!==key)return null;
+    if(!sameDocument())return null;
     latest=captureAli(document,new URL(location.href),includeListing);
     if(latest && (latest.kind==='product'?completeAliProduct(latest.products[0]):
       latest.kind==='store'?latest.sellers.length>0&&(!includeListing||latest.products.length>0):
       !includeListing||latest.products.length>0))return withStore(latest,loadStore);
     await new Promise(resolve=>setTimeout(resolve,350));
   }
-  if(aliPageKey(location.href)!==key||latest?.kind==='product'&&!hasAliDetails(latest.products[0]))return null;
+  if(!sameDocument()||latest?.kind==='product'&&!hasAliDetails(latest.products[0]))return null;
   return withStore(latest,loadStore);
 }
 export async function copyAliPage(format:AliFormat):Promise<{ok:boolean;error?:string}>{
@@ -106,7 +109,7 @@ export async function copyAliPage(format:AliFormat):Promise<{ok:boolean;error?:s
     if(aliKind(location.href)!=='product')return {ok:false,error:'Start recording to collect the listing or store'};
     const c=await readAliPage(false);
     if(!c||!c.products.length)return {ok:false,error:'AliExpress: no public product/store data'};
-    await copyTextToClipboard(formatAli(c.products,c.sellers,format));
+    await copyTextToClipboard(formatAli(c.products,c.sellers,format,undefined,await exportRate(c.products)));
     return {ok:true};
   }catch(e){return {ok:false,error:String((e as Error).message??e)};}
 }

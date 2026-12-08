@@ -38,7 +38,7 @@ export function CustomsCalculator({ru,initialId=''}:{ru:boolean;initialId?:strin
     const item=available.find(w=>w.id===id);
     setSelected(item?.id??'');
     const p=item?.points.at(-1);
-    const amount=p?bestPayment(p).amount:null;
+    const amount=p?.customs?.priceRub??p?.price??(p?bestPayment(p).amount:null);
     setPrice(p?.currency==='RUB'&&amount!=null?String(amount):'');
     setWeight(p?.customs?.weight?.kind==='gross'?String(p.customs.weight.kg):'');
   }

@@ -47,7 +47,8 @@ export function pricingText(p:TotalPricing,ru=true){
   const amount=(p.total!=null?(p.lowerBound?l('от ','from '):p.approximate?'≈ ':''):'')+money(p.displayAmount);
   const payment=p.paymentBasis==='card'?l('По карте Ozon','Ozon Card'):p.paymentBasis==='coupon'?l('С купоном','With coupon'):p.paymentBasis==='wallet'?l('WB Кошелёк','WB Wallet'):l('Обычная оплата','Regular payment');
   const duty=p.dutyBasis==='unknown'?l('Пошлина не подтверждена','Duty not confirmed'):p.dutyBasis==='domestic'?l('Без ввозной пошлины','No import duty'):l('Пошлина ','Duty ')+(p.approximate?'≈ ':'')+money(p.dutyRub)+(p.dutyBasis==='marketplace'?l(' (площадка)',' (marketplace)'):l(' (расчёт)',' (estimate)'));
-  return {label,amount,payment,duty};
+  const basis=p.customsPriceRub!=null&&p.customsPriceRub!==p.amount?l(' · база оценки ',' · estimate basis ')+money(p.customsPriceRub):'';
+  return {label,amount,payment,duty:duty+basis};
 }
 export function comparablePricing(a:TotalPricing,b:TotalPricing){
   return a.currency!=null&&a.currency===b.currency&&a.paymentBasis===b.paymentBasis&&a.dutyBasis===b.dutyBasis&&a.approximate===b.approximate&&a.lowerBound===b.lowerBound;

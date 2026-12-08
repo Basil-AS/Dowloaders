@@ -7,7 +7,8 @@ export function PriceChart({points,ru}:{points:PricePoint[];ru:boolean}){
   const [days,setDays]=useState(0),[choice,setChoice]=useState(''),[selection,setSelection]=useState<number|null>(null);
   const groups=new Map<string,PricePoint>();
   for(const p of points)if(totalPricing(p).displayAmount!=null)groups.set(priceSeriesKey(p),p);
-  const key=groups.has(choice)?choice:[...groups.keys()].at(-1)??'';
+  const newest=points.slice().reverse().find(p=>totalPricing(p).displayAmount!=null);
+  const key=groups.has(choice)?choice:newest?priceSeriesKey(newest):'';
   const rows=chartObservations(points,key,days);
   if(!rows.length)return <p class="muted small">{l('Нет замеров с ценой','No price observations')}</p>;
   const latest=rows.at(-1)!,current=rows[Math.max(0,Math.min(rows.length-1,selection??rows.length-1))]!;

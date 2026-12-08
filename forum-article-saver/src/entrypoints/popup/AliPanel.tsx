@@ -1,3 +1,4 @@
+import { exportRate } from '../../core/customs-export-rate';
 import { MobileQueue } from './MobileQueue';
 import { androidRuntime } from '../../core/platform-runtime';
 import { collectionMode,type QueueMode } from '../../core/mobile-queue';
@@ -41,7 +42,7 @@ export function AliPanel({tabId,lang,format,onFormat}:Props){
     return()=>{alive=false;browser.storage.onChanged.removeListener(changed);};
   },[]);
   const download=(p:{products:AliCapture['products'];sellers:AliCapture['sellers']},name:string)=>{
-    void deliverExport(formatAli(p.products,p.sellers,format,'active' in p?summarizeAli(p as AliSession):undefined),name+'.'+format,format)
+    void exportRate(p.products).then(rate=>deliverExport(formatAli(p.products,p.sellers,format,'active' in p?summarizeAli(p as AliSession):undefined,rate),name+'.'+format,format))
       .then(result=>setStatus(deliveryLabel(result,ru)),e=>setStatus(String(e)));
   };
   const command=async(type:string,extra:Record<string,unknown>={})=>{
@@ -75,7 +76,7 @@ export function AliPanel({tabId,lang,format,onFormat}:Props){
       const c=await read(action==='details'&&!session?.active);setPage(c);
       if(!c||(!c.products.length&&!c.sellers.length))throw Error(l('Данные ещё не загружены','No loaded public data'));
       if(action==='copy'){
-        const v=formatAli(c.products,c.sellers,format);
+        const v=formatAli(c.products,c.sellers,format,undefined,await exportRate(c.products));
         try{await copyTextToClipboard(v);setStatus(l('Скопировано','Copied'));}catch{setPrepared(v);}
       }else if(action==='download')download(c,'aliexpress-'+(c.kind==='product'?c.products[0]?.id??'product':c.sellers[0]?.storeId??'listing'));
       else {

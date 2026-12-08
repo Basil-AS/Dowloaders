@@ -182,7 +182,11 @@ export function customsInput(p: OzonProduct | AliProduct | WbProduct) {
     : ozon?.globalDelivery===false ? 'domestic' : 'unknown';
   const payment=bestPayment({price:p.price,card:ozon?.cardPrice,coupon:ali?.couponPrice,wallet:wb?.walletPrice});
   return {
-    priceRub:p.currency==='RUB'?payment.amount:null,
+    // A card/wallet discount need not reduce the declared customs value.
+    // Use the ordinary price as a proxy where available, not an assumed
+    // discount to the declared value. The final displayed payment uses the
+    // best observed price plus the separately determined surcharge.
+    priceRub:p.currency==='RUB'?(typeof p.price==='number'&&Number.isFinite(p.price)&&p.price>=0?p.price:payment.amount):null,
     weight: customsWeight(p.characteristics),
     scope, quoteRub, quoteApproximate,
     // Ozon domestic/unknown cards are not treated as imports. AliExpress unknown origin is conditional.
@@ -210,7 +214,10 @@ export type CustomsSnapshot = ReturnType<typeof customsSnapshot>;
 export function productPricing(p:OzonProduct|AliProduct|WbProduct,rate:CustomsRate|null=null,snapshot?:CustomsSnapshot|null){
   const input=customsInput(p);
   const isListing='source' in p&&p.source==='listing';
-  const c=snapshot??customsSnapshot(input,rate);
+  const stamp='capturedAt' in p?p.capturedAt:p.observedAt;
+  const at=Date.parse(stamp??'');
+  const datedRate=rate&&Number.isFinite(at)&&rate.requestDate===moscowDate(at)?rate:null;
+  const c=snapshot??customsSnapshot(input,datedRate);
   return totalPricing({price:p.price,currency:p.currency,card:'cardPrice' in p?p.cardPrice:null,
     coupon:'couponPrice' in p?p.couponPrice:null,wallet:'walletPrice' in p?p.walletPrice:null,
     dutyRub:isListing?null:input.quoteRub,dutyApproximate:input.quoteApproximate,customs:isListing?null:c});

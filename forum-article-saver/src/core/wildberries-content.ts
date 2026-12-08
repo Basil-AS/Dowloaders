@@ -1,3 +1,4 @@
+import { exportRate } from './customs-export-rate';
 import { fetchWbMetadata } from './wildberries-metadata';
 import { browser } from 'wxt/browser';
 import { captureWb,wbKind,wbPageKey,wbProductId,formatWb,type WbCapture } from './wildberries';
@@ -88,7 +89,7 @@ export async function copyWbPage(format:'json'|'md'){
   try{
     const r=await readWbPage(true,false);
     if(!r.capture)throw Error(r.error??'DETAILS_MISSING');
-    await copyTextToClipboard(formatWb(r.capture.products,r.capture.sellers,format));
+    await copyTextToClipboard(formatWb(r.capture.products,r.capture.sellers,format,undefined,await exportRate(r.capture.products)));
     return {ok:true};
   }catch(e){return {ok:false,error:String(e)};}
 }
