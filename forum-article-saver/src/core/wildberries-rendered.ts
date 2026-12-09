@@ -1,4 +1,5 @@
 import { browser } from 'wxt/browser';
+import { runHelperTask,markPriceHelper,forgetPriceHelper } from './price-helper-tabs';
 import { wbKind,wbPageKey,wbProductId,wbStoreId,wbFullDetails } from './wildberries';
 import { readWbTab } from './pipeline';
 import type { WbReadResult } from './wildberries-content';
@@ -8,14 +9,11 @@ const wait=(ms:number)=>new Promise<void>(r=>setTimeout(r,ms));
 export const WB_BLOCK='priceBlock:Wildberries';
 const NEXT='wbNetworkNextAt';
 const COOLDOWN=11*60*60*1000;
-let pending:Promise<unknown>=Promise.resolve();
 /** A single ordinary navigation at a time shared by recording and monitoring.
  * No undocumented API replay, header fabrication, token handling or bypass.
  * The current browser's visible regional/payment terms apply. */
 export function renderWbDocument(url:string,allowed:()=>Promise<boolean>,expand=true):Promise<WbReadResult>{
-  const job=pending.then(()=>render(url,allowed,expand));
-  pending=job.catch(()=>{});
-  return job;
+  return runHelperTask(()=>render(url,allowed,expand));
 }
 async function render(url:string,allowed:()=>Promise<boolean>,expand:boolean):Promise<WbReadResult>{
   const key=wbPageKey(url),kind=wbKind(url);
@@ -32,7 +30,7 @@ async function render(url:string,allowed:()=>Promise<boolean>,expand:boolean):Pr
     if(!await allowed())return {error:'CANCELLED'};
     const tab=await browser.tabs.create({active:false,url:'about:blank'});
     id=tab.id;if(id==null)return {error:'TAB_UNAVAILABLE'};
-    helpers.add(id);
+    helpers.add(id);markPriceHelper(id);
     if(!await allowed())return {error:'CANCELLED'};
     await browser.tabs.update(id,{url:target.href});
     const deadline=Date.now()+24000;
@@ -76,7 +74,7 @@ async function render(url:string,allowed:()=>Promise<boolean>,expand:boolean):Pr
   finally{
     if(id!=null){
       try{const tab=await browser.tabs.get(id);if(!tab.active)await browser.tabs.remove(id);}catch{/* already closed */}
-      helpers.delete(id);
+      helpers.delete(id);forgetPriceHelper(id);
       await browser.storage.local.set({[NEXT]:Date.now()+3000}).catch(()=>{});
     }
   }

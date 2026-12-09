@@ -1,4 +1,5 @@
 import { browser } from 'wxt/browser';
+import { runHelperTask,markPriceHelper,forgetPriceHelper,boundedRead } from './price-helper-tabs';
 import { aliKind,aliPageKey,aliRequestMismatch,aliRequestFailure,completeAliProduct,type AliFetchResult } from './aliexpress';
 import { readRenderedAliTab } from './pipeline';
 
@@ -10,7 +11,10 @@ const fail=(code:NonNullable<AliFetchResult['diagnostic']>['code'],error:string,
 /** Ordinary browser navigation. One inactive temporary tab at a time.
  * Never navigate the user's source tab, never activate the helper.
  */
-export async function renderAliDocument(sourceTabId:number,value:string,allowed:()=>Promise<boolean>):Promise<AliFetchResult>{
+export function renderAliDocument(sourceTabId:number,value:string,allowed:()=>Promise<boolean>):Promise<AliFetchResult>{
+  return runHelperTask(()=>render(sourceTabId,value,allowed));
+}
+async function render(sourceTabId:number,value:string,allowed:()=>Promise<boolean>):Promise<AliFetchResult>{
   const key=aliPageKey(value),kind=aliKind(key??undefined);
   if(!key||!kind||kind==='listing')return fail('IDENTITY_MISMATCH','Invalid AliExpress document');
   let id:number|undefined;
@@ -24,7 +28,7 @@ export async function renderAliDocument(sourceTabId:number,value:string,allowed:
     const tab=await browser.tabs.create({windowId:source.windowId,active:false,url:'about:blank'});
     id=tab.id;
     if(id==null)return fail('TAB_UNAVAILABLE','AliExpress: браузер не открыл вкладку');
-    helpers.add(id);
+    helpers.add(id);markPriceHelper(id);
     if(!await allowed())return fail('CANCELLED','AliExpress: сбор остановлен');
     await browser.tabs.update(id,{url:target.href});
     const deadline=Date.now()+22000;
@@ -37,7 +41,7 @@ export async function renderAliDocument(sourceTabId:number,value:string,allowed:
         if(current.url&&current.url!=='about:blank'){
           const mismatch=aliRequestMismatch(target,current.url);
           if(mismatch)return aliRequestFailure(mismatch);
-          try{last=await readRenderedAliTab(id,target.href);}
+          try{last=await boundedRead(readRenderedAliTab(id,target.href),Math.min(6000,deadline-Date.now()));}
           catch{last=fail('TAB_UNAVAILABLE','AliExpress: скрипт карточки ещё не готов');}
           if(last.blocked)return last;
           // Identity in the hydrated widget may lag behind the URL. Poll
@@ -53,7 +57,7 @@ export async function renderAliDocument(sourceTabId:number,value:string,allowed:
   finally{
     if(id!=null){
       try{const tab=await browser.tabs.get(id);if(!tab.active)await browser.tabs.remove(id);}catch{/* already closed */}
-      helpers.delete(id);
+      helpers.delete(id);forgetPriceHelper(id);
     }
   }
 }

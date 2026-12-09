@@ -138,7 +138,7 @@ export function installAliRecording(refreshBadge:(tabId?:number)=>Promise<void>)
     // A closed/navigated source tab can be replaced only by an already-open
     // AliExpress tab, never as a way to retry a blocked request.
     const tabs=await browser.tabs.query({});
-    return tabs.find(t=>t.id!=null&&!isPriceHelperTab(t.id)&&aliKind(t.url)&&t.status!=='loading')?.id??null;
+    return tabs.find(t=>t.id!=null&&!isPriceHelperTab(t.id)&&!isAliHelperTab(t.id)&&!t.incognito&&aliKind(t.url)&&t.status!=='loading')?.id??null;
   }
   const pause=async(id:string,error:string,until=0)=>serialize(async()=>{
     const s=await getAliSession();if(s?.active&&s.id===id)await write({...s,paused:true,pausedUntil:until,lastError:error});
@@ -274,20 +274,20 @@ export function installAliRecording(refreshBadge:(tabId?:number)=>Promise<void>)
     }).finally(()=>{draining=null;});
   }
   browser.tabs.onUpdated.addListener((id,change,tab)=>{
-    if(change.status==='complete'||change.url&&tab.status==='complete')void capture(id).catch(()=>{});
+    if(!isPriceHelperTab(id)&&!isAliHelperTab(id)&&(change.status==='complete'||change.url&&tab.status==='complete'))void capture(id).catch(()=>{});
   });
   browser.tabs.onActivated.addListener(info=>{void capture(info.tabId).catch(()=>{});kick();});
   browser.runtime.onMessage.addListener((raw:unknown,sender,reply)=>{
     if(!raw||typeof raw!=='object')return;
     const m=raw as {type?:string;sessionId?:string;capture?:AliCapture;tabId?:number;replace?:boolean;includeListing?:boolean;mobileMode?:QueueMode};
     if(m.type==='fas/ali-wake'){
-      if(sender.tab?.id==null||sender.frameId!==0||!aliKind(sender.url)){reply(false);return;}
+      if(sender.tab?.id==null||isPriceHelperTab(sender.tab.id)||sender.frameId!==0||!aliKind(sender.url)){reply(false);return;}
       void getAliSession().then(s=>{if(s?.active&&s.id===m.sessionId){kick();reply(true);}else reply(false);},()=>reply(false));
       return true;
     }
     if(m.type==='fas/ali-observed'){
       const id=sender.tab?.id;const url=sender.url;
-      if(id==null||isAliHelperTab(id)||sender.frameId!==0||!url||!m.sessionId||!m.capture||!aliKind(url)){reply(false);return;}
+      if(id==null||isPriceHelperTab(id)||isAliHelperTab(id)||sender.frameId!==0||!url||!m.sessionId||!m.capture||!aliKind(url)){reply(false);return;}
       void browser.tabs.get(id).then(tab=>{
         if(aliPageKey(tab.url)!==aliPageKey(url))return false;
         return put(m.sessionId!,m.capture!,url,id);
