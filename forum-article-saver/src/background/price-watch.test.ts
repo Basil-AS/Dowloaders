@@ -126,7 +126,7 @@ it('keeps three due markets independent and merges user snapshots while a backgr
    if(url===ozurl){entered();await held;return {product:oz(900)};}
    return {product:ali(1900)};
  });
- vi.mocked(renderWbDocument).mockResolvedValue({capture:{kind:'product',pageKey:wburl,products:[wb(2900)],sellers:[]}});
+ vi.mocked(renderWbDocument).mockResolvedValue({capture:{kind:'product',pageKey:wburl,catalog:null,products:[wb(2900)],sellers:[]}});
  const tick=()=>mock.alarms.onAlarm.addListener.mock.calls.at(-1)![0]({name:'price-watch'});
  const run=tick();
  await started;
