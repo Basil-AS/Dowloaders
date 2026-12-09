@@ -17,7 +17,7 @@ const aliHandler=({url:u})=>{if(u.pathname==='/favicon.ico')return {status:204,b
 const {ctx,close}=await launchLocal({extraHosts:{
  'www.ozon.ru':({url:u})=>{if(u.pathname==='/favicon.ico')return {status:204,body:''};if(u.pathname.includes('123457'))return html(ozCard('123457',777));requests.push('ozon');if(blocked)return {status:429,body:'<html><title>429 Too many requests</title><body>Too many requests</body></html>'};return monitoring?delayed(ozCard('123456',values[0]),4500):html(ozCard('123456',values[0]));},
  'aliexpress.ru':aliHandler,'www.aliexpress.ru':aliHandler,
- 'www.wildberries.ru':({url:u})=>{if(u.pathname==='/favicon.ico')return {status:204,body:''};requests.push('wb');return html(wbCard(values[2]));},
+ 'www.wildberries.ru':({url:u})=>{if(u.pathname==='/favicon.ico')return {status:204,body:''};requests.push('wb');return monitoring?html(wbCard(values[2]+1000)+'<script>setTimeout(()=>{document.querySelector(\'[data-testid="product-price-final"]\').textContent='+JSON.stringify(values[2]+' ₽')+'},1200)</script>'):html(wbCard(values[2]));},
  'www.cbr.ru':()=>({status:503,body:'Unavailable'}),'www.cbr-xml-daily.ru':()=>({status:503,body:'Unavailable'})
 }});
 try{
@@ -53,6 +53,7 @@ try{
  const state=await opt.evaluate(async keys=>chrome.storage.local.get([...keys,'ozonSession']),keys);
  assert.deepEqual(state.ozonSession.products.map(p=>p.sku),['123457'],'Hidden monitoring card must never enter recording');
  assert.equal(state[keys[1]].points.length,3,'Manual and automatic snapshots both saved');
+ assert.ok(!state[keys[2]].points.some(p=>p.source==='browser'&&p.price===3900),'WB must not persist intermediate hydrated price');
  assert.equal(await original[1].page.url(),ali);
  assert.equal(await rec.page.url(),record);
  await opt.locator('.watch-item').nth(2).waitFor();

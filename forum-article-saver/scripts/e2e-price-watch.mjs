@@ -46,11 +46,19 @@ try {
   assert.ok(served.every(r=>r.dest==='document'),JSON.stringify(served));
   await item.locator('.watch-price').filter({hasText:/1\s?100/}).waitFor();
   await item.locator('svg.price-plot').waitFor();
+  for(const width of [320,768,1440,1920]){
+    await options.setViewportSize({width,height:800});
+    await waitForValue(options,()=>{const card=document.querySelector('.watch-item'),chart=card?.querySelector('.price-chart'),plot=chart?.querySelector('svg.price-plot');return !!card&&!!chart&&!!plot&&Math.abs(card.getBoundingClientRect().width-chart.getBoundingClientRect().width)<=3&&plot.getBoundingClientRect().height<=173&&document.documentElement.scrollWidth<=document.documentElement.clientWidth+1;});
+  }
   assert.equal(await item.locator('.price-chart svg circle').count(),4,'All three observations plus selection must be visible by default');
   await item.getByRole('button',{name:/^Браузер ·/}).click();
   await item.getByRole('button',{name:'7 д',exact:true}).click();
   await item.getByRole('slider',{name:'Выбрать замер на графике'}).fill('0');
   await item.locator('.price-chart-selection strong').filter({hasText:/1\s?250/}).waitFor();
+  await item.locator('.price-chart-selection[data-historical=true]').waitFor();
+  await item.getByRole('button',{name:/^К последнему/}).click();
+  await item.locator('.price-chart-selection[data-historical=false] strong').filter({hasText:/1\s?100/}).waitFor();
+  await item.getByRole('button',{name:/^Браузер ·/}).click();
   await item.getByRole('button',{name:'Всё',exact:true}).click();
   await item.getByRole('button',{name:'Все серии',exact:true}).click();
   const interval=options.locator('#watch-default-interval');

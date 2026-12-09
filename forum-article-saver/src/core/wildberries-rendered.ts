@@ -3,6 +3,7 @@ import { runHelperTask,markPriceHelper,forgetPriceHelper } from './price-helper-
 import { wbKind,wbPageKey,wbProductId,wbStoreId,wbFullDetails } from './wildberries';
 import { readWbTab } from './pipeline';
 import type { WbReadResult } from './wildberries-content';
+import { watchPriceFingerprint } from './price-watch-reader';
 const helpers=new Set<number>();
 export const isWbHelperTab=(id:number)=>helpers.has(id);
 const wait=(ms:number)=>new Promise<void>(r=>setTimeout(r,ms));
@@ -35,12 +36,14 @@ async function render(url:string,allowed:()=>Promise<boolean>,expand:boolean):Pr
     await browser.tabs.update(id,{url:target.href});
     const deadline=Date.now()+24000;
     let last:WbReadResult={error:'DETAILS_MISSING'},best:WbReadResult|undefined;
+    let signature='',stableSince=0,loadedAt=0,seenPrice=false;
     while(Date.now()<deadline){
       if(!await allowed())return {error:'CANCELLED'};
       const current=await browser.tabs.get(id);
       if(current.active)return {error:'HELPER_ACTIVATED'};
       if(current.discarded)return {error:'TAB_UNAVAILABLE'};
       if(current.status==='complete'&&current.url&&current.url!=='about:blank'){
+        if(!loadedAt)loadedAt=Date.now();
         if(wbPageKey(current.url)!==key){
           await browser.storage.local.set({[WB_BLOCK]:Date.now()+COOLDOWN});
           return {error:'REDIRECT_OR_RESTRICTION',blocked:true};
@@ -60,16 +63,23 @@ async function render(url:string,allowed:()=>Promise<boolean>,expand:boolean):Pr
           if(kind==='store'&&c.sellers.some(s=>s.id===wbStoreId(key)&&s.source==='store'))return last;
           const product=c.products.find(p=>p.id===wbProductId(key)&&p.source==='product'&&(p.price!=null||p.walletPrice!=null));
           if(kind==='product'&&product){
-            if(!expand||wbFullDetails(product))return {...last,error:undefined};
-            best={capture:c,error:'PARTIAL'};
-            if(last.error==='PARTIAL')return best;
+            if(!expand){
+              seenPrice=true;const next=watchPriceFingerprint(product),now=Date.now();
+              if(next!==signature){signature=next;stableSince=now;}
+              if(now-loadedAt>=2500&&now-stableSince>=1300)return {...last,error:undefined};
+            }else{
+              if(wbFullDetails(product))return {...last,error:undefined};
+              best={capture:c,error:'PARTIAL'};
+              if(last.error==='PARTIAL')return best;
+            }
           }
         }
+        if(!last.capture?.products.some(p=>p.id===wbProductId(key)&&p.source==='product'&&(p.price!=null||p.walletPrice!=null))){signature='';stableSince=0;}
         if(last.error==='TIMEOUT')break;
       }
       await wait(700);
     }
-    return best??{error:last.error??'DETAILS_MISSING'};
+    return best??{error:!expand&&seenPrice?'PRICE_UNSTABLE':last.error??'DETAILS_MISSING'};
   }catch{return {error:'TAB_UNAVAILABLE'};}
   finally{
     if(id!=null){

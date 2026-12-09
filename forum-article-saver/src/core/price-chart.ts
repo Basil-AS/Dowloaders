@@ -35,3 +35,35 @@ export function groupedHistory(rows:ReturnType<typeof chartHistory>){
   }
   return [...groups.entries()];
 }
+
+/** A selection identifies an observation instead of a moving array index. */
+export function observationKey(p:PricePoint){
+  const price=totalPricing(p);
+  return JSON.stringify([p.at,priceSeriesKey(p),p.price,p.card,p.coupon,p.wallet,price.total,price.dutyRub,price.dutyBasis,price.approximate,price.lowerBound]);
+}
+type ChartRows=ReturnType<typeof chartHistory>;
+export function latestPriceObservation(points:readonly PricePoint[]){
+  return points.reduce<PricePoint|undefined>((best,p)=>Number.isFinite(p.at)&&totalPricing(p).displayAmount!=null&&(!best||p.at>=best.at)?p:best,undefined);
+}
+export function selectedObservation(rows:ChartRows,key:string|null){
+  return rows.find(r=>key!==null&&observationKey(r.point)===key)??rows.at(-1);
+}
+export function nearestObservation(rows:ChartRows,at:number){
+  return rows.reduce<ChartRows[number]|undefined>((best,r)=>!best||Math.abs(r.point.at-at)<Math.abs(best.point.at-at)?r:best,undefined);
+}
+export function comparableRange(rows:ChartRows,reference:ChartRows[number]){
+  const values=rows.filter(r=>priceSeriesKey(r.point)===priceSeriesKey(reference.point)&&comparablePricing(r.pricing,reference.pricing))
+    .map(r=>r.pricing.displayAmount).filter((n):n is number=>typeof n==='number'&&Number.isFinite(n));
+  return values.length?{low:Math.min(...values),high:Math.max(...values),count:values.length}:null;
+}
+/** Reuse a human variant label only when an observation verifies both fields. */
+export function chartVariantLabel(p:PricePoint,points:readonly PricePoint[]){
+  if(p.selectedOption)return p.selectedOption;
+  if(!p.variantId)return null;
+  const labels=[...new Set(points.filter(x=>x.variantId===p.variantId&&x.selectedOption).map(x=>x.selectedOption))];
+  return labels.length===1?labels[0]??null:null;
+}
+export function chartGeometry(width:number){
+  const w=Math.max(160,Math.floor(width)||640),height=w<480?150:172;
+  return {width:w,height,left:w<480?58:78,right:w-12,top:10,bottom:height-27};
+}
