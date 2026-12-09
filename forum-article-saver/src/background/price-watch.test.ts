@@ -1,4 +1,7 @@
 import { expect,it,vi } from 'vitest';
+import { renderWbDocument } from '../core/wildberries-rendered';
+import { parseAliProduct } from '../core/aliexpress';
+import { parseWbProduct } from '../core/wildberries';
 import type { Watch } from '../core/price-watch';
 
 const mock = vi.hoisted(()=>{
@@ -76,7 +79,7 @@ it('restores a due watch, deduplicates simultaneous alarms and preserves history
     expect(watch().points).toEqual(originalPoints);
     watch().next=0;
     await send({action:'snapshot',product});
-    expect(watch().next-watch().checked).toBe(660*60_000);
+    expect(watch().next).toBe(0); // manual observation must not postpone a due automatic check
     watch().next=0;
     price=1000;
     await mock.runtime.onStartup.addListener.mock.calls[0]![0]();
@@ -100,3 +103,51 @@ it('restores a due watch, deduplicates simultaneous alarms and preserves history
     expect(watch()).toBeUndefined();
   } finally {vi.unstubAllGlobals();}
 });
+
+it('keeps three due markets independent and merges user snapshots while a background check is held',async()=>{
+ for(const k of Object.keys(mock.data))delete mock.data[k];
+ vi.clearAllMocks();vi.mocked(renderWatchProduct).mockReset();vi.mocked(renderWbDocument).mockReset();
+ const d=(html:string)=>new DOMParser().parseFromString('<html><body>'+html+'</body></html>','text/html') as unknown as Document;
+ const ozurl='https://www.ozon.ru/product/watch-123456/',aliurl='https://aliexpress.ru/item/5550000000001.html?sku_id=5550000000002',wburl='https://www.wildberries.ru/catalog/500000101/detail.aspx';
+ const oz=(price:number)=>parseOzonProduct(d('<script type="application/ld+json">'+JSON.stringify({'@type':'Product',sku:'123456',name:'Ozon',offers:{price,priceCurrency:'RUB'}})+'</script>'),new URL(ozurl))!;
+ const ali=(price:number)=>parseAliProduct(d('<script id="__AER_DATA__" type="application/json">'+JSON.stringify({widgets:[{widgetId:'bx/GlowAsyncProductContextWidget/1',props:{id:'5550000000001',activeSkuId:'5550000000002',name:'Ali'}}]})+'</script><div class="HazeProductPrice_SnowPrice__container__x"><span class="HazeProductPrice_SnowPrice__mainM__x">'+price+' ₽</span></div>'),new URL(aliurl))!;
+ const wb=(price:number)=>parseWbProduct(d('<div class="product-page" data-testid="500000101"><h2 class="productTitle--x">WB</h2><span data-testid="product-price-final">'+price+' ₽</span><span data-testid="cardId">500000101</span></div>'),new URL(wburl))!;
+ const products=[oz(1000),ali(2000),wb(3000)];
+ installPriceWatch();await vi.waitFor(()=>expect(mock.alarms.create).toHaveBeenCalled());
+ const message=mock.runtime.onMessage.addListener.mock.calls.at(-1)![0];
+ const send=(msg:object)=>new Promise(resolve=>message({type:'price-watch',...msg},{url:mock.runtime.getURL('/popup.html')},resolve));
+ for(const product of products)expect(await send({action:'add',product})).toEqual({ok:true});
+ const ids=['ozon:123456','ali:5550000000001:5550000000002','wb:500000101'];
+ const get=(i:number)=>mock.data['priceWatch:'+ids[i]] as Watch;
+ let release!:()=>void,entered!:()=>void;
+ const started=new Promise<void>(r=>{entered=r;});
+ const held=new Promise<void>(r=>{release=r;});
+ vi.mocked(renderWatchProduct).mockImplementation(async url=>{
+   if(url===ozurl){entered();await held;return {product:oz(900)};}
+   return {product:ali(1900)};
+ });
+ vi.mocked(renderWbDocument).mockResolvedValue({capture:{kind:'product',pageKey:wburl,catalog:null,products:[wb(2900)],sellers:[]}});
+ const tick=()=>mock.alarms.onAlarm.addListener.mock.calls.at(-1)![0]({name:'price-watch'});
+ const run=tick();
+ await started;
+ try{
+   expect(await send({action:'snapshot',product:oz(950)})).toEqual({ok:true});
+   expect(await send({action:'item-interval',id:ids[0],minutes:60})).toEqual({ok:true});
+   expect(get(0).points.map(p=>p.price)).toEqual([1000,950]);
+   expect(get(0).checkingAt).toBeDefined();
+ }finally{release();}
+ await run;
+ expect(get(0).points.map(p=>p.price)).toEqual([1000,950,900]);
+ expect(get(0).intervalMinutes).toBe(60);
+ expect(get(0).next-get(0).checked).toBe(60*60000);
+ expect(get(1).points.map(p=>p.price)).toEqual([2000,1900]);
+ expect(get(2).points.map(p=>p.price)).toEqual([3000,2900]);
+ get(0).next=0;get(1).next=0;get(2).next=0;
+ vi.mocked(renderWatchProduct).mockImplementation(async url=>url===ozurl?{error:'HTTP 429',blocked:true}:{product:ali(1800)});
+ await tick();
+ expect(get(0).points).toHaveLength(3);expect(get(0).error).toBe('HTTP 429');
+ expect(get(1).points.at(-1)?.price).toBe(1800);
+ expect(get(2).points).toHaveLength(3);
+ expect(mock.data['priceBlock:AliExpress']).toBeUndefined();
+ expect(mock.data['priceBlock:Wildberries']).toBeUndefined();
+},15000);

@@ -135,7 +135,7 @@ export default defineContentScript({
       }
       if(msg.type==='fas/price-read'){
         const nav=performance.getEntriesByType('navigation')[0] as (PerformanceNavigationTiming&{responseStatus?:number})|undefined;
-        sendResponse(readWatchDocument(document,msg.url,location.href,nav?.responseStatus));
+        try{sendResponse(readWatchDocument(document,msg.url,location.href,nav?.responseStatus));}catch{sendResponse({error:'NO_PRICE'});}
         return;
       }
       if(msg.type==='fas/wb-read'){

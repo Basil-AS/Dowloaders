@@ -265,7 +265,7 @@ export function installOzonRecording(refreshBadge: (tabId?: number) => Promise<v
     }
     if (m.type === 'fas/ozon-observed') {
       const product = m.product;
-      if (!m.sessionId || !product || sender.frameId !== 0 || !sender.tab || ozonSku(sender.url) !== product.sku || ozonSku(product.url) !== product.sku) {
+      if (!m.sessionId || !product || sender.frameId !== 0 || !sender.tab || sender.tab.id==null || isPriceHelperTab(sender.tab.id) || ozonSku(sender.url) !== product.sku || ozonSku(product.url) !== product.sku) {
         reply(false); return;
       }
       void put(m.sessionId, product, sender.tab.id).then(reply, e => {
@@ -275,7 +275,7 @@ export function installOzonRecording(refreshBadge: (tabId?: number) => Promise<v
     }
     if (m.type === 'fas/ozon-listing-scan-status') {
       const source = safeOzonListingUrl(sender.url ?? '');
-      if (!source || source !== safeOzonListingUrl(m.sourceUrl ?? '') || sender.frameId !== 0 || !sender.tab?.id) { reply({ ok: false }); return; }
+      if (!source || source !== safeOzonListingUrl(m.sourceUrl ?? '') || sender.frameId !== 0 || sender.tab?.id==null || isPriceHelperTab(sender.tab.id)) { reply({ ok: false }); return; }
       void (async () => {
         const s = await getOzonSession();
         if (!s?.active || !s.listingEnabled || s.id !== m.sessionId) return { ok: false };
@@ -287,7 +287,7 @@ export function installOzonRecording(refreshBadge: (tabId?: number) => Promise<v
     }
     if (m.type === 'fas/ozon-listing-candidates') {
       const source = safeOzonListingUrl(sender.url ?? '');
-      if (!source || source !== safeOzonListingUrl(m.sourceUrl ?? '') || sender.frameId !== 0 || sender.tab?.id == null || !Array.isArray(m.candidates)) {
+      if (!source || source !== safeOzonListingUrl(m.sourceUrl ?? '') || sender.frameId !== 0 || sender.tab?.id == null || isPriceHelperTab(sender.tab.id) || !Array.isArray(m.candidates)) {
         reply({ ok: false }); return;
       }
       const tabId = sender.tab.id;

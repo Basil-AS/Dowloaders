@@ -349,7 +349,18 @@ html[data-mobile="true"] .mobile-tab-picker .field {width:100%;min-width:0;max-w
 .opt.monitoring > nav, .opt.monitoring section:not(#monitor), .opt.diagnostics-mode > nav, .opt.diagnostics-mode section:not(#diagnostics):not(.active-work) { display:none; }
 .opt.diagnostics-mode .debug-events {max-height:60vh;}
 .opt.diagnostics-mode .active-work {padding:8px 0;margin-bottom:12px;border:0;border-bottom:1px solid var(--line);border-radius:0;}
-.opt.monitoring > div { grid-column:1 / -1; }
+.opt.monitoring > div, .opt.diagnostics-mode > div { grid-column:1 / -1; width:100%; min-width:0; }
+.opt.monitoring, .opt.diagnostics-mode {grid-template-columns:minmax(0,1fr);}
+.opt.diagnostics-mode #diagnostics {width:100%;min-width:0;box-sizing:border-box;}
+.opt.diagnostics-mode .debug-filters {grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;}
+.opt.diagnostics-mode .debug-filters .field {font-size:13px;width:100%;max-width:100%;}
+.opt.diagnostics-mode .debug-heading {flex-wrap:wrap;}
+.opt.diagnostics-mode .debug-event {padding:8px 10px;min-width:0;}
+.opt.diagnostics-mode .debug-event .small {font-size:13px;line-height:1.55;}
+.opt.diagnostics-mode .debug-panel>summary {font-size:13px;}
+.opt.diagnostics-mode .debug-panel .actions {display:flex;flex-wrap:wrap;gap:8px;}
+.debug-filters>* {min-width:0;max-width:100%;}
+@media(max-width:640px){.opt.diagnostics-mode .debug-filters{grid-template-columns:repeat(2,minmax(0,1fr));}.opt.diagnostics-mode .debug-event .small{font-size:12px;}}
 
 .active-work { display:grid; gap:5px; border-bottom:1px solid var(--line); padding:7px 0; overflow-wrap:anywhere; }
 .active-work .work-item { padding-inline-start:8px; }
@@ -418,3 +429,5 @@ html[data-mobile="true"] .mobile-tab-picker .field {width:100%;min-width:0;max-w
 .product-total{display:grid;gap:3px;margin:6px 0 10px}.product-total-amount{font-size:clamp(22px,6vw,27px);font-weight:750;line-height:1.15;overflow-wrap:anywhere}.product-total p{margin:0}.watch-top>.watch-price-block{flex:0 1 auto;text-align:end;min-width:0}.watch-price-block p{max-width:250px;margin:2px 0}.watch-price{display:block;color:var(--fg);font-weight:750}.price-chart{min-width:0;max-width:680px;padding:10px;border:1px solid var(--line);border-radius:10px;display:grid;gap:8px}.price-chart-controls{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}.price-periods{display:flex;flex-wrap:wrap;gap:4px}.price-periods .selected{background:var(--accent-soft);color:var(--accent);border-color:var(--accent)}.watch-trend.price-plot{width:100%;height:auto;max-width:none;display:block;background:transparent}.price-legend{display:flex;flex-wrap:wrap;gap:6px 12px}.price-legend span{display:inline-flex;align-items:center;gap:5px}.legend-line{display:inline-block;width:14px;border-top:2px solid var(--accent)}.legend-line.regular{border-color:var(--fg-2);border-top-style:dashed}.legend-line.uncertain{border-top-style:dashed}.price-scrubber{width:100%;max-width:100%;margin:0;accent-color:var(--accent)}.price-chart-selection{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px}.price-chart-selection strong{font-variant-numeric:tabular-nums}.price-chart-selection .small{overflow-wrap:anywhere}.price-chart p{margin:0}@media(max-width:480px){.watch-top>.watch-price-block{text-align:start;flex-basis:100%}.price-chart{padding:8px}.price-periods .btn{min-height:32px}.price-chart-selection{gap:4px 6px}}
 
 .watch-buttons .actions{gap:6px;flex-wrap:wrap}.watch-buttons p{margin:4px 0}.watch-price-details{min-width:0}.watch-price-details p{margin:6px 0 0;line-height:1.55}.watch-item .watch-error{margin:0;padding:8px 10px;border:1px solid var(--line);border-radius:8px;overflow-wrap:anywhere}.watch-actions .btn{flex-shrink:0}.watch-item .hist-list li{overflow-wrap:anywhere}.watch-top h3{margin-block:4px}.watch-item .watch-price-block{max-width:100%}.watch-item .watch-price-block .watch-price{font-size:clamp(22px,6vw,27px)}
+
+.price-series-legend{display:flex;flex-wrap:wrap;gap:4px 10px;overflow-wrap:anywhere;min-width:0}.price-series-legend span{display:inline-flex;align-items:center;gap:5px;max-width:100%}.price-series-legend i{width:9px;height:9px;border-radius:50%;flex:none}.watch-progress{color:var(--accent);font-weight:600}.price-periods .btn{max-width:100%;white-space:normal;overflow-wrap:anywhere}

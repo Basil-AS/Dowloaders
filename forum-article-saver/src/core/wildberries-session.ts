@@ -142,7 +142,7 @@ export function installWbRecording(refreshBadge:(tabId?:number)=>Promise<void>){
     const m=raw as {type?:string;sessionId?:string;capture?:WbCapture;tabId?:number;replace?:boolean;includeListing?:boolean;mobileMode?:QueueMode};
     if(m.type==='fas/wb-observed'){
       const id=sender.tab?.id,url=sender.url;
-      if(id==null||isWbHelperTab(id)||sender.frameId!==0||!url||!m.sessionId||!m.capture||!wbKind(url)){reply(false);return;}
+      if(id==null||isPriceHelperTab(id)||isWbHelperTab(id)||sender.frameId!==0||!url||!m.sessionId||!m.capture||!wbKind(url)){reply(false);return;}
       void browser.tabs.get(id).then(t=>wbPageKey(t.url)===wbPageKey(url)?put(m.sessionId!,m.capture!,url,id):false).then(ok=>{reply(ok);if(ok)kick();},()=>reply(false));
       return true;
     }

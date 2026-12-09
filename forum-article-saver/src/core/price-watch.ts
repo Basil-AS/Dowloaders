@@ -73,6 +73,7 @@ export type PricePoint = ReturnType<typeof pricePoint>;
 export interface Watch {
   id: string; url: string; title: string; market: string; points: PricePoint[];
   next: number; checked: number; error: string; notify: boolean;
+  instanceId?:string; checkingAt?:number; failures?:number;
   /** Null/absent inherits the global frequency; 0 pauses automatic checks. */
   intervalMinutes?: WatchMinutes | null;
 }
@@ -84,4 +85,20 @@ export function fell(previous: PricePoint | undefined, current: PricePoint) {
 function samePriceDrop(previous:PricePoint,current:PricePoint){
   const a=totalPricing(previous),b=totalPricing(current);
   return comparablePricing(a,b)&&a.displayAmount!=null&&b.displayAmount!=null&&b.displayAmount<a.displayAmount;
+}
+
+/** A transient failure must not postpone the next attempt by the full 11h interval. */
+export function retryWatchCheck(at:number,minutes:WatchMinutes,failures:number){
+  return minutes===0?0:at+Math.min(minutes,15*Math.pow(2,Math.min(3,Math.max(0,failures-1))))*60_000;
+}
+export function appendObservation(points:readonly PricePoint[],point:PricePoint):PricePoint[]{
+  return [...points,point].sort((a,b)=>a.at-b.at).slice(-180);
+}
+
+/** Old versions scheduled transient failures at the full interval. Keep the
+ * observation history and protection block, but allow a bounded retry. */
+export function recoverWatchSchedule(w:Watch,fallback:WatchMinutes):Watch{
+  const minutes=watchMinutes(w,fallback);
+  if(!w.error||w.failures!=null||minutes===0||!Number.isFinite(w.checked)||w.checked<0||!Number.isFinite(w.next))return w;
+  return {...w,failures:1,next:Math.min(w.next,retryWatchCheck(w.checked,minutes,1))};
 }

@@ -41,7 +41,7 @@ export function DiagnosticsPanel({ru,standalone=false}:{ru:boolean;standalone?:b
     <summary>{l('Диагностика и логи','Diagnostics & logs')}</summary>
     {unavailable&&<p class="err small" role="status">{l('Нет связи с журналом. Показаны последние доступные данные.','Log unavailable. Showing last available data.')}</p>}
     {report&&<>
-      <div class="debug-heading small"><b>v{report.version} · {shown.length}/{events.length}</b><label><input type="checkbox" checked={live} onChange={e=>setLive(e.currentTarget.checked)}/> {l('Автообновление','Live')}</label></div>
+      <div class="debug-heading small"><b>v{report.version} · {shown.length}/{events.length} · {l('лимит','limit')} {report.limit??600}</b><label><input type="checkbox" checked={live} onChange={e=>setLive(e.currentTarget.checked)}/> {l('Автообновление','Live')}</label></div>
       {!!report.writeFailures&&<p class="warn small">{l('Не удалось записать событий: ','Events not written: ')}{report.writeFailures}</p>}
       <div class="debug-filters">
         <select class="field" aria-label={l('Сайт','Site')} value={filter.site} onChange={e=>update('site',e.currentTarget.value)}>

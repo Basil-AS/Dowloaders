@@ -29,3 +29,8 @@ it('distinguishes actual browser restrictions and missing data; never records an
  expect(readWatchDocument(doc('Please retry','Access denied'),ali,ali)).toEqual({error:'VERIFICATION',blocked:true});
  expect(readWatchDocument(doc('loading'),ali,ali)).toEqual({error:'NO_PRICE'});
 });
+
+it('recognizes a verified widget-only Ozon card with a visible ruble price and unrelated structured recommendations',()=>{
+ const d=doc('<div id="state-webProductMainWidget-1" data-state=\'{"sku":"123456"}\'></div><div data-widget="webProductHeading"><h1>Phone</h1></div><div data-widget="webPrice"><span class="tsHeadline500Medium">1 200 ₽</span></div><script type="application/ld+json">{"@type":"Product","sku":"999999","name":"Other"}</script>');
+ expect(readWatchDocument(d,ozon,ozon).product).toMatchObject({sku:'123456',price:1200,currency:'RUB'});
+});
