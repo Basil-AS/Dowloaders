@@ -198,7 +198,7 @@ export function parseOzonProduct(doc: Document, url: URL, now = new Date()): Ozo
   const main = widget(doc, 'webProductMainWidget'), detail = widget(doc, 'webDetailSKU');
   const widgetSku = str(main.sku) ?? str(detail.copyText) ?? (typeof main.sku === 'number' ? String(main.sku) : null);
   // A SPA can expose the new URL before the old card has been replaced.
-  if ((widgetSku && widgetSku !== sku) || (!schema && widgetSku !== sku) || (products.length && !schema)) return null;
+  if ((widgetSku && widgetSku !== sku) || (!schema && widgetSku !== sku)) return null;
   const p = schema ?? {};
   const title = str(widget(doc, 'webProductHeading').title) ?? str(p.name) ?? str(doc.querySelector('[data-widget="webProductHeading"] h1')?.textContent);
   if (!title) return null;
@@ -307,7 +307,7 @@ export function parseOzonProduct(doc: Document, url: URL, now = new Date()): Ozo
     sku, title, url: canonical && ozonSku(canonical) === sku ? canonical : cleanUrl(url.href, url)!, capturedAt: now.toISOString(),
     couponTerms: [...new Set(Array.from(doc.querySelectorAll('[data-widget="webCoupon"], [data-widget="webCoupons"], [data-widget="webPrice"] [class*="oupon"]'))
       .map(el => compact(el.textContent ?? '').slice(0,240)).filter(text => /купон|промокод/i.test(text)))].slice(0,8),
-    currency: str(offer.priceCurrency) ?? (str(pr.cardPrice ?? pr.price)?.includes('₽') || visibleCard ? 'RUB' : null),
+    currency: str(offer.priceCurrency) ?? (/₽|\bRUB\b|руб\.?/i.test([str(pr.cardPrice),str(pr.price),visibleRegular,visibleCard?.[1]].filter(Boolean).join(' ')) ? 'RUB' : null),
     cardPrice: numeric(pr.cardPrice) ?? numeric(visibleCard?.[1]), cardPriceLabel: str(obj(pr.lexemes).withOzonCard) ?? str(visibleCard?.[2]),
     price: numeric(pr.price) ?? numeric(visibleRegular) ?? numeric(offer.price), originalPrice: numeric(pr.originalPrice),
     available: typeof pr.isAvailable === 'boolean' ? pr.isAvailable : str(offer.availability)?.endsWith('/InStock') ? true : str(offer.availability)?.endsWith('/OutOfStock') ? false : null,

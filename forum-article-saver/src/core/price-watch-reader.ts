@@ -4,7 +4,7 @@ import { parseWbProduct } from './wildberries';
 import { watchTarget,type Product } from './price-watch';
 import { bestPayment } from './price-total';
 
-export const WATCH_ERRORS=['PERMISSION','NO_PRICE','IDENTITY_MISMATCH','SKU_MISMATCH','SKU_UNVERIFIED','REDIRECTED','VERIFICATION','HTTP 401','HTTP 403','HTTP 429','HTTP_ERROR','TAB_UNAVAILABLE','MESSAGING','OPEN_CARD_REQUIRED','CANCELLED','NETWORK_ERROR','UNAVAILABLE'] as const;
+export const WATCH_ERRORS=['PERMISSION','NO_PRICE','IDENTITY_MISMATCH','SKU_MISMATCH','SKU_UNVERIFIED','REDIRECTED','VERIFICATION','HTTP 401','HTTP 403','HTTP 429','HTTP_ERROR','TAB_UNAVAILABLE','MESSAGING','OPEN_CARD_REQUIRED','CANCELLED','NETWORK_ERROR','UNAVAILABLE','TIMEOUT','PRICE_UNSTABLE','MARKETPLACE_COOLDOWN','STORAGE_ERROR'] as const;
 export type WatchErrorCode=typeof WATCH_ERRORS[number];
 export type WatchRead={product:Product;error?:never;blocked?:never}|{product?:never;error:WatchErrorCode;blocked?:boolean};
 export const restricted=(error:unknown)=>error==='VERIFICATION'||error==='HTTP 401'||error==='HTTP 403'||error==='HTTP 429';
