@@ -30,6 +30,7 @@ try{
  price=1000;mode='alias';await check();
  await waitForValue(opt,async key=>{const w=(await chrome.storage.local.get(key))[key];return w?.points.some(p=>p.source==='browser'&&p.price===1000&&p.coupon===950&&p.dutyRub===100&&p.variantId==='5550000000002')&&w.next-w.checked===30*60000;},key,{timeout:65000});
  assert.ok(requests.some(r=>r.host==='www.aliexpress.ru'),JSON.stringify(requests));
+ await waitForValue(opt,()=>document.querySelectorAll('.price-chart svg circle').length===3,null,{timeout:10000});
  const old=await opt.evaluate(async k=>(await chrome.storage.local.get(k))[k].points,key);
  mode='wrong';await check();
  await waitForValue(opt,async key=>(await chrome.storage.local.get(key))[key].error==='SKU_MISMATCH',key,{timeout:65000});

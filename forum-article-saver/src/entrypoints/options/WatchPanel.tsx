@@ -19,7 +19,7 @@ export function WatchPanel({ru}:{ru:boolean}) {
   const [busy,setBusy]=useState(false);
   const [checking,setChecking]=useState<string|null>(null);
   const [now,setNow]=useState(Date.now);
-  useEffect(()=>{const timer=setInterval(()=>setNow(Date.now()),30000);return()=>clearInterval(timer);},[]);
+  useEffect(()=>{const timer=setInterval(()=>setNow(Date.now()),5000);return()=>clearInterval(timer);},[]);
   const [mobile,setMobile]=useState(false);
   useEffect(()=>{void androidRuntime().then(setMobile);},[]);
   const [calculator,setCalculator]=useState<{id:string;revision:number}|null>(null);
@@ -103,7 +103,8 @@ export function WatchPanel({ru}:{ru:boolean}) {
       : l('Откройте карточку Ozon, AliExpress.ru или Wildberries и нажмите «Следить за ценой» в расширении.','Open an Ozon, AliExpress.ru or Wildberries product and choose Track price in the extension.')}</p>
     {error && <p role="alert">{error}</p>}
     {items.map(w=>{
-      const p=w.points.at(-1);
+      const p=w.points.reduce<PricePoint|undefined>((last,x)=>!last||x.at>=last.at?x:last,undefined);
+      const inProgress=!!w.checkingAt&&now-w.checkingAt<120000&&w.checkingAt>=w.checked;
       const interval=watchMinutes(w,minutes);
       const blocked=Number(blocks['priceBlock:'+w.market])||0;
       const next=Math.max(w.next,blocked);
@@ -125,10 +126,10 @@ export function WatchPanel({ru}:{ru:boolean}) {
           {total&&<p class="muted small">{total.label} · {total.payment}</p>}</div></div>
         {p && <><p class="muted small">{total?.duty}</p><details class="watch-price-details"><summary>{l("Цены и условия","Prices and terms")}</summary><p class="muted small">{offers(p)}</p></details><PriceChart points={w.points} ru={ru}/></>}
         <p class="faint small">{l('Цена обновлена ','Price updated ')}{p?date(p.at):'—'}{' · '}{l('Последняя попытка ','Last attempt ')}{date(w.checked)}{' · '}
-          {interval===0?l('Автопроверки выключены','Automatic checks off'):blocked>now?l('Пауза площадки до ','Marketplace cooldown until ')+date(blocked):
+          {inProgress?<span class="watch-progress">{l('Проверяется…','Checking…')}</span>:interval===0?l('Автопроверки выключены','Automatic checks off'):blocked>now?l('Пауза площадки до ','Marketplace cooldown until ')+date(blocked):
             next>now?l('Следующая проверка около ','Next check around ')+date(next):l('Ожидает проверки','Check queued')}</p>
-        {w.error && <p class="watch-error small" role="status">{l('Цена не обновлена','Price unavailable')} · {w.error==='VERIFICATION'?l('Площадка запросила проверку. Цену можно сохранить из открытой карточки.','The site requested verification. Save the displayed price from the product tab.'):w.error==='OPEN_CARD_REQUIRED'?l('Android: откройте карточку товара и сохраните цену из вкладки.','Android: open the product and save its displayed price.'):w.error==='NO_PRICE'?l('Нет цены в карточке','No product price'):w.error==='PERMISSION'?l('Нет доступа к сайту. Нажмите «Проверить сейчас».','Site permission missing. Click Check now.'):w.error==='SKU_MISMATCH'||w.error==='SKU_UNVERIFIED'?l('Не подтверждён выбранный вариант товара','Selected variant not verified'):w.error==='TAB_UNAVAILABLE'||w.error==='MESSAGING'?l('Браузер не загрузил карточку','Browser did not load the product'):w.error==='IDENTITY_MISMATCH'||w.error==='REDIRECTED'?l('Сайт открыл другую страницу','Site opened another page'):/NetworkError|Failed to fetch|NETWORK_ERROR/i.test(w.error)?l('Сетевая ошибка предыдущей проверки. Повторите проверку.','Previous network error. Check again.'):w.error}</p>}
-        <div class="watch-actions"><button class="btn sm" disabled={checking!==null||!mobile&&blocked>now} onClick={()=>void checkNow(w)}>{checking===w.id?l('Проверка…','Checking…'):mobile?l('Открыть карточку','Open product'):l('Проверить сейчас','Check now')}</button><label><input type="checkbox" checked={w.notify} onChange={()=>void action(w,'notify')}/> {l('Уведомлять о снижении','Notify on price drops')}</label>
+        {w.error && <p class="watch-error small" role="status">{l('Последняя автопроверка не обновила цену','Last automatic check did not update the price')} · {w.error==='VERIFICATION'?l('Площадка запросила проверку. Цену можно сохранить из открытой карточки.','The site requested verification. Save the displayed price from the product tab.'):w.error==='OPEN_CARD_REQUIRED'?l('Android: откройте карточку товара и сохраните цену из вкладки.','Android: open the product and save its displayed price.'):w.error==='TIMEOUT'?l('Истекло время загрузки карточки','Product load timed out'):w.error==='PRICE_UNSTABLE'?l('Цена менялась при загрузке, замер не записан','Price did not settle during loading'):w.error==='NO_PRICE'?l('Нет цены в карточке','No product price'):w.error==='PERMISSION'?l('Нет доступа к сайту. Нажмите «Проверить сейчас».','Site permission missing. Click Check now.'):w.error==='SKU_MISMATCH'||w.error==='SKU_UNVERIFIED'?l('Не подтверждён выбранный вариант товара','Selected variant not verified'):w.error==='TAB_UNAVAILABLE'||w.error==='MESSAGING'?l('Браузер не загрузил карточку','Browser did not load the product'):w.error==='IDENTITY_MISMATCH'||w.error==='REDIRECTED'?l('Сайт открыл другую страницу','Site opened another page'):/NetworkError|Failed to fetch|NETWORK_ERROR/i.test(w.error)?l('Сетевая ошибка предыдущей проверки. Повторите проверку.','Previous network error. Check again.'):w.error}</p>}
+        <div class="watch-actions"><button class="btn sm" disabled={checking!==null||inProgress||!mobile&&blocked>now} onClick={()=>void checkNow(w)}>{checking===w.id||inProgress?l('Проверка…','Checking…'):mobile?l('Открыть карточку','Open product'):l('Проверить сейчас','Check now')}</button><label><input type="checkbox" checked={w.notify} onChange={()=>void action(w,'notify')}/> {l('Уведомлять о снижении','Notify on price drops')}</label>
         <div class="watch-frequency"><label for={'interval-'+w.id}>{l('Интервал','Interval')}</label>
           <select class="field" id={'interval-'+w.id} disabled={busy} value={w.intervalMinutes==null?'default':String(w.intervalMinutes)}
             onChange={e=>void changeInterval(e.currentTarget.value==='default'?null:Number(e.currentTarget.value) as WatchMinutes,w.id)}>
@@ -142,7 +143,7 @@ export function WatchPanel({ru}:{ru:boolean}) {
             <button class="btn sm" disabled={!w.points.length} onClick={()=>exportHistory('csv',[w])}>CSV</button>
             <button class="btn sm" disabled={!w.points.length} onClick={()=>exportHistory('json',[w])}>JSON</button>
           </div><ul class="hist-list">
-        {w.points.slice().reverse().map(s=><li key={s.at}>{date(s.at)} · {s.source==='page'?l('Вкладка','Tab'):s.source==='browser'?l('Браузер','Browser'):l('Фоновая проверка','Background check')} · <b>{pricingText(totalPricing(s),ru).amount}</b><div class="small">{pricingText(totalPricing(s),ru).label} · {pricingText(totalPricing(s),ru).payment}</div><div class="muted small">{offers(s)}</div></li>)}</ul></details>
+        {w.points.slice().sort((a,b)=>b.at-a.at).map((s,i)=><li key={s.at+':'+s.source+':'+i}>{date(s.at)} · {s.source==='page'?l('Вкладка','Tab'):s.source==='browser'?l('Браузер','Browser'):l('Фоновая проверка','Background check')} · <b>{pricingText(totalPricing(s),ru).amount}</b><div class="small">{pricingText(totalPricing(s),ru).label} · {pricingText(totalPricing(s),ru).payment}</div><div class="muted small">{offers(s)}</div></li>)}</ul></details>
       </article>;
     })}
     <details id="customs" ref={calculatorRef} class="customs-tools" onToggle={e=>{if(e.currentTarget.open)setCalculator(prev=>prev??{id:'',revision:0});}}>

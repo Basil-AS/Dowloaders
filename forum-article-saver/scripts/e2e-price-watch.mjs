@@ -46,10 +46,13 @@ try {
   assert.ok(served.every(r=>r.dest==='document'),JSON.stringify(served));
   await item.locator('.watch-price').filter({hasText:/1\s?100/}).waitFor();
   await item.locator('svg.price-plot').waitFor();
+  assert.equal(await item.locator('.price-chart svg circle').count(),4,'All three observations plus selection must be visible by default');
+  await item.getByRole('button',{name:/^Браузер ·/}).click();
   await item.getByRole('button',{name:'7 д',exact:true}).click();
   await item.getByRole('slider',{name:'Выбрать замер на графике'}).fill('0');
   await item.locator('.price-chart-selection strong').filter({hasText:/1\s?250/}).waitFor();
   await item.getByRole('button',{name:'Всё',exact:true}).click();
+  await item.getByRole('button',{name:'Все серии',exact:true}).click();
   const interval=options.locator('#watch-default-interval');
   const itemInterval=item.locator('select');
   await interval.selectOption('30');

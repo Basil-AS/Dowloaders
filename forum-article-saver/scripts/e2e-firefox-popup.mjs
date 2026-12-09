@@ -135,6 +135,16 @@ try {
   assert.ok(optWidth.scroll<=321,'Android options must not overflow: '+JSON.stringify(optWidth));
   assert.ok(optWidth.field>200,'mobile settings input must fill the available width');
   await mobileOptions.close();
+  // Regression: hidden navigation must not leave the workspace in the 180px sidebar.
+  for(const width of [320,640,1236]){
+    const page=await browser.newPage({viewport:{width,height:800}});
+    await page.setContent('<!doctype html><html><body><div id="app"><div class="opt diagnostics-mode"><header class="opt-head"><h1>Diagnostics</h1></header><nav>Settings</nav><div><section id="diagnostics"><h2>Tasks</h2><details class="debug-panel" open><summary>Log</summary><div class="debug-filters">'+('<select class="field"><option>All sites and tasks</option></select>').repeat(4)+'</div><div class="debug-events"><div class="debug-event">Long diagnostics text</div></div></details></section></div></div></div></body></html>');
+    await page.addStyleTag({content:css});
+    const result=await page.evaluate(()=>({section:document.querySelector('#diagnostics').getBoundingClientRect().width,available:document.querySelector('.opt').clientWidth,scroll:document.documentElement.scrollWidth}));
+    assert.ok(result.section>=Math.min(950,width-50),'Diagnostics must fill the workspace: '+JSON.stringify(result));
+    assert.ok(result.scroll<=width+1,'Diagnostics must not overflow: '+JSON.stringify(result));
+    await page.close();
+  }
   // The shared stylesheet must not impose toolbar width on settings page.
   const options = await browser.newPage({ viewport: { width: 900, height: 700 } });
   await options.setContent('<!doctype html><html><body><div id="app"><main class="opt">Settings</main></div></body></html>');
