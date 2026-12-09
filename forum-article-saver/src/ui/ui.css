@@ -431,3 +431,30 @@ html[data-mobile="true"] .mobile-tab-picker .field {width:100%;min-width:0;max-w
 .watch-buttons .actions{gap:6px;flex-wrap:wrap}.watch-buttons p{margin:4px 0}.watch-price-details{min-width:0}.watch-price-details p{margin:6px 0 0;line-height:1.55}.watch-item .watch-error{margin:0;padding:8px 10px;border:1px solid var(--line);border-radius:8px;overflow-wrap:anywhere}.watch-actions .btn{flex-shrink:0}.watch-item .hist-list li{overflow-wrap:anywhere}.watch-top h3{margin-block:4px}.watch-item .watch-price-block{max-width:100%}.watch-item .watch-price-block .watch-price{font-size:clamp(22px,6vw,27px)}
 
 .price-series-legend{display:flex;flex-wrap:wrap;gap:4px 10px;overflow-wrap:anywhere;min-width:0}.price-series-legend span{display:inline-flex;align-items:center;gap:5px;max-width:100%}.price-series-legend i{width:9px;height:9px;border-radius:50%;flex:none}.watch-progress{color:var(--accent);font-weight:600}.price-periods .btn{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+
+/* Full-width monitoring, independent plot height and readable pixel labels. */
+.opt.monitoring{width:100%;max-width:none;padding-inline:clamp(12px,3vw,40px)}
+.opt.monitoring #monitor{width:100%;min-width:0}
+.watch-item{grid-template-columns:minmax(0,1fr)}
+.price-chart{width:100%;max-width:none;min-width:0;gap:6px;padding:10px 12px}
+.price-chart-controls>strong{font-size:13px;font-weight:650}
+.price-chart-controls .small{font-weight:400}
+.price-plot-wrap{min-width:0;width:100%;overflow:hidden}
+.watch-trend.price-plot{display:block;width:100%;max-width:none;max-height:172px;touch-action:pan-y;cursor:crosshair}
+.price-periods .btn{font-size:12px;padding:4px 8px;min-height:26px;white-space:normal;overflow-wrap:anywhere}
+.price-series-controls{gap:4px}
+.price-series-controls .btn{display:inline-flex;align-items:center;gap:5px;text-align:start}
+.price-series-dot{width:8px;height:8px;flex:none;border-radius:50%}
+.price-legend{align-items:center;gap:4px 12px}
+.price-legend label{display:inline-flex;align-items:center;gap:5px;cursor:pointer}
+.price-legend input{margin:0;accent-color:var(--accent)}
+.price-scrubber{height:16px;cursor:pointer}
+.price-chart-selection{display:flex;align-items:center;gap:6px 16px;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:7px}
+.price-chart-amount,.price-chart-breakdown{display:grid;min-width:0;gap:2px}
+.price-chart-amount strong{font-size:18px;line-height:1.2}
+.price-chart-breakdown{flex:1 1 240px;overflow-wrap:anywhere}
+.price-chart-selection[data-historical="true"] .price-chart-amount>.small{color:var(--accent)}
+.price-latest{margin-inline-start:auto;max-width:100%;white-space:normal}
+.price-chart-stats{line-height:1.4}
+@media(max-width:480px){.price-chart{padding:8px;gap:6px}.price-chart-breakdown{flex-basis:100%}.price-latest{margin-inline-start:0}.price-periods .btn{min-height:32px}.price-chart-amount strong{font-size:17px}}
+html[data-mobile="true"] .opt.monitoring{max-width:none;padding-inline:12px}

@@ -1,5 +1,5 @@
 import { it,expect } from 'vitest';
-import { chartObservations,chartHistory,groupedHistory,priceSeriesKey,primarySegments } from './price-chart';
+import { chartObservations,chartHistory,groupedHistory,priceSeriesKey,primarySegments,observationKey,selectedObservation,nearestObservation,comparableRange,chartVariantLabel,chartGeometry,latestPriceObservation } from './price-chart';
 import type { PricePoint } from './price-watch';
 const p=(at:number,extra:Partial<PricePoint>={}):PricePoint=>({at,source:'page',price:100,currency:'RUB',original:200,card:90,coupon:null,dutyRub:10,dutyApproximate:false,customs:undefined,discount:50,offer:null,terms:[],...extra});
 it('sorts by time, preserves old observations, filters source/variant and leaves unknown duty unconnected',()=>{
@@ -23,4 +23,25 @@ it('shows manual, legacy public and automatic observations by default without jo
  expect(rows.map(r=>r.point.at)).toEqual([1,2,3,4]);
  expect(groupedHistory(rows).map(([,g])=>g.length)).toEqual([1,1,1,1]);
  expect(chartHistory(data,'RUB',priceSeriesKey(data[0]!),0).map(r=>r.point.at)).toEqual([3]);
+});
+
+it('pins historical price/duty while new observations arrive and follows the newest when unpinned',()=>{
+  const a=p(1,{price:51733,card:null,dutyRub:5717,dutyApproximate:true}),b=p(2,{price:50686,card:null,dutyRub:5560,dutyApproximate:true}),c=p(3,{price:50000,card:null,dutyRub:5500,dutyApproximate:true});
+  const rows=chartHistory([a,b,c],'RUB','',0);
+  expect(selectedObservation(rows,observationKey(a))?.pricing.total).toBe(57450);
+  expect(selectedObservation(rows,null)?.pricing.total).toBe(55500);
+  expect(selectedObservation(rows.slice(1),observationKey(a))?.point).toBe(c);
+  expect(nearestObservation(rows,1.1)?.point).toBe(a);
+  expect(comparableRange(rows,rows[2]!)).toEqual({low:55500,high:57450,count:3});
+  expect(latestPriceObservation([a,c,b])).toBe(c);
+  expect(latestPriceObservation([a,{...a,price:123}])?.price).toBe(123);
+});
+it('does not present an infinite or incompatible minimum and does not guess variant labels',()=>{
+  const a=p(1,{currency:null}),rows=chartHistory([a],null,'',0);
+  expect(comparableRange(rows,rows[0]!)).toBeNull();
+  const id=p(2,{variantId:'3636441080'}),label=p(3,{selectedOption:'512 ГБ'});
+  expect(chartVariantLabel(id,[label])).toBeNull();
+  expect(chartVariantLabel(id,[p(4,{variantId:id.variantId,selectedOption:'512 ГБ'})])).toBe('512 ГБ');
+  expect(chartGeometry(1100).height).toBeLessThan(180);
+  expect(chartGeometry(280).right).toBeGreaterThan(chartGeometry(280).left);
 });

@@ -63,5 +63,5 @@ export function readWatchDocument(doc:Document,expected:string,actual:string,sta
 export function watchPriceFingerprint(p:Product){
   return JSON.stringify([p.url,p.currency,p.price,p.originalPrice,
     'cardPrice' in p?p.cardPrice:null,'couponPrice' in p?p.couponPrice:null,'walletPrice' in p?p.walletPrice:null,
-    p.customsPayment,'skuId' in p?p.skuId:'variantId' in p?p.variantId:null]);
+    p.customsPayment,'skuId' in p?p.skuId:'variantId' in p?p.variantId:null,'selectedOption' in p?p.selectedOption:null,'customsApproximate' in p?p.customsApproximate:null]);
 }
