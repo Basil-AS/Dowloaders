@@ -63,10 +63,13 @@ try{
    const d=await chrome.storage.local.get([...keys,'priceBlock:Ozon','priceBlock:AliExpress','priceBlock:Wildberries']);
    return d[keys[0]]?.error==='HTTP 429'&&d['priceBlock:Ozon']>Date.now()&&d[keys[1]]?.points.some(p=>p.price===1800)&&d[keys[2]]?.points.some(p=>p.price===2800)&&!d['priceBlock:AliExpress']&&!d['priceBlock:Wildberries'];
  },keys,{timeout:85000});
- const diag=await ctx.newPage({viewport:{width:1236,height:797}});await diag.goto(optionsUrl+'#diagnostics');
+ const diag=await ctx.newPage();
+ await diag.setViewportSize({width:1236,height:797});
+ await diag.goto(optionsUrl+'#diagnostics');
  await diag.locator('#diagnostics .debug-events').waitFor();
- const layout=await diag.evaluate(()=>({width:document.querySelector('#diagnostics').getBoundingClientRect().width,overflow:document.documentElement.scrollWidth}));
- assert.ok(layout.width>=950&&layout.overflow<=1237,JSON.stringify(layout));
+ const layout=await diag.evaluate(()=>({width:document.querySelector('#diagnostics').getBoundingClientRect().width,viewport:innerWidth,client:document.documentElement.clientWidth,overflow:document.documentElement.scrollWidth}));
+ assert.equal(layout.viewport,1236,'Browser must actually use requested viewport');
+ assert.ok(layout.width>=950&&layout.overflow<=layout.client+1,JSON.stringify(layout));
  console.log('OK: three-market monitoring, manual snapshot, recording isolation, all chart series, independent HTTP 429 and full-width diagnostics');
 }catch(error){console.error('Three-market fixtures:',requests);throw error;}
 finally{await close();cleanup();}
