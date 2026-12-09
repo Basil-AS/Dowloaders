@@ -8,7 +8,7 @@ import { customsInput, customsSnapshot } from '../core/customs';
 import { getCbrRate } from './customs-rate';
 import { browser } from 'wxt/browser';
 import { listWatches } from '../core/watch-storage';
-import { fell, INTERVAL, pricePoint, WATCH_PREFIX, WATCH_INTERVAL_KEY, defaultWatchMinutes, isWatchMinutes, watchMinutes, nextWatchCheck, retryWatchCheck, appendObservation, watchTarget, watchOrigins, priceVariantKey, type Watch, type Product, type ObservationSource, type PricePoint } from '../core/price-watch';
+import { fell, INTERVAL, pricePoint, WATCH_PREFIX, WATCH_INTERVAL_KEY, defaultWatchMinutes, isWatchMinutes, watchMinutes, nextWatchCheck, retryWatchCheck, recoverWatchSchedule, appendObservation, watchTarget, watchOrigins, priceVariantKey, type Watch, type Product, type ObservationSource, type PricePoint } from '../core/price-watch';
 
 const alarm='price-watch';
 const key=(id:string)=>WATCH_PREFIX+id;
@@ -134,6 +134,15 @@ export function installPriceWatch(){
   }
   async function schedule(){
     if(!await browser.alarms.get(alarm))await browser.alarms.create(alarm,{periodInMinutes:5});
+    await serial(async()=>{
+      const fallback=await readDefaultMinutes(),updates:Record<string,Watch>={};
+      for(const w of await listWatches()){
+        if(jobs.has(w.id))continue;
+        const recovered=recoverWatchSchedule(w,fallback);
+        if(recovered!==w)updates[key(w.id)]=recovered;
+      }
+      if(Object.keys(updates).length)await browser.storage.local.set(updates);
+    });
     await sweep();
   }
   browser.alarms.onAlarm.addListener(a=>{if(a.name===alarm)return sweep();});

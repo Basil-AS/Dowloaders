@@ -3,7 +3,7 @@ import { DOMParser as WorkerParser } from 'linkedom/worker';
 import { parseOzonProduct } from './ozon';
 import { parseAliProduct } from './aliexpress';
 import type { WbProduct } from './wildberries';
-import { watchTarget,pricePoint,fell,defaultWatchMinutes,watchMinutes,nextWatchCheck,isWatchMinutes } from './price-watch';
+import { watchTarget,pricePoint,fell,defaultWatchMinutes,watchMinutes,nextWatchCheck,isWatchMinutes,recoverWatchSchedule,type Watch } from './price-watch';
 
 const ozon = 'https://www.ozon.ru/product/phone-123456/';
 const ali = 'https://aliexpress.ru/item/123456.html?sku_id=22';
@@ -58,4 +58,14 @@ it('tracks WB article, separates wallet and duty, never compares different WB va
   expect(fell(point,{...point,price:49000})).toBe(false);
   expect(fell(point,{...point,price:49000,variantId:'5678'})).toBe(false);
   expect(fell(point,{...point,price:49000,source:'page'})).toBe(false);
+});
+
+it('recovers legacy failed schedules without deleting history or enabling paused items',()=>{
+  const w:Watch={id:'ozon:123456',url:ozon,title:'Legacy watch',market:'Ozon',points:[],checked:1000,next:39601000,error:'NO_PRICE',notify:true};
+  const fixed=recoverWatchSchedule(w,660);
+  expect(fixed).toEqual({...w,failures:1,next:901000});
+  expect(fixed.points).toBe(w.points);
+  expect(recoverWatchSchedule({...w,intervalMinutes:0},660).next).toBe(w.next);
+  expect(recoverWatchSchedule({...w,error:''},660).next).toBe(w.next);
+  expect(recoverWatchSchedule({...w,failures:2},660).next).toBe(w.next);
 });
