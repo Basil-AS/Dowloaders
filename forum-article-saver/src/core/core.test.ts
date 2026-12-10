@@ -30,6 +30,17 @@ describe('html', () => {
     expect(htmlToText('<pre>' + content + '</pre>', { mode: 'md' })).toBe(block);
     expect(formatDoc({ ...doc, kind: 'repo', files: [{ path: 'example', content }] }, { ...opts, format: 'md' })).toContain(block);
   });
+  it.each([
+    ['name', '`name`'],
+    ['a`b', '``a`b``'],
+    ['``value`', '``` ``value` ```'],
+    ['`', '`` ` ``'],
+    ['', ''],
+  ])('сохраняет встроенный код %j в Markdown и TXT', (code, markdown) => {
+    const html = '<p>До <code>' + code + '</code>.</p>';
+    expect(htmlToText(html, { mode: 'md' })).toBe('До ' + markdown + '.');
+    expect(htmlToText(html, { mode: 'text' })).toBe('До ' + code + '.');
+  });
   it('markdown-режим', () => {
     const t = htmlToText('<b>жир</b> <i>курсив</i> <a href="https://e.x">l</a><ol><li>a</li><li>b</li></ol>', { mode: 'md' });
     expect(t).toBe('**жир** *курсив* [l](https://e.x)\n\n1. a\n2. b');

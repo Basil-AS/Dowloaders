@@ -34,7 +34,7 @@ const SITES = {
 
 export async function launch({ colorScheme = 'light', locale = 'ru-RU' } = {}) {
 const ctx = await chromium.launchPersistentContext(path.join(tmp, 'profile-' + colorScheme + locale), {
-  executablePath: process.env.CHROMIUM ?? '/opt/pw-browsers/chromium', headless: false, acceptDownloads: true, colorScheme, locale,
+  executablePath: process.env.CHROMIUM ?? '/opt/pw-browsers/chromium', headless: false, acceptDownloads: true, colorScheme, locale, timezoneId: 'UTC',
   args: ['--headless=new', '--no-sandbox', `--disable-extensions-except=${extPath}`, `--load-extension=${extPath}`],
 });
 await ctx.route('**/*', r => {
@@ -84,7 +84,7 @@ export async function launchLocal({ colorScheme = 'light', locale = 'ru-RU', ext
   const { startMock } = await import('./local-mock.mjs');
   const mock = await startMock(path.join(tmp, 'tls'), extraHosts);
   const ctx = await chromium.launchPersistentContext(path.join(tmp, `profile-local-${mock.port}`), {
-    executablePath: process.env.CHROMIUM ?? '/opt/pw-browsers/chromium', headless: false, acceptDownloads: true, colorScheme, locale,
+    executablePath: process.env.CHROMIUM ?? '/opt/pw-browsers/chromium', headless: false, acceptDownloads: true, colorScheme, locale, timezoneId: 'UTC',
     args: ['--headless=new', '--no-sandbox', '--no-proxy-server', '--ignore-certificate-errors', `--host-resolver-rules=${mock.resolverRules}`, `--disable-extensions-except=${extPath}`, `--load-extension=${extPath}`],
   });
   return { ctx, mock, close: async () => { await ctx.close(); mock.close(); } };

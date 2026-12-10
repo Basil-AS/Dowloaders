@@ -3,9 +3,9 @@ permissions:
   contents: read
 on:
   push:
-    paths: ['forum-article-saver/**', '.github/workflows/forum-article-saver.yml']
+    paths: ['forum-article-saver/**', '.github/workflows/forum-article-saver*.yml']
   pull_request:
-    paths: ['forum-article-saver/**']
+    paths: ['forum-article-saver/**', '.github/workflows/forum-article-saver*.yml']
 concurrency:
   group: fas-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true

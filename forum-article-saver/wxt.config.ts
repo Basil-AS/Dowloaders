@@ -4,7 +4,7 @@ import preact from '@preact/preset-vite';
 import { hardenedVendorDom } from './scripts/harden-vendor-dom.mjs';
 
 export default defineConfig({
-  zip: { excludeSources: ['releases/**', 'PLAN-*.md'] },
+  zip: { excludeSources: ['releases/**', 'PLAN-*.md', '**/__pycache__/**'] },
   srcDir: 'src',
   outDir: 'dist',
   vite: ({browser}) => ({

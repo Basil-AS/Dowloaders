@@ -68,8 +68,13 @@ function walk(n: Node, o: TextOpts, ctx: { list: ('ul' | 'ol')[]; ol: number[] }
       const fence = codeFence(code);
       return `\n\n${fence}${lang}\n${code}\n${fence}\n\n`;
     }
-    case 'CODE':
-      return md ? `\`${el.textContent ?? ''}\`` : (el.textContent ?? '');
+    case 'CODE': {
+      const code = el.textContent ?? '';
+      if (!md || !code) return code;
+      const fence = codeFence(code, 1);
+      const padding = code.startsWith('`') || code.endsWith('`') ? ' ' : '';
+      return fence + padding + code + padding + fence;
+    }
     case 'A': {
       const text = inner().trim();
       const raw = el.getAttribute('href') ?? '';

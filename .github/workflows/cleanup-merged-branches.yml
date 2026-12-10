@@ -38,8 +38,8 @@ jobs:
             const deleted = [], retained = [], failed = [];
             for (const branch of branches) {
               const name = branch.name;
-              if (name === defaultBranch || branch.protected || openHeads.has(name)) {
-                retained.push(`${name} (default/protected/open PR)`);
+              if (name === defaultBranch || name === 'develop' || branch.protected || openHeads.has(name)) {
+                retained.push(`${name} (long-lived/protected/open PR)`);
                 continue;
               }
               try {
