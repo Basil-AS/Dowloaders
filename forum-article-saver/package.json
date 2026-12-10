@@ -22,7 +22,7 @@
   },
   "devDependencies": {
     "@preact/preset-vite": "^2.10.6",
-    "happy-dom": "^20.14.5",
+    "happy-dom": "^21.0.4",
     "playwright-core": "^1.65.2",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2",
@@ -30,7 +30,7 @@
   },
   "dependencies": {
     "@mozilla/readability": "^0.6.0",
-    "linkedom": "0.18.13",
-    "preact": "^11.2.0"
+    "linkedom": "0.18.15",
+    "preact": "^11.3.0"
   }
 }
