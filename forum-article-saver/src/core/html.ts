@@ -3,6 +3,7 @@
  * innerText в «неотрисованных» документах (DOMParser, клоны) не ставит переносы между блоками,
  * поэтому дерево обходим сами.
  */
+import { codeFence } from './code-fence';
 import type { ImageMode, ResourceCollector } from './types';
 
 export interface TextOpts {
@@ -64,7 +65,7 @@ function walk(n: Node, o: TextOpts, ctx: { list: ('ul' | 'ol')[]; ol: number[] }
     case 'PRE': {
       const code = (el.textContent ?? '').replace(/\n$/, '');
       const lang = md ? (el.querySelector('code')?.className.match(/language-([\w+-]+)/)?.[1] ?? '') : '';
-      const fence = '`'.repeat(Math.max(3, ...(code.match(/`+/g) ?? []).map(s => s.length + 1)));
+      const fence = codeFence(code);
       return `\n\n${fence}${lang}\n${code}\n${fence}\n\n`;
     }
     case 'CODE':

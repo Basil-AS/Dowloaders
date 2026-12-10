@@ -1,3 +1,4 @@
+import { codeFence } from './code-fence';
 import { escapeHtml } from './rich-html';
 import type { ExtractOptions, Format, Item, Lang, Meta, ParsedDoc } from './types';
 import { t } from './i18n';
@@ -85,16 +86,17 @@ export function relativize(text: string, pageUrl: string): { text: string; base:
   return n > 1 ? { text: out, base: origin } : { text, base: null }; // одна ссылка — выигрыша нет
 }
 
-/** Забор длиннее любой серии обратных кавычек внутри текста, чтобы блок кода не «закрылся» раньше времени. */
-const fence = (s: string) => '`'.repeat(Math.max(3, ...(s.match(/`+/g) ?? []).map(x => x.length + 1)));
 const LANG: Record<string, string> = { ts: 'ts', tsx: 'tsx', js: 'js', jsx: 'jsx', py: 'python', rs: 'rust', go: 'go', java: 'java', kt: 'kotlin', rb: 'ruby', php: 'php', c: 'c', h: 'c', cpp: 'cpp', cs: 'csharp', sh: 'bash', md: 'markdown', json: 'json', yml: 'yaml', yaml: 'yaml', toml: 'toml', html: 'html', css: 'css', sql: 'sql', swift: 'swift' };
 
 function repoBlocks(doc: ParsedDoc, lang: Lang, md: boolean): string[] {
   const out: string[] = [];
-  if (doc.tree) out.push(md ? `## ${t(lang, 'h_structure')}\n${fence(doc.tree)}\n${doc.tree}\n${fence(doc.tree)}` : `${t(lang, 'h_structure')}:\n${doc.tree}`);
+  if (doc.tree) {
+    const fence = md ? codeFence(doc.tree) : '';
+    out.push(md ? `## ${t(lang, 'h_structure')}\n${fence}\n${doc.tree}\n${fence}` : `${t(lang, 'h_structure')}:\n${doc.tree}`);
+  }
   for (const f of doc.files ?? []) {
     if (md) {
-      const fc = fence(f.content);
+      const fc = codeFence(f.content);
       out.push(`## ${f.path}\n${fc}${LANG[f.path.split('.').pop()?.toLowerCase() ?? ''] ?? ''}\n${f.content}${f.content.endsWith('\n') ? '' : '\n'}${fc}`);
     } else out.push(`=== FILE: ${f.path} ===\n${f.content}`); // не «###»: в самих файлах (Markdown) такие строки обычны
   }
