@@ -2,6 +2,11 @@ import { useEffect,useRef,useState } from 'preact/hooks';
 import type { PricePoint } from '../../core/price-watch';
 import { chartHistory,groupedHistory,priceSeriesKey,primarySegments,observationKey,selectedObservation,nearestObservation,comparableRange,chartVariantLabel,chartGeometry,latestPriceObservation } from '../../core/price-chart';
 import { totalPricing,pricingText } from '../../core/price-total';
+const seriesColors = [
+  'var(--series-teal)', 'var(--series-blue)', 'var(--series-amber)',
+  'var(--series-pink)', 'var(--series-green)', 'var(--series-violet)',
+];
+
 export function PriceChart({points,ru}:{points:PricePoint[];ru:boolean}){
   const l=(r:string,e:string)=>ru?r:e;
   const [days,setDays]=useState(0),[choice,setChoice]=useState(''),[selection,setSelection]=useState<string|null>(null);
@@ -22,8 +27,7 @@ export function PriceChart({points,ru}:{points:PricePoint[];ru:boolean}){
   const currency=(key?groups.get(key):newest)?.currency??null;
   const rows=chartHistory(points,currency,key,days);
   const series=groupedHistory(rows);
-  const palette=['#138b80','#6478bd','#c48632','#b85b90','#648d3f','#9878c4'];
-  const color=(k:string)=>palette[Math.max(0,[...groups.keys()].indexOf(k))%palette.length]!;
+  const color=(k:string)=>seriesColors[Math.max(0,[...groups.keys()].indexOf(k))%seriesColors.length]!;
   if(!rows.length)return <p class="muted small">{l('Нет замеров с ценой','No price observations')}</p>;
   const latest=rows.at(-1)!,current=selectedObservation(rows,hover??selection)!,pinned=selectedObservation(rows,selection)!;
   const historical=!!newest&&observationKey(current.point)!==observationKey(newest);
@@ -67,11 +71,11 @@ export function PriceChart({points,ru}:{points:PricePoint[];ru:boolean}){
     {groups.size>1&&<div class="price-periods price-series-controls"><button class={'btn sm'+(!key?' selected':'')} aria-pressed={!key} onClick={allLatest}>{l('Все серии','All series')}</button>{[...groups].map(([k,p])=><button key={k} class={'btn sm'+(key===k?' selected':'')} aria-pressed={key===k} onClick={()=>{setChoice(k);reset();}} title={seriesLabel(p)}><i class="price-series-dot" style={{background:color(k)}}/>{seriesLabel(p)}</button>)}</div>}
     <div class="price-plot-wrap" ref={plot}><svg class="watch-trend price-plot" viewBox={'0 0 '+w+' '+h} style={{height:h+'px'}} role="img" aria-label={l('График итоговой и обычной цены','Total and regular price chart')} onPointerMove={e=>pick(e,false)} onPointerLeave={()=>setHover(null)} onPointerDown={e=>pick(e,true)}>
       {[0,1,2,3].map(i=>{const n=hi-(hi-lo)*i/3,yy=y(n);return <g key={i}><line x1={left} x2={right} y1={yy} y2={yy} stroke="var(--line)"/><text x={left-8} y={yy+4} text-anchor="end" fill="var(--fg-2)" font-size="11">{Math.round(n).toLocaleString(ru?'ru-RU':'en-GB')}</text></g>;})}
-      {regularVisible&&regular.map(({k,group},i)=><polyline key={i} points={group.map(r=>x(r.point.at)+','+y(r.point.price!)).join(' ')} stroke={color(k)} opacity=".55" stroke-dasharray="3 4" stroke-width="1.5" fill="none"/>)}
+      {regularVisible&&regular.map(({k,group},i)=><polyline key={i} points={group.map(r=>x(r.point.at)+','+y(r.point.price!)).join(' ')} stroke={color(k)} stroke-dasharray="3 4" stroke-width="1.5" fill="none"/>)}
       {series.flatMap(([k,rs])=>primarySegments(rs).map((group,i)=>{
         const uncertain=group[0]!.pricing.total==null||group[0]!.pricing.dutyBasis==='conditional';
         return <g key={k+':'+i}><polyline points={group.map(r=>x(r.point.at)+','+y(r.pricing.displayAmount!)).join(' ')} stroke={color(k)} stroke-dasharray={uncertain?'5 4':undefined} stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
-          {group.map((r,j)=><circle key={j} cx={x(r.point.at)} cy={y(r.pricing.displayAmount!)} class="price-observation" r={rows.length>40?1.5:2.7} opacity={rows.length>40?.65:1} fill={uncertain?'var(--surface)':color(k)} stroke={color(k)}><title>{date(r.point.at)} · {pricingText(r.pricing,ru).label}: {pricingText(r.pricing,ru).amount}</title></circle>)}</g>;
+          {group.map((r,j)=><circle key={j} cx={x(r.point.at)} cy={y(r.pricing.displayAmount!)} class="price-observation" r={rows.length>40?1.5:2.7} fill={uncertain?'var(--surface)':color(k)} stroke={color(k)}><title>{date(r.point.at)} · {pricingText(r.pricing,ru).label}: {pricingText(r.pricing,ru).amount}</title></circle>)}</g>;
       }))}
       <line x1={x(current.point.at)} x2={x(current.point.at)} y1={top} y2={bottom} stroke="var(--fg-2)" stroke-dasharray="3 3" opacity=".65"/>
       <circle class="price-current" cx={x(current.point.at)} cy={y(current.pricing.displayAmount!)} r="4.5" stroke="var(--surface)" stroke-width="2" fill={color(priceSeriesKey(current.point))}/>

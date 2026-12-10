@@ -1,6 +1,7 @@
 import { androidRuntime } from '../../core/platform-runtime';
 import { ConfirmProvider } from '../../ui/ConfirmDialog';
 import '../../ui/ui.css';
+import './popup.css';
 import { render } from 'preact';
 import { isAndroidBrowser } from '../../core/platform';
 import { App } from './App';

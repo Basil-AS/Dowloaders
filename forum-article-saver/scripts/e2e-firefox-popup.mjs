@@ -66,10 +66,39 @@ try {
   await themed.setContent('<!doctype html><html><body class="popup-page"><main class="popup">Theme</main></body></html>');
   await themed.addStyleTag({ content: css });
   const color = () => themed.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--bg').trim());
+  async function checkControlContrast() {
+    const series = ['--series-teal', '--series-blue', '--series-amber', '--series-pink', '--series-green', '--series-violet'];
+    const luminance = await themed.evaluate(series => {
+      const style = getComputedStyle(document.documentElement);
+      const canvas = document.createElement('canvas').getContext('2d');
+      const result = {};
+      for (const token of ['--line-strong', '--bg', '--surface', '--accent', '--accent-soft', ...series]) {
+        canvas.fillStyle = style.getPropertyValue(token).trim();
+        canvas.fillRect(0, 0, 1, 1);
+        const [r, g, b] = Array.from(canvas.getImageData(0, 0, 1, 1).data, n => {
+          const value = n / 255;
+          return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+        });
+        result[token] = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      }
+      return result;
+    }, series);
+    for (const [front, back, minimum] of [
+      ['--line-strong', '--surface', 3], ['--line-strong', '--bg', 3],
+      ['--accent', '--accent-soft', 4.5],
+      ...series.flatMap(token => [[token, '--surface', 3], [token, '--accent-soft', 3]]),
+    ]) {
+      const [darkest, lightest] = [luminance[front], luminance[back]].sort((a, b) => a - b);
+      const ratio = (lightest + 0.05) / (darkest + 0.05);
+      assert.ok(ratio >= minimum, `${front} on ${back}: ${ratio.toFixed(2)} < ${minimum}`);
+    }
+  }
   await themed.emulateMedia({ colorScheme: 'dark' });
   const dark = await color();
+  await checkControlContrast();
   await themed.emulateMedia({ colorScheme: 'light' });
   const light = await color();
+  await checkControlContrast();
   assert.notEqual(dark,light,'system theme must react when Firefox changes color scheme');
   await themed.emulateMedia({ colorScheme: 'dark' });
   await themed.evaluate(() => document.documentElement.dataset.theme = 'light');
@@ -77,6 +106,7 @@ try {
   await themed.emulateMedia({ colorScheme: 'light' });
   await themed.evaluate(() => document.documentElement.dataset.theme = 'dark');
   assert.equal(await color(),dark,'explicit dark mode must override browser light mode');
+  await checkControlContrast();
   await themed.evaluate(() => delete document.documentElement.dataset.theme);
   assert.equal(await color(),light,'auto mode must resume following system mode');
   await themed.close();

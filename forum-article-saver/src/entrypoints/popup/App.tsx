@@ -316,7 +316,7 @@ export function App() {
             </button>
           </div>
         </div>
-        {site && <h1 class="page-title">{site.title || site.label}</h1>}
+        {site && <h1 class="page-title" title={site.title || site.label}>{site.title || site.label}</h1>}
       </header>
 
       {mobile&&<nav class="mobile-workspace" aria-label={lang==='ru'?'Разделы':'Workspace'}>
@@ -380,7 +380,7 @@ export function App() {
       )}
 
       {!ozonPage && !aliPage && !wbPage && site && (
-        <>
+        <div class="article-export">
           <section class="controls" aria-label={tr('p_format')}>
             {site.modes && site.modes.length > 1 && mode && (
               <div class="row">
@@ -442,13 +442,14 @@ export function App() {
                 <IconDownload />
                 {running ? (lang==='ru'?'Сохраняю…':'Saving…') : tr(isDigest ? 'p_saveDigest' : 'p_save', { fmt: FORMAT_LABEL[s.format] })}
               </button>
-              <button class="btn icon" disabled={running || needsToken} onClick={() => go('copy')} title={tr('p_copy')} aria-label={tr('p_copy')}>
+              <button class="btn copy-action" disabled={running || needsToken} onClick={() => go('copy')} title={tr('p_copy')} aria-label={tr('p_copy')}>
                 <IconCopy />
+                {tr('p_copy')}
               </button>
             </div>
             <p class="fname mono" title={fileHint}>{fileHint}</p>
           </section>
-        </>
+        </div>
       )}
 
       {mobileReady && typeof tabId === 'number' && (
