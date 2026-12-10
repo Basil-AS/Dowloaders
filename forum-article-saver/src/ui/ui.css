@@ -6,7 +6,7 @@
   --surface: #ffffff;
   --fg: #182022;
   --fg-2: #4a585b;
-  --fg-3: #6b7b7e;
+  --fg-3: #58696c;
   --line: #d9e0e1;
   --line-strong: #b7c3c5;
   --accent: #0b7a6f;
@@ -111,7 +111,7 @@ body.popup-page #app { width: 100%; min-width: 0; }
 .format-hint { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .where b { font-weight: 600; color: var(--fg); }
 .page-title { font-size: 15px; font-weight: 600; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
-.controls { display: grid; gap: 12px; padding-block: 12px; border-block: 1px solid var(--line); min-width: 0; }
+.controls { display: grid; gap: 12px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); min-width: 0; }
 .ozon-summary { display: grid; gap: 4px; min-width: 0; }
 .ozon-title { font-size: 14px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
 .ozon-meta { display: grid; gap: 8px; color: var(--fg-2); }
@@ -121,6 +121,8 @@ body.popup-page #app { width: 100%; min-width: 0; }
 .ozon-meta > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 28px; }
 .row > label, .row > .lbl { color: var(--fg-2); flex: none; }
+.controls > .row:has(.seg) { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; }
+.controls .seg label { padding-inline: 5px; }
 .row .grow { flex: 1; min-width: 0; }
 .amount { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 4px 12px; }
 .amount output { text-align: right; font-weight: 600; }
@@ -424,7 +426,20 @@ html[data-mobile="true"] .mobile-tab-picker .field {width:100%;min-width:0;max-w
 }
 
 
-.mobile-workspace{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-block:8px}.mobile-workspace .btn{min-width:0;white-space:normal;padding-inline:5px;font-size:13px}.mobile-source{display:flex;align-items:center;justify-content:space-between;gap:8px}.mobile-source span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.prepared-files{max-width:680px;margin:auto;padding:16px}.prepared-item{padding:12px 0;border-bottom:1px solid var(--border);overflow-wrap:anywhere}.prepared-item .actions{display:flex;flex-wrap:wrap;gap:8px}.prepared-item .btn{min-height:44px;text-decoration:none}.prepared-files .opt-head{display:flex;align-items:center;justify-content:space-between;gap:8px}.prepared-files .opt-head h1{font-size:20px}
+.mobile-workspace{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-block:8px}.mobile-workspace .btn{min-width:0;white-space:normal;padding-inline:5px;font-size:13px}.mobile-source{display:flex;align-items:center;justify-content:space-between;gap:8px}.mobile-source span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+.prepared-files { display: grid; gap: 16px; max-width: 680px; margin: 0 auto; padding: clamp(16px, 4vw, 32px); }
+.prepared-files header { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.prepared-files h1 { font-size: 22px; line-height: 1.2; }
+.prepared-list { display: grid; gap: 10px; }
+.prepared-item { min-width: 0; display: grid; gap: 6px; padding: 14px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; overflow-wrap: anywhere; }
+.prepared-item h2 { font-size: 15px; }
+.prepared-item [role="status"]:empty, .prepared-files > [role="status"]:empty { position: absolute; width: 1px; height: 1px; overflow: hidden; }
+.prepared-item .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+.prepared-item .btn { min-height: 44px; text-decoration: none; }
+.prepared-item .danger { margin-inline-start: auto; }
+.prepared-files footer { border-top: 1px solid var(--line); padding-top: 12px; }
+
 
 .product-total{display:grid;gap:3px;margin:6px 0 10px}.product-total-amount{font-size:clamp(22px,6vw,27px);font-weight:750;line-height:1.15;overflow-wrap:anywhere}.product-total p{margin:0}.watch-top>.watch-price-block{flex:0 1 auto;text-align:end;min-width:0}.watch-price-block p{max-width:250px;margin:2px 0}.watch-price{display:block;color:var(--fg);font-weight:750}.price-chart{min-width:0;max-width:680px;padding:10px;border:1px solid var(--line);border-radius:10px;display:grid;gap:8px}.price-chart-controls{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}.price-periods{display:flex;flex-wrap:wrap;gap:4px}.price-periods .selected{background:var(--accent-soft);color:var(--accent);border-color:var(--accent)}.watch-trend.price-plot{width:100%;height:auto;max-width:none;display:block;background:transparent}.price-legend{display:flex;flex-wrap:wrap;gap:6px 12px}.price-legend span{display:inline-flex;align-items:center;gap:5px}.legend-line{display:inline-block;width:14px;border-top:2px solid var(--accent)}.legend-line.regular{border-color:var(--fg-2);border-top-style:dashed}.legend-line.uncertain{border-top-style:dashed}.price-scrubber{width:100%;max-width:100%;margin:0;accent-color:var(--accent)}.price-chart-selection{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px}.price-chart-selection strong{font-variant-numeric:tabular-nums}.price-chart-selection .small{overflow-wrap:anywhere}.price-chart p{margin:0}@media(max-width:480px){.watch-top>.watch-price-block{text-align:start;flex-basis:100%}.price-chart{padding:8px}.price-periods .btn{min-height:32px}.price-chart-selection{gap:4px 6px}}
 
@@ -458,3 +473,9 @@ html[data-mobile="true"] .mobile-tab-picker .field {width:100%;min-width:0;max-w
 .price-chart-stats{line-height:1.4}
 @media(max-width:480px){.price-chart{padding:8px;gap:6px}.price-chart-breakdown{flex-basis:100%}.price-latest{margin-inline-start:0}.price-periods .btn{min-height:32px}.price-chart-amount strong{font-size:17px}}
 html[data-mobile="true"] .opt.monitoring{max-width:none;padding-inline:12px}
+
+@media (forced-colors: active) {
+  .seg label:has(input:checked) { border-bottom: 3px solid Highlight; }
+  .switch input:checked + i { border-color: Highlight; }
+  .switch i::after { background: ButtonText; forced-color-adjust: none; }
+}

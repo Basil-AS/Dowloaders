@@ -18,10 +18,12 @@ type BoolKey = 'comments' | 'attachments' | 'links' | 'code' | 'quotes' | 'metaH
 const TOKENS = ['{date}', '{time}', '{site}', '{title}', '{id}', '{count}'];
 const SITE_ROWS = [['Хабр', 'habr.com'], ['Reddit', 'reddit.com'], ['4PDA', '4pda.to'], ['Discourse', 'ntc.party, meta.discourse.org …']];
 
-function Setting(props: { label: string; hint?: string; stack?: boolean; children: ComponentChildren; for?: string }) {
+function Setting(props: { label: string; hint?: string; stack?: boolean; labelId?: string; children: ComponentChildren; for?: string }) {
   return (
     <div class={`setting${props.stack ? ' stack' : ''}`}>
-      <label class="label" for={props.for}>{props.label}</label>
+      {props.for
+        ? <label class="label" for={props.for}>{props.label}</label>
+        : <span class="label" id={props.labelId}>{props.label}</span>}
       {props.hint && <p class="hint">{props.hint}</p>}
       <div class="ctl">{props.children}</div>
     </div>
@@ -124,8 +126,8 @@ export function Options() {
         {diagnostics&&<section id="diagnostics"><h2>{lang==='ru'?'Задачи и журнал':'Tasks and log'}</h2><ActiveWorkPanel ru={lang==='ru'}/><DiagnosticsPanel ru={lang==='ru'} standalone/></section>}
         <section id="appearance">
           <h2>{tr('o_appearance')}</h2>
-          <Setting label={tr('o_theme')}>
-            <Radios<Theme> name="theme" value={s.theme} onChange={v => set({ theme: v })} options={[['system', tr('o_theme_system')], ['light', tr('o_theme_light')], ['dark', tr('o_theme_dark')]]} />
+          <Setting label={tr('o_theme')} labelId="o-theme-label">
+            <Radios<Theme> name="theme" labelledBy="o-theme-label" value={s.theme} onChange={v => set({ theme: v })} options={[['system', tr('o_theme_system')], ['light', tr('o_theme_light')], ['dark', tr('o_theme_dark')]]} />
           </Setting>
           <Setting label={tr('o_language')} for="o-lang">
             <select id="o-lang" class="field" value={s.lang} onChange={e => set({ lang: e.currentTarget.value as Settings['lang'] })}>
@@ -134,8 +136,8 @@ export function Options() {
               <option value="en">English</option>
             </select>
           </Setting>
-          <Setting label={tr('o_format')}>
-            <Radios name="format" value={s.format} onChange={v => set({ format: v })} options={FORMATS} />
+          <Setting label={tr('o_format')} labelId="o-format-label">
+            <Radios name="format" labelledBy="o-format-label" value={s.format} onChange={v => set({ format: v })} options={FORMATS} />
           </Setting>
         </section>
 
@@ -144,8 +146,8 @@ export function Options() {
           <p class="muted">{tr('o_econ')}</p>
           {toggle('comments', 'o_comments', 'o_commentsHint')}
           {toggle('links', 'o_links', 'o_linksHint')}
-          <Setting label={tr('o_images')} hint={tr('o_imagesHint')}>
-            <Radios<ImageMode> name="images" value={s.images} onChange={v => set({ images: v })} options={[['none', tr('o_img_none')], ['alt', tr('o_img_alt')], ['url', tr('o_img_url')], ['download', tr('o_img_download')]]} />
+          <Setting label={tr('o_images')} labelId="o-images-label" hint={tr('o_imagesHint')}>
+            <Radios<ImageMode> name="images" labelledBy="o-images-label" value={s.images} onChange={v => set({ images: v })} options={[['none', tr('o_img_none')], ['alt', tr('o_img_alt')], ['url', tr('o_img_url')], ['download', tr('o_img_download')]]} />
           </Setting>
           {toggle('attachments', 'o_attachments')}
           {toggle('code', 'o_code', 'o_codeHint')}

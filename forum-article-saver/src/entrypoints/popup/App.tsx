@@ -469,7 +469,7 @@ export function App() {
       </section>}
       <div class="status" aria-live="polite" hidden={!running && !status.text}>
         {running && !!prog?.total && (
-          <div class="progress" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
+          <div class="progress" role="progressbar" aria-label={tr('p_saving')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
             <i style={{ width: `${pct}%` }} />
           </div>
         )}

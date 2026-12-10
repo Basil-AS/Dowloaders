@@ -6,7 +6,8 @@ import os from 'node:os';
 import path from 'node:path';
 
 const dist = path.resolve('dist/chrome-mv3');
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'fas-e2e-'));
+// Chromium derives an unpacked extension ID from its canonical path.
+const tmp = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'fas-e2e-'));
 const extPath = path.join(tmp, 'ext');
 fs.cpSync(dist, extPath, { recursive: true });
 // activeTab нельзя получить без реального клика по иконке → в тестовой копии даём host_permissions
