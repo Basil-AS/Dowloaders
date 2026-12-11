@@ -6,7 +6,7 @@ import { cleanup, launchLocal, openPopup, optionsUrl } from './harness.mjs';
 const results = [];
 const check = async (name, fn) => {
   let r;
-  try { await fn(); r = ['ok', name]; } catch (e) { r = ['FAIL', `${name}: ${String(e.message).split('\n')[0]}`]; }
+  try { await fn(); r = ['ok', name]; } catch (e) { console.error('E2E failure:', name, e.stack); r = ['FAIL', `${name}: ${String(e.message).split('\n')[0]}`]; }
   results.push(r);
   if (process.env.DEBUG_E2E) console.log(r[0] === 'ok' ? '  ✓' : '  ✗', r[1]);
 };
@@ -108,13 +108,24 @@ await check('токен в настройках: Authorization на api.github.c
 // ───── 5. без токена ─────
 await check('без токена: все обсуждения недоступны (подсказка, кнопка выключена)', async () => {
   await opt.reload();
-  await opt.waitForSelector('#o-ghtoken');
+  await opt.waitForSelector('#o-ghtoken', {state:'attached'});
   await opt.waitForFunction(() => document.querySelector('#o-ghtoken').value === 'ghp_test123');
   await opt.locator('#o-ghtoken').fill('');
   await opt.locator('#o-ghtoken').blur();
   await opt.waitForFunction(async () => !(await chrome.storage.local.get('ghToken')).ghToken);
   const { pop } = await openPopup(ctx, `${GH}/o/r/discussions`);
-  await pop.waitForSelector('.warn');
+  try {
+    await pop.waitForSelector('.warn');
+  } catch (error) {
+    console.error('GitHub no-token diagnostic', JSON.stringify({
+      tokenPresent: await pop.evaluate(async () => !!(await chrome.storage.local.get('ghToken')).ghToken),
+      tabId: new URL(pop.url()).searchParams.get('tabId'),
+      site: await pop.locator('.where').innerText(),
+      mode: await pop.locator('#mode').inputValue().catch(() => null),
+      body: (await pop.locator('.popup').innerText()).slice(0, 1000),
+    }));
+    throw error;
+  }
   assert.match(await pop.textContent('.popup'), /нужен токен GitHub/);
   assert.equal(await saveBtn(pop).isDisabled(), true);
   if (shots) await pop.screenshot({ path: `${shots}/gh-no-token.png`, fullPage: true });
