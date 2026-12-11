@@ -84,7 +84,14 @@ async function run(theme, locale) {
       const watch = { id: 'ozon:123456', url: 'https://www.ozon.ru/product/item-123456/',
         title: 'Test product', market: 'Ozon', points: [point(now - 36 * 3600000, 987654321), point(now, 987654000)],
         next: 0, checked: now, error: '', notify: false, intervalMinutes: 0 };
-      await chrome.storage.local.set({ ['priceWatch:' + watch.id]: watch });
+      const variantIds = ['12000061202670642', '12000061202670643'];
+      const stablePoints = Array.from({ length: 89 }, (_, i) => ({
+        ...point(now - (90 - i) * 60000, 52150), variantId: variantIds[i < 45 ? 0 : 1],
+      }));
+      const finalPoint = { ...point(now, 53000), coupon: 52743, variantId: variantIds[1] };
+      const couponWatch = { ...watch, id: 'ozon:987654', url: 'https://www.ozon.ru/product/item-987654/',
+        title: 'Coupon price fixture', points: [...stablePoints, finalPoint] };
+      await chrome.storage.local.set({ ['priceWatch:' + watch.id]: watch, ['priceWatch:' + couponWatch.id]: couponWatch });
     });
     for (const page of [options, pop, files]) await checkPreferences(page, lang, theme);
     for (const width of [320, 1024]) {
@@ -121,7 +128,7 @@ async function run(theme, locale) {
         await options.locator('#' + section).waitFor();
         await checkControls(options, '.workspace-tabs a', `${section} navigation ${locale} ${width}px`);
         if (section === 'monitor') {
-          const item = options.locator('.watch-item');
+          const item = options.locator('.watch-item').filter({ hasText: 'Test product' });
           await item.getByText('Test product').waitFor();
           await options.waitForFunction(() => {
             const svg = document.querySelector('svg.price-plot');
@@ -137,6 +144,52 @@ async function run(theme, locale) {
           for (let i = 1; i < labels.xLabels.length; i++) {
             assert.ok(labels.xLabels[i-1].x + labels.xLabels[i-1].width <= labels.xLabels[i].x + 1,
               `Time labels must not overlap at ${width}px`);
+          }
+          const couponItem = options.locator('.watch-item').filter({ hasText: 'Coupon price fixture' });
+          await couponItem.getByText('Coupon price fixture').waitFor();
+          await couponItem.scrollIntoViewIfNeeded();
+          await options.waitForFunction(() => {
+            const item = [...document.querySelectorAll('.watch-item')].find(el => el.textContent.includes('Coupon price fixture'));
+            const svg = item?.querySelector('svg.price-plot');
+            return !!svg && Math.abs(svg.viewBox.baseVal.width - svg.getBoundingClientRect().width) <= 2;
+          });
+          const seriesButtons = couponItem.locator('.price-series-controls button');
+          assert.equal(await seriesButtons.count(), 3, 'Both variants must have distinct series controls');
+          const seriesLabels = await seriesButtons.allTextContents();
+          assert.notEqual(seriesLabels[1], seriesLabels[2], 'Variant labels must be distinguishable');
+          const variantLabel = lang === 'ru' ? /Вариант [12]/ : /Variant [12]/;
+          assert.ok(seriesLabels.slice(1).every(text => variantLabel.test(text)), 'Unknown variants must have readable labels');
+          await seriesButtons.nth(1).click();
+          await couponItem.locator('.price-chart-controls strong').filter({ hasText: '45/90' }).waitFor();
+          await seriesButtons.nth(2).click();
+          await couponItem.locator('.price-chart-controls strong').filter({ hasText: '45/90' }).waitFor();
+          await seriesButtons.nth(0).click();
+          await couponItem.locator('.price-chart-controls strong').filter({ hasText: '90/90' }).waitFor();
+          for (const rawId of ['12000061202670642', '12000061202670643']) {
+            assert.ok(!seriesLabels.some(text => text.includes(rawId)), 'Visible labels must not contain raw variant IDs');
+          }
+          await checkControls(options, '.watch-item:has-text("Coupon price fixture") .price-series-controls button', `Variant controls ${locale} ${width}px`);
+          const couponPlot = await couponItem.locator('svg.price-plot').evaluate(svg => {
+            const observations = [...svg.querySelectorAll('.price-observation')];
+            const last = observations.at(-1);
+            const selected = svg.querySelector('.price-current');
+            const box = svg.getBoundingClientRect();
+            const view = svg.viewBox.baseVal;
+            return { count: observations.length, title: last?.querySelector('title')?.textContent,
+              lastX: Number(last?.getAttribute('cx')), lastY: Number(last?.getAttribute('cy')),
+              selectedX: Number(selected?.getAttribute('cx')), selectedY: Number(selected?.getAttribute('cy')),
+              viewWidth: view.width, screenRight: box.right, viewportWidth: document.documentElement.clientWidth };
+          });
+          assert.equal(couponPlot.count, 90, 'All 90 historical points must be present');
+          assert.match(couponPlot.title, /52[\s\u00a0\u202f,]?743/, 'Last point must show the coupon price');
+          assert.equal(couponPlot.selectedX, couponPlot.lastX, 'Selection must point to the newest observation');
+          assert.equal(couponPlot.selectedY, couponPlot.lastY, 'Selection must use the newest payment price');
+          assert.ok(couponPlot.lastX > couponPlot.viewWidth - 14 && couponPlot.screenRight <= couponPlot.viewportWidth + 1,
+            'The newest point and chart must be visible at the right edge');
+          assert.match(await couponItem.locator('.price-chart-selection strong').innerText(), /52[\s\u00a0\u202f,]?743/,
+            'Latest selection must display the coupon price');
+          if (process.env.FAS_LAYOUT_SHOTS) {
+            await couponItem.screenshot({path: path.join(process.env.FAS_LAYOUT_SHOTS, `monitor-coupon-${theme}-${locale}-${width}.png`)});
           }
           const itemBox = await item.boundingBox();
           const chartBox = await item.locator('.price-chart').boundingBox();

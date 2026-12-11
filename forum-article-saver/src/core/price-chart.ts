@@ -58,11 +58,26 @@ export function comparableRange(rows:ChartRows,reference:ChartRows[number]){
 }
 /** Reuse a human variant label only when an observation verifies both fields. */
 export function chartVariantLabel(p:PricePoint,points:readonly PricePoint[]){
-  if(p.selectedOption)return p.selectedOption;
+  const readable=(value:string|null|undefined)=>value&&(!p.variantId||!value.includes(p.variantId))?value:null;
+  const current=readable(p.selectedOption);
+  if(current)return current;
   if(!p.variantId)return null;
-  const labels=[...new Set(points.filter(x=>x.variantId===p.variantId&&x.selectedOption).map(x=>x.selectedOption))];
+  const labels=[...new Set(points.filter(x=>x.variantId===p.variantId).map(x=>readable(x.selectedOption)).filter((value):value is string=>!!value))];
   return labels.length===1?labels[0]??null:null;
 }
+/** Label anonymous variants consistently within the retained history. */
+export function chartVariantDisplay(p:PricePoint,points:readonly PricePoint[],ru:boolean):string|null {
+  const name=chartVariantLabel(p,points);
+  if(!p.variantId)return name;
+  const ids=[...new Set(points.flatMap(point=>point.variantId?[point.variantId]:[]))].sort();
+  const number=ids.indexOf(p.variantId)+1;
+  const duplicateName=!!name&&ids.some(id=>id!==p.variantId&&points.some(point=>point.variantId===id&&point.selectedOption===name));
+  if(name&&!duplicateName)return name;
+  if(ids.length<=1)return name;
+  const anonymous=(ru?'Вариант ':'Variant ')+number;
+  return name?name+' · '+anonymous:anonymous;
+}
+
 /** Preserve exact integer values on price ticks, including close high prices. */
 export function chartAxisPrice(value:number,locale:string,step=1){
   if(value>=1e15)return value.toExponential(9);
