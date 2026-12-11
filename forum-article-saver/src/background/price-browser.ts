@@ -45,6 +45,18 @@ async function read(url:string,allowed:()=>Promise<boolean>,mobile:boolean):Prom
     id=tab.id;if(id==null)return {error:'TAB_UNAVAILABLE'};
     markPriceHelper(id);
     if(tab.incognito)return {error:'TAB_UNAVAILABLE'};
+    // Finish the initial blank navigation before starting the product navigation.
+    // Otherwise Chromium can abort the new navigation while the tab is loading.
+    const blankDeadline=Date.now()+5000;
+    let blankReady=false;
+    while(Date.now()<blankDeadline){
+      if(!await allowed())return {error:'CANCELLED'};
+      const blank=await boundedRead(browser.tabs.get(id),blankDeadline-Date.now());
+      if(blank.active||blank.discarded||blank.url&&blank.url!=='about:blank')return {error:'TAB_UNAVAILABLE'};
+      if(blank.status==='complete'){blankReady=true;break;}
+      await wait(100);
+    }
+    if(!blankReady)return {error:'TIMEOUT'};
     if(!await allowed())return {error:'CANCELLED'};
     await browser.tabs.update(id,{url:destination});
     const deadline=Date.now()+35000;

@@ -31,6 +31,13 @@ try {
   await pop.close();
   options = await ctx.newPage();
   await options.goto(optionsUrl+'#monitor');
+  async function trackTabEvents() { await options.evaluate(() => {
+    window.fasTestTabEvents = [];
+    chrome.tabs.onCreated.addListener(tab => window.fasTestTabEvents.push({event:'created', at:Date.now(), id:tab.id, active:tab.active, status:tab.status, url:tab.url}));
+    chrome.tabs.onUpdated.addListener((id, change, tab) => window.fasTestTabEvents.push({event:'updated', at:Date.now(), id, change, active:tab.active, status:tab.status, url:tab.url}));
+    chrome.tabs.onRemoved.addListener(id => window.fasTestTabEvents.push({event:'removed', at:Date.now(), id}));
+  }); }
+  await trackTabEvents();
   const item = options.locator('.watch-item');
   await item.getByText('Watch fixture').waitFor();
   async function check() {
@@ -81,6 +88,7 @@ try {
     const w=(await chrome.storage.local.get(key))[key];return w.intervalMinutes===60&&w.next-w.checked===60*60000;
   },key);
   await options.reload();
+  await trackTabEvents();
   await item.waitFor();
   await waitForValue(options,()=>document.querySelector('#watch-default-interval')?.value==='30'&&document.querySelector('.watch-item select')?.value==='60');
   await itemInterval.selectOption('default');
@@ -141,6 +149,7 @@ try {
         watch: (await chrome.storage.local.get(key))[key],
         tabs: (await chrome.tabs.query({})).map(({id, active, status, discarded, url}) => ({id, active, status, discarded, url})),
         events: await chrome.runtime.sendMessage({type:'fas/debug-read'}),
+        tabEvents: window.fasTestTabEvents,
       }), key);
       console.error('Watch test diagnostics:', JSON.stringify(diagnostics));
     } catch (diagnosticError) { console.error('Could not read test diagnostics:', diagnosticError.message); }
