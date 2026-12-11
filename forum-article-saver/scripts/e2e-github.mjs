@@ -109,7 +109,7 @@ await check('токен в настройках: Authorization на api.github.c
 await check('без токена: все обсуждения недоступны (подсказка, кнопка выключена)', async () => {
   await opt.reload();
   await opt.waitForSelector('#o-ghtoken', {state:'attached'});
-  await opt.waitForFunction(() => document.querySelector('#o-ghtoken').value === 'ghp_test123');
+  await opt.waitForFunction(() => !document.querySelector('#o-ghtoken').disabled && document.querySelector('#o-ghtoken').value === 'ghp_test123');
   await opt.locator('#o-ghtoken').fill('');
   await opt.locator('#o-ghtoken').blur();
   await waitForValue(opt, async () => !(await chrome.storage.local.get('ghToken')).ghToken);

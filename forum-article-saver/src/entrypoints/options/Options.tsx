@@ -67,11 +67,13 @@ export function Options() {
   const [resetArmed, confirmReset] = useConfirm();
   const [shortcut, setShortcut] = useState<string | null>(null);
   const [token, setToken] = useState('');
+  const [tokenReady, setTokenReady] = useState(false);
+  const tokenWrites = useRef(Promise.resolve());
   const tpl = useRef<HTMLInputElement>(null);
   const timer = useRef<number | undefined>(undefined);
 
   useEffect(() => {
-    void ghToken.get().then(setToken);
+    void ghToken.get().then(setToken, () => setNote(lang === 'ru' ? 'Не удалось прочитать токен' : 'Could not read token')).finally(() => setTokenReady(true));
     void browser.commands?.getAll().then(cs => setShortcut(cs.find(c => c.name === 'save-page')?.shortcut || ''));
   }, []);
 
@@ -237,15 +239,17 @@ export function Options() {
           <Setting label={tr('o_ghToken')} hint={tr('o_ghTokenHint')} stack for="o-ghtoken">
             <input
               id="o-ghtoken"
+              disabled={!tokenReady}
               class="field mono wide"
               type="password"
               autocomplete="off"
               spellcheck={false}
               placeholder="github_pat_… / ghp_…"
               value={token}
-              onChange={e => {
-                setToken(e.currentTarget.value);
-                void ghToken.set(e.currentTarget.value);
+              onInput={e => {
+                const value = e.currentTarget.value;
+                setToken(value);
+                tokenWrites.current = tokenWrites.current.catch(() => {}).then(() => ghToken.set(value));
                 set({});
               }}
             />
