@@ -53,6 +53,25 @@ describe('4PDA: ограничение запросов и докачка', () =
     expect(e.message).toContain('429');
   });
 
+  it('после последовательных сетевых ошибок останавливается и продолжает с кэша', async () => {
+    const cache = new TtlCache();
+    const calls: number[] = [];
+    const f = (async (input: string) => {
+      const page = Number(new URL(input).searchParams.get('st')) / 20;
+      calls.push(page);
+      if (page > 0) throw new TypeError('Network unavailable');
+      return new Response(pageHtml(1));
+    }) as unknown as typeof fetch;
+    const stopped = await run(fourpda.extract(ctxWith(f, cache), o, noop));
+    expect(stopped.e).toBeInstanceOf(PausedError);
+    expect((stopped.e as PausedError).done).toBe(1);
+    expect(new Set(calls)).toEqual(new Set([0, 1, 2, 3]));
+    const restored = server({ limited: false });
+    const result = await run(fourpda.extract(ctxWith(restored.f, cache), o, noop));
+    expect(restored.st.urls.sort()).toEqual([1, 2, 3, 4, 5]);
+    expect(result.v.items).toHaveLength(6);
+  });
+
   it('продолжение скачивает только недостающие страницы и собирает весь документ', async () => {
     const cache = new TtlCache();
     const a = server({ okLimit: 2 });

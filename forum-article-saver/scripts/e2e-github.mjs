@@ -13,7 +13,7 @@ const check = async (name, fn) => {
 const shots = process.env.SHOTS;
 if (shots) fs.mkdirSync(shots, { recursive: true });
 
-const { ctx, mock, close } = await launchLocal();
+const { ctx, mock, close } = await launchLocal({ timezoneId: 'UTC' });
 const st = mock.st;
 const GH = 'https://github.com';
 

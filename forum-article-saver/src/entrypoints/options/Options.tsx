@@ -1,3 +1,4 @@
+import './options.css';
 import { WatchPanel } from './WatchPanel';
 import { CachePanel } from './CachePanel';
 import { DiagnosticsPanel } from '../popup/DiagnosticsPanel';
@@ -33,13 +34,34 @@ function Setting(props: { label: string; hint?: string; stack?: boolean; labelId
 export function Options() {
   const { s, lang, patch, tr, replace } = useSettings();
   const hist = useHistory();
-  const [monitor,setMonitor]=useState(location.hash==='#monitor');
-  const [diagnostics,setDiagnostics]=useState(location.hash==='#diagnostics');
+  const [section, setSection] = useState(() => location.hash.slice(1) || 'appearance');
+  const monitor = section === 'monitor';
+  const diagnostics = section === 'diagnostics';
+  const [visibleSection, setVisibleSection] = useState(section);
+
   useEffect(() => {
-    const change = () => {setMonitor(location.hash==='#monitor');setDiagnostics(location.hash==='#diagnostics');};
-    window.addEventListener('hashchange',change);
-    return () => window.removeEventListener('hashchange',change);
-  },[]);
+    const change = () => setSection(location.hash.slice(1) || 'appearance');
+    window.addEventListener('hashchange', change);
+    return () => window.removeEventListener('hashchange', change);
+  }, []);
+
+  const ready = !!s;
+  useEffect(() => {
+    if (!ready || monitor || diagnostics) return;
+    if (location.hash) document.getElementById(section)?.scrollIntoView();
+    const sections = Array.from(document.querySelectorAll<HTMLElement>('.settings-body > section[id]'));
+    let frame = 0;
+    const update = () => {
+      frame = 0;
+      const atEnd = window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 2;
+      const current = atEnd ? sections.at(-1) : sections.filter(item => item.getBoundingClientRect().top <= 90).at(-1);
+      setVisibleSection(current?.id ?? 'appearance');
+    };
+    const onScroll = () => { if (!frame) frame = requestAnimationFrame(update); };
+    update();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => { cancelAnimationFrame(frame); window.removeEventListener('scroll', onScroll); };
+  }, [ready, section, monitor, diagnostics]);
   const [saved, setSaved] = useState(false);
   const [note, setNote] = useState('');
   const [resetArmed, confirmReset] = useConfirm();
@@ -102,26 +124,41 @@ export function Options() {
   };
 
   const version = browser.runtime.getManifest().version;
+  const sections = [
+    ['appearance', tr('o_appearance')], ['content', tr('o_content')], ['files', tr('o_files')],
+    ['network', tr('o_network')], ['ozon', lang === 'ru' ? 'Маркетплейсы' : 'Marketplaces'],
+    ['github', tr('o_github')], ['data', tr('o_data')], ['cache', tr('o_cache')], ['about', tr('o_about')],
+  ];
+  const sectionLabel = lang === 'ru' ? 'Раздел настроек' : 'Settings section';
   return (
-    <div class={`opt${monitor ? ' monitoring' : diagnostics?' diagnostics-mode':''}`}>
+    <main class={`opt options-workspace${monitor ? ' monitoring' : diagnostics?' diagnostics-mode':''}`}>
       <header class="opt-head">
-        <h1>{monitor||diagnostics ? 'Forum & Article Saver' : tr('o_title')}</h1>
+        <div class="workspace-title">
+          <img src={browser.runtime.getURL('/icons/48.png')} width="36" height="36" alt="" />
+          <h1>{monitor || diagnostics ? 'Forum & Article Saver' : tr('o_title')}</h1>
+        </div>
         <span class={`saved${saved ? ' on' : ''}`} role="status">{saved ? tr('o_saved') : ''}</span>
-        <div class="workspace-tabs">
+        <div class="workspace-tabs" role="navigation" aria-label={lang === 'ru' ? 'Страницы расширения' : 'Extension pages'}>
           <a href="#appearance" aria-current={!monitor&&!diagnostics?'page':undefined}>{lang==='ru'?'Настройки':'Settings'}</a>
           <a href="#monitor" aria-current={monitor?'page':undefined}>{lang==='ru'?'Мониторинг цен':'Price watch'}</a>
           <a href="#diagnostics" aria-current={diagnostics?'page':undefined}>{lang==='ru'?'Диагностика':'Diagnostics'}</a>
         </div>
       </header>
 
-      <nav aria-label={tr('o_title')}>
-        {([['appearance', 'o_appearance'], ['content', 'o_content'], ['files', 'o_files'], ['network', 'o_network'], ['github', 'o_github'], ['data', 'o_data'], ['cache', 'o_cache'], ['about', 'o_about']] as [string, Key][]).map(([id, k]) => (
-          <a href={`#${id}`}>{tr(k)}</a>
-        ))}
-        <a href="#ozon">{lang === 'ru' ? 'Маркетплейсы' : 'Marketplaces'}</a>
-      </nav>
+      {!monitor && !diagnostics && <nav class="section-nav" aria-label={sectionLabel}>
+        <label for="jump-section">{sectionLabel}</label>
+        <select id="jump-section" class="field" value={visibleSection} onChange={event => {
+          const id = event.currentTarget.value;
+          if (location.hash === '#' + id) document.getElementById(id)?.scrollIntoView();
+          else location.hash = id;
+        }}>{sections.map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select>
+        <div class="section-links">
+          {sections.map(([id, label]) => <a key={id} href={'#' + id}
+            aria-current={visibleSection === id ? 'location' : undefined}>{label}</a>)}
+        </div>
+      </nav>}
 
-      <div>
+      <div class="settings-body">
         {monitor && <WatchPanel ru={lang==="ru"}/>}
         {diagnostics&&<section id="diagnostics"><h2>{lang==='ru'?'Задачи и журнал':'Tasks and log'}</h2><ActiveWorkPanel ru={lang==='ru'}/><DiagnosticsPanel ru={lang==='ru'} standalone/></section>}
         <section id="appearance">
@@ -292,6 +329,6 @@ export function Options() {
           </dl>
         </section>
       </div>
-    </div>
+    </main>
   );
 }

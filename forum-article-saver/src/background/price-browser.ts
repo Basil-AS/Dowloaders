@@ -87,7 +87,7 @@ async function read(url:string,allowed:()=>Promise<boolean>,mobile:boolean):Prom
   }catch(e){return {error:e instanceof Error&&e.message==='TIMEOUT'?'TIMEOUT':'TAB_UNAVAILABLE'};}
   finally{
     if(id!=null){
-      try{const tab=await browser.tabs.get(id);if(!tab.active)await browser.tabs.remove(id);}catch{/* already closed */}
+      try{await browser.tabs.remove(id);}catch{/* already closed */}
       forgetPriceHelper(id);
     }
   }

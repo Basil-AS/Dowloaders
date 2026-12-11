@@ -1,20 +1,20 @@
 import { priceVariantKey,type PricePoint } from './price-watch';
-import { totalPricing,comparablePricing } from './price-total';
+import { totalPricing } from './price-total';
 export function priceSeriesKey(p:PricePoint){
   return JSON.stringify([p.currency,p.source,priceVariantKey(p)]);
 }
 export function chartObservations(points:readonly PricePoint[],key:string,days:number){
-  const valid=points.filter(p=>Number.isFinite(p.at)&&priceSeriesKey(p)===key&&totalPricing(p).displayAmount!=null)
+  const valid=points.filter(p=>Number.isFinite(p.at)&&priceSeriesKey(p)===key&&totalPricing(p).amount!=null)
     .slice().sort((a,b)=>a.at-b.at);
   const end=valid.at(-1)?.at??0;
   return valid.filter(p=>!days||p.at>=end-days*86400000).map(p=>({point:p,pricing:totalPricing(p)}));
 }
-/** Never join different payment or duty bases. */
+/** Never join prices with different payment bases. */
 export function primarySegments(rows:ReturnType<typeof chartObservations>){
   const segments:typeof rows[]=[];
   for(const row of rows){
     const last=segments.at(-1),previous=last?.at(-1);
-    if(last&&previous&&priceSeriesKey(previous.point)===priceSeriesKey(row.point)&&comparablePricing(previous.pricing,row.pricing))last.push(row);
+    if(last&&previous&&priceSeriesKey(previous.point)===priceSeriesKey(row.point)&&previous.pricing.currency===row.pricing.currency&&previous.pricing.paymentBasis===row.pricing.paymentBasis)last.push(row);
     else segments.push([row]);
   }
   return segments;
@@ -22,7 +22,7 @@ export function primarySegments(rows:ReturnType<typeof chartObservations>){
 /** Default view includes every observation in the selected currency.
  * Source and variant remain separate series, never a merged price trend. */
 export function chartHistory(points:readonly PricePoint[],currency:string|null,key:string,days:number){
-  const valid=points.filter(p=>Number.isFinite(p.at)&&p.currency===currency&&(!key||priceSeriesKey(p)===key)&&totalPricing(p).displayAmount!=null)
+  const valid=points.filter(p=>Number.isFinite(p.at)&&p.currency===currency&&(!key||priceSeriesKey(p)===key)&&totalPricing(p).amount!=null)
     .slice().sort((a,b)=>a.at-b.at);
   const end=valid.at(-1)?.at??0;
   return valid.filter(p=>!days||p.at>=end-days*86400000).map(p=>({point:p,pricing:totalPricing(p)}));
@@ -43,7 +43,7 @@ export function observationKey(p:PricePoint){
 }
 type ChartRows=ReturnType<typeof chartHistory>;
 export function latestPriceObservation(points:readonly PricePoint[]){
-  return points.reduce<PricePoint|undefined>((best,p)=>Number.isFinite(p.at)&&totalPricing(p).displayAmount!=null&&(!best||p.at>=best.at)?p:best,undefined);
+  return points.reduce<PricePoint|undefined>((best,p)=>Number.isFinite(p.at)&&totalPricing(p).amount!=null&&(!best||p.at>=best.at)?p:best,undefined);
 }
 export function selectedObservation(rows:ChartRows,key:string|null){
   return rows.find(r=>key!==null&&observationKey(r.point)===key)??rows.at(-1);
@@ -52,8 +52,8 @@ export function nearestObservation(rows:ChartRows,at:number){
   return rows.reduce<ChartRows[number]|undefined>((best,r)=>!best||Math.abs(r.point.at-at)<Math.abs(best.point.at-at)?r:best,undefined);
 }
 export function comparableRange(rows:ChartRows,reference:ChartRows[number]){
-  const values=rows.filter(r=>priceSeriesKey(r.point)===priceSeriesKey(reference.point)&&comparablePricing(r.pricing,reference.pricing))
-    .map(r=>r.pricing.displayAmount).filter((n):n is number=>typeof n==='number'&&Number.isFinite(n));
+  const values=rows.filter(r=>priceSeriesKey(r.point)===priceSeriesKey(reference.point)&&r.pricing.currency!=null&&r.pricing.currency===reference.pricing.currency&&r.pricing.paymentBasis===reference.pricing.paymentBasis)
+    .map(r=>r.pricing.amount).filter((n):n is number=>typeof n==='number'&&Number.isFinite(n));
   return values.length?{low:Math.min(...values),high:Math.max(...values),count:values.length}:null;
 }
 /** Reuse a human variant label only when an observation verifies both fields. */

@@ -112,3 +112,6 @@ html[data-mobile="true"] .popup .page-title {
 html[data-mobile="true"] .article-export .actions .btn {
   min-height: 46px;
 }
+
+html[data-mobile="true"] .popup .article-export .save .actions { grid-template-columns: minmax(0, 1fr) auto; }
+@media (max-width: 340px) { html[data-mobile="true"] .popup .article-export .save .actions { grid-template-columns: minmax(0, 1fr); } }
