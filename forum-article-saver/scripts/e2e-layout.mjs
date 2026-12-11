@@ -16,7 +16,7 @@ async function checkControls(page, selector, description) {
       if (!box.width || !box.height || box.left < -1 || box.right > document.documentElement.clientWidth + 1) {
         issues.push(`${name} outside viewport (${box.left}, ${box.right})`);
       }
-      if (control.scrollWidth > control.clientWidth + 1) issues.push(`${name} has clipped content`);
+      if (!control.matches('input, textarea') && control.scrollWidth > control.clientWidth + 1) issues.push(`${name} has clipped content`);
       for (const other of boxes) {
         if (Math.min(box.right, other.box.right) - Math.max(box.left, other.box.left) > 1 &&
             Math.min(box.bottom, other.box.bottom) - Math.max(box.top, other.box.top) > 1) {
@@ -58,6 +58,23 @@ async function run(theme, locale) {
     const files = await ctx.newPage();
     await files.goto(new URL('files.html', optionsUrl).href);
     await files.getByText(lang === 'ru' ? 'Нет готовых файлов' : 'No prepared files').waitFor();
+    const filename = 'Очень-длинное-название-статьи-с-подробным-описанием-и-безопасным-именем-файла-'.repeat(2) + '.md';
+    await files.evaluate(name => new Promise((resolve, reject) => {
+      const open = indexedDB.open('fas-export-inbox');
+      open.onerror = () => reject(open.error);
+      open.onsuccess = () => {
+        const db = open.result;
+        const tx = db.transaction(['files', 'meta'], 'readwrite');
+        const blob = new Blob(['Article'], { type: 'text/plain' });
+        const meta = { id: 'layout-fixture', filename: name, at: Date.now(), size: blob.size, mime: blob.type, copyable: true };
+        tx.objectStore('meta').put(meta);
+        tx.objectStore('files').put({ ...meta, blob });
+        tx.oncomplete = () => { db.close(); resolve(); };
+        tx.onerror = () => reject(tx.error);
+      };
+    }), filename);
+    await files.getByRole('button', { name: lang === 'ru' ? 'Обновить' : 'Refresh' }).click();
+    await files.getByRole('heading', { name: filename }).waitFor();
     await pop.getByRole('button', { name: /^(Сохранить как|Save as)/ }).waitFor();
 
     await options.evaluate(async () => {
@@ -65,9 +82,16 @@ async function run(theme, locale) {
       const point = (at, price) => ({ at, source: 'page', price, currency: 'RUB', original: null,
         dutyRub: 500, dutyApproximate: false, card: null, coupon: null, discount: null, offer: null, terms: [] });
       const watch = { id: 'ozon:123456', url: 'https://www.ozon.ru/product/item-123456/',
-        title: 'Test product', market: 'Ozon', points: [point(now - 86400000, 12000), point(now, 10500)],
+        title: 'Test product', market: 'Ozon', points: [point(now - 36 * 3600000, 987654321), point(now, 987654000)],
         next: 0, checked: now, error: '', notify: false, intervalMinutes: 0 };
-      await chrome.storage.local.set({ ['priceWatch:' + watch.id]: watch });
+      const variantIds = ['12000061202670642', '12000061202670643'];
+      const stablePoints = Array.from({ length: 89 }, (_, i) => ({
+        ...point(now - (90 - i) * 60000, 52150), variantId: variantIds[i < 45 ? 0 : 1],
+      }));
+      const finalPoint = { ...point(now, 53000), coupon: 52743, variantId: variantIds[1] };
+      const couponWatch = { ...watch, id: 'ozon:987654', url: 'https://www.ozon.ru/product/item-987654/',
+        title: 'Coupon price fixture', points: [...stablePoints, finalPoint] };
+      await chrome.storage.local.set({ ['priceWatch:' + watch.id]: watch, ['priceWatch:' + couponWatch.id]: couponWatch });
     });
     for (const page of [options, pop, files]) await checkPreferences(page, lang, theme);
     for (const width of [320, 1024]) {
@@ -79,7 +103,20 @@ async function run(theme, locale) {
       }, width === 320);
       await checkControls(options, '.workspace-tabs a, #appearance .seg label, #o-lang, #content .seg label', `Settings ${locale} ${width}px`);
       await checkControls(pop, '.head button, .article-export .seg label, .save .actions button', `Popup ${locale} ${width}px`);
-      await checkControls(files, 'header button, footer a', `Files ${locale} ${width}px`);
+      await checkControls(files, 'header button, .prepared-item .actions .btn, footer a', `Files ${locale} ${width}px`);
+      const overflow = await files.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1);
+      assert.equal(overflow, false, `Prepared file name overflows at ${width}px`);
+      for (const section of ['files', 'network', 'ozon', 'github', 'data', 'cache', 'about']) {
+        const root = options.locator('#' + section);
+        await root.scrollIntoViewIfNeeded();
+        await checkControls(options, `#${section} input.field, #${section} textarea.field, #${section} select.field, #${section} button, #${section} a[href], #${section} label.btn`, `Settings ${section} ${locale} ${width}px`);
+        if (process.env.FAS_LAYOUT_SHOTS) {
+          fs.mkdirSync(process.env.FAS_LAYOUT_SHOTS, { recursive: true });
+          await root.screenshot({path: path.join(process.env.FAS_LAYOUT_SHOTS, `settings-${section}-${theme}-${locale}-${width}.png`)});
+        }
+      }
+
+      await options.evaluate(() => window.scrollTo(0, 0));
       if (process.env.FAS_LAYOUT_SHOTS) {
         fs.mkdirSync(process.env.FAS_LAYOUT_SHOTS, { recursive: true });
         for (const [name, page] of [['settings', options], ['popup', pop], ['files', files]]) {
@@ -91,8 +128,69 @@ async function run(theme, locale) {
         await options.locator('#' + section).waitFor();
         await checkControls(options, '.workspace-tabs a', `${section} navigation ${locale} ${width}px`);
         if (section === 'monitor') {
-          const item = options.locator('.watch-item');
+          const item = options.locator('.watch-item').filter({ hasText: 'Test product' });
           await item.getByText('Test product').waitFor();
+          await options.waitForFunction(() => {
+            const svg = document.querySelector('svg.price-plot');
+            return !!svg && Math.abs(svg.viewBox.baseVal.width - svg.getBoundingClientRect().width) <= 2;
+          });
+          const labels = await item.locator('svg.price-plot').evaluate(svg => {
+            const yLabels = [...svg.querySelectorAll('g > text')].map(text => ({text: text.textContent, x: text.getBBox().x}));
+            const xLabels = [...svg.querySelectorAll(':scope > text')].map(text => ({text: text.textContent, x: text.getBBox().x, width: text.getBBox().width}));
+            return {yLabels, xLabels};
+          });
+          assert.ok(labels.yLabels.every(label => label.x >= 0), `Price labels must not clip at ${width}px`);
+          assert.equal(new Set(labels.xLabels.map(label => label.text)).size, labels.xLabels.length, `Time labels must distinguish ticks at ${width}px`);
+          for (let i = 1; i < labels.xLabels.length; i++) {
+            assert.ok(labels.xLabels[i-1].x + labels.xLabels[i-1].width <= labels.xLabels[i].x + 1,
+              `Time labels must not overlap at ${width}px`);
+          }
+          const couponItem = options.locator('.watch-item').filter({ hasText: 'Coupon price fixture' });
+          await couponItem.getByText('Coupon price fixture').waitFor();
+          await couponItem.scrollIntoViewIfNeeded();
+          await options.waitForFunction(() => {
+            const item = [...document.querySelectorAll('.watch-item')].find(el => el.textContent.includes('Coupon price fixture'));
+            const svg = item?.querySelector('svg.price-plot');
+            return !!svg && Math.abs(svg.viewBox.baseVal.width - svg.getBoundingClientRect().width) <= 2;
+          });
+          const seriesButtons = couponItem.locator('.price-series-controls button');
+          assert.equal(await seriesButtons.count(), 3, 'Both variants must have distinct series controls');
+          const seriesLabels = await seriesButtons.allTextContents();
+          assert.notEqual(seriesLabels[1], seriesLabels[2], 'Variant labels must be distinguishable');
+          const variantLabel = lang === 'ru' ? /Вариант [12]/ : /Variant [12]/;
+          assert.ok(seriesLabels.slice(1).every(text => variantLabel.test(text)), 'Unknown variants must have readable labels');
+          await seriesButtons.nth(1).click();
+          await couponItem.locator('.price-chart-controls strong').filter({ hasText: '45/90' }).waitFor();
+          await seriesButtons.nth(2).click();
+          await couponItem.locator('.price-chart-controls strong').filter({ hasText: '45/90' }).waitFor();
+          await seriesButtons.nth(0).click();
+          await couponItem.locator('.price-chart-controls strong').filter({ hasText: '90/90' }).waitFor();
+          for (const rawId of ['12000061202670642', '12000061202670643']) {
+            assert.ok(!seriesLabels.some(text => text.includes(rawId)), 'Visible labels must not contain raw variant IDs');
+          }
+          await checkControls(options, '.watch-item:has-text("Coupon price fixture") .price-series-controls button', `Variant controls ${locale} ${width}px`);
+          const couponPlot = await couponItem.locator('svg.price-plot').evaluate(svg => {
+            const observations = [...svg.querySelectorAll('.price-observation')];
+            const last = observations.at(-1);
+            const selected = svg.querySelector('.price-current');
+            const box = svg.getBoundingClientRect();
+            const view = svg.viewBox.baseVal;
+            return { count: observations.length, title: last?.querySelector('title')?.textContent,
+              lastX: Number(last?.getAttribute('cx')), lastY: Number(last?.getAttribute('cy')),
+              selectedX: Number(selected?.getAttribute('cx')), selectedY: Number(selected?.getAttribute('cy')),
+              viewWidth: view.width, screenRight: box.right, viewportWidth: document.documentElement.clientWidth };
+          });
+          assert.equal(couponPlot.count, 90, 'All 90 historical points must be present');
+          assert.match(couponPlot.title, /52[\s\u00a0\u202f,]?743/, 'Last point must show the coupon price');
+          assert.equal(couponPlot.selectedX, couponPlot.lastX, 'Selection must point to the newest observation');
+          assert.equal(couponPlot.selectedY, couponPlot.lastY, 'Selection must use the newest payment price');
+          assert.ok(couponPlot.lastX > couponPlot.viewWidth - 14 && couponPlot.screenRight <= couponPlot.viewportWidth + 1,
+            'The newest point and chart must be visible at the right edge');
+          assert.match(await couponItem.locator('.price-chart-selection strong').innerText(), /52[\s\u00a0\u202f,]?743/,
+            'Latest selection must display the coupon price');
+          if (process.env.FAS_LAYOUT_SHOTS) {
+            await couponItem.screenshot({path: path.join(process.env.FAS_LAYOUT_SHOTS, `monitor-coupon-${theme}-${locale}-${width}.png`)});
+          }
           const itemBox = await item.boundingBox();
           const chartBox = await item.locator('.price-chart').boundingBox();
           const plotBox = await item.locator('.price-plot-wrap').boundingBox();
@@ -111,7 +209,7 @@ async function run(theme, locale) {
     }
     await checkFocus(options, '.workspace-tabs a');
     await checkFocus(pop, '.head button');
-    await checkFocus(files, 'header button, footer a');
+    await checkFocus(files, 'header button, .prepared-item .actions .btn');
   } finally { await ctx.close(); }
 }
 

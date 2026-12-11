@@ -1,5 +1,5 @@
 import { it,expect } from 'vitest';
-import { chartObservations,chartHistory,groupedHistory,priceSeriesKey,primarySegments,observationKey,selectedObservation,nearestObservation,comparableRange,chartVariantLabel,chartGeometry,latestPriceObservation } from './price-chart';
+import { chartObservations,chartHistory,groupedHistory,priceSeriesKey,primarySegments,observationKey,selectedObservation,nearestObservation,comparableRange,chartVariantLabel,chartVariantDisplay,chartGeometry,chartAxisPrice,chartAxisDate,latestPriceObservation } from './price-chart';
 import type { PricePoint } from './price-watch';
 const p=(at:number,extra:Partial<PricePoint>={}):PricePoint=>({at,source:'page',price:100,currency:'RUB',original:200,card:90,coupon:null,dutyRub:10,dutyApproximate:false,customs:undefined,discount:50,offer:null,terms:[],...extra});
 it('sorts by time, preserves old observations, filters source/variant and compares payment prices independently of duty',()=>{
@@ -44,4 +44,30 @@ it('does not present an infinite or incompatible minimum and does not guess vari
   expect(chartVariantLabel(id,[p(4,{variantId:id.variantId,selectedOption:'512 ГБ'})])).toBe('512 ГБ');
   expect(chartGeometry(1100).height).toBeLessThan(180);
   expect(chartGeometry(280).right).toBeGreaterThan(chartGeometry(280).left);
+});
+
+
+it('keeps large price axis labels legible and distinguishes ticks on the same day',()=>{
+  const label=chartAxisPrice(987_654_321,'ru-RU');
+  expect(label.replace(/\D/g,'')).toBe('987654321');
+  expect(chartGeometry(280,label.length).left).toBeLessThan(chartGeometry(280,label.length).right);
+  expect(chartAxisPrice(1e20,'en-GB')).toMatch(/e\+/);
+  expect(new Set([0,1,2,3].map(i=>chartAxisPrice(i/3,'en-GB',1/3))).size).toBe(4);
+  const first=new Date(2026,11,10,9).getTime(),last=new Date(2026,11,11,12).getTime();
+  const labels=[first,first+3*3600000,last].map(at=>chartAxisDate(at,first,last,'en-GB',true));
+  expect(new Set(labels).size).toBe(labels.length);
+});
+
+
+it('uses readable variant names or short stable numbers without exposing marketplace identifiers',()=>{
+  const a=p(1,{variantId:'12000061202670642'}),b=p(2,{variantId:'12000061202670643'});
+  expect(chartVariantDisplay(a,[a],true)).toBeNull();
+  expect(chartVariantDisplay(a,[b,a],true)).toBe('Вариант 1');
+  expect(chartVariantDisplay({...a,selectedOption:a.variantId},[a,b],true)).toBe('Вариант 1');
+  expect(chartVariantDisplay(b,[a,b],false)).toBe('Variant 2');
+  expect(chartVariantDisplay(a,[{...a,source:'browser'},b,a],true)).toBe('Вариант 1');
+  const named={...a,selectedOption:'512 ГБ'};
+  expect(chartVariantDisplay(a,[named,b],true)).toBe('512 ГБ');
+  expect(chartVariantDisplay(named,[named,{...b,selectedOption:'512 ГБ'}],true)).toBe('512 ГБ · Вариант 1');
+  expect(chartVariantDisplay(p(3,{selectedOption:'Чёрный'}),[],true)).toBe('Чёрный');
 });

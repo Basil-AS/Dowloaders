@@ -1,6 +1,6 @@
 import { useEffect,useRef,useState } from 'preact/hooks';
 import type { PricePoint } from '../../core/price-watch';
-import { chartHistory,groupedHistory,priceSeriesKey,primarySegments,observationKey,selectedObservation,nearestObservation,comparableRange,chartVariantLabel,chartGeometry,latestPriceObservation } from '../../core/price-chart';
+import { chartHistory,groupedHistory,priceSeriesKey,primarySegments,observationKey,selectedObservation,nearestObservation,comparableRange,chartVariantDisplay,chartGeometry,chartAxisPrice,chartAxisDate,latestPriceObservation } from '../../core/price-chart';
 import { totalPricing,pricingText } from '../../core/price-total';
 const seriesColors = [
   'var(--series-teal)', 'var(--series-blue)', 'var(--series-amber)',
@@ -34,11 +34,13 @@ export function PriceChart({points,ru}:{points:PricePoint[];ru:boolean}){
   const values=rows.flatMap(r=>[r.pricing.amount,regularVisible?r.point.price:null]).filter((n):n is number=>typeof n==='number'&&Number.isFinite(n)&&n>=0);
   const min=Math.min(...values),max=Math.max(...values),padding=Math.max((max-min)*.09,max*.002,1);
   const lo=Math.max(0,min-padding),hi=max+padding,first=rows[0]!.point.at,last=latest.point.at;
-  const {width:w,height:h,left,right,top,bottom}=chartGeometry(width);
+  const locale=ru?'ru-RU':'en-GB';
+  const axisLabels=[0,1,2,3].map(i=>chartAxisPrice(hi-(hi-lo)*i/3,locale,(hi-lo)/3));
+  const {width:w,height:h,left,right,top,bottom}=chartGeometry(width,Math.max(...axisLabels.map(label=>label.length)));
   const x=(at:number)=>last===first?(left+right)/2:left+(right-left)*(at-first)/(last-first);
   const y=(n:number)=>bottom-(bottom-top)*(n-lo)/(hi-lo);
   const money=(n:number|null)=>n==null?'—':n.toLocaleString(ru?'ru-RU':'en-GB',{maximumFractionDigits:2})+(latest.point.currency==='RUB'?' ₽':latest.point.currency?' '+latest.point.currency:'');
-  const shortDate=(at:number)=>new Date(at).toLocaleString(ru?'ru-RU':'en-GB',new Date(first).toDateString()===new Date(last).toDateString()?{hour:'2-digit',minute:'2-digit'}:{month:'short',day:'numeric'});
+  const shortDate=(at:number)=>chartAxisDate(at,first,last,locale,w>=700);
   const date=(at:number)=>new Date(at).toLocaleString(ru?'ru-RU':'en-GB',{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});
   const source=(p:PricePoint)=>p.source==='page'?l('Вкладка','Tab'):p.source==='browser'?l('Браузер','Browser'):l('Фоновая','Background');
   const range=comparableRange(rows,latest);
@@ -48,7 +50,7 @@ export function PriceChart({points,ru}:{points:PricePoint[];ru:boolean}){
     if(segment.length)segments.push(segment);
     return segments.filter(group=>group.some(r=>r.point.price!==r.pricing.amount)).map(group=>({k,group}));
   });
-  const seriesLabel=(p:PricePoint)=>source(p)+' · '+(chartVariantLabel(p,points)??(p.variantId?'#'+p.variantId:l('основная','default')))+' · '+(p.currency??'—');
+  const seriesLabel=(p:PricePoint)=>[source(p),chartVariantDisplay(p,points,ru),p.currency??'—'].filter(Boolean).join(' · ');
   const label=pricingText(current.pricing,ru);
   const reset=()=>{setSelection(null);setHover(null);};
   const allLatest=()=>{setChoice('');reset();};
@@ -70,7 +72,7 @@ export function PriceChart({points,ru}:{points:PricePoint[];ru:boolean}){
     </div>
     {groups.size>1&&<div class="price-periods price-series-controls"><button class={'btn sm'+(!key?' selected':'')} aria-pressed={!key} onClick={allLatest}>{l('Все серии','All series')}</button>{[...groups].map(([k,p])=><button key={k} class={'btn sm'+(key===k?' selected':'')} aria-pressed={key===k} onClick={()=>{setChoice(k);reset();}} title={seriesLabel(p)}><i class="price-series-dot" style={{background:color(k)}}/>{seriesLabel(p)}</button>)}</div>}
     <div class="price-plot-wrap" ref={plot}><svg class="watch-trend price-plot" viewBox={'0 0 '+w+' '+h} style={{height:h+'px'}} role="img" aria-label={l('График цены оплаты и обычной цены','Payment and regular price chart')} onPointerMove={e=>pick(e,false)} onPointerLeave={()=>setHover(null)} onPointerDown={e=>pick(e,true)}>
-      {[0,1,2,3].map(i=>{const n=hi-(hi-lo)*i/3,yy=y(n);return <g key={i}><line x1={left} x2={right} y1={yy} y2={yy} stroke="var(--line)"/><text x={left-8} y={yy+4} text-anchor="end" fill="var(--fg-2)" font-size="11">{Math.round(n).toLocaleString(ru?'ru-RU':'en-GB')}</text></g>;})}
+      {[0,1,2,3].map(i=>{const n=hi-(hi-lo)*i/3,yy=y(n);return <g key={i}><line x1={left} x2={right} y1={yy} y2={yy} stroke="var(--line)"/><text x={left-8} y={yy+4} text-anchor="end" fill="var(--fg-2)" font-size="11">{axisLabels[i]}</text></g>;})}
       {regularVisible&&regular.map(({k,group},i)=><polyline key={i} points={group.map(r=>x(r.point.at)+','+y(r.point.price!)).join(' ')} stroke={color(k)} stroke-dasharray="3 4" stroke-width="1.5" fill="none"/>)}
       {series.flatMap(([k,rs])=>primarySegments(rs).map((group,i)=>{
         return <g key={k+':'+i}><polyline points={group.map(r=>x(r.point.at)+','+y(r.pricing.amount!)).join(' ')} stroke={color(k)} stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
