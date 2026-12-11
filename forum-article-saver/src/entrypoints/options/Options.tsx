@@ -1,3 +1,4 @@
+import './options.css';
 import { WatchPanel } from './WatchPanel';
 import { CachePanel } from './CachePanel';
 import { DiagnosticsPanel } from '../popup/DiagnosticsPanel';
@@ -18,10 +19,12 @@ type BoolKey = 'comments' | 'attachments' | 'links' | 'code' | 'quotes' | 'metaH
 const TOKENS = ['{date}', '{time}', '{site}', '{title}', '{id}', '{count}'];
 const SITE_ROWS = [['Хабр', 'habr.com'], ['Reddit', 'reddit.com'], ['4PDA', '4pda.to'], ['Discourse', 'ntc.party, meta.discourse.org …']];
 
-function Setting(props: { label: string; hint?: string; stack?: boolean; children: ComponentChildren; for?: string }) {
+function Setting(props: { label: string; hint?: string; stack?: boolean; labelId?: string; children: ComponentChildren; for?: string }) {
   return (
     <div class={`setting${props.stack ? ' stack' : ''}`}>
-      <label class="label" for={props.for}>{props.label}</label>
+      {props.for
+        ? <label class="label" for={props.for}>{props.label}</label>
+        : <span class="label" id={props.labelId}>{props.label}</span>}
       {props.hint && <p class="hint">{props.hint}</p>}
       <div class="ctl">{props.children}</div>
     </div>
@@ -31,23 +34,46 @@ function Setting(props: { label: string; hint?: string; stack?: boolean; childre
 export function Options() {
   const { s, lang, patch, tr, replace } = useSettings();
   const hist = useHistory();
-  const [monitor,setMonitor]=useState(location.hash==='#monitor');
-  const [diagnostics,setDiagnostics]=useState(location.hash==='#diagnostics');
+  const [section, setSection] = useState(() => location.hash.slice(1) || 'appearance');
+  const monitor = section === 'monitor';
+  const diagnostics = section === 'diagnostics';
+  const [visibleSection, setVisibleSection] = useState(section);
+
   useEffect(() => {
-    const change = () => {setMonitor(location.hash==='#monitor');setDiagnostics(location.hash==='#diagnostics');};
-    window.addEventListener('hashchange',change);
-    return () => window.removeEventListener('hashchange',change);
-  },[]);
+    const change = () => setSection(location.hash.slice(1) || 'appearance');
+    window.addEventListener('hashchange', change);
+    return () => window.removeEventListener('hashchange', change);
+  }, []);
+
+  const ready = !!s;
+  useEffect(() => {
+    if (!ready || monitor || diagnostics) return;
+    if (location.hash) document.getElementById(section)?.scrollIntoView();
+    const sections = Array.from(document.querySelectorAll<HTMLElement>('.settings-body > section[id]'));
+    let frame = 0;
+    const update = () => {
+      frame = 0;
+      const atEnd = window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 2;
+      const current = atEnd ? sections.at(-1) : sections.filter(item => item.getBoundingClientRect().top <= 90).at(-1);
+      setVisibleSection(current?.id ?? 'appearance');
+    };
+    const onScroll = () => { if (!frame) frame = requestAnimationFrame(update); };
+    update();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => { cancelAnimationFrame(frame); window.removeEventListener('scroll', onScroll); };
+  }, [ready, section, monitor, diagnostics]);
   const [saved, setSaved] = useState(false);
   const [note, setNote] = useState('');
   const [resetArmed, confirmReset] = useConfirm();
   const [shortcut, setShortcut] = useState<string | null>(null);
   const [token, setToken] = useState('');
+  const [tokenReady, setTokenReady] = useState(false);
+  const tokenWrites = useRef(Promise.resolve());
   const tpl = useRef<HTMLInputElement>(null);
   const timer = useRef<number | undefined>(undefined);
 
   useEffect(() => {
-    void ghToken.get().then(setToken);
+    void ghToken.get().then(setToken, () => setNote(lang === 'ru' ? 'Не удалось прочитать токен' : 'Could not read token')).finally(() => setTokenReady(true));
     void browser.commands?.getAll().then(cs => setShortcut(cs.find(c => c.name === 'save-page')?.shortcut || ''));
   }, []);
 
@@ -100,32 +126,47 @@ export function Options() {
   };
 
   const version = browser.runtime.getManifest().version;
+  const sections = [
+    ['appearance', tr('o_appearance')], ['content', tr('o_content')], ['files', tr('o_files')],
+    ['network', tr('o_network')], ['ozon', lang === 'ru' ? 'Маркетплейсы' : 'Marketplaces'],
+    ['github', tr('o_github')], ['data', tr('o_data')], ['cache', tr('o_cache')], ['about', tr('o_about')],
+  ];
+  const sectionLabel = lang === 'ru' ? 'Раздел настроек' : 'Settings section';
   return (
-    <div class={`opt${monitor ? ' monitoring' : diagnostics?' diagnostics-mode':''}`}>
+    <main class={`opt options-workspace${monitor ? ' monitoring' : diagnostics?' diagnostics-mode':''}`}>
       <header class="opt-head">
-        <h1>{monitor||diagnostics ? 'Forum & Article Saver' : tr('o_title')}</h1>
+        <div class="workspace-title">
+          <img src={browser.runtime.getURL('/icons/48.png')} width="36" height="36" alt="" />
+          <h1>{monitor || diagnostics ? 'Forum & Article Saver' : tr('o_title')}</h1>
+        </div>
         <span class={`saved${saved ? ' on' : ''}`} role="status">{saved ? tr('o_saved') : ''}</span>
-        <div class="workspace-tabs">
+        <div class="workspace-tabs" role="navigation" aria-label={lang === 'ru' ? 'Страницы расширения' : 'Extension pages'}>
           <a href="#appearance" aria-current={!monitor&&!diagnostics?'page':undefined}>{lang==='ru'?'Настройки':'Settings'}</a>
           <a href="#monitor" aria-current={monitor?'page':undefined}>{lang==='ru'?'Мониторинг цен':'Price watch'}</a>
           <a href="#diagnostics" aria-current={diagnostics?'page':undefined}>{lang==='ru'?'Диагностика':'Diagnostics'}</a>
         </div>
       </header>
 
-      <nav aria-label={tr('o_title')}>
-        {([['appearance', 'o_appearance'], ['content', 'o_content'], ['files', 'o_files'], ['network', 'o_network'], ['github', 'o_github'], ['data', 'o_data'], ['cache', 'o_cache'], ['about', 'o_about']] as [string, Key][]).map(([id, k]) => (
-          <a href={`#${id}`}>{tr(k)}</a>
-        ))}
-        <a href="#ozon">{lang === 'ru' ? 'Маркетплейсы' : 'Marketplaces'}</a>
-      </nav>
+      {!monitor && !diagnostics && <nav class="section-nav" aria-label={sectionLabel}>
+        <label for="jump-section">{sectionLabel}</label>
+        <select id="jump-section" class="field" value={visibleSection} onChange={event => {
+          const id = event.currentTarget.value;
+          if (location.hash === '#' + id) document.getElementById(id)?.scrollIntoView();
+          else location.hash = id;
+        }}>{sections.map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select>
+        <div class="section-links">
+          {sections.map(([id, label]) => <a key={id} href={'#' + id}
+            aria-current={visibleSection === id ? 'location' : undefined}>{label}</a>)}
+        </div>
+      </nav>}
 
-      <div>
+      <div class="settings-body">
         {monitor && <WatchPanel ru={lang==="ru"}/>}
         {diagnostics&&<section id="diagnostics"><h2>{lang==='ru'?'Задачи и журнал':'Tasks and log'}</h2><ActiveWorkPanel ru={lang==='ru'}/><DiagnosticsPanel ru={lang==='ru'} standalone/></section>}
         <section id="appearance">
           <h2>{tr('o_appearance')}</h2>
-          <Setting label={tr('o_theme')}>
-            <Radios<Theme> name="theme" value={s.theme} onChange={v => set({ theme: v })} options={[['system', tr('o_theme_system')], ['light', tr('o_theme_light')], ['dark', tr('o_theme_dark')]]} />
+          <Setting label={tr('o_theme')} labelId="o-theme-label">
+            <Radios<Theme> name="theme" labelledBy="o-theme-label" value={s.theme} onChange={v => set({ theme: v })} options={[['system', tr('o_theme_system')], ['light', tr('o_theme_light')], ['dark', tr('o_theme_dark')]]} />
           </Setting>
           <Setting label={tr('o_language')} for="o-lang">
             <select id="o-lang" class="field" value={s.lang} onChange={e => set({ lang: e.currentTarget.value as Settings['lang'] })}>
@@ -134,8 +175,8 @@ export function Options() {
               <option value="en">English</option>
             </select>
           </Setting>
-          <Setting label={tr('o_format')}>
-            <Radios name="format" value={s.format} onChange={v => set({ format: v })} options={FORMATS} />
+          <Setting label={tr('o_format')} labelId="o-format-label">
+            <Radios name="format" labelledBy="o-format-label" value={s.format} onChange={v => set({ format: v })} options={FORMATS} />
           </Setting>
         </section>
 
@@ -144,8 +185,8 @@ export function Options() {
           <p class="muted">{tr('o_econ')}</p>
           {toggle('comments', 'o_comments', 'o_commentsHint')}
           {toggle('links', 'o_links', 'o_linksHint')}
-          <Setting label={tr('o_images')} hint={tr('o_imagesHint')}>
-            <Radios<ImageMode> name="images" value={s.images} onChange={v => set({ images: v })} options={[['none', tr('o_img_none')], ['alt', tr('o_img_alt')], ['url', tr('o_img_url')], ['download', tr('o_img_download')]]} />
+          <Setting label={tr('o_images')} labelId="o-images-label" hint={tr('o_imagesHint')}>
+            <Radios<ImageMode> name="images" labelledBy="o-images-label" value={s.images} onChange={v => set({ images: v })} options={[['none', tr('o_img_none')], ['alt', tr('o_img_alt')], ['url', tr('o_img_url')], ['download', tr('o_img_download')]]} />
           </Setting>
           {toggle('attachments', 'o_attachments')}
           {toggle('code', 'o_code', 'o_codeHint')}
@@ -198,15 +239,17 @@ export function Options() {
           <Setting label={tr('o_ghToken')} hint={tr('o_ghTokenHint')} stack for="o-ghtoken">
             <input
               id="o-ghtoken"
+              disabled={!tokenReady}
               class="field mono wide"
               type="password"
               autocomplete="off"
               spellcheck={false}
               placeholder="github_pat_… / ghp_…"
               value={token}
-              onChange={e => {
-                setToken(e.currentTarget.value);
-                void ghToken.set(e.currentTarget.value);
+              onInput={e => {
+                const value = e.currentTarget.value;
+                setToken(value);
+                tokenWrites.current = tokenWrites.current.catch(() => {}).then(() => ghToken.set(value));
                 set({});
               }}
             />
@@ -290,6 +333,6 @@ export function Options() {
           </dl>
         </section>
       </div>
-    </div>
+    </main>
   );
 }

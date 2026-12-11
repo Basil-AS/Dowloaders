@@ -325,6 +325,7 @@ export const fourpda: SiteAdapter = {
     const workers = Math.min(o.concurrency, SAFE_CONCURRENCY);
     const delay = Math.max(o.delayMs, SAFE_DELAY_MS);
     const fetched = new Set<number>();
+    let consecutiveNetworkErrors = 0;
     async function readPage(page:number):Promise<PageSnapshot>{
       check();
       const target=base+'&st='+page*perPage;
@@ -393,9 +394,14 @@ export const fourpda: SiteAdapter = {
       try{
         await saveSnapshot(await readPage(page));
         errors.delete(page);failureCodes.delete(page);statuses.delete(page);
+        consecutiveNetworkErrors = 0;
       }catch(e){onPageError(page,e);}
       const code=failureCodes.get(page);
       report('download',(code?(ru?'Ошибка стр. ':'Failed page '):(ru?'Загружена стр. ':'Loaded page '))+(page+1)+(code?' · '+code:''),page+1,code,statuses.get(page));
+      if (code === 'REQUEST_FAILED' || code === 'TIMEOUT') {
+        consecutiveNetworkErrors++;
+        if (consecutiveNetworkErrors >= 3) throw new PausedError(ru ? '4PDA: несколько сетевых ошибок подряд. Проверьте соединение и нажмите «Продолжить».' : '4PDA: repeated network errors. Check the connection and select Continue.', done(), total());
+      }
     };
     if(!o.partial){
       try{
@@ -421,9 +427,10 @@ export const fourpda: SiteAdapter = {
           }
         }
         report('download',ru?'Загрузка страниц':'Downloading pages');
-        await runPool(missing(),workers,fetchPage,delay,e=>e instanceof RateLimitError||e instanceof PageBufferLimitError||!!signal?.aborted);
+        await runPool(missing(),workers,fetchPage,delay,e=>e instanceof RateLimitError||e instanceof PausedError||e instanceof PageBufferLimitError||!!signal?.aborted);
       }catch(e){
         check();
+        if(e instanceof PausedError)throw e;
         if(!(e instanceof RateLimitError))throw e;
         if(e.status===403&&done()===0)throw new ExportReadError('HTTP_ERROR',L('e_denied',{site:'4PDA',status:403}),{httpStatus:403});
         throw new PausedError(L('w_paused',{site:'4PDA',status:e.status,done:done(),total:total()}),done(),total(),null,true);

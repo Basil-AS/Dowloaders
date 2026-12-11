@@ -17,7 +17,7 @@ Existing published extension:
 
 When the version changes in `forum-article-saver/package.json` on `main`, the workflow validates, builds, verifies the ZIP, obtains a short-lived access token, checks the currently submitted/published versions, uploads only a newer version and calls V2 `publish`. Google reviews the submission; API acceptance is not evidence that the version is already live.
 
-Keep `package.json`, `package-lock.json`, and `wxt.config.ts` manifest version synchronized. The existing ZIP verifier catches mismatch. Chrome and Firefox use separate API workflows and separate store approval processes.
+Bump the version with `npm version --no-git-tag-version` in the extension directory. WXT reads the manifest version from `package.json`. The ZIP verifier checks each archive against that version. Chrome and Firefox use separate API workflows and separate store approval processes.
 
 If the JSON secret is absent, CI builds but **skips** Chrome authentication/upload with an explicit summary; no accidental anonymous store call occurs. If another version is pending, the workflow **fails safely** rather than replacing that submission. For manual read-only checks, select publish=false.
 

@@ -13,7 +13,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "e2e:firefox-popup": "node scripts/e2e-firefox-popup.mjs",
-    "e2e": "node scripts/e2e.mjs && node scripts/e2e-github.mjs && node scripts/e2e-ozon.mjs && node scripts/e2e-ozon-listing.mjs && node scripts/e2e-aliexpress.mjs && node scripts/e2e-ali-rendered.mjs && node scripts/e2e-ali-catalogs.mjs && node scripts/e2e-wildberries.mjs && node scripts/e2e-price-watch.mjs && node scripts/e2e-price-watch-ali.mjs && node scripts/e2e-price-watch-parallel.mjs && node scripts/e2e-customs.mjs && node scripts/e2e-chatgpt.mjs && node scripts/e2e-parallel.mjs && node scripts/e2e-4pda-cache.mjs && node scripts/e2e-standalone-4pda.mjs",
+    "e2e": "node scripts/e2e-layout.mjs && node scripts/e2e.mjs && node scripts/e2e-github.mjs && node scripts/e2e-ozon.mjs && node scripts/e2e-ozon-listing.mjs && node scripts/e2e-aliexpress.mjs && node scripts/e2e-ali-rendered.mjs && node scripts/e2e-ali-catalogs.mjs && node scripts/e2e-wildberries.mjs && node scripts/e2e-price-watch.mjs && node scripts/e2e-price-watch-ali.mjs && node scripts/e2e-price-watch-parallel.mjs && node scripts/e2e-customs.mjs && node scripts/e2e-chatgpt.mjs && node scripts/e2e-parallel.mjs && node scripts/e2e-4pda-cache.mjs && node scripts/e2e-standalone-4pda.mjs",
     "postinstall": "wxt prepare",
     "icons": "node scripts/icons.mjs",
     "shots": "node scripts/shots.mjs shots",
@@ -22,7 +22,7 @@
   },
   "devDependencies": {
     "@preact/preset-vite": "^2.10.6",
-    "happy-dom": "^20.14.5",
+    "happy-dom": "^21.0.4",
     "playwright-core": "^1.65.2",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2",
@@ -30,7 +30,7 @@
   },
   "dependencies": {
     "@mozilla/readability": "^0.6.0",
-    "linkedom": "0.18.13",
-    "preact": "^11.2.0"
+    "linkedom": "0.18.15",
+    "preact": "^11.3.0"
   }
 }

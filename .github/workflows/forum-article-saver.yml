@@ -3,9 +3,9 @@ permissions:
   contents: read
 on:
   push:
-    paths: ['forum-article-saver/**', '.github/workflows/forum-article-saver.yml']
+    paths: ['forum-article-saver/**', '.github/workflows/forum-article-saver*.yml']
   pull_request:
-    paths: ['forum-article-saver/**']
+    paths: ['forum-article-saver/**', '.github/workflows/forum-article-saver*.yml']
 concurrency:
   group: fas-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -35,7 +35,19 @@ jobs:
           "$RUNNER_TEMP/amo-lint/node_modules/.bin/web-ext" lint --source-dir dist/firefox-mv3 --warnings-as-errors
       - name: Test installed Firefox add-on on Ozon category and product pages
         run: WEB_EXT_DIR="$RUNNER_TEMP/amo-lint/node_modules/web-ext" node scripts/e2e-firefox-messaging.mjs
-      - run: npx playwright-core install chromium && CHROMIUM=$(node -e "console.log(require('playwright-core').chromium.executablePath())") npm run e2e
+      - name: Test installed Chromium extension and capture UI previews
+        env:
+          FAS_LAYOUT_SHOTS: ${{ runner.temp }}/fas-ui
+        run: npx playwright-core install chromium && CHROMIUM=$(node -e "console.log(require('playwright-core').chromium.executablePath())") npm run e2e
+
+      - name: Upload interface previews for visual review
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: forum-article-saver-ui
+          path: ${{ runner.temp }}/fas-ui
+          if-no-files-found: warn
+          retention-days: 14
 
       - name: Package installable extensions for manual browser testing
         if: success()
