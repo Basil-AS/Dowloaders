@@ -1,6 +1,6 @@
 import { useEffect,useRef,useState } from 'preact/hooks';
 import type { PricePoint } from '../../core/price-watch';
-import { chartHistory,groupedHistory,priceSeriesKey,primarySegments,observationKey,selectedObservation,nearestObservation,comparableRange,chartVariantLabel,chartGeometry,chartAxisPrice,chartAxisDate,latestPriceObservation } from '../../core/price-chart';
+import { chartHistory,groupedHistory,priceSeriesKey,primarySegments,observationKey,selectedObservation,nearestObservation,comparableRange,chartVariantDisplay,chartGeometry,chartAxisPrice,chartAxisDate,latestPriceObservation } from '../../core/price-chart';
 import { totalPricing,pricingText } from '../../core/price-total';
 const seriesColors = [
   'var(--series-teal)', 'var(--series-blue)', 'var(--series-amber)',
@@ -50,7 +50,7 @@ export function PriceChart({points,ru}:{points:PricePoint[];ru:boolean}){
     if(segment.length)segments.push(segment);
     return segments.filter(group=>group.some(r=>r.point.price!==r.pricing.amount)).map(group=>({k,group}));
   });
-  const seriesLabel=(p:PricePoint)=>source(p)+' · '+(chartVariantLabel(p,points)??(p.variantId?'#'+p.variantId:l('основная','default')))+' · '+(p.currency??'—');
+  const seriesLabel=(p:PricePoint)=>[source(p),chartVariantDisplay(p,points,ru),p.currency??'—'].filter(Boolean).join(' · ');
   const label=pricingText(current.pricing,ru);
   const reset=()=>{setSelection(null);setHover(null);};
   const allLatest=()=>{setChoice('');reset();};
