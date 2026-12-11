@@ -71,7 +71,7 @@ await check('токен в настройках: Authorization на api.github.c
   await opt.waitForSelector('#o-ghtoken');
   await opt.locator('#o-ghtoken').fill('ghp_test123');
   await opt.locator('#o-ghtoken').blur();
-  await opt.waitForTimeout(300);
+  await opt.waitForFunction(async () => (await chrome.storage.local.get('ghToken')).ghToken === 'ghp_test123');
   resetCounters(); st.auth.api.length = 0; st.auth.raw.length = 0;
   const { page, pop } = await openPopup(ctx, `${GH}/o/r`);
   await download(page, pop);
@@ -109,9 +109,10 @@ await check('токен в настройках: Authorization на api.github.c
 await check('без токена: все обсуждения недоступны (подсказка, кнопка выключена)', async () => {
   await opt.reload();
   await opt.waitForSelector('#o-ghtoken');
+  await opt.waitForFunction(() => document.querySelector('#o-ghtoken').value === 'ghp_test123');
   await opt.locator('#o-ghtoken').fill('');
   await opt.locator('#o-ghtoken').blur();
-  await opt.waitForTimeout(300);
+  await opt.waitForFunction(async () => !(await chrome.storage.local.get('ghToken')).ghToken);
   const { pop } = await openPopup(ctx, `${GH}/o/r/discussions`);
   await pop.waitForSelector('.warn');
   assert.match(await pop.textContent('.popup'), /нужен токен GitHub/);
