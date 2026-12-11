@@ -1,7 +1,7 @@
 // E2E для GitHub и ограничений 4PDA: настоящий браузер, настоящий фон расширения, локальный HTTPS-сервер вместо сайтов.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { cleanup, launchLocal, openPopup, optionsUrl } from './harness.mjs';
+import { cleanup, launchLocal, openPopup, optionsUrl, waitForValue } from './harness.mjs';
 
 const results = [];
 const check = async (name, fn) => {
@@ -71,7 +71,7 @@ await check('токен в настройках: Authorization на api.github.c
   await opt.waitForSelector('#o-ghtoken');
   await opt.locator('#o-ghtoken').fill('ghp_test123');
   await opt.locator('#o-ghtoken').blur();
-  await opt.waitForFunction(async () => (await chrome.storage.local.get('ghToken')).ghToken === 'ghp_test123');
+  await waitForValue(opt, async () => (await chrome.storage.local.get('ghToken')).ghToken === 'ghp_test123');
   resetCounters(); st.auth.api.length = 0; st.auth.raw.length = 0;
   const { page, pop } = await openPopup(ctx, `${GH}/o/r`);
   await download(page, pop);
@@ -112,7 +112,7 @@ await check('без токена: все обсуждения недоступн
   await opt.waitForFunction(() => document.querySelector('#o-ghtoken').value === 'ghp_test123');
   await opt.locator('#o-ghtoken').fill('');
   await opt.locator('#o-ghtoken').blur();
-  await opt.waitForFunction(async () => !(await chrome.storage.local.get('ghToken')).ghToken);
+  await waitForValue(opt, async () => !(await chrome.storage.local.get('ghToken')).ghToken);
   const { pop } = await openPopup(ctx, `${GH}/o/r/discussions`);
   try {
     await pop.waitForSelector('.warn');
