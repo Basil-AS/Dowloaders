@@ -25,8 +25,23 @@ def request(url, token, method="GET", body=None, content_type=None):
         with urllib.request.urlopen(req, timeout=90) as response:
             return json.load(response)
     except urllib.error.HTTPError as error:
-        # Some server error responses could contain identifiers; never log raw bodies.
-        raise RuntimeError(f"Chrome Web Store API {method} returned HTTP {error.code}") from None
+        summary = f"Chrome Web Store API {method} returned HTTP {error.code}"
+        if url == BASE + ":publish":
+            # Only expose canonical Google RPC statuses, never free-form messages or details.
+            with error:
+                try:
+                    payload = json.loads(error.read(65536))
+                except (ValueError, RecursionError):
+                    payload = None
+            api_error = payload.get("error") if isinstance(payload, dict) else None
+            status = api_error.get("status") if isinstance(api_error, dict) else None
+            if status in ("INVALID_ARGUMENT", "FAILED_PRECONDITION", "PERMISSION_DENIED",
+                          "UNAUTHENTICATED", "RESOURCE_EXHAUSTED", "ALREADY_EXISTS",
+                          "ABORTED", "UNAVAILABLE", "INTERNAL"):
+                summary += f" ({status})"
+            if error.code == 400:
+                summary += ". Open the item in the Chrome Web Store Developer Dashboard to inspect submission warnings and required actions."
+        raise RuntimeError(summary) from None
 
 
 def versions(status, field):

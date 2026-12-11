@@ -24,6 +24,23 @@ describe('html', () => {
     const t = htmlToText('a<div>b</div><p>c</p>x<br>y<ul><li>1</li><li>2</li></ul><pre><code>q\nw</code></pre><a href="https://e.x">l</a>');
     expect(t).toBe('a\nb\n\nc\n\nx\ny\n\n• 1\n• 2\n\n```\nq\nw\n```\n\nl (https://e.x)');
   });
+  it('экспортирует большие фрагменты кода с обратными кавычками в статье и репозитории', () => {
+    const content = '`x'.repeat(160_000) + '````';
+    const block = '`````\n' + content + '\n`````';
+    expect(htmlToText('<pre>' + content + '</pre>', { mode: 'md' })).toBe(block);
+    expect(formatDoc({ ...doc, kind: 'repo', files: [{ path: 'example', content }] }, { ...opts, format: 'md' })).toContain(block);
+  });
+  it.each([
+    ['name', '`name`'],
+    ['a`b', '``a`b``'],
+    ['``value`', '``` ``value` ```'],
+    ['`', '`` ` ``'],
+    ['', ''],
+  ])('сохраняет встроенный код %j в Markdown и TXT', (code, markdown) => {
+    const html = '<p>До <code>' + code + '</code>.</p>';
+    expect(htmlToText(html, { mode: 'md' })).toBe('До ' + markdown + '.');
+    expect(htmlToText(html, { mode: 'text' })).toBe('До ' + code + '.');
+  });
   it('markdown-режим', () => {
     const t = htmlToText('<b>жир</b> <i>курсив</i> <a href="https://e.x">l</a><ol><li>a</li><li>b</li></ol>', { mode: 'md' });
     expect(t).toBe('**жир** *курсив* [l](https://e.x)\n\n1. a\n2. b');

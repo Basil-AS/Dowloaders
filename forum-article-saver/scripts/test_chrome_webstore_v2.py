@@ -1,6 +1,9 @@
 import importlib.util
+import io
 import pathlib
 import unittest
+import urllib.error
+from unittest.mock import patch
 
 PATH = pathlib.Path(__file__).with_name("chrome-webstore-v2.py")
 spec = importlib.util.spec_from_file_location("chrome_webstore_v2", PATH)
@@ -17,6 +20,23 @@ def status(published="3.9.2", submitted=None, taken_down=False):
 
 
 class ChromeStoreReleaseTests(unittest.TestCase):
+    def test_publish_errors_only_display_known_status_and_dashboard_action(self):
+        url = module.BASE + ":publish"
+        for body, expected in [
+            (b'{"error":{"status":"FAILED_PRECONDITION","message":"secret"}}', " (FAILED_PRECONDITION)"),
+            (b'{"error":{"status":"secret"}}', ""),
+            (b'{"error":[]}', ""),
+            (b'secret', ""),
+        ]:
+            with self.subTest(body=body):
+                error = urllib.error.HTTPError(url, 400, "secret", {}, io.BytesIO(body))
+                with patch("urllib.request.urlopen", side_effect=error), self.assertRaises(RuntimeError) as caught:
+                    module.request(url, "secret", "POST")
+                message = str(caught.exception)
+                self.assertTrue(message.startswith(f"Chrome Web Store API POST returned HTTP 400{expected}."))
+                self.assertIn("Developer Dashboard", message)
+                self.assertNotIn("secret", message)
+
     def test_skip_already_published(self):
         self.assertEqual(module.decide(status("3.13.1"), "3.13.1"), "skip")
 

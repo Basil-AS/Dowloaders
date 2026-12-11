@@ -43,6 +43,54 @@ const bg = page => page.evaluate(() => getComputedStyle(document.body).backgroun
     const { pop: p2 } = await openPopup(dark, SITES.habr.url);
     assert.equal(await bg(p2), 'rgb(244, 246, 246)');
   });
+  await check('settings radio groups expose their visible names', async () => {
+    for (const name of ['Theme', 'Default format', 'Images']) {
+      assert.ok(await opt.getByRole('radiogroup', { name, exact: true }).isVisible());
+    }
+  });
+  await check('prepared files follow extension preferences and remain usable at narrow widths', async () => {
+    await opt.locator('#o-lang').selectOption('ru');
+    await opt.getByRole('heading', { name: /Настройки/ }).first().waitFor();
+    const files = await dark.newPage();
+    await files.goto(new URL('files.html', optionsUrl).href);
+    await files.getByText('Нет готовых файлов').waitFor();
+    assert.equal(await files.locator('html').getAttribute('lang'), 'ru');
+    assert.equal(await bg(files), 'rgb(244, 246, 246)');
+    const name = 'article-fixture.md';
+    await files.evaluate(filename => new Promise((resolve, reject) => {
+      const open = indexedDB.open('fas-export-inbox');
+      open.onerror = () => reject(open.error);
+      open.onsuccess = () => {
+        const db = open.result;
+        const tx = db.transaction(['files', 'meta'], 'readwrite');
+        const blob = new Blob(['# Test'], { type: 'text/plain' });
+        const meta = { id: 'fixture', filename, at: Date.now(), size: blob.size, mime: blob.type, copyable: true };
+        tx.objectStore('meta').put(meta);
+        tx.objectStore('files').put({ ...meta, blob });
+        tx.oncomplete = () => { db.close(); resolve(); };
+        tx.onerror = () => reject(tx.error);
+      };
+    }), name);
+    await files.getByRole('button', { name: 'Обновить' }).click();
+    const row = files.getByRole('article', { name });
+    await row.getByRole('button', { name: 'Копировать' }).waitFor();
+    assert.equal(await row.getByRole('link', { name: 'Скачать' }).getAttribute('download'), name);
+    for (const width of [320, 1000]) {
+      await files.setViewportSize({ width, height: 700 });
+      const heading = await files.getByRole('heading', { level: 1 }).boundingBox();
+      const bounds = await row.boundingBox();
+      assert.ok(bounds && heading && bounds.y > heading.y && bounds.width >= 280 && bounds.x + bounds.width <= width);
+    }
+    await row.getByRole('button', { name: 'Удалить' }).click();
+    const dialog = files.getByRole('dialog');
+    assert.match(await dialog.innerText(), /article-fixture\.md/);
+    await files.keyboard.press('Escape');
+    assert.equal(await row.count(), 1);
+    await row.getByRole('button', { name: 'Удалить' }).click();
+    await dialog.getByRole('button', { name: 'Удалить' }).click();
+    await files.getByText('Нет готовых файлов').waitFor();
+    await files.close();
+  });
   await dark.close();
 }
 

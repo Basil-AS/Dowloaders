@@ -6,7 +6,8 @@ import os from 'node:os';
 import path from 'node:path';
 
 const dist = path.resolve('dist/chrome-mv3');
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'fas-e2e-'));
+// Chromium derives an unpacked extension ID from its canonical path.
+const tmp = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'fas-e2e-'));
 const extPath = path.join(tmp, 'ext');
 fs.cpSync(dist, extPath, { recursive: true });
 // activeTab нельзя получить без реального клика по иконке → в тестовой копии даём host_permissions
@@ -79,11 +80,11 @@ export async function openPopup(ctx, siteUrl, viewport) {
 export const cleanup = () => fs.rmSync(tmp, { recursive: true, force: true });
 
 /** Браузер, у которого GitHub и 4PDA — это локальный HTTPS-сервер (см. local-mock.mjs). */
-export async function launchLocal({ colorScheme = 'light', locale = 'ru-RU', extraHosts = {} } = {}) {
+export async function launchLocal({ colorScheme = 'light', locale = 'ru-RU', extraHosts = {}, timezoneId } = {}) {
   const { startMock } = await import('./local-mock.mjs');
   const mock = await startMock(path.join(tmp, 'tls'), extraHosts);
   const ctx = await chromium.launchPersistentContext(path.join(tmp, `profile-local-${mock.port}`), {
-    executablePath: process.env.CHROMIUM ?? '/opt/pw-browsers/chromium', headless: false, acceptDownloads: true, colorScheme, locale,
+    executablePath: process.env.CHROMIUM ?? '/opt/pw-browsers/chromium', headless: false, acceptDownloads: true, colorScheme, locale, timezoneId,
     args: ['--headless=new', '--no-sandbox', '--no-proxy-server', '--ignore-certificate-errors', `--host-resolver-rules=${mock.resolverRules}`, `--disable-extensions-except=${extPath}`, `--load-extension=${extPath}`],
   });
   return { ctx, mock, close: async () => { await ctx.close(); mock.close(); } };
