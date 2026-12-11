@@ -54,10 +54,10 @@ try {
   await item.getByRole('button',{name:/^Браузер ·/}).click();
   await item.getByRole('button',{name:'7 д',exact:true}).click();
   await item.getByRole('slider',{name:'Выбрать замер на графике'}).fill('0');
-  await item.locator('.price-chart-selection strong').filter({hasText:/1\s?250/}).waitFor();
+  await item.locator('.price-chart-selection strong').filter({hasText:/1\s?150/}).waitFor();
   await item.locator('.price-chart-selection[data-historical=true]').waitFor();
   await item.getByRole('button',{name:/^К последнему/}).click();
-  await item.locator('.price-chart-selection[data-historical=false] strong').filter({hasText:/1\s?100/}).waitFor();
+  await item.locator('.price-chart-selection[data-historical=false] strong').filter({hasText:/1\s?000/}).waitFor();
   await item.getByRole('button',{name:/^Браузер ·/}).click();
   await item.getByRole('button',{name:'Всё',exact:true}).click();
   await item.getByRole('button',{name:'Все серии',exact:true}).click();
