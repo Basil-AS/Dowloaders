@@ -44,8 +44,8 @@ function FileRow({ meta, lang, remove }: { meta: ExportMeta; lang: Lang; remove:
     return () => { live = false; if (url) URL.revokeObjectURL(url); };
   }, [meta.id]);
 
-  const unit = meta.size < 1024 ? 'byte' : meta.size < 1024 * 1024 ? 'kilobyte' : 'megabyte';
-  const divisor = unit === 'byte' ? 1 : unit === 'kilobyte' ? 1024 : 1024 * 1024;
+  const unit = meta.size < 1_000 ? 'byte' : meta.size < 1_000_000 ? 'kilobyte' : 'megabyte';
+  const divisor = unit === 'byte' ? 1 : unit === 'kilobyte' ? 1_000 : 1_000_000;
   const size = new Intl.NumberFormat(lang, { style: 'unit', unit, maximumFractionDigits: 1 }).format(meta.size / divisor);
   return <article class="prepared-item" aria-labelledby={meta.id}>
     <h2 id={meta.id}>{meta.filename}</h2>

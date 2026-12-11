@@ -22,6 +22,7 @@ const mock = vi.hoisted(()=>{
 vi.mock('wxt/browser',()=>({browser:mock}));
 vi.mock('../core/wildberries-rendered',()=>({renderWbDocument:vi.fn()}));
 vi.mock('./customs-rate', () => ({ getCbrRate: vi.fn(async () => null) }));
+vi.mock('./customs-rate', () => ({ getCbrRate: vi.fn(async () => null) }));
 vi.mock('./price-browser',()=>({renderWatchProduct:vi.fn()}));
 vi.mock('../core/diagnostics',()=>({logDiagnostic:vi.fn(async()=>{})}));
 import { renderWatchProduct } from './price-browser';
