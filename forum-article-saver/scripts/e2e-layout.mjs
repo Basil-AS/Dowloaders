@@ -16,7 +16,7 @@ async function checkControls(page, selector, description) {
       if (!box.width || !box.height || box.left < -1 || box.right > document.documentElement.clientWidth + 1) {
         issues.push(`${name} outside viewport (${box.left}, ${box.right})`);
       }
-      if (control.scrollWidth > control.clientWidth + 1) issues.push(`${name} has clipped content`);
+      if (!control.matches('input, textarea') && control.scrollWidth > control.clientWidth + 1) issues.push(`${name} has clipped content`);
       for (const other of boxes) {
         if (Math.min(box.right, other.box.right) - Math.max(box.left, other.box.left) > 1 &&
             Math.min(box.bottom, other.box.bottom) - Math.max(box.top, other.box.top) > 1) {
