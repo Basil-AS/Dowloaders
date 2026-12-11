@@ -63,7 +63,26 @@ export function chartVariantLabel(p:PricePoint,points:readonly PricePoint[]){
   const labels=[...new Set(points.filter(x=>x.variantId===p.variantId&&x.selectedOption).map(x=>x.selectedOption))];
   return labels.length===1?labels[0]??null:null;
 }
-export function chartGeometry(width:number){
+/** Preserve exact integer values on price ticks, including close high prices. */
+export function chartAxisPrice(value:number,locale:string,step=1){
+  if(value>=1e15)return value.toExponential(9);
+  const digits=Math.max(0,Math.min(8,Math.ceil(-Math.log10(step))));
+  return new Intl.NumberFormat(locale,{maximumFractionDigits:digits}).format(value);
+}
+
+/** Include the time when ticks may land on the same calendar day. */
+export function chartAxisDate(at:number,first:number,last:number,locale:string,showIntermediate:boolean){
+  const sameDay=new Date(first).toDateString()===new Date(last).toDateString();
+  const options:Intl.DateTimeFormatOptions=sameDay
+    ? {hour:'2-digit',minute:'2-digit'}
+    : showIntermediate&&last-first<3*86_400_000
+      ? {month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'}
+      : {month:'short',day:'numeric'};
+  return new Intl.DateTimeFormat(locale,options).format(at);
+}
+
+export function chartGeometry(width:number,axisLabelLength=0){
   const w=Math.max(160,Math.floor(width)||640),height=w<480?150:172;
-  return {width:w,height,left:w<480?58:78,right:w-12,top:10,bottom:height-27};
+  const left=Math.min(Math.floor(w*0.45),Math.max(w<480?58:78,axisLabelLength*7+16));
+  return {width:w,height,left,right:w-12,top:10,bottom:height-27};
 }
