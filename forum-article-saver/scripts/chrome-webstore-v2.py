@@ -39,6 +39,20 @@ def request(url, token, method="GET", body=None, content_type=None):
                           "UNAUTHENTICATED", "RESOURCE_EXHAUSTED", "ALREADY_EXISTS",
                           "ABORTED", "UNAVAILABLE", "INTERNAL"):
                 summary += f" ({status})"
+            # Classify store feedback without printing account data or raw API text.
+            if isinstance(api_error, dict):
+                message = str(api_error.get("message", "")).lower()
+                hints = [label for label, terms in (
+                    ("listing", ("listing", "description", "screenshot", "icon")),
+                    ("privacy", ("privacy", "data usage", "disclosure")),
+                    ("permissions", ("permission", "justification")),
+                    ("account", ("email", "verification", "trader")),
+                    ("distribution", ("distribution", "region", "country", "visibility")),
+                    ("warning", ("warning",)),
+                    ("request fields", ("invalid json", "unknown name", "publishtype", "deployinfo")),
+                ) if any(term in message for term in terms)]
+                if hints:
+                    summary += ". Check " + ", ".join(hints)
             if error.code == 400:
                 summary += ". Open the item in the Chrome Web Store Developer Dashboard to inspect submission warnings and required actions."
         raise RuntimeError(summary) from None
