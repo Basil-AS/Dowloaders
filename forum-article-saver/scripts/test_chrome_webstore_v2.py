@@ -25,6 +25,8 @@ class ChromeStoreReleaseTests(unittest.TestCase):
         for body, expected in [
             (b'{"error":{"status":"FAILED_PRECONDITION","message":"secret"}}', " (FAILED_PRECONDITION)"),
             (b'{"error":{"status":"secret"}}', ""),
+            (b'{"error":{"status":"INVALID_ARGUMENT","message":"secret privacy disclosure permissions"}}',
+             " (INVALID_ARGUMENT). Check privacy, permissions"),
             (b'{"error":[]}', ""),
             (b'secret', ""),
         ]:
