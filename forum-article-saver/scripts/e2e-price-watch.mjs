@@ -7,6 +7,7 @@ const url = 'https://www.ozon.ru/product/watch-123456/';
 const key = 'priceWatch:ozon:123456';
 let price = 1200, status = 200;
 const served = [];
+let options;
 const {ctx,close} = await launchLocal({extraHosts:{'www.ozon.ru':({url:request,headers})=>{
   if(request.pathname==='/favicon.ico')return {status:204,body:''};
   served.push({path:request.pathname,price,status,dest:headers['sec-fetch-dest']});
@@ -14,15 +15,29 @@ const {ctx,close} = await launchLocal({extraHosts:{'www.ozon.ru':({url:request,h
   return {status, headers:{'cache-control':'no-store'}, body:'<html><body><script type="application/ld+json">'+JSON.stringify({
     '@type':'Product',sku:'123456',name:'Watch fixture',url,offers:{price,priceCurrency:'RUB'}
   })+'</script><div data-widget="webPrice">'+(price-50)+' ₽ С Ozon Картой</div><div data-widget="webIconWithText"><a href="/modal/customs-duty?product_id=123456">≈ 100 ₽ доплата за таможенный платёж</a></div></body></html>'
-};}}});
+};},
+  'www.cbr.ru': ({url: request}) => {
+    const date = request.searchParams.get('date_req')?.replaceAll('/', '.');
+    return { status: 200, contentType: 'application/xml', body:
+      `<ValCurs Date="${date}"><Valute><CharCode>EUR</CharCode><Nominal>1</Nominal><Value>100,00</Value></Valute></ValCurs>` };
+  },
+  'www.cbr-xml-daily.ru': () => ({ status: 503, body: '' }),
+}});
 try {
   const {page,pop} = await openPopup(ctx,url);
   await pop.getByRole('button',{name:'Следить за ценой'}).click();
   await pop.getByRole('button',{name:'Открыть мониторинг'}).waitFor();
   await page.close();
   await pop.close();
-  const options = await ctx.newPage();
+  options = await ctx.newPage();
   await options.goto(optionsUrl+'#monitor');
+  async function trackTabEvents() { await options.evaluate(() => {
+    window.fasTestTabEvents = [];
+    chrome.tabs.onCreated.addListener(tab => window.fasTestTabEvents.push({event:'created', at:Date.now(), id:tab.id, active:tab.active, status:tab.status, url:tab.url}));
+    chrome.tabs.onUpdated.addListener((id, change, tab) => window.fasTestTabEvents.push({event:'updated', at:Date.now(), id, change, active:tab.active, status:tab.status, url:tab.url}));
+    chrome.tabs.onRemoved.addListener(id => window.fasTestTabEvents.push({event:'removed', at:Date.now(), id}));
+  }); }
+  await trackTabEvents();
   const item = options.locator('.watch-item');
   await item.getByText('Watch fixture').waitFor();
   async function check() {
@@ -73,6 +88,7 @@ try {
     const w=(await chrome.storage.local.get(key))[key];return w.intervalMinutes===60&&w.next-w.checked===60*60000;
   },key);
   await options.reload();
+  await trackTabEvents();
   await item.waitFor();
   await waitForValue(options,()=>document.querySelector('#watch-default-interval')?.value==='30'&&document.querySelector('.watch-item select')?.value==='60');
   await itemInterval.selectOption('default');
@@ -125,5 +141,19 @@ try {
   await confirm.getByRole('button',{name:'Удалить',exact:true}).click();
   await item.waitFor({state:'detached'});
   console.log('OK: watch from popup, offline tab, alarms, chart, HTTP 429 and removal');
-} catch (error) { console.error('Mock responses:',served); throw error; }
+} catch (error) {
+  console.error('Mock responses:', served);
+  if (options && !options.isClosed()) {
+    try {
+      const diagnostics = await options.evaluate(async key => ({
+        watch: (await chrome.storage.local.get(key))[key],
+        tabs: (await chrome.tabs.query({})).map(({id, active, status, discarded, url}) => ({id, active, status, discarded, url})),
+        events: await chrome.runtime.sendMessage({type:'fas/debug-read'}),
+        tabEvents: window.fasTestTabEvents,
+      }), key);
+      console.error('Watch test diagnostics:', JSON.stringify(diagnostics));
+    } catch (diagnosticError) { console.error('Could not read test diagnostics:', diagnosticError.message); }
+  }
+  throw error;
+}
 finally { await close(); cleanup(); }
