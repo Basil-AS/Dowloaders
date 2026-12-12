@@ -103,6 +103,19 @@ describe('Ozon targeted listing detection', () => {
     expect(scanned.candidates[39]!.sku).toBe('10039');
     expect(scanOzonListing(listing,new URL('https://www.ozon.ru/search/'),0).candidates).toEqual([]);
   });
+  it('discovers appended results beyond 160 accepted SKUs without moving their positions', () => {
+    const ids = Array.from({length: 205}, (_, i) => String(20000+i));
+    const links = ids.map(id => '<a href="/product/item-'+id+'/">Item</a>').join('');
+    const listing = doc('<div data-widget="tileGridDesktop">'+links+'</div>');
+    const url = new URL('https://www.ozon.ru/category/sample-123/');
+    const first = scanOzonListing(listing,url);
+    expect(first.candidates).toHaveLength(160);
+    const acknowledged = new Set(first.candidates.map(c => c.sku));
+    const next = scanOzonListing(listing,url,24,acknowledged);
+    expect(next.candidates).toHaveLength(24);
+    expect(next.candidates[0]).toMatchObject({sku:ids[160],position:161});
+    expect(scanOzonListing(listing,url,24,new Set(ids)).candidates).toHaveLength(0);
+  });
   it('drops identifying query parameters from captured listing provenance', () => {
     expect(safeOzonListingUrl('https://www.ozon.ru/search/?text=iron&token=secret&location=home&page=2'))
       .toBe('https://www.ozon.ru/search/?text=iron&page=2');

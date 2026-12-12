@@ -227,12 +227,13 @@ export function OzonPanel({ tabId, lang, format, onFormat }: Props) {
       <p class="small"><strong>{!session.listingEnabled
         ? l('Запись активна · сбор выдачи выключен', 'Recording · listing collection off')
         : session.listingStats?.phase === 'collecting' ? l('● Собираем товары', '● Collecting products')
-        : session.listingStats?.phase === 'scanning' && session.listingStats?.foundResults === false ? l('Выдача не найдена в разметке страницы', 'Listing widget not found on page')
+        : session.listingStats?.phase === 'waiting' && session.listingStats?.foundResults === false ? l('Выдача не найдена в разметке страницы', 'Listing widget not found on page')
         : session.listingStats?.phase === 'scanning' ? l('◌ Ищем товары на странице', '◌ Scanning current listing')
-        : l('● Ожидаем новые товары при прокрутке', '● Waiting for new products on scroll')}</strong></p>
+        : (session.listingStats?.queued ?? 0) > 0 ? l('Карточки в очереди', 'Products queued')
+        : l('Очередь пуста. Прокрутите выдачу, чтобы загрузить ещё товары.', 'Queue empty. Scroll the listing to load more products.')}</strong></p>
       <p class="muted small num">{l('Сохранено', 'Saved')}: <strong>{session.products.length}</strong> · {l('Магазинов', 'Stores')}: {session.sellers?.length ?? 0}
         {' · '}{l('Обнаружено', 'Discovered')}: {session.listingStats?.discovered ?? 0}
-        {' · '}{l('В очереди', 'Queued')}: {session.listingStats?.queued ?? 0}/{queueLimit}</p>
+        {' · '}{l('В очереди', 'Queued')}: {session.listingStats?.queued ?? 0} · {l('Лимит', 'Limit')}: {queueLimit}</p>
       <p class="muted small num">{l('Запросы', 'Requests')}: {session.listingStats?.attempted ?? 0}
         {' · '}{l('Ошибки', 'Errors')}: {session.listingStats?.failed ?? 0}</p>
       {!!listingPage && !!session.listingEnabled && <div class="actions">

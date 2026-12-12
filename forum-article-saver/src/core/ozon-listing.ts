@@ -77,7 +77,7 @@ const EXCLUDED = [
 
 /** Does not initiate requests. Scan enough loaded results for later virtual-scroll rows;
  * callers enqueue at most a small new batch. Never scan an unbounded page. */
-export function scanOzonListing(doc: Document, pageUrl: URL, max = 160): OzonListingScan {
+export function scanOzonListing(doc: Document, pageUrl: URL, max = 160, accepted?: ReadonlySet<string>): OzonListingScan {
   const type = ozonListingType(pageUrl);
   const limit = Math.max(0, Math.min(160, Number.isFinite(max) ? Math.floor(max) : 0));
   if (!type) return { type: null, foundResults: false, candidates: [] };
@@ -95,9 +95,12 @@ export function scanOzonListing(doc: Document, pageUrl: URL, max = 160): OzonLis
       try { u = new URL(href, pageUrl); } catch { continue; }
       const sku = ozonSku(u);
       if (!sku || seen.has(sku)) continue;
+      if (seen.size >= 10000) return { type, foundResults: true, candidates };
       seen.add(sku);
+      // The batch limit applies to new rows, not the already processed prefix.
+      if (accepted?.has(sku)) continue;
       u.search = ''; u.hash = '';
-      candidates.push({ sku, url: u.href, position: candidates.length + 1 });
+      candidates.push({ sku, url: u.href, position: seen.size });
       if (candidates.length >= limit) return { type, foundResults: true, candidates };
     }
   }
