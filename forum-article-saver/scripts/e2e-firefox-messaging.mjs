@@ -56,6 +56,21 @@ try {
           await new Promise(resolve=>setTimeout(resolve,50));
         }
         if(document.body.innerText.includes('Receiving end does not exist')) throw Error('Stopped recording error appeared on category');
+        const started=await browser.runtime.sendMessage({type:'fas/ozon-start',tabId,enabled:true,replace:true});
+        if(!started?.session?.active)throw Error('Ozon recording did not start');
+        const end=Date.now()+15000;
+        while(true){
+          const {ozonSession:s}=await browser.storage.local.get('ozonSession');
+          if(s.products.some(p=>p.sku==='654321') && s.listingStats.phase==='waiting')break;
+          if(Date.now()>end)throw Error('Ozon listing did not drain: '+JSON.stringify(s.listingStats));
+          await new Promise(resolve=>setTimeout(resolve,150));
+        }
+        await browser.runtime.sendMessage({type:'fas/ozon-listing-rescan',tabId});
+        await new Promise(resolve=>setTimeout(resolve,4000));
+        const {ozonSession:s}=await browser.storage.local.get('ozonSession');
+        if(s.listingStats.phase!=='waiting'||s.listingStats.attempted!==1||s.listingStats.queued!==0)
+          throw Error('Ozon rescan did not stay idle: '+JSON.stringify(s.listingStats));
+        await browser.runtime.sendMessage({type:'fas/ozon-stop',tabId});
         const [product]=await browser.tabs.query({url:${JSON.stringify(productUrl)}});
         location.replace(browser.runtime.getURL('popup.html')+'?tabId='+product.id+'#product');
         return null;
@@ -108,7 +123,9 @@ try {
     firefoxUserPrefs:{'devtools.debugger.remote-enabled':true,'devtools.debugger.prompt-connection':false}});
   await context.route(productUrl,route=>route.fulfill({contentType:'text/html',body:
     '<html><body><script type="application/ld+json">'+JSON.stringify({'@type':'Product',sku:'123456',name:'Firefox test product',offers:{price:150,priceCurrency:'RUB'}})+'</script></body></html>'}));
-  await context.route(categoryUrl,route=>route.fulfill({contentType:'text/html',body:'<html><title>Category</title></html>'}));
+  await context.route('https://www.ozon.ru/product/item-654321/',route=>route.fulfill({contentType:'text/html',body:
+    '<html><body><script type="application/ld+json">'+JSON.stringify({'@type':'Product',sku:'654321',name:'Listing item',offers:{price:150,priceCurrency:'RUB'}})+'</script></body></html>'}));
+  await context.route(categoryUrl,route=>route.fulfill({contentType:'text/html',body:'<html><title>Category</title><body><div data-widget="tileGridDesktop"><a href="/product/item-654321/">Item</a></div></body></html>'}));
   const mobileRequests=[];
   await context.route('https://4pda.to/**',route=>{
     const offset=new URL(route.request().url()).searchParams.get('st');
@@ -127,7 +144,7 @@ try {
   await tab.goto(productUrl);
   const remote=await connectWithMaxRetries({port});
   try {await remote.installTemporaryAddon(temp,false);} finally {remote.disconnect();}
-  const timeout=AbortSignal.timeout(50000);
+  const timeout=AbortSignal.timeout(70000);
   const outcome=await Promise.race([received,new Promise((_,reject)=>timeout.addEventListener('abort',()=>reject(Error('Firefox popup did not report a result'))))]);
   assert.equal(outcome,'OK');
   assert.deepEqual(mobileRequests,[null,'10','20','30','10','20','30'],'each export must fetch only the three remote pages');

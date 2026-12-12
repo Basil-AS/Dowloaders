@@ -70,7 +70,14 @@ try {
   assert.ok(!fetched.includes('9000') && !fetched.includes('9001') && !fetched.includes('9002'));
   assert.equal(await pop.evaluate(() => chrome.action.getBadgeText({})), '2');
 
+  // An empty queue stays idle across periodic scans and manual rescans.
+  await pop.getByRole('button',{name:'Повторно проверить страницу'}).click();
+  await pop.waitForTimeout(3600);
+  assert.equal((await readSession()).listingStats.phase,'waiting');
+  assert.equal(fetched.length,2);
+  await pop.getByText('Очередь пуста',{exact:false}).waitFor({timeout:5000});
   await page.evaluate(url => {
+    history.replaceState({},'',location.pathname+location.search+'&tracking2=changed');
     const el = document.createElement('article');
     el.className = 'tile-root';
     const a = document.createElement('a'); a.href = url; a.textContent = 'third';
