@@ -53,6 +53,20 @@ describe('4PDA: ограничение запросов и докачка', () =
     expect(e.message).toContain('429');
   });
 
+  it('ошибка декодирования полученного HTML не вызывает сетевую паузу', async () => {
+    const f = async () => {
+      const response = new Response('');
+      response.arrayBuffer = async () => {
+        const bytes = new ArrayBuffer(8);
+        structuredClone(bytes, { transfer: [bytes] });
+        return bytes;
+      };
+      return response;
+    };
+    const result = await run(fourpda.extract(ctxWith(f), o, noop));
+    expect(result.e).toMatchObject({code:'FAILED', message:expect.stringContaining('HTML')});
+  });
+
   it('после последовательных сетевых ошибок останавливается и продолжает с кэша', async () => {
     const cache = new TtlCache();
     const calls: number[] = [];

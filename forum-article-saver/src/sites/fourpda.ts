@@ -112,7 +112,10 @@ export function decodeForumHtml(bytes:ArrayBuffer,contentType:string|null):strin
   // 4PDA may return legacy Windows-1251, UTF-8, or a redirect/error page.
   const data=new Uint8Array(bytes);
   if(data[0]===0xef&&data[1]===0xbb&&data[2]===0xbf)return new TextDecoder('utf-8').decode(bytes);
-  const head=new TextDecoder('windows-1251').decode(data.slice(0,8192));
+  // Gecko can deny the constructor lookup performed by slice() on a
+  // content-script response. Read the bounded prefix through a direct view.
+  const prefix=new Uint8Array(bytes,0,Math.min(data.byteLength,8192));
+  const head=new TextDecoder('windows-1251').decode(prefix);
   const charset=(contentType?.match(/charset\s*=\s*["']?([\w-]+)/i)?.[1]??
     head.match(/<meta\b[^>]*charset\s*=\s*["']?([\w-]+)/i)?.[1]??'').toLowerCase();
   if(/^(?:windows-1251|cp1251)$/.test(charset))return new TextDecoder('windows-1251').decode(bytes);
@@ -348,8 +351,13 @@ export const fourpda: SiteAdapter = {
             if(actual.origin!==url.origin||actual.searchParams.get('showtopic')!==topicId||Number(actual.searchParams.get('st')??0)!==page*perPage)
               throw new ExportReadError('WRONG_PAGE',ru?'Ответ перенаправлен на другую страницу':'Response redirected to another page');
           }
-          html=decodeForumHtml(await response.arrayBuffer(),response.headers.get('content-type'));
-          postDoc=new DOMParser().parseFromString(html,'text/html');
+          const bytes=await response.arrayBuffer();
+          try{
+            html=decodeForumHtml(bytes,response.headers.get('content-type'));
+            postDoc=new DOMParser().parseFromString(html,'text/html');
+          }catch{
+            throw new ExportReadError('FAILED',ru?'Не удалось разобрать HTML страницы':'Could not decode or parse page HTML');
+          }
         }catch(e){if(timedOut)throw new ExportReadError('TIMEOUT',ru?'Тайм-аут загрузки страницы':'Page download timed out');throw e;}
         finally{clearTimeout(timer);signal?.removeEventListener('abort',abort);}
         check();
@@ -401,7 +409,7 @@ export const fourpda: SiteAdapter = {
       if (code === 'REQUEST_FAILED' || code === 'TIMEOUT') {
         consecutiveNetworkErrors++;
         if (consecutiveNetworkErrors >= 3) throw new PausedError(ru ? '4PDA: несколько сетевых ошибок подряд. Проверьте соединение и нажмите «Продолжить».' : '4PDA: repeated network errors. Check the connection and select Continue.', done(), total());
-      }
+      } else consecutiveNetworkErrors = 0;
     };
     if(!o.partial){
       try{

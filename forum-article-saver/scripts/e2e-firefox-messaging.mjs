@@ -69,7 +69,7 @@ try {
         const context=await browser.tabs.sendMessage(tabId,{type:'fas/page-context'},{frameId:0});
         if(context?.origin!=='https://4pda.to')throw Error('Page context incorrect');
         const r=await browser.tabs.sendMessage(tabId,{type:'fas/run',action:'copy',opts:{lang:'ru',format:'md',percent:100,concurrency:1,delayMs:0,forumCache:false,links:true,images:'none',quotes:true,code:true,maxDepth:99,minScore:-1000,comments:true},template:'{title}',metaHeader:false,fallback:true,theme:'system',recordHistory:false},{frameId:0});
-        if(!r?.ok||r.count!==1||!r.text?.includes('Fixture mobile body'))throw Error('Mobile forum export failed: '+JSON.stringify(r));
+        if(!r?.ok||r.count!==4||!r.text?.includes('Fixture remote 3')||!r.text?.includes('Fixture mobile body'))throw Error('Mobile forum export failed: '+JSON.stringify(r));
         // Explicit mobile execution in installed desktop Gecko. It verifies
         // detached messaging and binary persistence, not the Android OS UI.
         const opts={lang:'ru',format:'md',percent:100,concurrency:1,delayMs:0,forumCache:false,links:true,images:'none',quotes:true,code:true,maxDepth:99,minScore:-1000,comments:true};
@@ -89,7 +89,8 @@ try {
         const db=await new Promise((resolve,reject)=>{const r=indexedDB.open('fas-export-inbox',1);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});
         const entry=await new Promise((resolve,reject)=>{const q=db.transaction('files','readonly').objectStore('files').get(phase.inboxId);q.onsuccess=()=>resolve(q.result);q.onerror=()=>reject(q.error);});
         db.close();
-        if(!entry||!(await entry.blob.text()).includes('Fixture mobile body'))throw Error('Persistent mobile file contents missing');
+        const saved=await entry?.blob.text();
+        if(!saved?.includes('Fixture mobile body')||!saved.includes('Fixture remote 3'))throw Error('Persistent mobile file contents missing');
         return 'OK';
       }
       const until=Date.now()+10000;
@@ -108,11 +109,16 @@ try {
   await context.route(productUrl,route=>route.fulfill({contentType:'text/html',body:
     '<html><body><script type="application/ld+json">'+JSON.stringify({'@type':'Product',sku:'123456',name:'Firefox test product',offers:{price:150,priceCurrency:'RUB'}})+'</script></body></html>'}));
   await context.route(categoryUrl,route=>route.fulfill({contentType:'text/html',body:'<html><title>Category</title></html>'}));
-  let mobileRequests=0;
+  const mobileRequests=[];
   await context.route('https://4pda.to/**',route=>{
-    mobileRequests++;
-    if(new URL(route.request().url()).searchParams.has('st'))return route.fulfill({status:403,body:'Must use loaded page'});
-    return route.fulfill({contentType:'text/html; charset=utf-8',body:'<html><head><title>Fixture mobile topic</title></head><body><div class="topic_title_post">Fixture mobile topic</div><div data-post="123"><div class="post_header"><span class="post_nick"><a href="?showuser=1">Fixture author</a></span><span class="post_date">08.12.26, 10:00 | <a href="?showtopic=777&amp;p=123">#1</a></span></div><div class="post_body">Fixture mobile body</div></div></body></html>'});
+    const offset=new URL(route.request().url()).searchParams.get('st');
+    mobileRequests.push(offset);
+    if(offset && ['10','20','30'].includes(offset)){
+      const n=Number(offset)/10;
+      return route.fulfill({contentType:'text/html; charset=utf-8',body:`<div data-post="${123+n}"><div class="post_header"><span class="post_date"><a href="?showtopic=777&amp;p=${123+n}">#${1+10*n}</a></span></div><div class="post_body">Fixture remote ${n}</div></div>`});
+    }
+    if(offset!==null)return route.fulfill({status:403,body:'Must use loaded page'});
+    return route.fulfill({contentType:'text/html; charset=utf-8',body:'<html><head><title>Fixture mobile topic</title></head><body><div class="topic_title_post">Fixture mobile topic</div><div class="pagination"><a>4 страниц</a><span class="pagecurrent">1</span><a href="?showtopic=777&amp;st=30">»</a></div><div data-post="123"><div class="post_header"><span class="post_nick"><a href="?showuser=1">Fixture author</a></span><span class="post_date">08.12.26, 10:00 | <a href="?showtopic=777&amp;p=123">#1</a></span></div><div class="post_body">Fixture mobile body</div></div></body></html>'});
   });
   const forum=await context.newPage();await forum.goto(mobileForumUrl);
   const category=await context.newPage();
@@ -124,6 +130,6 @@ try {
   const timeout=AbortSignal.timeout(50000);
   const outcome=await Promise.race([received,new Promise((_,reject)=>timeout.addEventListener('abort',()=>reject(Error('Firefox popup did not report a result'))))]);
   assert.equal(outcome,'OK');
-  assert.equal(mobileRequests,1,'already loaded mobile forum must not be fetched again');
+  assert.deepEqual(mobileRequests,[null,'10','20','30','10','20','30'],'each export must fetch only the three remote pages');
   console.log('Firefox installed add-on: popup, background, Ozon, and mobile-layout 4PDA export, detached execution and persistent inbox OK (desktop Gecko, not Fenix)');
 } finally { await context?.close();server.close();await fs.rm(temp,{recursive:true,force:true}); }
