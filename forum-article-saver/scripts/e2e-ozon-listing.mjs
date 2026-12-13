@@ -1,7 +1,7 @@
 // Real Chromium MV3 extension with synthetic Ozon listing pages; no marketplace traffic.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { launch, openPopup, cleanup } from './harness.mjs';
+import { launch, openPopup, cleanup, waitForValue } from './harness.mjs';
 
 const origin = 'https://www.ozon.ru';
 const search = origin + '/search/?text=iron&tracking=remove-me';
@@ -30,6 +30,10 @@ const results = `<html><body>
 
 const ctx = await launch();
 const fetched = [];let activeRequests=0,peakRequests=0;const starts=[];
+// Hold the third response until the pause has been durably acknowledged.
+let markThirdStarted, releaseThird;
+const thirdStarted = new Promise(resolve => { markThirdStarted = resolve; });
+const thirdResponse = new Promise(resolve => { releaseThird = resolve; });
 try {
   await ctx.route(origin + '/**', async route => {
     const u = new URL(route.request().url());
@@ -37,7 +41,9 @@ try {
       const match = u.pathname.match(/-(\d+)\/?$/);
       const id = match?.[1] ?? '';
       fetched.push(id);starts.push(Date.now());activeRequests++;peakRequests=Math.max(peakRequests,activeRequests);
-      try{if(['3101','3102','3103'].includes(id))await new Promise(r=>setTimeout(r,3500));
+      try{
+        if(id==='3103'){markThirdStarted();await thirdResponse;}
+        else if(['3101','3102'].includes(id))await new Promise(r=>setTimeout(r,3500));
         return await route.fulfill({ status:200, contentType:'text/html; charset=utf-8', body:detail(id) });
       }finally{activeRequests--;}
     }
@@ -89,18 +95,25 @@ try {
     el.append(a);
     document.querySelector('[data-widget="searchResultsV2"]').append(el);
   }, product('3103'));
-  await pop.waitForFunction(async()=> (await chrome.storage.local.get('ozonSession')).ozonSession?.listingQueue?.some(t=>t.sku==='3103'));
+  await waitForValue(pop,async()=> (await chrome.storage.local.get('ozonSession')).ozonSession?.listingQueue?.some(t=>t.sku==='3103'));
+  let requestTimer;
+  try {
+    await Promise.race([thirdStarted,new Promise((_,reject)=>{requestTimer=setTimeout(()=>reject(new Error('Third detail request did not start')),10000);})]);
+  } finally {clearTimeout(requestTimer);}
+  assert.ok(activeRequests>0,'pause must interrupt an in-flight detail request');
   await pop.getByRole('button',{name:'Пауза',exact:true}).click();
-  await pop.waitForFunction(async()=> (await chrome.storage.local.get('ozonSession')).ozonSession?.paused===true);
+  await waitForValue(pop,async()=> (await chrome.storage.local.get('ozonSession')).ozonSession?.paused===true);
+  releaseThird();
   await pop.waitForTimeout(4000);
   const paused=await readSession();assert.equal(paused.products.length,2);assert.ok(paused.listingQueue.some(t=>t.sku==='3103'),'paused work remains durable');
   await pop.getByRole('button',{name:'Продолжить',exact:true}).click();
   s = await waitForProducts(3);
   assert.equal(s.products.length,3);
+  assert.equal(fetched.filter(id=>id==='3103').length,2,'resume retries the unfinished request exactly once');
   assert.equal(await pop.evaluate(() => chrome.action.getBadgeText({})), '3');
 
   await pop.locator('#ozon-collect-listings').uncheck();
-  await pop.waitForFunction(async () => (await chrome.storage.local.get('ozonSession')).ozonSession?.listingEnabled === false);
+  await waitForValue(pop,async () => (await chrome.storage.local.get('ozonSession')).ozonSession?.listingEnabled === false);
   await page.evaluate(url => {
     const el = document.createElement('a'); el.href = url; el.textContent = 'fourth';
     document.querySelector('[data-widget="searchResultsV2"]').append(el);
@@ -116,4 +129,4 @@ try {
   assert.equal(exported.products.length,3);
   assert.equal(exported.products[0].breadcrumbs.length,3);
   console.log('✓ opt-in main-results auto-capture, no visible detail tabs, dedup, excluded recommendations, lazy results, mode off, breadcrumb export, badge');
-} finally { await ctx.close(); cleanup(); }
+} finally { releaseThird(); await ctx.close(); cleanup(); }
