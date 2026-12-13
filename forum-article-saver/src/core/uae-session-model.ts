@@ -12,7 +12,7 @@ export function mergeUaeProducts(current:readonly UaeProduct[],incoming:readonly
     originalPrice:p.originalPrice??old.originalPrice,availability:p.availability??old.availability,
     brand:p.brand??old.brand,description:p.description??old.description,image:p.image??old.image,
     images:[...new Set([...(p.images??[]),...(old.images??[]),...(p.image?[p.image]:[]),...(old.image?[old.image]:[])])],composition:p.composition??old.composition,
-    ratingCount:p.ratingCount??old.ratingCount,priceRange:p.priceRange??old.priceRange,
+    ratingCount:p.ratingCount??old.ratingCount,priceRange:p.price!=null?p.priceRange:old.priceRange,priceBasis:p.price!=null?p.priceBasis:old.priceBasis,
     rating:p.rating??old.rating,reviewCount:p.reviewCount??old.reviewCount,
     specifications:{...old.specifications,...p.specifications},source:p.source==='product'?'product':old.source,
   }:p);}

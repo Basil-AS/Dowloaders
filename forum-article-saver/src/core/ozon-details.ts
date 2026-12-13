@@ -178,7 +178,7 @@ export function extractProductCounts(doc: Document): { purchasesCount: number | 
   const roots = doc.querySelectorAll('[data-widget="webSingleProductScore"], [data-widget="webReviewProductScore"], [data-widget="webProductStats"], [id^="state-webProductStats-"]');
   const body = Array.from(roots).map(x => x.textContent ?? '').join(' ').replace(/\s+/g, ' ');
   const stats=state(doc,'webProductStats');
-  const purchases = text(stats.purchasesCount)??(typeof stats.purchasesCount==='number'?String(stats.purchasesCount):null)??visible(body, /(?:Купили|Покупок|Покупатели купили)\s+(\d[\d\s.,\u202f]*\s*(?:K|к|тыс\.?|млн\.?)?)(?=\s|$)/i)??visible(body, /(\d[\d\s.,\u202f]*\s*(?:K|к|тыс\.?|млн\.?)?)\s+(?:купили|покупок)\b/i);
+  const purchases = text(stats.purchasesCount)??(typeof stats.purchasesCount==='number'?String(stats.purchasesCount):null)??visible(body, /(?:Купили|Покупок|Покупатели купили)\s+(\d[\d\s.,\u202f]*\s*(?:K|к|тыс\.?|млн\.?)?)(?=\s|$)/i)??visible(body, /(\d[\d\s.,\u202f]*\s*(?:K|к|тыс\.?|млн\.?)?)\s+(?:купили|покупок)(?=\s|$|[.,])/i);
   const questionText = text(state(doc, 'webQuestionCount').text)
     ?? Array.from(doc.querySelectorAll('[data-widget="webQuestionCount"]')).map(x => x.textContent ?? '').join(' ');
   const questions = visible(body + ' ' + questionText, /(?:Вопросов|Вопросы|\d+\s+вопросов?)(?:\s*[:–—]?\s*(\d[\d\s.,\u202f]*\s*(?:K|к|тыс\.?|млн\.?)?))?/i)

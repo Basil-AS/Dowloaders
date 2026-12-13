@@ -68,14 +68,7 @@ export function extractOzonCoupons(doc:Document):string[]{
   return [...terms];
 }
 
-/** Explicit ingredient label only: do not confuse marketing claims with a formula. */
-export function labelledComposition(value:string|null):string|null{
-  if(!value)return null;
-  const match=value.match(/(?:^|[\n\r]|[.!?]\s+)\s*(?:состав(?:\s*\(inci\))?|ингредиенты|ingredients|composition|inci)\s*[:：]\s*([\s\S]+)/i);
-  if(!match?.[1])return null;
-  const result=match[1].split(/(?:[\n\r]+|[.!?]\s+)\s*(?:способ применения|применение|меры предосторожности|условия хранения|описание|характеристики|directions|how to use|warnings)\s*[:：]?\s*/i)[0]?.trim();
-  return result&&result.length<=12000?result:null;
-}
+export {labelledComposition} from './commerce-quality';
 
 export function ozonDetailsState(doc:Document,url:URL):'observed'|'deferred'|'unconfirmed'{
   const has=(selector:string)=>Array.from(doc.querySelectorAll(selector)).some(el=>compact(el.textContent??'').length>20);

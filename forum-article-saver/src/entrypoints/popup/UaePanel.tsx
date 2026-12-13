@@ -16,7 +16,7 @@ function render(p:UaePageCapture,format:'md'|'json',ru:boolean){
   const currency=(UAE_MARKETS[p.market] as {currency?:string}).currency??'AED';
   if(format==='json'){const products=p.products.map(x=>withCommerceQuality(x,RETAIL_FIELDS));return JSON.stringify({...p,products,qualityCoverage:qualityCoverage(products)},null,2)+'\n';}
   const rows=p.products.map((x:UaeProduct)=>[
-    `## ${x.name}`,``,x.sku?`- SKU: ${x.sku}`:'',`- ${ru?'Цена':'Price'}: ${x.price==null?'—':`${x.price} ${x.currency??currency}`}`,
+    `## ${x.name}`,``,x.sku?`- SKU: ${x.sku}`:'',`- ${ru?'Цена':'Price'}: ${x.price==null?'—':`${x.priceBasis==='range_minimum'?(ru?'от ':'from '):''}${x.price} ${x.currency??currency}`}`,
     x.originalPrice!=null?`- ${ru?'Старая цена':'Original price'}: ${x.originalPrice} ${x.currency??currency}`:'',x.brand?`- ${ru?'Бренд':'Brand'}: ${x.brand}`:'',
     x.availability?`- ${ru?'Наличие':'Availability'}: ${x.availability}`:'',x.rating!=null?`- ${ru?'Рейтинг':'Rating'}: ${x.rating}${x.reviewCount!=null?` (${x.reviewCount})`:''}`:'',
     x.description?`- ${ru?'Описание':'Description'}: ${x.description}`:'',x.composition?`- ${ru?'Состав':'Ingredients'}: ${x.composition}`:'',...(x.images??(x.image?[x.image]:[])).map(url=>`- ${ru?'Фото':'Image'}: ${url}`),x.ratingCount!=null?`- ${ru?'Оценок':'Ratings'}: ${x.ratingCount}`:'',...Object.entries(x.specifications).map(([k,v])=>`- ${k}: ${v}`),x.sourceUrl?`- ${ru?'Источник выдачи':'Listing source'}: ${x.sourceUrl}`:'',`- URL: ${x.url}`
@@ -57,7 +57,7 @@ export function UaePanel({market,tabId,lang,format}:{market:UaeMarketId;tabId:nu
   return <>
     {page===undefined&&<p class="muted small">{l('Чтение открытой страницы…','Reading the open page…')}</p>}
     {page&&<><h3>{page.title}</h3><p class="muted small">{page.pageType==='product'?l('Карточка товара','Product page'):page.pageType==='listing'?l('Каталог / поиск','Catalog / search'):l('Другой раздел сайта','Other page')} · {l('товаров на странице: ','products on page: ')}{page.products.length}</p>
-      {visibleProducts.map(p=><p class="small" key={p.url}>{p.name} · {p.price==null?'—':`${p.price.toLocaleString(ru?'ru-RU':'en-GB')} ${p.currency??''}`}<RubleEquivalent price={p.price} currency={p.currency} table={exchangeRates} ru={ru}/></p>)}
+      {visibleProducts.map(p=><p class="small" key={p.url}>{p.name} · {p.price==null?'—':`${p.priceBasis==='range_minimum'?(ru?'от ':'from '):''}${p.price.toLocaleString(ru?'ru-RU':'en-GB')} ${p.currency??''}`}<RubleEquivalent price={p.price} currency={p.currency} table={exchangeRates} ru={ru}/></p>)}
       <ExchangeRateNote currencies={currencies} table={exchangeRates} ru={ru}/>
       {page.products.length>8&&<p class="muted small">+{page.products.length-8}</p>}
       {page.warnings.map(x=><p class="muted small">{x}</p>)}

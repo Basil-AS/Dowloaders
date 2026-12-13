@@ -1,4 +1,4 @@
-import {labelledComposition} from './ozon-enrichment';
+import {labelledComposition} from './commerce-quality';
 export const UAE_MARKETS={
   jumbo:{label:'Jumbo UAE',hosts:['www.jumbo.ae','jumbo.ae'],cards:['[data-product-id]','.product-item','[class*="product-item"]'],url:/\/(?:[^/]*laptop|personal-computers|product)\b/i,productPath:/\/(?:p|product)\//i,listingPath:/personal-computers|laptops?|computers?/i},
   carrefour:{label:'Carrefour UAE',hosts:['www.carrefouruae.com','carrefouruae.com'],cards:['[data-testid*="product"]','[class*="product-card"]'],url:/\/(?:c\/|p\/|product)/i,productPath:/\/(?:p|product)\//i,listingPath:/\/c\/|\/search|laptops?/i},
@@ -17,6 +17,7 @@ export interface UaeProduct{
   originalPrice:number|null; availability:string|null; brand:string|null; description:string|null;
   image:string|null; images?:string[]; composition?:string|null; rating:number|null; reviewCount:number|null; ratingCount?:number|null;
   priceRange?:{low:number;high:number}|null;
+  priceBasis?:'listed'|'range_minimum';
   specifications:Record<string,string>; source:'product'|'listing'; sourceUrl?:string;
 }
 export interface UaePageCapture{
@@ -68,7 +69,7 @@ function productNode(raw:unknown,base:URL,market:UaeMarketId,source:UaeProduct['
   const priceRange=low!=null&&high!=null&&low<=high?{low,high}:null;
   const spec:Record<string,string>={};
   for(const rawProp of arr(p.additionalProperty)){const x=obj(rawProp),k=clean(x.name,100),v=clean(x.value,300);if(k&&v)spec[k]=v;}
-  return {sku:identifier(p.sku??p.mpn??p.productID),name,url,price:numeric(offer.price??offer.lowPrice),currency:clean(offer.priceCurrency,8),originalPrice:null,priceRange,availability:clean(offer.availability,100),brand:clean(brand.name??brand,150),description:clean(p.description),composition:clean(p.ingredients??p.composition,12000)??Object.entries(spec).find(([k])=>/^(состав|ингредиенты|composition|ingredients|inci)$/i.test(k))?.[1]??labelledComposition(clean(p.description)),image:images[0]??null,images,rating:numeric(aggregate.ratingValue),reviewCount:numeric(aggregate.reviewCount),ratingCount:numeric(aggregate.ratingCount),specifications:spec,source};
+  return {sku:identifier(p.sku??p.mpn??p.productID),name,url,price:numeric(offer.price??offer.lowPrice),currency:clean(offer.priceCurrency,8),originalPrice:null,priceRange,priceBasis:numeric(offer.price)!=null?'listed':priceRange?'range_minimum':undefined,availability:clean(offer.availability,100),brand:clean(brand.name??brand,150),description:clean(p.description),composition:clean(p.ingredients??p.composition,12000)??Object.entries(spec).find(([k])=>/^(состав|ингредиенты|composition|ingredients|inci)$/i.test(k))?.[1]??labelledComposition(clean(p.description)),image:images[0]??null,images,rating:numeric(aggregate.ratingValue),reviewCount:numeric(aggregate.reviewCount),ratingCount:numeric(aggregate.ratingCount),specifications:spec,source};
 }
 function safeImage(raw:unknown,base:URL,market:UaeMarketId):string|null{
   if(typeof raw!=='string'||!raw.trim())return null;
@@ -92,7 +93,7 @@ function productPage(doc:Document,url:URL,market:UaeMarketId):UaeProduct|null{
   const price=numeric(doc.querySelector('[itemprop="price"]')?.getAttribute('content'))??numeric(meta('meta[property="product:price:amount"]'))??numeric(text(doc,['[itemprop="price"]','[data-testid*="price"]','[class*="price"]']))??numeric(visiblePrice);
   if(price===null&&!actualSku&&!structured)return null;
   const canonical=safeProductUrl(doc.querySelector('link[rel="canonical"]')?.getAttribute('href')??url.href,url,market);if(!canonical||uaeProductKey(canonical,market)!==uaeProductKey(url,market))return null;
-  if(structured?.sku&&actualSku&&structured.sku!==actualSku)return structured;
+  if(structured?.sku&&actualSku&&structured.sku!==actualSku)return null;
   const props:Record<string,string>={};for(const row of doc.querySelectorAll('[itemprop="additionalProperty"], [class*="specification"] tr, [class*="Specification"] tr')){const k=clean(row.querySelector('th,dt,[class*="name"]')?.textContent,100),v=clean(row.querySelector('td,dd,[class*="value"]')?.textContent,300);if(k&&v)props[k]=v;}
   const originalPrice=numeric(meta('meta[property="product:original_price:amount"]'))??numeric(meta('meta[property="product:price:original_price:amount"]'))??numeric(meta('meta[property="product:price:original_amount"]'));
   const currency=(UAE_MARKETS[market] as {currency?:string}).currency??'AED';
@@ -101,7 +102,7 @@ function productPage(doc:Document,url:URL,market:UaeMarketId):UaeProduct|null{
   dom.images=dom.image?[dom.image]:[];
   if(!structured)return dom;
   return {...dom,...structured,sku:structured.sku??dom.sku,price:structured.price??dom.price,currency:structured.currency??dom.currency,
-    originalPrice:dom.originalPrice,brand:structured.brand??dom.brand,availability:structured.availability??dom.availability,
+    originalPrice:dom.originalPrice,priceBasis:structured.price!=null?structured.priceBasis:undefined,brand:structured.brand??dom.brand,availability:structured.availability??dom.availability,
     description:structured.description??dom.description,composition:structured.composition??dom.composition,
     image:structured.image??dom.image,images:[...new Set([...(structured.images??[]),...(dom.images??[])])],
     rating:structured.rating??dom.rating,reviewCount:structured.reviewCount??dom.reviewCount,specifications:{...dom.specifications,...structured.specifications}};

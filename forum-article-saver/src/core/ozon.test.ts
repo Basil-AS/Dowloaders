@@ -313,3 +313,18 @@ describe('Ozon source and quality diagnostics',()=>{
     expect(data.qualityCoverage.fields.composition.unknown).toBe(2);
   });
 });
+
+it('preserves actual field evidence when an older full description survives a brief re-read',()=>{
+  const {doc,url,state}=fixture();
+  const t1=new Date('2025-01-01T10:00:00Z'),t2=new Date('2025-01-01T11:00:00Z');
+  state('webDescription',{description:'Full description',composition:'Water, Glycerin'});
+  const old=parseOzonProduct(doc,url,t1)!;
+  doc.querySelector('[id^="state-webDescription-"]')?.remove();
+  state('webDescription',{description:'Full'});
+  const next=parseOzonProduct(doc,url,t2)!;
+  const merged=mergeOzonProduct(old,next);
+  expect(merged.description).toBe('Full description');
+  expect(merged.fieldEvidence?.description).toEqual({source:'state:description',observedAt:t1.toISOString()});
+  expect(merged.fieldEvidence?.composition).toEqual({source:'state:composition',observedAt:t1.toISOString()});
+  expect(merged.fieldEvidence?.price).toEqual({source:'state:webPrice',observedAt:t2.toISOString()});
+});

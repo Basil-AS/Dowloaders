@@ -29,9 +29,9 @@ export const OZON_FIELDS:FieldMap=Object.fromEntries([
   'breadcrumbs','customsPayment','purchasesCount','questionsCount','globalDelivery','alternativeOffersCount','pricing.total'
 ].map(key=>[key,[key]]));
 export const ALI_FIELDS:FieldMap={
-  id:['id'],url:['url'],title:['title'],price:['price'],currency:['currency'],available:['stockCount'],cardPrice:[],couponPrice:['couponPrice'],
+  id:['id'],url:['url'],title:['title'],price:['price'],currency:['currency'],available:[],stockCount:['stockCount'],cardPrice:[],couponPrice:['couponPrice'],
   originalPrice:['originalPrice'],rating:['rating'],reviewCount:['reviewCount'],brand:['brand'],description:['description'],
-  composition:[],characteristics:['characteristics'],images:[],variants:['selectedOptions'],deliveries:['deliveries'],couponTerms:['couponTerms','coupons'],
+  composition:[],characteristics:['characteristics'],images:[],variants:[],selectedOptions:['selectedOptions'],deliveries:['deliveries'],couponTerms:['couponTerms','coupons'],
   sellerId:['storeId'],purchasesCount:['ordersCount'],questionsCount:[],customsPayment:['customsPayment'],'pricing.total':['pricing.total']
 };
 export const WB_FIELDS:FieldMap={
@@ -129,7 +129,7 @@ export function inspectCommerce(record:unknown,fields:FieldMap,deferred=false){
   };
   const volume=normalized('volume',volumes),mass=normalized('mass',masses);
   const price=fieldValue(record,'price'),currency=fieldValue(record,'currency');
-  const money=typeof price==='number'&&Number.isFinite(price)&&price>=0&&typeof currency==='string'&&/^[A-Z]{3}$/.test(currency)?price:null;
+  const money=fieldValue(record,'priceBasis')!=='range_minimum'&&typeof price==='number'&&Number.isFinite(price)&&price>=0&&typeof currency==='string'&&/^[A-Z]{3}$/.test(currency)?price:null;
   const per=(n:number|null,mult:number)=>money!=null&&n!=null&&n>0?Math.round(money*mult/n*100)/100:null;
   const measures:Measures={declaredVolumeMl:volume.declared,declaredNetMassG:mass.declared,unitsPerPack,totalVolumeMl:volume.total,totalNetMassG:mass.total,
     regularPricePer100Ml:per(volume.total,100),regularPricePer100G:per(mass.total,100),regularPricePerItem:per(unitsPerPack,1),currency:money!=null?currency as string:null};
@@ -146,3 +146,13 @@ export function qualityCoverage(rows:readonly {dataQuality:ReturnType<typeof ins
 export function withCommerceQuality<T extends object>(row:T,fields:FieldMap,deferred=false){
   return {...row,dataQuality:inspectCommerce(row,fields,deferred)};
 }
+
+/** Explicit ingredient label only: do not confuse marketing claims with a formula. */
+export function labelledComposition(value:string|null):string|null{
+  if(!value)return null;
+  const match=value.match(/(?:^|[\n\r]|[.!?]\s+)\s*(?:состав(?:\s*\(inci\))?|ингредиенты|ingredients|composition|inci)\s*[:：]\s*([\s\S]+)/i);
+  if(!match?.[1])return null;
+  const result=match[1].split(/(?:[\n\r]+|[.!?]\s+)\s*(?:способ применения|применение|меры предосторожности|условия хранения|описание|характеристики|directions|how to use|warnings)\s*[:：]?\s*/i)[0]?.trim();
+  return result&&result.length<=12000?result:null;
+}
+

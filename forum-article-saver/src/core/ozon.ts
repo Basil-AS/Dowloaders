@@ -81,6 +81,8 @@ export interface OzonProduct {
   rating: number | null;
   reviewCount: number | null;
   reviewCountScope?:'unknown';
+  /** Only explicitly tracked extraction branches; absence means provenance unavailable. */
+  fieldEvidence?:Record<string,{source:string;observedAt:string}>;
   sellerIdentityIssue?:'NON_SELLER_LINK';
   brand: string | null;
   description: string | null;
@@ -221,6 +223,11 @@ export function parseOzonProduct(doc: Document, url: URL, now = new Date()): Ozo
   // A SPA can expose the new URL before the old card has been replaced.
   if ((widgetSku && widgetSku !== sku) || (!schema && widgetSku !== sku)) return null;
   const p = schema ?? {};
+  const fieldEvidence:NonNullable<OzonProduct['fieldEvidence']>={};
+  function pick<T>(field:string,...candidates:readonly (readonly [T|null|undefined,string])[]):T|null{
+    for(const [value,source] of candidates){if(value!=null){fieldEvidence[field]={source,observedAt:now.toISOString()};return value;}}
+    return null;
+  }
   const title = str(widget(doc, 'webProductHeading').title) ?? str(p.name) ?? str(doc.querySelector('[data-widget="webProductHeading"] h1')?.textContent);
   if (!title) return null;
   const pr = widget(doc, 'webPrice'), offer = obj(Array.isArray(p.offers) ? p.offers[0] : p.offers);
@@ -278,12 +285,13 @@ export function parseOzonProduct(doc: Document, url: URL, now = new Date()): Ozo
     const cleaned = value?.replace(/\s*(?:Показать полностью|Show more)\s*$/i, '').trim();
     return cleaned || null;
   };
-  const description = realDescription(headingSection(doc, /^описание$/i))
-    ?? realDescription(readable(doc, desc.description ?? desc2.description))
-    ?? realDescription(readable(doc, p.description));
-  const composition = headingSection(doc, /^(состав(?:\s*\(inci\))?|ингредиенты|ingredients|composition|inci)[:：]?$/i)
-    ?? readable(doc, desc.composition ?? desc.ingredients ?? desc2.composition ?? desc2.ingredients ?? p.ingredients ?? p.composition)
-    ?? labelledComposition(description) ?? labelledComposition(readable(doc,p.description));
+  const description = pick('description',[realDescription(headingSection(doc, /^описание$/i)),'dom:description'],
+    [realDescription(readable(doc, desc.description ?? desc2.description)),'state:description'],
+    [realDescription(readable(doc, p.description)),'jsonld:description']);
+  const composition = pick('composition',[headingSection(doc, /^(состав(?:\s*\(inci\))?|ингредиенты|ingredients|composition|inci)[:：]?$/i),'dom:composition'],
+    [readable(doc, desc.composition ?? desc.ingredients ?? desc2.composition ?? desc2.ingredients),'state:composition'],
+    [readable(doc,p.ingredients ?? p.composition),'jsonld:composition'],
+    [labelledComposition(description),'label:description'],[labelledComposition(readable(doc,p.description)),'jsonld:labelled-description']);
   const seller = widget(doc, 'webCurrentSeller'), cell = obj(seller.sellerCell);
   const sellerAnchor = doc.querySelector('[data-widget="webCurrentSeller"] a[href*="/seller/"], [data-widget="webCurrentSeller"] a[href*="/shop/"]');
   const rawSellerLink=str(obj(obj(cell.common).action).link);
@@ -340,15 +348,16 @@ export function parseOzonProduct(doc: Document, url: URL, now = new Date()): Ozo
     images: extractOzonImages(doc,p.image,widget(doc,'webGallery'),sku),
     detailsStatus: ozonDetailsState(doc,url),
     currency: str(offer.priceCurrency) ?? (/₽|\bRUB\b|руб\.?/i.test([str(pr.cardPrice),str(pr.price),visibleRegular,visibleCard?.[1]].filter(Boolean).join(' ')) ? 'RUB' : null),
-    cardPrice: numeric(pr.cardPrice) ?? numeric(visibleCard?.[1]), cardPriceLabel: str(obj(pr.lexemes).withOzonCard) ?? str(visibleCard?.[2]),
-    price: numeric(pr.price) ?? numeric(visibleRegular) ?? numeric(offer.price), originalPrice: numeric(pr.originalPrice),
+    cardPrice: pick('cardPrice',[numeric(pr.cardPrice),'state:webPrice'],[numeric(visibleCard?.[1]),'dom:webPrice']), cardPriceLabel: str(obj(pr.lexemes).withOzonCard) ?? str(visibleCard?.[2]),
+    price: pick('price',[numeric(pr.price),'state:webPrice'],[numeric(visibleRegular),'dom:webPrice'],[numeric(offer.price),'jsonld:offer']), originalPrice:pick('originalPrice',[numeric(pr.originalPrice),'state:webPrice']),
     available: typeof pr.isAvailable === 'boolean' ? pr.isAvailable : str(offer.availability)?.endsWith('/InStock') ? true : str(offer.availability)?.endsWith('/OutOfStock') ? false : null,
-    rating: rating(aggregate.ratingValue) ?? rating(score.totalScore) ?? rating(visibleScore?.[1]),
-    reviewCount: count(aggregate.reviewCount) ?? count(score.reviewsCount) ?? count(visibleScore?.[2]),
+    rating:pick('rating',[rating(aggregate.ratingValue),'jsonld:aggregateRating'],[rating(score.totalScore),'state:webReviewProductScore'],[rating(visibleScore?.[1]),'widget:webSingleProductScore']),
+    reviewCount:pick('reviewCount',[count(aggregate.reviewCount),'jsonld:aggregateRating'],[count(score.reviewsCount),'state:webReviewProductScore'],[count(visibleScore?.[2]),'widget:webSingleProductScore']),
     reviewCountScope:'unknown',
     ...(invalidSellerLink?{sellerIdentityIssue:'NON_SELLER_LINK' as const}:{}),
-    brand: str(obj(p.brand).name) ?? str(p.brand) ?? rich(obj(obj(brandWidget.content).title).text) ?? str(brandRoot?.textContent) ?? (brandSpec ? [...brandSpec[1]][0] ?? null : null),
-    description, composition: composition ?? (compositionSpec ? [...compositionSpec[1]].join(', ') : null),
+    brand:pick('brand',[str(obj(p.brand).name)??str(p.brand),'jsonld:brand'],[rich(obj(obj(brandWidget.content).title).text),'state:webBrand'],[str(brandRoot?.textContent),'dom:webBrand'],[brandSpec?[...brandSpec[1]][0]??null:null,'characteristic:brand']),
+    description, composition: composition ?? pick('composition',[compositionSpec ? [...compositionSpec[1]].join(', ') : null,'characteristic:composition']),
+    fieldEvidence,
     characteristics: [...specs].map(([name, values]) => ({ name, values: [...values] })),
     variants,
     alternativeOffersCount: count(widget(doc, 'webBestSeller').count),
@@ -404,7 +413,7 @@ export function mergeOzonProduct(old: OzonProduct | undefined, next: OzonProduct
       ...old.seller,
       ...Object.fromEntries(Object.entries(next.seller).filter(([, value]) => value !== null && value !== undefined && value !== '')),
     } as OzonSeller : next.seller ?? old.seller;
-  return {
+  const result:OzonProduct = {
     ...next,
     description: old.description&&next.description&&old.description.startsWith(next.description)?old.description:next.description ?? old.description,
     composition: next.composition ?? old.composition,
@@ -428,29 +437,26 @@ export function mergeOzonProduct(old: OzonProduct | undefined, next: OzonProduct
     questionsCount: next.questionsCount ?? old.questionsCount,
     seller,
   };
+  const evidence:NonNullable<OzonProduct['fieldEvidence']>={};
+  for(const key of new Set([...Object.keys(old.fieldEvidence??{}),...Object.keys(next.fieldEvidence??{})])){
+    const value=fieldValue(result,key);if(!filled(value))continue;
+    if(value===fieldValue(next,key)&&next.fieldEvidence?.[key])evidence[key]=next.fieldEvidence[key]!;
+    else if(value===fieldValue(old,key)&&old.fieldEvidence?.[key])evidence[key]=old.fieldEvidence[key]!;
+  }
+  result.fieldEvidence=evidence;
+  return result;
 }
 
 /** A merchant is referenced once in exports, not duplicated in every product. */
-function sellerKey(s: OzonSeller, namesWithUrls: Map<string, Set<string>>): string {
+function sellerKey(s: OzonSeller): string {
   if(s.sellerId)return 'seller-id:'+s.sellerId;
   const name = (s.name ?? '').trim().toLocaleLowerCase('ru-RU');
-  const alternatives = namesWithUrls.get(name);
-  // A unique canonical shop URL links records even when one observation
-  // returned a shop name but omitted the URL.
-  const key = s.url ?? (alternatives?.size === 1 ? [...alternatives][0]! : null);
-  return key ? 'url:' + key : 'name:' + name;
+  // Same display name does not prove a shared merchant identity.
+  return s.url ? 'url:' + s.url : 'name:' + name;
 }
 function sellerIndex(products: readonly OzonProduct[], profiles: readonly OzonSeller[] = []): { idFor: (s: OzonSeller) => string; sellers: Map<string,OzonSeller> } {
-  const namesWithUrls = new Map<string, Set<string>>();
   const all = [...products.map(p => p.seller).filter((s): s is OzonSeller => !!s), ...profiles];
-  for (const seller of all) {
-    if (!seller.url) continue;
-    const name = (seller.name ?? '').trim().toLocaleLowerCase('ru-RU');
-    const entries = namesWithUrls.get(name) ?? new Set<string>();
-    entries.add(seller.url);
-    namesWithUrls.set(name, entries);
-  }
-  const idFor = (s: OzonSeller) => sellerKey(s, namesWithUrls);
+  const idFor = (s: OzonSeller) => sellerKey(s);
   const sellers = new Map<string, OzonSeller>();
   for (const seller of all) {
     const id = idFor(seller);
