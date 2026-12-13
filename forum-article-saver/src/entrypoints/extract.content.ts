@@ -1,10 +1,8 @@
+import { detectMarketplace } from '../core/marketplaces';
 import { readWatchDocument } from '../core/price-watch-reader';
 import { deliverExport } from '../core/export-delivery';
 import { ExportReadError } from '../core/export-failure';
 import { isFirefoxAndroid } from '../core/platform';
-import { isOzonUrl } from '../core/ozon';
-import { aliKind } from '../core/aliexpress';
-import { wbKind } from '../core/wildberries';
 import { readWbPage,createWbWatcher,copyWbPage } from '../core/wildberries-content';
 import { wbPageKey } from '../core/wildberries';
 import { aliPageKey } from '../core/aliexpress';
@@ -130,7 +128,7 @@ export default defineContentScript({
         running.controller.abort();sendResponse(true);return;
       }
       if(msg.type==='fas/page-context'){
-        sendResponse({origin:location.origin,marketplace:isOzonUrl(location.href)?'ozon':aliKind(location.href)?'ali':wbKind(location.href)?'wb':null,ozonListing:ozonListingType(location.href)});
+        sendResponse({origin:location.origin,marketplace:detectMarketplace(location.href),ozonListing:ozonListingType(location.href)});
         return;
       }
       if(msg.type==='fas/price-read'){

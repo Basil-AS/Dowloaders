@@ -5,6 +5,18 @@ export function sanitize(s: string): string {
   return (s ?? '').replace(INVISIBLE_FORMAT, '').replace(BAD, '-').replace(/\s+/g, ' ').replace(/^[.\s]+|[.\s]+$/g, '').trim() || 'untitled';
 }
 
+// Preserve complete Unicode code points and leave room for the extension.
+export function truncateFilename(value: string, bytes: number) {
+  const encoder = new TextEncoder();
+  let result = '';
+  for (const char of value.normalize('NFC')) {
+    bytes -= encoder.encode(char).length;
+    if (bytes < 0) break;
+    result += char;
+  }
+  return result.trim();
+}
+
 const p2 = (n: number) => String(n).padStart(2, '0');
 
 export interface NameVars {
@@ -26,6 +38,6 @@ export function buildFilename(template: string, v: NameVars, ext: string, maxLen
     count: v.count == null ? '' : String(v.count),
   };
   const raw = template.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? (vars[k] as string) : m));
-  const base = sanitize(raw).slice(0, maxLen).trim();
+  const base = truncateFilename(Array.from(sanitize(raw)).slice(0,maxLen).join(''),230);
   return `${base || 'untitled'}.${ext}`;
 }

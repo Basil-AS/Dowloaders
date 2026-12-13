@@ -1,3 +1,4 @@
+import { exportMarket } from '../../core/market-export';
 import { exportRate } from '../../core/customs-export-rate';
 import { MobileQueue } from './MobileQueue';
 import { androidRuntime } from '../../core/platform-runtime';
@@ -10,7 +11,7 @@ import { browser } from 'wxt/browser';
 import { ALI_ORIGINS, aliListingSource, formatAli, completeAliProduct, type AliCapture, type AliFormat } from '../../core/aliexpress';
 import { getAliSession, summarizeAli, type AliSession } from '../../core/aliexpress-session';
 import { readAliTab, revealAliDetails } from '../../core/pipeline';
-import { deliverExport,deliveryLabel } from '../../core/export-delivery';
+import { deliveryLabel } from '../../core/export-delivery';
 import { copyTextToClipboard } from '../../core/clipboard';
 import type { Lang } from '../../core/types';
 interface Props {tabId:number|null|undefined;lang:Lang;format:AliFormat;onFormat:(f:AliFormat)=>void}
@@ -41,8 +42,9 @@ export function AliPanel({tabId,lang,format,onFormat}:Props){
     browser.storage.onChanged.addListener(changed);
     return()=>{alive=false;browser.storage.onChanged.removeListener(changed);};
   },[]);
-  const download=(p:{products:AliCapture['products'];sellers:AliCapture['sellers']},name:string)=>{
-    void exportRate(p.products).then(rate=>deliverExport(formatAli(p.products,p.sellers,format,'active' in p?summarizeAli(p as AliSession):undefined,rate),name+'.'+format,format))
+  const download=(p:AliCapture|AliSession)=>{
+    void exportMarket('AliExpress',p,format,ru,item=>({title:item.title,id:item.id,categories:item.breadcrumbs}),
+      rate=>formatAli(p.products,p.sellers,format,'active' in p?summarizeAli(p as AliSession):undefined,rate))
       .then(result=>setStatus(deliveryLabel(result,ru)),e=>setStatus(String(e)));
   };
   const command=async(type:string,extra:Record<string,unknown>={})=>{
@@ -51,7 +53,7 @@ export function AliPanel({tabId,lang,format,onFormat}:Props){
       const r=await browser.runtime.sendMessage({type,tabId:typeof tabId==='number'?tabId:undefined,...extra}) as {session?:AliSession|null;error?:string}|undefined;
       if(!r)throw Error(l('Фоновый обработчик недоступен','Background unavailable'));
       if(r.error)throw Error(r.error);const next=r.session??null;setSession(next);
-      if(type==='fas/ali-stop'&&next&&(next.products.length||next.sellers.length))download(next,'aliexpress-'+next.startedAt.slice(0,10));
+      if(type==='fas/ali-stop'&&next&&(next.products.length||next.sellers.length))download(next);
     }catch(e){setStatus(String((e as Error).message??e));}
     finally{setBusy(false);}
   };
@@ -78,7 +80,7 @@ export function AliPanel({tabId,lang,format,onFormat}:Props){
       if(action==='copy'){
         const v=formatAli(c.products,c.sellers,format,undefined,await exportRate(c.products));
         try{await copyTextToClipboard(v);setStatus(l('Скопировано','Copied'));}catch{setPrepared(v);}
-      }else if(action==='download')download(c,'aliexpress-'+(c.kind==='product'?c.products[0]?.id??'product':c.sellers[0]?.storeId??'listing'));
+      }else if(action==='download')download(c);
       else {
         if(session?.active)await command('fas/ali-add');
         if(c.storeEnrichment==='rate-limited')setStatus(l('AliExpress ограничил запросы к магазину. Откройте магазин вручную.','AliExpress limited store requests. Open the store manually.'));
@@ -92,7 +94,7 @@ export function AliPanel({tabId,lang,format,onFormat}:Props){
   const store=page?.sellers[0];
   const listingSource=aliListingSource(page?.pageKey);
   const progress=session?summarizeAli(session):null;
-  return <section class="controls" aria-label="AliExpress">
+  return <>
     {page===undefined?<p class="muted small">{l('Проверка страницы…','Detecting page…')}</p>:page===null?<p class="muted small">{l('Откройте товар, магазин, категорию или поиск AliExpress.ru','Open an AliExpress.ru product, store, category or search')}</p>:null}
     {p&&<div class="ozon-summary">
       <h3 class="ozon-title">{p.title}</h3>
@@ -126,7 +128,6 @@ export function AliPanel({tabId,lang,format,onFormat}:Props){
       <span class="switch"><input id="ali-listing" type="checkbox" role="switch" checked={includeListing} disabled={busy} onChange={e=>{
         const enabled=e.currentTarget.checked;setIncludeListing(enabled);if(session?.active)void command('fas/ali-listing-mode',{includeListing:enabled});
       }}/><i/></span></div>
-    <div class="row"><label for="ali-format">{l('Формат','Format')}</label><select class="field" id="ali-format" value={format} onChange={e=>onFormat(e.currentTarget.value==='json'?'json':'md')}><option value="md">Markdown</option><option value="json">JSON</option></select></div>
     {mobile&&<MobileQueue market="AliExpress" mode={collectionMode(true,session?.active?session.mobileMode:mobileMode)} changeMode={mode=>{setMobileMode(mode);if(session?.active)void command('fas/ali-mode',{mobileMode:mode});}} tasks={session?.active?(session.tasks??[]).filter(t=>t.kind==='store'||session.includeListing||t.enrich).map(t=>({...t,title:session.products.find(p=>p.url===t.url)?.title})):[]} tabId={tabId} current={page?.pageKey} paused={session?.paused} ru={ru} busy={busy}/>}
     {session?.active&&progress&&<div class="ozon-meta">
       <p class="muted small num">{l('Карточки прочитаны','Product pages read')}: <strong>{progress.productsRead}/{progress.discovered}</strong> · {l('Магазины прочитаны','Stores read')}: {progress.storesRead}</p>
@@ -146,9 +147,9 @@ export function AliPanel({tabId,lang,format,onFormat}:Props){
     </>:<button class="btn primary" disabled={busy} onClick={()=>void start()}>{l('Начать запись','Start recording')}</button>}
     {session&&!session.active&&session.tasks?.some(t=>t.state!=='done')&&<button class="btn" disabled={busy} onClick={()=>void browser.permissions.request({origins:ALI_ORIGINS}).then(granted=>{if(granted)void command('fas/ali-resume');},()=>setStatus(l('Нет доступа к AliExpress','AliExpress access denied')))}>{l('Продолжить сохранённую запись','Continue saved recording')}</button>}
     {session&&!session.paused&&!!progress?.productsPartial&&!progress.pending&&<button class="btn" disabled={busy} onClick={()=>void browser.permissions.request({origins:ALI_ORIGINS}).then(granted=>{if(granted)void command('fas/ali-retry-partial');},()=>setStatus(l('Нет доступа к AliExpress','AliExpress access denied')))}>{l('Дочитать неполные карточки','Complete partial cards')} ({progress.productsPartial})</button>}
-    {session&&(session.products.length>0||session.sellers.length>0)&&<button class="btn" disabled={busy} onClick={()=>download(session,'aliexpress-'+session.startedAt.slice(0,10))}>{l('Скачать собранное','Export collected')}</button>}
+    {session&&(session.products.length>0||session.sellers.length>0)&&<button class="btn" disabled={busy} onClick={()=>download(session)}>{l('Скачать собранное','Export collected')}</button>}
     {session&&!session.active&&(session.products.length>0||session.sellers.length>0)&&<button class="link" disabled={busy} onClick={()=>ask(l('Удалить собранные товары, магазины и очередь?','Delete collected products, stores and queue?'),()=>void command('fas/ali-clear'))}>{l('Очистить запись','Clear recording')}</button>}
     {prepared!==null&&<button class="btn" onClick={()=>void copyTextToClipboard(prepared).then(()=>{setPrepared(null);setStatus(l('Скопировано','Copied'));},e=>setStatus(String(e)))}>{l('Копировать готовый текст','Copy prepared text')}</button>}
     {status&&<p class="muted small" role="status">{status}</p>}
-  </section>;
+  </>;
 }
