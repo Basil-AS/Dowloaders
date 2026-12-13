@@ -1,17 +1,17 @@
 export const UAE_MARKETS={
-  jumbo:{label:'Jumbo UAE',hosts:['www.jumbo.ae','jumbo.ae'],cards:['[data-product-id]','.product-item','[class*="product-item"]'],url:/\/(?:[^/]*laptop|personal-computers|product)\b/i,productPath:/\/(?:p|product)\//i},
-  carrefour:{label:'Carrefour UAE',hosts:['www.carrefouruae.com','carrefouruae.com'],cards:['[data-testid*="product"]','[class*="product-card"]','article'],url:/\/(?:c\/|p\/|product)/i,productPath:/\/(?:p|product)\//i},
-  virgin:{label:'Virgin Megastore UAE',hosts:['www.virginmegastore.ae','virginmegastore.ae'],cards:['[data-product-id]','.product-item','[class*="product-item"]'],url:/\/(?:c\/|p\/|product)/i,productPath:/\/(?:p|product)\//i},
-  sharafdg:{label:'Sharaf DG UAE',hosts:['uae.sharafdg.com','sharafdg.com'],cards:['[data-product-id]','.product-item','[class*="product-card"]','.product-wrapper'],url:/\/(?:product|p|catalog)/i,productPath:/\/(?:product|p)\//i},
-  emax:{label:'Emax UAE',hosts:['uae.emaxme.com','emaxme.com'],cards:['[data-product-id]','.product-item','[class*="product-card"]'],url:/\/(?:product|p\/|shop-)|\/buy-.*-p-[a-z0-9]+/i,productPath:/\/(?:product|p\/)|\/buy-.*-p-[a-z0-9]+/i},
-  noon:{label:'noon UAE',hosts:['www.noon.com','noon.com'],cards:['[data-qa="product-card"]','[data-testid*="product"]','[class*="ProductBox"]'],url:/\/(?:p\/|product)/i,productPath:/\/(?:p|product)\//i},
+  jumbo:{label:'Jumbo UAE',hosts:['www.jumbo.ae','jumbo.ae'],cards:['[data-product-id]','.product-item','[class*="product-item"]'],url:/\/(?:[^/]*laptop|personal-computers|product)\b/i,productPath:/\/(?:p|product)\//i,listingPath:/personal-computers|laptops?|computers?/i},
+  carrefour:{label:'Carrefour UAE',hosts:['www.carrefouruae.com','carrefouruae.com'],cards:['[data-testid*="product"]','[class*="product-card"]'],url:/\/(?:c\/|p\/|product)/i,productPath:/\/(?:p|product)\//i,listingPath:/\/c\/|\/search|laptops?/i},
+  virgin:{label:'Virgin Megastore UAE',hosts:['www.virginmegastore.ae','virginmegastore.ae'],cards:['[data-product-id]','.product-item','[class*="product-item"]'],url:/\/(?:c\/|p\/|product)/i,productPath:/\/(?:p|product)\//i,listingPath:/\/c\/|\/category\/|\/search|laptops?/i},
+  sharafdg:{label:'Sharaf DG UAE',hosts:['uae.sharafdg.com','sharafdg.com'],cards:['[data-product-id]','.product-item','[class*="product-card"]','.product-wrapper'],url:/\/(?:product|p|catalog)/i,productPath:/\/(?:product|p)\//i,listingPath:/\/c\/|\/category\/|\/search|laptops?/i},
+  emax:{label:'Emax UAE',hosts:['uae.emaxme.com','emaxme.com'],cards:['[data-product-id]','.product-item','[class*="product-card"]'],url:/\/(?:product|p\/|shop-)|\/buy-.*-p-[a-z0-9]+/i,productPath:/\/(?:product|p\/)|\/buy-.*-p-[a-z0-9]+/i,listingPath:/\/shop-.*laptop|\/category\/|\/search|laptops?/i},
+  noon:{label:'noon UAE',hosts:['www.noon.com','noon.com'],cards:['[data-qa="product-card"]','[data-testid*="product"]','[class*="ProductBox"]'],url:/\/(?:p\/|product)/i,productPath:/\/(?:p|product)\//i,listingPath:/\/electronics-and-mobiles\/|\/search|laptops?/i},
 } as const;
 export type UaeMarketId=keyof typeof UAE_MARKETS;
 export interface UaeProduct{
   sku:string|null; name:string; url:string; price:number|null; currency:string|null;
   originalPrice:number|null; availability:string|null; brand:string|null; description:string|null;
   image:string|null; rating:number|null; reviewCount:number|null;
-  specifications:Record<string,string>; source:'product'|'listing';
+  specifications:Record<string,string>; source:'product'|'listing'; sourceUrl?:string;
 }
 export interface UaePageCapture{
   market:UaeMarketId; shop:string; pageType:'product'|'listing'|'other'; sourceUrl:string;
@@ -36,6 +36,13 @@ function safeProductUrl(raw:unknown,base:URL,market:UaeMarketId):string|null{
 function marketFromUrl(value:string|URL):UaeMarketId|null{
   try{const u=new URL(String(value));if(u.protocol!=='https:')return null;return (Object.keys(UAE_MARKETS) as UaeMarketId[]).find(id=>UAE_MARKETS[id].hosts.includes(u.hostname as never))??null;}catch{return null;}
 }
+export function uaeMarketFromUrl(value:string|URL):UaeMarketId|null{return marketFromUrl(value);}
+export function uaeProductKey(value:string|URL,market?:UaeMarketId):string|null{
+  try{const u=new URL(String(value)),id=market??marketFromUrl(u);if(!id||marketFromUrl(u)!==id||!UAE_MARKETS[id].productPath.test(u.pathname))return null;u.search='';u.hash='';return u.href;}catch{return null;}
+}
+export function uaeListingMarket(value:string|URL):UaeMarketId|null{
+  try{const u=new URL(String(value)),id=marketFromUrl(u);return id&&!UAE_MARKETS[id].productPath.test(u.pathname)&&UAE_MARKETS[id].listingPath.test(u.pathname)?id:null;}catch{return null;}
+}
 function productNode(raw:unknown,base:URL,market:UaeMarketId,source:UaeProduct['source']):UaeProduct|null{
   const p=obj(raw),type=arr(p['@type']).map(String);
   if(!type.some(x=>x.toLowerCase()==='product'))return null;
@@ -48,7 +55,8 @@ function productNode(raw:unknown,base:URL,market:UaeMarketId,source:UaeProduct['
   return {sku:clean(p.sku??p.mpn??p.productID,150),name,url,price:numeric(offer.price??offer.lowPrice),currency:clean(offer.priceCurrency,8),originalPrice:numeric(offer.highPrice),availability:clean(offer.availability,100),brand:clean(brand.name??brand,150),description:clean(p.description),image:safeImage(img,base,market),rating:numeric(aggregate.ratingValue),reviewCount:numeric(aggregate.reviewCount??aggregate.ratingCount),specifications:spec,source};
 }
 function safeImage(raw:unknown,base:URL,market:UaeMarketId):string|null{
-  try{const u=new URL(String(raw??''),base);if(u.protocol!=='https:'||u.username||u.password||u.port)return null;return u.origin+u.pathname;}catch{return null;}
+  if(typeof raw!=='string'||!raw.trim())return null;
+  try{const u=new URL(raw,base);if(u.protocol!=='https:'||u.username||u.password||u.port)return null;return u.origin+u.pathname;}catch{return null;}
 }
 function jsonProducts(doc:Document,base:URL,market:UaeMarketId):UaeProduct[]{
   const out:UaeProduct[]=[];
@@ -71,8 +79,16 @@ function productPage(doc:Document,url:URL,market:UaeMarketId):UaeProduct|null{
 }
 function listingProducts(doc:Document,url:URL,market:UaeMarketId):UaeProduct[]{
   const config=UAE_MARKETS[market],main=doc.querySelector('main')??doc.body,out:UaeProduct[]=[];
-  for(const selector of config.cards){for(const card of main.querySelectorAll(selector)){const anchor=[...card.querySelectorAll('a[href]')].find(a=>{try{return config.url.test(new URL(a.getAttribute('href')??'',url).pathname);}catch{return false;}});if(!anchor)continue;const productUrl=safeProductUrl(anchor.getAttribute('href'),url,market);if(!productUrl)continue;const name=text(card,['[itemprop="name"]','[data-testid*="title"]','h2','h3','[class*="title"]','[class*="name"]'])??clean(anchor.getAttribute('aria-label'));if(!name)continue;const priceRaw=card.querySelector('[itemprop="price"]')?.getAttribute('content')??text(card,['[data-testid*="price"]','[class*="price"]']);const img=card.querySelector('img')?.getAttribute('src')??card.querySelector('img')?.getAttribute('data-src');out.push({sku:clean(card.getAttribute('data-product-id')??card.getAttribute('data-sku')??card.getAttribute('data-id'),150),name,url:productUrl,price:numeric(priceRaw),currency:'AED',originalPrice:null,availability:null,brand:null,description:null,image:safeImage(img,url,market),rating:null,reviewCount:null,specifications:{},source:'listing'});}}
+  for(const selector of config.cards){for(const card of main.querySelectorAll(selector)){
+    if(card.closest('[class*="recommend" i],[class*="synerise-slide" i],[data-testid*="recommend" i],[aria-label*="recommend" i]'))continue;
+    const anchor=[...card.querySelectorAll('a[href]')].find(a=>{try{return config.url.test(new URL(a.getAttribute('href')??'',url).pathname);}catch{return false;}});if(!anchor)continue;const productUrl=safeProductUrl(anchor.getAttribute('href'),url,market);if(!productUrl)continue;const name=text(card,['[itemprop="name"]','[data-testid*="title"]','h2','h3','[class*="title"]','[class*="name"]'])??clean(anchor.getAttribute('aria-label'));if(!name)continue;const priceRaw=card.querySelector('[itemprop="price"]')?.getAttribute('content')??text(card,['[data-testid*="price"]','[class*="price"]']);const img=card.querySelector('img')?.getAttribute('src')??card.querySelector('img')?.getAttribute('data-src');out.push({sku:clean(card.getAttribute('data-product-id')??card.getAttribute('data-sku')??card.getAttribute('data-id'),150),name,url:productUrl,price:numeric(priceRaw),currency:'AED',originalPrice:null,availability:null,brand:null,description:null,image:safeImage(img,url,market),rating:null,reviewCount:null,specifications:{},source:'listing'});
+  }}
   return out;
+}
+/** Candidates only come from the provider's explicit card selectors inside its main result region. */
+export function scanUaeListing(doc:Document,value:string|URL,seen:ReadonlySet<string>=new Set()):UaeProduct[]{
+  const url=new URL(String(value)),market=uaeListingMarket(url);if(!market)return [];
+  const found=new Set<string>();return listingProducts(doc,url,market).filter(p=>{const key=uaeProductKey(p.url,market)??p.url;if(seen.has(key)||found.has(key))return false;found.add(key);return true;}).slice(0,200);
 }
 export function readUaePage(doc:Document,value:string|URL):UaePageCapture|null{
   const url=new URL(String(value)),market=marketFromUrl(url);if(!market)return null;
