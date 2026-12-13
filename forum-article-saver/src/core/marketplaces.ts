@@ -14,6 +14,9 @@ export const marketplaces = {
   emax:{label:UAE_MARKETS.emax.label,state:'emax',matches:(url?:string)=>urlMatches(url,'emax')},
   noon:{label:UAE_MARKETS.noon.label,state:'noon',matches:(url?:string)=>urlMatches(url,'noon')},
   amazon:{label:UAE_MARKETS.amazon.label,state:'amazon',matches:(url?:string)=>urlMatches(url,'amazon')},
+  ulybka:{label:UAE_MARKETS.ulybka.label,state:'ulybka',matches:(url?:string)=>urlMatches(url,'ulybka')},
+  perekrestok:{label:UAE_MARKETS.perekrestok.label,state:'perekrestok',matches:(url?:string)=>urlMatches(url,'perekrestok')},
+  vkusvill:{label:UAE_MARKETS.vkusvill.label,state:'vkusvill',matches:(url?:string)=>urlMatches(url,'vkusvill')},
 };
 export type MarketId = keyof typeof marketplaces;
 export type UaeMarketId=keyof typeof UAE_MARKETS;

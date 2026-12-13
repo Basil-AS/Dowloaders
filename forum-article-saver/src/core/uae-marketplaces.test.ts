@@ -1,5 +1,6 @@
 import {describe,it,expect} from 'vitest';
 import {readUaePage,scanUaeListing,uaeListingMarket,uaeProductKey,UAE_MARKETS,type UaeMarketId} from './uae-marketplaces';
+import {detectMarketplace} from './marketplaces';
 
 const cases:[UaeMarketId,string,string,string][]=[
   ['jumbo','https://www.jumbo.ae/personal-computers.html','product-item','/p/laptop-1'],
@@ -9,21 +10,27 @@ const cases:[UaeMarketId,string,string,string][]=[
   ['emax','https://uae.emaxme.com/shop-laptoptabletandcomputeraccessories-laptops','product-card','/product/laptop-1'],
   ['noon','https://www.noon.com/uae-en/electronics-and-mobiles/computers-and-accessories/computers-new/laptops/','ProductBox-card','/p/laptop-1'],
   ['amazon','https://www.amazon.ae/s?k=laptops','s-result-item','/dp/B0C1234XYZ'],
+  ['ulybka','https://www.r-ulybka.ru/catalog/int/kosmetika/','MuiCard-root','/catalog/int/goods/balzam-lippenpflegestift/DMD1460333/'],
+  ['perekrestok','https://www.perekrestok.ru/catalog/novinki','product-card','/product/belok--4235685'],
+  ['vkusvill','https://vkusvill.ru/goods/sladosti-i-deserty/','ProductCard','/goods/tort-marakuyya-18825/'],
 ];
-describe('UAE marketplace browser adapters',()=>{
+describe('retail marketplace browser adapters',()=>{
   it.each(cases)('detects %s listing routes and rejects their product URLs as listing pages',(market,url,_card,path)=>{
     expect(uaeListingMarket(url)).toBe(market);
     const product=new URL(path,new URL(url).origin).href;expect(uaeProductKey(product,market)).toBe(market==='amazon'?product+'/':product);expect(uaeListingMarket(product)).toBeNull();
   });
   it.each(cases)('detects %s and extracts only its main rendered product card', (market,url,card,path)=>{
-    const price=market==='sharafdg'?'D 2 499,00':market==='amazon'?'AED 2,499.00':'2,499 AED';
+    const price=market==='sharafdg'?'D 2 499,00':market==='amazon'?'AED 2,499.00':['ulybka','perekrestok','vkusvill'].includes(market)?'2 499 ₽':'2,499 AED';
     const amazonCard=market==='amazon'?`data-component-type="s-search-result" data-asin="B0C1234XYZ"`:`data-product-id="SKU-1"`;
     const anchor=market==='amazon'?`<h2><a href="${path}"><span>Notebook Pro</span></a></h2>`:`<a href="${path}"><h2>Notebook Pro</h2></a>`;
     const recommendations=market==='amazon'?`<section class="recommendations"><div data-component-type="s-search-result" data-asin="B0D5678ABC"><h2><a href="/dp/B0D5678ABC"><span>Recommended product</span></a></h2></div></section>`:`<section class="recommendations"><div class="${card}" data-product-id="BAD"><a href="${path}"><h2>Recommended product</h2></a></div></section>`;
-    const doc=new DOMParser().parseFromString(`<title>Computers</title><body><main><div class="${card}" ${amazonCard}>${anchor}<span class="a-price"><span class="a-offscreen">${price}</span></span><img class="s-image" src="https://cdn.example.test/laptop.jpg?token=private"></div>${recommendations}</main><aside><div class="${card}" data-product-id="BAD2"><a href="${path}"><h2>Recommended product</h2></a></div></aside></body>`,'text/html');
+    const extraId=market==='ulybka'?'id="product_card_SKU-1"':'';
+    const listingCard=`<div class="${market==='vkusvill'?'ProductCard js-datalayer-catalog-list-item':card}" ${amazonCard} ${extraId}>${anchor}<span class="a-price"><span class="a-offscreen">${price}</span></span><img class="s-image" src="https://cdn.example.test/laptop.jpg?token=private"></div>`;
+    const listingRegion=market==='vkusvill'?`<div class="ProductCards__list">${listingCard}</div>`:listingCard;
+    const doc=new DOMParser().parseFromString(`<title>Computers</title><body><main>${listingRegion}${recommendations}</main><aside><div class="${card}" data-product-id="BAD2" ${market==='ulybka'?'id="product_card_BAD2"':''}><a href="${path}"><h2>Recommended product</h2></a></div></aside></body>`,'text/html');
     const result=readUaePage(doc,url)!;
     expect(result.market).toBe(market);expect(result.shop).toBe(UAE_MARKETS[market].label);expect(result.pageType).toBe('listing');expect(result.products).toHaveLength(1);
-    expect(result.products[0]).toMatchObject({sku:market==='amazon'?'B0C1234XYZ':'SKU-1',name:'Notebook Pro',price:2499,currency:'AED',source:'listing',image:'https://cdn.example.test/laptop.jpg'});
+    expect(result.products[0]).toMatchObject({sku:market==='amazon'?'B0C1234XYZ':'SKU-1',name:'Notebook Pro',price:2499,currency:['ulybka','perekrestok','vkusvill'].includes(market)?'RUB':'AED',source:'listing',image:'https://cdn.example.test/laptop.jpg'});
   });
   it('reads product JSON-LD including description, specifications and a safe canonical URL',()=>{
     const doc=new DOMParser().parseFromString(`<title>Notebook</title><script type="application/ld+json">{"@type":"Product","sku":"N-42","name":"Laptop X","url":"https://uae.sharafdg.com/product/laptop-x/","description":"A laptop","brand":{"name":"Acme"},"image":"https://img.example.test/x.jpg","offers":{"price":"3299.00","priceCurrency":"AED","availability":"https://schema.org/InStock"},"additionalProperty":[{"name":"RAM","value":"16 GB"}]}</script>`,'text/html');
@@ -58,4 +65,31 @@ describe('UAE marketplace browser adapters',()=>{
     expect(readUaePage(doc,'https://example.com')).toBeNull();
     expect(readUaePage(doc,'http://www.noon.com/product/1')).toBeNull();
   });
+  it('parses Ulybka Radugi catalog cards and keeps the original CDN image URL',()=>{
+    const url='https://www.r-ulybka.ru/catalog/int/kosmetika/';
+    const doc=new DOMParser().parseFromString(`<main><div class="MuiCard-root" id="product_card_DMD1460333"><a href="/catalog/int/goods/balzam-lippenpflegestift/DMD1460333/?f=filter"></a><img alt="Бальзам для губ SPF 30" src="/_next/image/?url=https%3A%2F%2Fstorage.example.test%2FDMD1460333.jpg&w=384&q=75"><span>160 ₽</span></div><section class="recommendations"><div class="MuiCard-root" id="product_card_BAD"><a href="/catalog/int/goods/recommended/BAD/"><img alt="Recommended"></a></div></section></main>`,'text/html');
+    expect(uaeListingMarket(url)).toBe('ulybka');expect(scanUaeListing(doc,url)).toMatchObject([{sku:'DMD1460333',name:'Бальзам для губ SPF 30',price:160,currency:'RUB',image:'https://storage.example.test/DMD1460333.jpg'}]);
+  });
+  it('parses Perekrestok search and result cards without collecting recommendation carousels',()=>{
+    const url='https://www.perekrestok.ru/?search=молоко';
+    const doc=new DOMParser().parseFromString(`<main><div class="product-card"><a class="product-card__link" href="/product/moloko--4235685"></a><img alt="Молоко 2.5%, 900 мл" src="https://images.example.test/milk.jpg"><span class="product-card__balance-badge">В наличии много</span><span class="product-card__price-value">129,99 ₽</span></div><section class="ProductCardRecommendations-module__carousel"><div class="product-card"><a href="/product/other--123"></a><img alt="Recommended"></div></section></main>`,'text/html');
+    expect(uaeListingMarket(url)).toBe('perekrestok');expect(scanUaeListing(doc,url)).toMatchObject([{sku:'4235685',name:'Молоко 2.5%, 900 мл',price:129.99,currency:'RUB',availability:'В наличии много'}]);
+  });
+  it('parses VkusVill cards with numeric product ids and ruble prices',()=>{
+    const url='https://vkusvill.ru/goods/sladosti-i-deserty/';
+    const doc=new DOMParser().parseFromString(`<main><div class="ProductCards__list"><div class="ProductCard js-datalayer-catalog-list-item" data-id="18825"><a class="js-datalayer-catalog-list-name" href="/goods/tort-marakuyya-18825/">Торт "Маракуйя", 500 г</a><span class="ProductCard__price">640 руб</span><img alt="Торт Маракуйя" src="https://img.vkusvill.ru/tort.webp?cache=1"></div></div></main>`,'text/html');
+    expect(scanUaeListing(doc,url)).toMatchObject([{sku:'18825',name:'Торт "Маракуйя", 500 г',price:640,currency:'RUB',image:'https://img.vkusvill.ru/tort.webp'}]);
+    const detail=new DOMParser().parseFromString(`<script type="application/ld+json">{"@type":"Product","sku":18825,"name":"Торт Маракуйя","url":"https://vkusvill.ru/goods/tort-marakuyya-18825/","description":"Торт с фруктовым желе","brand":{"name":"ВкусВилл"},"offers":{"price":640,"priceCurrency":"RUB","availability":"https://schema.org/InStock"},"additionalProperty":[{"name":"Вес","value":"500 г"}]}</script>`,'text/html');
+    expect(readUaePage(detail,'https://vkusvill.ru/goods/tort-marakuyya-18825/')?.products[0]).toMatchObject({sku:'18825',price:640,currency:'RUB',specifications:{Вес:'500 г'}});
+  });
+  it('recognizes product search URLs for all three Russian stores',()=>{
+    expect(uaeListingMarket('https://www.perekrestok.ru/?search=молоко')).toBe('perekrestok');
+    expect(uaeListingMarket('https://vkusvill.ru/search/?q=молоко')).toBe('vkusvill');
+    expect(uaeListingMarket('https://www.r-ulybka.ru/catalog/int/kosmetika/?query=крем')).toBe('ulybka');
+  });
+  it.each([
+    ['https://www.r-ulybka.ru/catalog/int/kosmetika/','ulybka'],
+    ['https://www.perekrestok.ru/product/moloko--4235685','perekrestok'],
+    ['https://vkusvill.ru/goods/tort-marakuyya-18825/','vkusvill'],
+  ])('detects the %s marketplace for the popup panel', (url,market)=>expect(detectMarketplace(url)).toBe(market));
 });
