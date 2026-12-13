@@ -71,7 +71,7 @@ export interface WorkOverview {
   marketplace: (import('./active-work').MarketplaceWork & {id:number})[];
   recordings: { ozon: number; ali: number; wb:number };
   pauses: { ozon: boolean; ali: boolean; wb:boolean };
-  sessions: Record<'ozon'|'ali'|'wb',RecordingSummary|null>;
+  sessions: Record<'ozon'|'ali'|'wb',RecordingSummary|null> & Partial<Record<import('./uae-marketplaces').UaeMarketId,RecordingSummary|null>>;
   tabs: {tabId:number;phase:TabPhase}[];
 }
 

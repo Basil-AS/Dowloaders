@@ -3,9 +3,10 @@ import { browser } from 'wxt/browser';
 import { useConfirmDialog } from '../../ui/ConfirmDialog';
 import type { Msg,WorkOverview } from '../../core/messages';
 import { sendOzonControl } from '../../core/ozon-background';
+import {UAE_MARKETS,type UaeMarketId} from '../../core/uae-marketplaces';
 
-const markets=[{site:'Ozon',key:'ozon'},{site:'AliExpress',key:'ali'},{site:'Wildberries',key:'wb'}] as const;
-type Market=typeof markets[number];
+type Market={site:string;key:'ozon'|'ali'|'wb'|UaeMarketId};
+const markets:Market[]=[{site:'Ozon',key:'ozon'},{site:'AliExpress',key:'ali'},{site:'Wildberries',key:'wb'},...(Object.keys(UAE_MARKETS) as UaeMarketId[]).map(key=>({key,site:UAE_MARKETS[key].label}))];
 export function ActiveWorkPanel({ru}:{ru:boolean}) {
   const ask=useConfirmDialog();
   const [work,setWork]=useState<WorkOverview|null>(null);
@@ -35,7 +36,7 @@ export function ActiveWorkPanel({ru}:{ru:boolean}) {
     finally{setBusy(false);}
   };
   const marketCommand=async(market:Market,action:'stop'|'clear')=>{
-    const msg={type:'fas/'+market.key+'-'+action};
+    const msg=Object.hasOwn(UAE_MARKETS,market.key)?{type:'fas/uae-'+action,market:market.key}:{type:'fas/'+market.key+'-'+action};
     // No tab ID: stopping from another site must not capture a new card.
     const r=market.key==='ozon'?await sendOzonControl({sendMessage:m=>browser.runtime.sendMessage(m)},msg):
       await browser.runtime.sendMessage(msg) as {error?:string;session?:unknown}|undefined;

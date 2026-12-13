@@ -11,10 +11,11 @@ import { copyTextToClipboard } from '../../core/clipboard';
 import type { Lang } from '../../core/types';
 
 function render(p:UaePageCapture,format:'md'|'json',ru:boolean){
+  const currency=(UAE_MARKETS[p.market] as {currency?:string}).currency??'AED';
   if(format==='json')return JSON.stringify(p,null,2)+'\n';
   const rows=p.products.map((x:UaeProduct)=>[
-    `## ${x.name}`,``,x.sku?`- SKU: ${x.sku}`:'',`- ${ru?'Цена':'Price'}: ${x.price==null?'—':`${x.price} ${x.currency??'AED'}`}`,
-    x.originalPrice!=null?`- ${ru?'Старая цена':'Original price'}: ${x.originalPrice} ${x.currency??'AED'}`:'',x.brand?`- ${ru?'Бренд':'Brand'}: ${x.brand}`:'',
+    `## ${x.name}`,``,x.sku?`- SKU: ${x.sku}`:'',`- ${ru?'Цена':'Price'}: ${x.price==null?'—':`${x.price} ${x.currency??currency}`}`,
+    x.originalPrice!=null?`- ${ru?'Старая цена':'Original price'}: ${x.originalPrice} ${x.currency??currency}`:'',x.brand?`- ${ru?'Бренд':'Brand'}: ${x.brand}`:'',
     x.availability?`- ${ru?'Наличие':'Availability'}: ${x.availability}`:'',x.rating!=null?`- ${ru?'Рейтинг':'Rating'}: ${x.rating}${x.reviewCount!=null?` (${x.reviewCount})`:''}`:'',
     x.description?`- ${ru?'Описание':'Description'}: ${x.description}`:'',...Object.entries(x.specifications).map(([k,v])=>`- ${k}: ${v}`),x.sourceUrl?`- ${ru?'Источник выдачи':'Listing source'}: ${x.sourceUrl}`:'',`- URL: ${x.url}`
   ].filter(Boolean).join('\n'));
@@ -30,7 +31,8 @@ export function UaePanel({market,tabId,lang,format}:{market:UaeMarketId;tabId:nu
   const sourceUrl=page?.sourceUrl??'';
   const canRecord=uaeListingMarket(sourceUrl)===market;
   const capture=(s?:UaeSession):UaePageCapture|null=>{
-    const products=s?.products??page?.products??[];if(!products.length)return null;
+    if(!s)return page?.products.length?page:null;
+    const products=s.products;if(!products.length)return null;
     return {market,shop:UAE_MARKETS[market].label,pageType:'listing',sourceUrl:s?.sourceUrl??page?.sourceUrl??'',title:page?.title??UAE_MARKETS[market].label,observedAt:s?.startedAt??page?.observedAt??new Date().toISOString(),products,
       warnings:s?.tasks.some(t=>t.state==='failed')?[`${s.tasks.filter(t=>t.state==='failed').length} product detail requests failed.`]:[]};
   };
@@ -51,7 +53,7 @@ export function UaePanel({market,tabId,lang,format}:{market:UaeMarketId;tabId:nu
   return <>
     {page===undefined&&<p class="muted small">{l('Чтение открытой страницы…','Reading the open page…')}</p>}
     {page&&<><h3>{page.title}</h3><p class="muted small">{page.pageType==='product'?l('Карточка товара','Product page'):page.pageType==='listing'?l('Каталог / поиск','Catalog / search'):l('Другой раздел сайта','Other page')} · {l('товаров на странице: ','products on page: ')}{page.products.length}</p>
-      {page.products.slice(0,8).map(p=><p class="small">{p.name} · {p.price==null?'—':`${p.price} ${p.currency??'AED'}`}</p>)}
+      {page.products.slice(0,8).map(p=><p class="small">{p.name} · {p.price==null?'—':`${p.price} ${p.currency??((UAE_MARKETS[market] as {currency?:string}).currency??'AED')}`}</p>)}
       {page.products.length>8&&<p class="muted small">+{page.products.length-8}</p>}
       {page.warnings.map(x=><p class="muted small">{x}</p>)}
       {page.pageType==='listing'&&<p class="muted small">{l('Снимок охватывает только карточки, уже показанные в DOM этой страницы.','This snapshot includes only product cards currently rendered in this page DOM.')}</p>}

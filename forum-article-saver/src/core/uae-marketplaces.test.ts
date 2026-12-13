@@ -93,3 +93,20 @@ describe('retail marketplace browser adapters',()=>{
     ['https://vkusvill.ru/goods/tort-marakuyya-18825/','vkusvill'],
   ])('detects the %s marketplace for the popup panel', (url,market)=>expect(detectMarketplace(url)).toBe(market));
 });
+
+describe('retail page identity',()=>{
+  it('selects JSON-LD matching the requested product instead of the first recommendation',()=>{
+    const url='https://uae.sharafdg.com/product/actual/';
+    const doc=new DOMParser().parseFromString('<script type="application/ld+json">[{"@type":"Product","name":"Other","url":"/product/other/","sku":"OTHER"},{"@type":"Product","name":"Actual","url":"/product/actual/","sku":"ACTUAL"}]</script>','text/html');
+    expect(readUaePage(doc,url)?.products).toMatchObject([{name:'Actual',sku:'ACTUAL',source:'product'}]);
+  });
+  it('does not export recommendation cards as a listing on an unrecognized detail page',()=>{
+    const doc=new DOMParser().parseFromString('<main><div class="product-card"><a href="/product/other/"><h2>Other</h2></a></div></main>','text/html');
+    const capture=readUaePage(doc,'https://uae.sharafdg.com/product/actual/');
+    expect(capture?.pageType).toBe('other');expect(capture?.products).toEqual([]);
+  });
+  it('rejects credential-bearing and nonstandard-port store URLs',()=>{
+    expect(uaeProductKey('https://name@www.noon.com/uae-en/p/item/')).toBeNull();
+    expect(uaeListingMarket('https://www.noon.com:8443/uae-en/search')).toBeNull();
+  });
+});

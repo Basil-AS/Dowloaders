@@ -1,7 +1,7 @@
 import { isOzonUrl } from './ozon';
 import { aliKind } from './aliexpress';
 import { wbKind } from './wildberries';
-import { UAE_MARKETS } from './uae-marketplaces';
+import { UAE_MARKETS,uaeMarketFromUrl } from './uae-marketplaces';
 
 export const marketplaces = {
   ozon: {label:'Ozon', state:'ozon', matches:isOzonUrl},
@@ -21,7 +21,7 @@ export const marketplaces = {
 export type MarketId = keyof typeof marketplaces;
 export type UaeMarketId=keyof typeof UAE_MARKETS;
 function urlMatches(url:string|undefined,id:UaeMarketId){
-  try{const u=new URL(String(url));return u.protocol==='https:'&&UAE_MARKETS[id].hosts.includes(u.hostname as never);}catch{return false;}
+  return uaeMarketFromUrl(url??'')===id;
 }
 export function detectMarketplace(url?:string): MarketId|null {
   return (Object.keys(marketplaces) as MarketId[]).find(id=>marketplaces[id].matches(url)) ?? null;

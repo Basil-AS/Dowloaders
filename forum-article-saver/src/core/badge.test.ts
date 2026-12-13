@@ -4,11 +4,12 @@ const mocks = vi.hoisted(() => ({
   session: { active: false, products: [] as { sku: string }[] },
   aliSession:{active:false,paused:false,lastError:null as string|null,products:[] as {id:string;source:'product'|'listing'}[]},
   wbSession:{active:false,products:[] as {id:string;source:'product'|'listing'}[]},
+  extra:{} as Record<string,unknown>,
   setBadgeText: vi.fn(async (_args: { tabId?: number; text: string | null }) => {}),
   setBadgeBackgroundColor: vi.fn(async () => {}),
   setTitle: vi.fn(async () => {}),
-  query: vi.fn(async () => [{ id: 3, url: 'https://www.ozon.ru/product/item-123/' }, { id: 5, url: 'https://chatgpt.com/c/12345678' },{id:7,url:'https://aliexpress.ru/item/123456789.html'},{id:9,url:'https://www.wildberries.ru/catalog/123456789/detail.aspx'}]),
-  get: vi.fn(async (id: number) => ({ id, url: id===9?'https://www.wildberries.ru/catalog/123456789/detail.aspx':id===7?'https://aliexpress.ru/item/123456789.html':id===5?'https://chatgpt.com/c/12345678':'https://www.ozon.ru/product/item-123/' })),
+  query: vi.fn(async () => [{ id: 3, url: 'https://www.ozon.ru/product/item-123/' }, { id: 5, url: 'https://chatgpt.com/c/12345678' },{id:7,url:'https://aliexpress.ru/item/123456789.html'},{id:9,url:'https://www.wildberries.ru/catalog/123456789/detail.aspx'},{id:11,url:'https://vkusvill.ru/goods/tort-123/'}]),
+  get: vi.fn(async (id: number) => ({ id, url: id===11?'https://vkusvill.ru/goods/tort-123/':id===9?'https://www.wildberries.ru/catalog/123456789/detail.aspx':id===7?'https://aliexpress.ru/item/123456789.html':id===5?'https://chatgpt.com/c/12345678':'https://www.ozon.ru/product/item-123/' })),
   onChanged: { addListener: vi.fn() },
   onRemoved: { addListener: vi.fn() },
   onUpdated: { addListener: vi.fn() },
@@ -21,7 +22,7 @@ vi.mock('wxt/browser', () => ({
       setTitle: mocks.setTitle,
     },
     tabs: { query: mocks.query, get: mocks.get, onRemoved: mocks.onRemoved, onUpdated: mocks.onUpdated },
-    storage: { onChanged: mocks.onChanged },
+    storage: { onChanged: mocks.onChanged,local:{get:async()=>mocks.extra} },
   },
 }));
 vi.mock('./ozon-session', () => ({
@@ -33,6 +34,7 @@ import { syncRecordingBadge, setBadge, setExportBadge, clearExportBadge } from '
 
 describe('Firefox toolbar badge inheritance', () => {
   beforeEach(async () => {
+    mocks.extra={};
     mocks.session.active = false;
     mocks.session.products = [];
     mocks.aliSession.active=false;mocks.aliSession.paused=false;mocks.aliSession.lastError=null;mocks.aliSession.products=[];
@@ -116,4 +118,15 @@ describe('Firefox toolbar badge inheritance', () => {
     expect(mocks.setBadgeText).toHaveBeenCalledWith({ tabId: 3, text: null });
     expect(mocks.setBadgeText).not.toHaveBeenCalledWith({ tabId: 5, text: null });
   });
+});
+
+it('counts additional stores in the same badge without counting listing-only candidates',async()=>{
+  mocks.extra={};mocks.session.active=false;mocks.aliSession.active=false;mocks.wbSession.active=false;
+  await syncRecordingBadge();vi.clearAllMocks();
+  mocks.extra={'uaeSession:vkusvill':{active:true,paused:false,products:[{source:'listing'},{source:'product'},{source:'product'}],tasks:[]}};
+  await syncRecordingBadge();
+  expect(mocks.setBadgeText).toHaveBeenCalledWith({text:'2'});
+  expect(mocks.setBadgeText).toHaveBeenCalledWith({tabId:11,text:'2'});
+  mocks.extra={};await syncRecordingBadge();
+  expect(mocks.setBadgeText).toHaveBeenCalledWith({tabId:11,text:null});
 });

@@ -36,13 +36,13 @@ const numeric=(v:unknown):number|null=>{
   const n=Number(whole+(fraction?'.'+fraction:''));return Number.isFinite(n)&&n>=0?n:null;
 };
 function safeProductUrl(raw:unknown,base:URL,market:UaeMarketId):string|null{
-  try{const u=new URL(String(raw??''),base);if(u.protocol!=='https:'||!UAE_MARKETS[market].hosts.includes(u.hostname as never)||u.username||u.password)return null;u.search='';u.hash='';
+  try{const u=new URL(String(raw??''),base);if(u.protocol!=='https:'||!UAE_MARKETS[market].hosts.includes(u.hostname as never)||u.username||u.password||u.port)return null;u.search='';u.hash='';
     if(market==='amazon'){const asin=u.pathname.match(/\/(?:dp|gp\/product|gp\/aw\/d)\/([a-z0-9]{10})(?:\/|$)/i)?.[1];if(asin)u.pathname=`/dp/${asin.toUpperCase()}/`;}
     return u.href;
   }catch{return null;}
 }
 function marketFromUrl(value:string|URL):UaeMarketId|null{
-  try{const u=new URL(String(value));if(u.protocol!=='https:')return null;return (Object.keys(UAE_MARKETS) as UaeMarketId[]).find(id=>UAE_MARKETS[id].hosts.includes(u.hostname as never))??null;}catch{return null;}
+  try{const u=new URL(String(value));if(u.protocol!=='https:'||u.username||u.password||u.port)return null;return (Object.keys(UAE_MARKETS) as UaeMarketId[]).find(id=>UAE_MARKETS[id].hosts.includes(u.hostname as never))??null;}catch{return null;}
 }
 export function uaeMarketFromUrl(value:string|URL):UaeMarketId|null{return marketFromUrl(value);}
 export function uaeProductKey(value:string|URL,market?:UaeMarketId):string|null{
@@ -76,7 +76,7 @@ function jsonProducts(doc:Document,base:URL,market:UaeMarketId):UaeProduct[]{
   return out;
 }
 function productPage(doc:Document,url:URL,market:UaeMarketId):UaeProduct|null{
-  for(const s of doc.querySelectorAll('script[type="application/ld+json"]')){try{const found:UaeProduct[]=[];const visit=(x:unknown)=>{if(Array.isArray(x)){x.forEach(visit);return;}const o=obj(x);const p=productNode(o,url,market,'product');if(p)found.push(p);if(o['@graph'])visit(o['@graph']);};visit(JSON.parse(s.textContent??''));if(found[0])return found[0];}catch{/* Keep trying the page's product metadata. */}}
+  for(const s of doc.querySelectorAll('script[type="application/ld+json"]')){try{const found:UaeProduct[]=[];const visit=(x:unknown)=>{if(Array.isArray(x)){x.forEach(visit);return;}const o=obj(x);const p=productNode(o,url,market,'product');if(p)found.push(p);if(o['@graph'])visit(o['@graph']);};visit(JSON.parse(s.textContent??''));const match=found.find(p=>uaeProductKey(p.url,market)===uaeProductKey(url,market));if(match)return match;}catch{/* Keep trying the page's product metadata. */}}
   const name=text(doc,['meta[property="og:title"]','h1','[itemprop="name"]']);if(!name)return null;
   const sku=identifier(doc.querySelector('[itemprop="sku"]')?.getAttribute('content')??doc.querySelector('meta[property="product:retailer_item_id"]')?.getAttribute('content'),150);
   const meta=(selector:string)=>doc.querySelector(selector)?.getAttribute('content')??null;
@@ -160,8 +160,11 @@ export function scanUaeListing(doc:Document,value:string|URL,seen:ReadonlySet<st
 }
 export function readUaePage(doc:Document,value:string|URL):UaePageCapture|null{
   const url=new URL(String(value)),market=marketFromUrl(url);if(!market)return null;
-  const detail=UAE_MARKETS[market].productPath.test(url.pathname)?(market==='amazon'?amazonProductPage(doc,url):productPage(doc,url,market)):null,structured=jsonProducts(doc,url,market),cards=listingProducts(doc,url,market);
-  const listing=[...structured,...cards],seen=new Set<string>(),products=detail?[detail]:listing.filter(p=>{const key=p.sku??p.url;if(seen.has(key))return false;seen.add(key);return true;});
-  const pageType:UaePageCapture['pageType']=detail?'product':products.length?'listing':'other';
+  const isProduct=!!uaeProductKey(url,market),isListing=uaeListingMarket(url)===market;
+  const parsed=isProduct?(market==='amazon'?amazonProductPage(doc,url):productPage(doc,url,market)):null;
+  const detail=parsed&&uaeProductKey(parsed.url,market)===uaeProductKey(url,market)?parsed:null;
+  const listing=isListing?[...jsonProducts(doc,url,market),...listingProducts(doc,url,market)]:[],seen=new Set<string>();
+  const products=detail?[detail]:listing.filter(p=>{const key=uaeProductKey(p.url,market);if(!key||seen.has(key))return false;seen.add(key);return true;});
+  const pageType:UaePageCapture['pageType']=detail?'product':isListing?'listing':'other';
   return {market,shop:UAE_MARKETS[market].label,pageType,sourceUrl:url.origin+url.pathname,title:clean(doc.title,300)??UAE_MARKETS[market].label,observedAt:new Date().toISOString(),products,warnings:pageType==='listing'&&products.length===0?['No product cards were recognized in the currently rendered page.']:[]};
 }
