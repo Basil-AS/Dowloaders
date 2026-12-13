@@ -1,12 +1,10 @@
+import { detectMarketplace, marketplaces, type MarketId } from '../../core/marketplaces';
+import { MarketPanel } from './MarketPanel';
 import { androidRuntime } from '../../core/platform-runtime';
 import { openPreparedFiles } from '../../core/export-delivery';
-import { WbPanel } from './WbPanel';
-import { wbKind } from '../../core/wildberries';
 import { useConfirmDialog } from '../../ui/ConfirmDialog';
 import { DiagnosticsPanel } from './DiagnosticsPanel';
 import { ActiveWorkPanel } from './ActiveWorkPanel';
-import { aliKind } from '../../core/aliexpress';
-import { AliPanel } from './AliPanel';
 import { cacheStatsLabel, summarizePages, type PageMeta } from '../../core/page-cache';
 import { cacheRequest } from '../../core/page-cache-client';
 import { useEffect, useRef, useState } from 'preact/hooks';
@@ -24,8 +22,6 @@ import { fmtWhen, useHistory, useSettings } from '../../ui/hooks';
 import { resolveActiveWebTabId, uniqueWebTabId, webTabId, type TabCandidate } from '../../core/tab-target';
 import { isFirefoxAndroid } from '../../core/platform';
 import { copyTextToClipboard } from '../../core/clipboard';
-import { isOzonUrl } from '../../core/ozon';
-import { OzonPanel } from './OzonPanel';
 
 type Status = { kind: 'idle' | 'run' | 'ok' | 'err' | 'paused' | 'ready'; text: string };
 
@@ -59,9 +55,7 @@ export function App() {
   useEffect(()=>{void androidRuntime().then(setMobile);},[]);
   const hist = useHistory(3);
   const [tabId, setTabId] = useState<number | null | undefined>(undefined);
-  const [ozonPage, setOzonPage] = useState(false);
-  const [aliPage,setAliPage]=useState(false);
-  const [wbPage,setWbPage]=useState(false);
+  const [market,setMarket]=useState<MarketId|null>(null);
   const [targetOrigin, setTargetOrigin] = useState<string | null>(null);
   const [tabsList, setTabsList] = useState<{ id:number; title:string; url:string }[]>([]);
   const [site, setSite] = useState<DetectResult | null | undefined>(undefined);
@@ -156,7 +150,7 @@ export function App() {
   const generic = s?.generic;
   useEffect(() => {
     if (generic === undefined || tabId === undefined) return;
-    if (tabId === null) return setSite(null);
+    if (tabId === null) {setMarket(null);return setSite(null);}
     let alive = true;
     void browser.tabs.get(tabId).then(async tab => {
       if(!alive)return;
@@ -166,11 +160,9 @@ export function App() {
       const info=!url?await readPageContext(tabId):null;
       if(!alive)return;
       setTargetOrigin(url&&/^https?:\/\//i.test(url)?new URL(url).origin:info?.origin??null);
-      const ozon=isOzonUrl(url)||info?.marketplace==='ozon';
-      setOzonPage(ozon);
-      const ali=!!aliKind(url)||info?.marketplace==='ali';setAliPage(ali);
-      const wb=!!wbKind(url)||info?.marketplace==='wb';setWbPage(wb);
-      if (ozon||ali||wb) { setSite(null); return; }
+      const detected=info?.marketplace ?? detectMarketplace(url);
+      setMarket(detected);
+      if (detected) { setSite(null); return; }
       return detect(tabId, generic).then(
       d => {
         if (!alive) return;
@@ -184,7 +176,7 @@ export function App() {
         setStatus({ kind: 'err', text: `${tr('p_cantInject')} (${detail})` });
       },
       );
-    }).catch(error=>{if(alive){setSite(null);setStatus({kind:'err',text:tr('p_cantInject')+' · '+String((error as Error).message??error)});}});
+    }).catch(error=>{if(alive){setMarket(null);setSite(null);setStatus({kind:'err',text:tr('p_cantInject')+' · '+String((error as Error).message??error)});}});
     return () => { alive = false; };
   }, [generic, tabId,revision]);
 
@@ -291,11 +283,11 @@ export function App() {
   const setGh = (p: Partial<typeof s.github>) => patch({ github: { ...s.github, ...p } });
 
   return (
-    <main class="popup" data-site-state={ozonPage?'ozon':aliPage?'aliexpress':wbPage?'wildberries':site===undefined?'loading':site?'ready':'unsupported'}>
+    <main class="popup" data-site-state={market?marketplaces[market].state:site===undefined?'loading':site?'ready':'unsupported'}>
       <header class="head">
         <div class="head-top">
           <div class="where">
-            {ozonPage ? <b>Ozon</b> : aliPage ? <b>AliExpress</b> : wbPage ? <b>Wildberries</b> : site ? (
+            {market ? <b>{marketplaces[market].label}</b> : site ? (
               <>
                 <b>{site.label}</b>
                 <span aria-hidden="true">·</span>
@@ -333,7 +325,7 @@ export function App() {
           disabled={status.kind==='run'} onChange={e=>{
             const next=Number(e.currentTarget.value);
             if(!Number.isSafeInteger(next))return;
-            setSite(undefined);setOzonPage(false);setAliPage(false);setWbPage(false);setMode(undefined);
+            setSite(undefined);setMarket(null);setMode(undefined);
             setMobileReady(false);setInboxReady(false);setCopyRetry(null);setTargetOrigin(null);
             setStatus({kind:'idle',text:''});setProg(null);setPaused(null);setTabId(next);
           }}>
@@ -351,12 +343,9 @@ export function App() {
       )}
 
       <ActiveWorkPanel ru={lang==='ru'}/>
-      {ozonPage && <OzonPanel key={String(tabId)+':'+revision} tabId={tabId} lang={lang} format={s.format === 'json' ? 'json' : 'md'} onFormat={format => patch({ format })} />}
-
-      {aliPage && <AliPanel key={String(tabId)+':'+revision} tabId={tabId} lang={lang} format={s.format==='json'?'json':'md'} onFormat={format=>patch({format})}/>}
-
-      {wbPage && <WbPanel key={String(tabId)+':'+revision} tabId={tabId} lang={lang} format={s.format==='json'?'json':'md'} onFormat={format=>patch({format})}/>}
-      {!ozonPage && !aliPage && !wbPage && site === null && (
+      {market && <MarketPanel key={String(tabId)+':'+revision} id={market} tabId={tabId} lang={lang}
+        format={s.format==='json'?'json':'md'} onFormat={format=>patch({format})}/>}
+      {!market && site === null && (
         <section>
           <p class="muted">{tabId === null
             ? lang === 'ru' ? 'Не удалось определить открытую страницу. Вернитесь на сайт и откройте расширение снова.'
@@ -379,7 +368,7 @@ export function App() {
         </section>
       )}
 
-      {!ozonPage && !aliPage && !wbPage && site && (
+      {!market && site && (
         <div class="article-export">
           <section class="controls" aria-label={tr('p_format')}>
             {site.modes && site.modes.length > 1 && mode && (

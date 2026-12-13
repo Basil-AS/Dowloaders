@@ -1,3 +1,4 @@
+import { collectionFilename } from '../../core/collection-filename';
 import { androidRuntime } from '../../core/platform-runtime';
 import { PriceChart } from './PriceChart';
 import { latestPriceObservation } from '../../core/price-chart';
@@ -76,8 +77,7 @@ export function WatchPanel({ru}:{ru:boolean}) {
     finally{setBusy(false);}
   }
   function exportHistory(format:'json'|'csv',selected:Watch[]){
-    const suffix=selected.length===1?'-'+selected[0]!.id.replace(/[^\w-]/g,'-'):'';
-    const name='price-history'+suffix+'-'+new Date().toISOString().slice(0,10)+'.'+format;
+    const name=collectionFilename({site:ru?'История цен':'Price history',items:selected.map(w=>({id:w.id,title:w.title})),startedAt:new Date().toISOString()},format,ru);
     const data=format==='json'?exportPriceHistoryJson(selected,minutes):exportPriceHistoryCsv(selected);
     void deliverExport(new Blob([data],{type:format==='json'?'application/json;charset=utf-8':'text/csv;charset=utf-8'}),name,'txt')
       .then(result=>{if(result.inboxId)void openPreparedFiles();},e=>setError(String(e)));

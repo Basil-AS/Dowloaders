@@ -1,3 +1,4 @@
+import { exportMarket } from '../../core/market-export';
 import { exportRate } from '../../core/customs-export-rate';
 import { MobileQueue } from './MobileQueue';
 import { androidRuntime } from '../../core/platform-runtime';
@@ -11,7 +12,7 @@ import { getOzonSession, type OzonSession } from '../../core/ozon-session';
 import { OzonBackgroundUnavailable, sendOzonControl } from '../../core/ozon-background';
 import { ozonListingType, type OzonListingType } from '../../core/ozon-listing';
 import { readPageContext,readOzonSellerTab, readOzonTab, revealOzonDetails } from '../../core/pipeline';
-import { deliverExport,deliveryLabel } from '../../core/export-delivery';
+import { deliveryLabel } from '../../core/export-delivery';
 import { copyTextToClipboard } from '../../core/clipboard';
 import { isFirefoxAndroid } from '../../core/platform';
 import { loadSettings, watchSettings } from '../../core/settings';
@@ -92,10 +93,13 @@ export function OzonPanel({ tabId, lang, format, onFormat }: Props) {
   }, [tabId]);
 
   const money = (v: number | null) => v === null ? '—' : v.toLocaleString(lang === 'ru' ? 'ru-RU' : 'en-US') + (product?.currency === 'RUB' ? ' ₽' : product?.currency ? ' ' + product.currency : '');
+  const describeOzon = (p:OzonProduct) => ({
+    title:p.title, id:p.sku, categories:p.breadcrumbs?.length
+      ? p.breadcrumbs.filter(c=>c.kind==='category').map(c=>c.name) : p.categoryPath,
+  });
   const exportSession = (s: OzonSession) => {
     if (!s.products.length && !(s.sellers?.length)) { setStatus(l('Нет собранных данных', 'No recorded data')); return; }
-    const stamp = s.startedAt.replace(/[:.]/g, '-').slice(0, 19);
-    void exportRate(s.products).then(rate=>deliverExport(formatOzonProducts(s.products,format,s.sellers,rate),'ozon-products-'+stamp+'.'+format,format))
+    void exportMarket('Ozon',s,format,ru,describeOzon,rate=>formatOzonProducts(s.products,format,s.sellers,rate))
       .then(result=>setStatus(deliveryLabel(result,lang==='ru')),e=>setStatus(String(e)));
   };
   const run = async (type: 'fas/ozon-start' | 'fas/ozon-stop' | 'fas/ozon-add' | 'fas/ozon-clear' | 'fas/ozon-listing-mode' | 'fas/ozon-listing-rescan' | 'fas/ozon-mode' | 'fas/ozon-resume', replace = false, enabled = wantListing,mode=mobileMode) => {
@@ -162,13 +166,12 @@ export function OzonPanel({ tabId, lang, format, onFormat }: Props) {
           setStatus(l('Текст готов. Нажмите «Копировать» снова.', 'Text ready. Tap Copy again.'));
         }
       } else {
-        setStatus(deliveryLabel(await deliverExport(formatOzonProducts([p],format,[],await exportRate([p])),'ozon-'+p.sku+'.'+format,format),lang==='ru'));
+        setStatus(deliveryLabel(await exportMarket('Ozon',{products:[p]},format,ru,describeOzon,rate=>formatOzonProducts([p],format,[],rate)),lang==='ru'));
       }
     } catch (e) { setStatus((e as Error).message); }
     finally { setBusy(false); }
   };
-  return <section class="controls" aria-label="Ozon">
-    <h2>Ozon · {l('товары', 'products')}</h2>
+  return <>
     {product === undefined ? <p class="muted small">{l('Проверка карточки…', 'Detecting product…')}</p> : product === null ? (
       listingPage ? <p class="muted small">{l('Выдача Ozon', 'Ozon listing')} · {listingPage === 'search' ? l('поиск', 'search') : listingPage === 'category' ? l('категория', 'category') : l('продавец', 'seller')}</p> :
       <p class="muted small">{l('Откройте карточку товара', 'Open a product page')}</p>
@@ -230,26 +233,30 @@ export function OzonPanel({ tabId, lang, format, onFormat }: Props) {
         : session.listingStats?.phase === 'waiting' && session.listingStats?.foundResults === false ? l('Выдача не найдена в разметке страницы', 'Listing widget not found on page')
         : session.listingStats?.phase === 'scanning' ? l('◌ Ищем товары на странице', '◌ Scanning current listing')
         : (session.listingStats?.queued ?? 0) > 0 ? l('Карточки в очереди', 'Products queued')
-        : l('Очередь пуста. Прокрутите выдачу, чтобы загрузить ещё товары.', 'Queue empty. Scroll the listing to load more products.')}</strong></p>
-      <p class="muted small num">{l('Сохранено', 'Saved')}: <strong>{session.products.length}</strong> · {l('Магазинов', 'Stores')}: {session.sellers?.length ?? 0}
-        {' · '}{l('Обнаружено', 'Discovered')}: {session.listingStats?.discovered ?? 0}
-        {' · '}{l('В очереди', 'Queued')}: {session.listingStats?.queued ?? 0} · {l('Лимит', 'Limit')}: {queueLimit}</p>
-      <p class="muted small num">{l('Запросы', 'Requests')}: {session.listingStats?.attempted ?? 0}
-        {' · '}{l('Ошибки', 'Errors')}: {session.listingStats?.failed ?? 0}</p>
+        : l('Очередь пуста. Прокрутите выдачу.', 'Queue empty. Scroll for more.')}</strong></p>
+      <div class="market-stats small num">
+        <span>{l('Сохранено','Saved')} <b>{session.products.length}</b></span>
+        <span>{l('В очереди','Queued')} <b>{session.listingStats?.queued ?? 0}</b></span>
+        <span class={session.listingStats?.failed?'warn':''}>{l('Ошибки','Errors')} <b>{session.listingStats?.failed ?? 0}</b></span>
+      </div>
+      <details class="ozon-meta small"><summary>{l('Статистика','Statistics')}</summary>
+        <p>{l('Магазинов','Stores')}: {session.sellers?.length ?? 0} · {l('Обнаружено','Discovered')}: {session.listingStats?.discovered ?? 0} · {l('Запросы','Requests')}: {session.listingStats?.attempted ?? 0} · {l('Лимит','Limit')}: {queueLimit}</p>
+      </details>
       {!!listingPage && !!session.listingEnabled && <div class="actions">
-        <button class="btn" type="button" disabled={busy} onClick={() => void run('fas/ozon-listing-rescan')}>
+        <button class="link small" type="button" disabled={busy} onClick={() => void run('fas/ozon-listing-rescan')}>
           {l('Повторно проверить страницу', 'Scan page again')}
         </button>
       </div>}
       {!!listingPage && !!session.listingEnabled && (session.listingStats?.discovered ?? 0) === 0 &&
         <p class="muted small">{l('Если счётчик равен нулю, прокрутите страницу с товарами. Проверьте разрешение доступа к Ozon.', 'If zero, scroll the product listing and check Ozon access permission.')}</p>}
     </div>}
-    <div class="row"><label for="ozon-format">{l('Формат', 'Format')}</label><select id="ozon-format" class="field" value={format} onChange={e => onFormat(e.currentTarget.value === 'json' ? 'json' : 'md')}><option value="md">Markdown</option><option value="json">JSON</option></select></div>
+    <div class="market-downloads">
     {session?.active ? <>
-      <div class="actions"><button class="btn primary" disabled={busy} onClick={() => void run('fas/ozon-stop')}>{l('Стоп и скачать', 'Stop & download')}</button>{product && <button class="btn" disabled={busy} onClick={() => void run('fas/ozon-add')}>{l('Обновить товар', 'Refresh product')}</button>}</div>
+      <button class="btn primary" disabled={busy} onClick={() => void run('fas/ozon-stop')}>{l('Стоп и скачать', 'Stop & download')}</button>{product && <button class="btn" disabled={busy} onClick={() => void run('fas/ozon-add')}>{l('Обновить товар', 'Refresh product')}</button>}
     </> : <button class="btn primary" disabled={busy} onClick={() => void start()}>{l('Начать запись', 'Start recording')}</button>}
     {mobile&&!session?.active&&!!session?.mobileCandidates?.length&&<button class="btn" disabled={busy} onClick={()=>void run('fas/ozon-resume')}>{l('Продолжить очередь','Resume queue')}</button>}
     {(!!session?.products.length || !!session?.sellers?.length) && <button class="btn" disabled={busy} onClick={() => exportSession(session)}>{l('Скачать собранное', 'Export collected')}</button>}
+    </div>
     {!session?.active && (!!session?.products.length || !!session?.sellers?.length) && <button class="link" disabled={busy} onClick={()=>ask(l('Удалить собранные товары, магазины и очередь?','Delete collected products, stores and queue?'),()=>void run('fas/ozon-clear'))}>{l('Очистить запись', 'Clear recording')}</button>}
     {retryCopy !== null && <button class="btn primary" type="button" onClick={()=>{
       void copyTextToClipboard(retryCopy).then(()=>{
@@ -262,5 +269,5 @@ export function OzonPanel({ tabId, lang, format, onFormat }: Props) {
       onClick={() => browser.runtime.reload()}>
       {l('Перезапустить расширение', 'Restart extension')}
     </button>}
-  </section>;
+  </>;
 }

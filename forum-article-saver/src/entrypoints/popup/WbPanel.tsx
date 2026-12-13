@@ -1,3 +1,4 @@
+import { exportMarket } from '../../core/market-export';
 import { exportRate } from '../../core/customs-export-rate';
 import { MobileQueue } from './MobileQueue';
 import { androidRuntime } from '../../core/platform-runtime';
@@ -10,7 +11,7 @@ import { readWbTab } from '../../core/pipeline';
 import { WatchButton } from '../../ui/WatchButton';
 import { CustomsPreview } from '../../ui/CustomsPreview';
 import { useConfirmDialog } from '../../ui/ConfirmDialog';
-import { deliverExport,deliveryLabel } from '../../core/export-delivery';
+import { deliveryLabel } from '../../core/export-delivery';
 import { copyTextToClipboard } from '../../core/clipboard';
 import type { Lang } from '../../core/types';
 interface Props{tabId:number|null|undefined;lang:Lang;format:'md'|'json';onFormat:(f:'md'|'json')=>void}
@@ -43,8 +44,9 @@ export function WbPanel({tabId,lang,format,onFormat}:Props){
   },[]);
   const p=page?.kind==='product'?page.products[0]:undefined,seller=page?.sellers[0];
   const progress=session?summarizeWb(session):null;
-  const download=(value:WbCapture|WbSession,name:string)=>{
-    void exportRate(value.products).then(rate=>deliverExport(formatWb(value.products,value.sellers,format,'active' in value?summarizeWb(value):undefined,rate),name+'.'+format,format)).then(result=>setStatus(deliveryLabel(result,ru)),e=>setStatus(String(e)));
+  const download=(value:WbCapture|WbSession)=>{
+    void exportMarket('Wildberries',value,format,ru,item=>({title:item.title,id:item.id,categories:item.categories?.map(c=>c.name)}),
+      rate=>formatWb(value.products,value.sellers,format,'active' in value?summarizeWb(value):undefined,rate)).then(result=>setStatus(deliveryLabel(result,ru)),e=>setStatus(String(e)));
   };
   const command=async(type:string,extra:Record<string,unknown>={})=>{
     setBusy(true);setStatus('');
@@ -52,7 +54,7 @@ export function WbPanel({tabId,lang,format,onFormat}:Props){
       const r=await browser.runtime.sendMessage({type,tabId:tabId??undefined,...extra}) as {session?:WbSession|null;error?:string}|undefined;
       if(!r||r.error)throw Error(r?.error??'MESSAGING');
       if(r.session!==undefined)setSession(r.session);
-      if(type==='fas/wb-stop'&&r.session)download(r.session,'wildberries-'+new Date().toISOString().slice(0,10));
+      if(type==='fas/wb-stop'&&r.session)download(r.session);
     }catch(e){setStatus(String(e));}finally{setBusy(false);}
   };
   const start=async(replace:boolean)=>{
@@ -68,7 +70,7 @@ export function WbPanel({tabId,lang,format,onFormat}:Props){
     if(progress&&(progress.pending||progress.failed))ask(l('Не все карточки обработаны. Скачать неполный результат?','Export unfinished results?'),action,l('Остановить','Stop'),false);
     else action();
   };
-  return <section aria-label="Wildberries" class="ozon-panel">
+  return <>
     {page===undefined&&<p class="muted small">{l('Чтение страницы…','Reading page…')}</p>}
     {page===null&&<p class="muted small">{l('Карточка ещё не загрузилась.','The page has not loaded yet.')}</p>}
     {p&&<><h3>{p.title}</h3><CustomsPreview product={p} ru={ru}/>
@@ -84,8 +86,7 @@ export function WbPanel({tabId,lang,format,onFormat}:Props){
       <button class="link" onClick={()=>void browser.tabs.create({url:seller.url})}>{l('Открыть продавца','Open seller')}</button></details>}
     {page&&page.kind!=='product'&&<p class="muted small">{page.catalog==='store'?l('Каталог продавца','Seller catalog'):page.catalog==='brand'?l('Бренд','Brand'):page.catalog==='category'?l('Категория','Category'):l('Поиск','Search')} · {l('товаров: ','items: ')}{page.products.length}</p>}
     <div class="actions">
-      <select aria-label={l('Формат','Format')} class="field" value={format} onChange={e=>onFormat(e.currentTarget.value==='json'?'json':'md')}><option value="md">Markdown</option><option value="json">JSON</option></select>
-      <button class="btn" disabled={!page||busy} onClick={()=>{if(page)download(page,'wildberries-page');}}>{l('Скачать','Download')}</button>
+      <button class="btn" disabled={!page||busy} onClick={()=>{if(page)download(page);}}>{l('Скачать','Download')}</button>
       <button class="btn" disabled={!page||busy} onClick={()=>{if(page){void exportRate(page.products).then(async rate=>{const value=formatWb(page.products,page.sellers,format,undefined,rate);await copyTextToClipboard(value).then(()=>{setPrepared(null);setStatus(l('Скопировано','Copied'));},()=>{setPrepared(value);setStatus(l('Текст готов. Нажмите «Копировать готовый текст».','Text prepared. Tap Copy prepared text.'));});});}}}>{l('Копировать','Copy')}</button>
     </div>
     {!session?.active&&<label class="small"><input type="checkbox" checked={listing} onChange={e=>setListing(e.currentTarget.checked)}/> {l('Собирать карточки из каталогов','Collect catalog product details')}</label>}
@@ -98,7 +99,7 @@ export function WbPanel({tabId,lang,format,onFormat}:Props){
     </div>:<div class="actions">
       <button class="btn primary" disabled={busy||!page} onClick={begin}>{l('Начать запись','Start recording')}</button>
       {progress&&(progress.pending||progress.failed)>0&&<button class="btn" disabled={busy} onClick={()=>void command('fas/wb-resume')}>{l('Продолжить / повторить','Resume / retry')}</button>}
-      {session&&<button class="btn" onClick={()=>download(session,'wildberries-recording')}>{l('Скачать запись','Download recording')}</button>}
+      {session&&<button class="btn" onClick={()=>download(session)}>{l('Скачать запись','Download recording')}</button>}
       {session&&<button class="link" disabled={busy} onClick={()=>ask(l('Удалить собранные товары, продавцов и очередь?','Delete products, sellers and queue?'),()=>void command('fas/wb-clear'))}>{l('Очистить запись','Clear recording')}</button>}
     </div>}
     {progress&&<p class="small muted">{l('Карточки прочитаны: ','Products read: ')}<b>{progress.productsRead}/{progress.discovered}</b> · {l('Расширенные: ','Expanded: ')}{progress.expanded} · {l('Продавцы: ','Sellers: ')}{progress.storesRead}<br/>
@@ -106,5 +107,5 @@ export function WbPanel({tabId,lang,format,onFormat}:Props){
       {progress.lastError&&<span> · {progress.lastError==='ANDROID_FOREGROUND_REQUIRED'?l('Очередь сохранена. Открывайте карточки в браузере.','Queue retained. Open cards in the browser.'):progress.lastError}</span>}</p>}
     {prepared!==null&&<button class="btn" onClick={()=>void copyTextToClipboard(prepared).then(()=>{setPrepared(null);setStatus(l('Скопировано','Copied'));},e=>setStatus(String(e)))}>{l('Копировать готовый текст','Copy prepared text')}</button>}
     {status&&<p class="small muted" role="status">{status}</p>}
-  </section>;
+  </>;
 }

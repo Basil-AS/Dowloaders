@@ -103,6 +103,8 @@ try {
   };
   const full=await save(options.locator('.watch-export-all').getByRole('button',{name:'JSON',exact:true}));
   assert.match(full.name,/\.json$/);
+  assert.ok(full.name.includes('Watch fixture'));
+
   const report=JSON.parse(full.text);
   assert.equal(report.defaultIntervalMinutes,30);
   assert.equal(report.items.length,1);
