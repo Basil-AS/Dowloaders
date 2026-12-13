@@ -99,7 +99,7 @@ export function OzonPanel({ tabId, lang, format, onFormat }: Props) {
   });
   const exportSession = (s: OzonSession) => {
     if (!s.products.length && !(s.sellers?.length)) { setStatus(l('Нет собранных данных', 'No recorded data')); return; }
-    void exportMarket('Ozon',s,format,ru,describeOzon,rate=>formatOzonProducts(s.products,format,s.sellers,rate,{discovered:s.listingStats?.discovered??null,attempted:s.listingStats?.attempted??null,failed:s.listingStats?.failed??null,pending:new Set([...(s.listingQueue??[]).map(t=>t.sku),...(s.mobileCandidates??[]).map(t=>t.sku)]).size,active:s.active,listingEnabled:!!s.listingEnabled,paused:!!s.paused,scope:'observed-listings-and-open-cards'}))
+    void exportMarket('Ozon',s,format,ru,describeOzon,rate=>formatOzonProducts(s.products,format,s.sellers,rate,{discovered:s.listingStats?.discovered??null,attempted:s.listingStats?.attempted??null,failed:s.listingStats?.failed??null,pending:new Set([...(s.listingQueue??[]).map(t=>t.sku),...(s.mobileCandidates??[]).map(t=>t.sku)]).size,active:s.active,listingEnabled:!!s.listingEnabled,paused:!!s.paused,scope:'observed-listings-and-open-cards',sessionId:s.id,startedAt:s.startedAt,stoppedAt:s.stoppedAt,failedSkus:s.listingFailedSkus,pendingSkus:[...new Set([...(s.listingQueue??[]).map(t=>t.sku),...(s.mobileCandidates??[]).map(t=>t.sku)])],lastError:s.lastError}))
       .then(result=>setStatus(deliveryLabel(result,lang==='ru')),e=>setStatus(String(e)));
   };
   const run = async (type: 'fas/ozon-start' | 'fas/ozon-stop' | 'fas/ozon-add' | 'fas/ozon-clear' | 'fas/ozon-listing-mode' | 'fas/ozon-listing-rescan' | 'fas/ozon-mode' | 'fas/ozon-resume' | 'fas/ozon-pause', replace = false, enabled = wantListing,mode=mobileMode) => {

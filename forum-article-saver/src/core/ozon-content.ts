@@ -1,6 +1,6 @@
 import { exportRate } from './customs-export-rate';
 import { browser } from 'wxt/browser';
-import { formatOzonProducts, mergeOzonProduct, ozonSku, parseOzonProduct, type OzonFormat, type OzonProduct } from './ozon';
+import { formatOzonProducts, mergeOzonProduct, ozonSku, ozonSnapshotFingerprint, parseOzonProduct, type OzonFormat, type OzonProduct } from './ozon';
 
 export async function waitForOzonProduct(expand=false): Promise<OzonProduct | null> {
   const sku = ozonSku(location.href);
@@ -70,7 +70,7 @@ export function createOzonWatcher() {
       let nextParseAt = 0;
       const MIN_PARSE_INTERVAL_MS = 2500;
       const sku = initial.sku;
-      const fingerprint = (p: OzonProduct) => JSON.stringify({ ...p, capturedAt: '' });
+      const fingerprint = ozonSnapshotFingerprint;
       let previous = fingerprint(initial);
       const schedule = () => {
         if (stopped || timer) return;

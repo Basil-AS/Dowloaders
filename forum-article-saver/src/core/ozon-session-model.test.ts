@@ -34,3 +34,12 @@ describe('Ozon session structural sharing', () => {
     expect(records).toHaveLength(100);
   });
 });
+
+it('retains structural sharing when only evidence and variant timestamps change',()=>{
+  const observation=(at:string):OzonProduct=>({...product('101',at),fieldEvidence:{price:{source:'state:webPrice',observedAt:at}},
+    variants:[{aspect:'Size',value:'Example',sku:'102',price:120,available:true,selected:false,observedAt:at,priceBasis:'unknown'}]});
+  const first=[observation('2025-01-01')];
+  expect(upsertOzonProduct(first,observation('2025-01-02'))).toBe(first);
+  const updated=observation('2025-01-03');updated.price=121;
+  expect(upsertOzonProduct(first,updated)[0]?.price).toBe(121);
+});

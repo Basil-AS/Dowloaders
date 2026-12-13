@@ -95,6 +95,20 @@ export function inspectCommerce(record:unknown,fields:FieldMap,deferred=false){
   if(filled(fieldValue(record,'cardPriceLabel'))&&!filled(fieldValue(record,'cardPrice')))warn('CONDITIONAL_LABEL_WITHOUT_PRICE','cardPrice','cardPriceLabel');
   if(!filled(fieldValue(record,'composition'))&&/(?:^|[.!?\n\r]\s*)(?:состав(?:\s*\(inci\))?|ингредиенты|ingredients|composition|inci)\s*:/im.test(String(fieldValue(record,'description')??'')))warn('COMPOSITION_LABEL_IN_DESCRIPTION','composition','description');
   const properties=specs(record);
+  // Report explicit, narrow conflicts. A warning is not a determination that
+  // a seller's description is false or that the parser caused the mismatch.
+  const propertyText=(re:RegExp)=>properties.filter(p=>re.test(label(p.name))).flatMap(p=>p.values).join(' ');
+  const description=String(fieldValue(record,'description')??'');
+  const forms=(s:string)=>[...new Set((s.toLowerCase().match(/(?:стик|ролик|спрей|аэрозоль|шариковый)/g)??[]).map(v=>v==='шариковый'?'ролик':v==='аэрозоль'?'спрей':v))];
+  const explicitForm=forms(propertyText(/^(?:формат|форма)(?: дезодоранта| выпуска| товара)?$/i));
+  const describedForm=forms(name+' '+description);
+  if(explicitForm.length===1&&describedForm.length===1&&explicitForm[0]!==describedForm[0])warn('POSSIBLE_FORM_CONFLICT','description','characteristics');
+  const hours=(s:string)=>[...new Set([...s.matchAll(/(?:^|[^\d])([1-9]\d{0,2})\s*(?:час(?:а|ов)?|ч\.?|hours?|hrs?)(?=\s|$|[.,;])/gi)].map(m=>Number(m[1])))];
+  const declaredHours=hours(propertyText(/^(?:продолжительность|время|срок) действия$/i));
+  const namedHours=hours(name+' '+description);
+  if(declaredHours.length===1&&namedHours.length===1&&declaredHours[0]!==namedHours[0])warn('POSSIBLE_DURATION_CONFLICT','description','characteristics');
+  const formula=String(fieldValue(record,'composition')??'');
+  if(/без (?:отдушек|отдушки|ароматизаторов)|fragrance[ -]free/i.test(propertyText(/^(?:особенности состава|состав|fragrance)$/i))&&/(?:^|[,;\n])\s*(?:parfum|fragrance|perfume|духи|парфюмерная композиция)\s*(?=$|[,;\n(])/i.test(formula))warn('POSSIBLE_FRAGRANCE_CONFLICT','composition','characteristics');
   const measure=(kind:'volume'|'mass',mode:'declared'|'single'|'total')=>{
     const names=kind==='volume'?'(?:объем|volume)':'(?:масса нетто|net weight|net mass)';
     const suffix=mode==='declared'?'':mode==='single'?'\\s+(?:одной упаковки|единицы|per unit|per pack)':'';

@@ -418,7 +418,7 @@ export function mergeOzonProduct(old: OzonProduct | undefined, next: OzonProduct
     description: old.description&&next.description&&old.description.startsWith(next.description)?old.description:next.description ?? old.description,
     composition: next.composition ?? old.composition,
     brand: next.brand ?? old.brand,
-    images: [...new Set([...(next.images??[]),...(old.images??[])])],
+    images: next.images||old.images?[...new Set([...(next.images??[]),...(old.images??[])])]:undefined,
     // Do not downgrade a previously observed lower section on a later brief read.
     detailsStatus: old.detailsStatus === 'observed' ? 'observed' : next.detailsStatus ?? old.detailsStatus,
     detailSource: next.detailsStatus === 'observed' ? next.detailSource : old.detailsStatus === 'observed' ? old.detailSource : next.detailSource ?? old.detailSource,
@@ -443,8 +443,17 @@ export function mergeOzonProduct(old: OzonProduct | undefined, next: OzonProduct
     if(value===fieldValue(next,key)&&next.fieldEvidence?.[key])evidence[key]=next.fieldEvidence[key]!;
     else if(value===fieldValue(old,key)&&old.fieldEvidence?.[key])evidence[key]=old.fieldEvidence[key]!;
   }
-  result.fieldEvidence=evidence;
+  result.fieldEvidence=Object.keys(evidence).length?evidence:undefined;
   return result;
+}
+
+/** Stable content identity for watcher and storage deduplication. Repeated
+ * unchanged observations must not rewrite a large recording for timestamps. */
+export function ozonSnapshotFingerprint(p:OzonProduct):string{
+  const {capturedAt,fieldEvidence,variants,...rest}=p;
+  const evidence=fieldEvidence&&Object.keys(fieldEvidence).length?Object.fromEntries(Object.keys(fieldEvidence).sort().map(key=>[key,fieldEvidence[key]?.source])):undefined;
+  const fields={...rest,fieldEvidence:evidence,variants:variants?.map(({observedAt,...v})=>v)};
+  return JSON.stringify(Object.fromEntries(Object.entries(fields).sort(([a],[b])=>a.localeCompare(b))));
 }
 
 /** A merchant is referenced once in exports, not duplicated in every product. */
@@ -456,7 +465,15 @@ function sellerKey(s: OzonSeller): string {
 }
 function sellerIndex(products: readonly OzonProduct[], profiles: readonly OzonSeller[] = []): { idFor: (s: OzonSeller) => string; sellers: Map<string,OzonSeller> } {
   const all = [...products.map(p => p.seller).filter((s): s is OzonSeller => !!s), ...profiles];
-  const idFor = (s: OzonSeller) => sellerKey(s);
+  const idsByUrl=new Map<string,Set<string>>();
+  for(const s of all)if(s.url&&s.sellerId){const ids=idsByUrl.get(s.url)??new Set<string>();ids.add(s.sellerId);idsByUrl.set(s.url,ids);}
+  // Join a verified public profile to a URL-only observation only when the
+  // exact same profile URL maps to one ID. Never join by display name.
+  const idFor = (s: OzonSeller) => {
+    if(s.sellerId)return sellerKey(s);
+    const ids=s.url?idsByUrl.get(s.url):undefined;
+    return ids?.size===1?'seller-id:'+[...ids][0]!:sellerKey(s);
+  };
   const sellers = new Map<string, OzonSeller>();
   for (const seller of all) {
     const id = idFor(seller);
@@ -468,7 +485,7 @@ function sellerIndex(products: readonly OzonProduct[], profiles: readonly OzonSe
   }
   return { idFor, sellers };
 }
-export interface OzonExportCollection {discovered:number|null;attempted:number|null;failed:number|null;pending:number;active:boolean;listingEnabled:boolean;paused:boolean;scope:'observed-listings-and-open-cards'}
+export interface OzonExportCollection {discovered:number|null;attempted:number|null;failed:number|null;pending:number;active:boolean;listingEnabled:boolean;paused:boolean;scope:'observed-listings-and-open-cards';sessionId?:string;startedAt?:string;stoppedAt?:string|null;failedSkus?:string[];pendingSkus?:string[];lastError?:string|null}
 /** Completeness of this export, not of all pages or offers on the marketplace. */
 function exportCoverage(products:readonly OzonProduct[],rate:CustomsRate|null){
   const fields:Record<string,{filled:number;missing:number}>={};
@@ -505,8 +522,8 @@ export function formatOzonProducts(products: OzonProduct[], format: OzonFormat, 
       exportedAt: new Date().toISOString(),
       coverage: exportCoverage(products,rate),
       qualityCoverage:qualityCoverage(audited),
-      consistency:variantAndReviewAudit(products),
-      ...(collection?{collection}:{}),
+      consistency:{...variantAndReviewAudit(products),availabilityDistribution:{available:products.filter(p=>p.available===true).length,unavailable:products.filter(p=>p.available===false).length,unknown:products.filter(p=>p.available==null).length}},
+      ...(collection?{collection:{...collection,observedQueueState:collection.paused?'paused':collection.active?'active':collection.pending>0||(collection.failed??0)>0?'incomplete':collection.failed==null?'unknown':'drained',fullCatalogCoverage:'unknown'}}:{}),
       sellers: [...registry.sellers].map(([id,seller]) => ({ id, ...seller,identityBasis:id.startsWith('seller-id:')?'id':id.startsWith('url:')?'url':'name_unverified' })),
       products: audited.map(p => {
         const { seller, ...data } = p;

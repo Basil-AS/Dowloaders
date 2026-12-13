@@ -18,3 +18,11 @@ describe('shared quality contract',()=>{
     expect(inspectCommerce({...record,title:'Example 500 мл'},OZON_FIELDS).measures.totalVolumeMl).toBeNull();
   });
 });
+
+it('flags explicit formulation, format and duration discrepancies without rewriting fields',()=>{
+  const p={title:'Example 48 часов',description:'Дезодорант стик',composition:'Water, Parfum, Glycerin',
+    characteristics:[{name:'Формат дезодоранта',values:['Ролик']},{name:'Продолжительность действия',values:['72 часа']},{name:'Особенности состава',values:['Без отдушек']}]};
+  const warnings=inspectCommerce(p,OZON_FIELDS).warnings.map(w=>w.code);
+  expect(warnings).toEqual(expect.arrayContaining(['POSSIBLE_FORM_CONFLICT','POSSIBLE_DURATION_CONFLICT','POSSIBLE_FRAGRANCE_CONFLICT']));
+  expect(p.composition).toBe('Water, Parfum, Glycerin');
+});
