@@ -33,7 +33,7 @@ export default defineConfig({
   },
   manifest: {
     name: 'Forum & Article Saver',
-    description: 'Статьи, форумы, GitHub, ChatGPT, Claude, Gemini, Ozon, AliExpress и Wildberries. Экспорт в TXT, Markdown, JSON, HTML и ZIP.',
+    description: 'Статьи, форумы, GitHub, чаты и магазины. Экспорт в TXT, Markdown, JSON, HTML и ZIP.',
     // Только activeTab: расширение трогает страницу лишь по клику / хоткею / из меню.
     optional_permissions: ['notifications','tabs'],
     permissions: ['alarms', 'activeTab', 'scripting', 'storage', 'contextMenus', 'clipboardWrite'],

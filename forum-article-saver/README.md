@@ -14,6 +14,12 @@
 
 [Последний проверенный релиз и архивы Chrome / Chromium / Orion, Firefox MV3 и исходников](https://github.com/Basil-AS/Dowloaders/releases/latest).
 
+## UAE marketplaces (3.20.1 development)
+
+The toolbar recognizes Jumbo UAE, Carrefour UAE, Virgin Megastore UAE, Sharaf DG UAE, Emax UAE and noon UAE. Open the extension on a product or catalog page to inspect the current page and export recognized products as JSON or Markdown. The parser reads public Product/ItemList JSON-LD and narrowly scoped product cards within the primary `<main>` region. It can include SKU, AED price, previous price, availability, brand, description, image, rating and specifications when the page exposes them; unknown fields remain empty. URLs are restricted to the current store, and query strings are removed from exported product and source URLs.
+
+Catalog export covers products already rendered in the open page DOM. Scroll/load more products first; pagination and automatic product-page visits are not implemented. Stores use different markup, and this first increment has fixture-based tests but has not yet been smoke-tested against live pages. Missing cards should be reported with a minimized, redacted fixture before broadening selectors.
+
 Обычный Chrome устанавливает ZIP после распаковки через `chrome://extensions` → режим разработчика → «Загрузить распакованное». Firefox может загрузить ZIP как **временное расширение** через `about:debugging`; постоянная установка требует подписи AMO.
 
 **Orion (macOS):** использовать Chrome MV3 архив первым. В меню **Tools → Extensions → Install from Disk** установите подходящий архив/распакованную сборку (в зависимости от версии браузера). Проверьте разрешения для сайта и выключите Compatibility Mode. Исправления для выбора вкладки и обработки сообщений включены начиная с 3.6.5; проверка на WebKit/Orion обязательна и не заменяется CI в Chromium.
