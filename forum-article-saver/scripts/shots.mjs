@@ -16,7 +16,7 @@ for (const [scheme, locale] of [['light', 'ru-RU'], ['dark', 'ru-RU'], ['light',
       await pop.waitForSelector('.status p', { timeout: 8000 }).catch(() => {});
       await pop.waitForTimeout(400);
     }
-    await pop.locator('.popup').screenshot({ path: `${out}/popup-${name}-${tag}.png` });
+    await pop.locator('.popup').screenshot({ path: `${out}/popup-${name}-${tag}.png`, omitBackground:true, scale:'css' });
   }
   const opt = await ctx.newPage({ viewport: { width: 1000, height: 900 } });
   await opt.goto(optionsUrl);

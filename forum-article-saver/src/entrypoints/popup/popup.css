@@ -1,3 +1,18 @@
+/* Desktop popup is the only painted surface. An opaque document behind
+   the rounded main element otherwise fills its corners with the same color.
+   Keep the width-bearing BODY rule from ui.css for Firefox intrinsic sizing.
+   Android and settings/files pages retain their full-page backgrounds. */
+html:has(> body.popup-page):not([data-mobile="true"]),
+html:not([data-mobile="true"]) > body.popup-page,
+html:not([data-mobile="true"]) > body.popup-page > #app {
+  background: transparent;
+}
+
+html:not([data-mobile="true"]) > body.popup-page .popup {
+  overflow-x: hidden;
+  clip-path: inset(0 round var(--radius-card));
+}
+
 .popup {
   gap: 8px;
   padding: 10px 11px;

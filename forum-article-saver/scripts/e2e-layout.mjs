@@ -4,8 +4,8 @@ import path from 'node:path';
 import { cleanup, launch, openPopup, optionsUrl, SITES } from './harness.mjs';
 import {assertPopupSurface} from './popup-layout-assert.mjs';
 
-// Check the clickable rectangles and the text they contain. Avoid screenshots
-// so small changes in font rasterization between Chromium builds are harmless.
+// Check clickable rectangles and text without brittle full-image baselines.
+// The separate popup surface assertion checks actual transparent corner pixels.
 async function checkControls(page, selector, description) {
   const errors = await page.locator(selector).evaluateAll(controls => {
     const issues = [];
@@ -41,7 +41,7 @@ async function checkFocus(page, selector) {
 async function checkPreferences(page, lang, theme) {
   await page.waitForFunction(expected => document.documentElement.lang === expected, lang);
   const colors = await page.evaluate(() => {
-    const style = getComputedStyle(document.body);
+    const style = getComputedStyle(document.querySelector('.popup')??document.body);
     const brightness = rgb => rgb.match(/\d+/g).slice(0, 3).map(Number).reduce((a, b) => a + b) / 3;
     return { bg: brightness(style.backgroundColor), fg: brightness(style.color) };
   });
@@ -122,7 +122,9 @@ async function run(theme, locale) {
       if (process.env.FAS_LAYOUT_SHOTS) {
         fs.mkdirSync(process.env.FAS_LAYOUT_SHOTS, { recursive: true });
         for (const [name, page] of [['settings', options], ['popup', pop], ['files', files]]) {
-          await page.screenshot({path: path.join(process.env.FAS_LAYOUT_SHOTS, `${name}-${theme}-${locale}-${width}.png`)});
+          const shotPath=path.join(process.env.FAS_LAYOUT_SHOTS, `${name}-${theme}-${locale}-${width}.png`);
+          if(name==='popup'&&width!==320)await page.locator('.popup').screenshot({path:shotPath,omitBackground:true,scale:'css'});
+          else await page.screenshot({path:shotPath});
         }
       }
       for (const section of ['monitor', 'diagnostics']) {

@@ -19,7 +19,7 @@ async function runDownload(page, pop) {
   await pop.waitForSelector('.status p.ok, .status p.err', { timeout: 15000 });
   return { text: fs.readFileSync(await d.path(), 'utf8'), msg: await pop.textContent('.status p') };
 }
-const bg = page => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+const bg = page => page.evaluate(() => getComputedStyle(document.querySelector('.popup')??document.body).backgroundColor);
 
 // ───── 1. Тема и язык «как в браузере» ─────
 {
