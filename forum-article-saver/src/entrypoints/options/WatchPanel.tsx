@@ -124,8 +124,8 @@ export function WatchPanel({ru}:{ru:boolean}) {
       return <article class="watch-item" key={w.id}><div class="watch-top"><div><span class="faint">{w.market} · {w.id.split(':').slice(1).join(' / ')}</span>
         <h3><a href={w.url} target="_blank" rel="noreferrer">{w.title}</a></h3></div>
         <div class="watch-price-block"><strong class="watch-price">{total?.amount??'—'}</strong>
-          {total&&<p class="muted small">{l('Последняя цена','Latest price')} · {total.label} · {total.payment}</p>}</div></div>
-        {p && <><p class="muted small">{l('Цена оплаты','Payment')} {money(totalPricing(p).amount,p.currency)} · {total?.duty}</p><details class="watch-price-details"><summary>{l("Цены и условия","Prices and terms")}</summary><p class="muted small">{offers(p)}</p></details><PriceChart points={w.points} ru={ru}/></>}
+          {total&&<p class="muted small">{total.label} · {total.payment}</p>}</div></div>
+        {p && <><details class="watch-price-details"><summary>{l("Цены и условия","Prices and terms")}</summary><p class="muted small">{offers(p)}</p></details><PriceChart points={w.points} ru={ru}/></>}
         <p class="faint small">{l('Цена обновлена ','Price updated ')}{p?date(p.at):'—'}{' · '}{l('Последняя попытка ','Last attempt ')}{date(w.checked)}{' · '}
           {inProgress?<span class="watch-progress">{l('Проверяется…','Checking…')}</span>:interval===0?l('Автопроверки выключены','Automatic checks off'):blocked>now?l('Пауза площадки до ','Marketplace cooldown until ')+date(blocked):
             next>now?l('Следующая проверка около ','Next check around ')+date(next):l('Ожидает проверки','Check queued')}</p>

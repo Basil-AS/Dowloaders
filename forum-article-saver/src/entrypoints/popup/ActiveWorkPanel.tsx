@@ -10,7 +10,7 @@ const markets:Market[]=[{site:'Ozon',key:'ozon'},{site:'AliExpress',key:'ali'},{
 export function ActiveWorkPanel({ru}:{ru:boolean}) {
   const ask=useConfirmDialog();
   const [work,setWork]=useState<WorkOverview|null>(null);
-  const [busy,setBusy]=useState(false),[note,setNote]=useState('');
+  const [busy,setBusy]=useState(false),[note,setNote]=useState(''),[showArchived,setShowArchived]=useState(false);
   const l=(r:string,e:string)=>ru?r:e;
   const refresh=async()=>{
     const next=await browser.runtime.sendMessage({type:'fas/work'} satisfies Msg) as WorkOverview|undefined;
@@ -35,7 +35,7 @@ export function ActiveWorkPanel({ru}:{ru:boolean}) {
     catch(e){setNote(String((e as Error).message??e));}
     finally{setBusy(false);}
   };
-  const marketCommand=async(market:Market,action:'stop'|'clear')=>{
+  const marketCommand=async(market:Market,action:'stop'|'clear'|'pause'|'resume')=>{
     const msg=Object.hasOwn(UAE_MARKETS,market.key)?{type:'fas/uae-'+action,market:market.key}:{type:'fas/'+market.key+'-'+action};
     // No tab ID: stopping from another site must not capture a new card.
     const r=market.key==='ozon'?await sendOzonControl({sendMessage:m=>browser.runtime.sendMessage(m)},msg):
@@ -49,31 +49,36 @@ export function ActiveWorkPanel({ru}:{ru:boolean}) {
     return session||items.length?[{market,session,items}]:[];
   });
   const active=marketRows.filter(r=>r.session?.active);
+  const archived=marketRows.filter(r=>!r.session?.active&&!r.items.length);
+  const visible=marketRows.filter(r=>r.session?.active||r.items.length);
+
   const finished=work.tabs.some(({phase})=>phase.kind==='done'||phase.kind==='failed'||phase.kind==='cancelled');
   if(!marketRows.length&&!work.tabs.length&&!note)return null;
   return <section class="active-work" aria-label={l('Активные задачи','Active tasks')}>
-    <p class="small"><strong>{l('Задачи и записи','Tasks & recordings')}</strong></p>
+    <div class="work-top"><strong class="small">{l('Задачи и записи','Tasks & recordings')}{active.length?' · '+active.length:''}</strong>{archived.length>0&&<button class="link small" aria-expanded={showArchived} onClick={()=>setShowArchived(v=>!v)}>{showArchived?l('Скрыть завершённые','Hide saved'):l('Завершённые','Saved')+' ('+archived.length+')'}</button>}</div>
     {active.length>1&&<button class="btn" disabled={busy} onClick={()=>void command(async()=>{
       const results=await Promise.allSettled(active.map(({market})=>marketCommand(market,'stop')));
       const failures=results.flatMap((r,i)=>r.status==='rejected'?[active[i]!.market.site+': '+String(r.reason)]:[]);
       if(failures.length)throw Error(failures.join('; '));
     })}>{l('Остановить все записи','Stop all recordings')}</button>}
-    {marketRows.map(({market,session,items})=><div key={market.key} class="small">
-      <b>{market.site}</b>{session?' · '+l('собрано ','saved ')+session.count:''}
+    {[...visible,...(showArchived?archived:[])].map(({market,session,items})=><div key={market.key} class="small work-row">
+      <div class="work-top"><span><b>{market.site}</b>{session?' · '+l('собрано ','saved ')+session.count:''}
       {session&&<span class={session.paused?'warn':session.active&&session.error?'err':'muted'}> · {
         !session.active?l('остановлено','stopped'):session.paused?l('пауза','paused'):session.error?l('ошибка','error'):
-        items.length?l('сбор','collecting'):l('ожидание карточек','waiting for cards')}</span>}
+        items.length||session.pending?l('сбор','collecting'):l('ожидание карточек','waiting for cards')}</span>}</span>
+      {session&&<div class="work-controls">{session.active?<>
+        <button class="btn sm" disabled={busy} onClick={()=>void command(()=>marketCommand(market,session.paused?'resume':'pause'))}>{session.paused?l('Продолжить','Resume'):l('Пауза','Pause')}</button>
+        <button class="btn sm" disabled={busy} onClick={()=>void command(()=>marketCommand(market,'stop'))}>{l('Стоп','Stop')}</button>
+      </>:<button class="link" disabled={busy} onClick={()=>ask(l('Удалить запись '+market.site+'?','Delete '+market.site+' recording?'),()=>void command(()=>marketCommand(market,'clear')))}>{l('Очистить','Clear')}</button>}</div>}</div>
       {session&&(session.pending>0||session.failed>0)&&<div class="muted work-item">{l('В очереди: ','Pending: ')}{session.pending} · {l('Ошибки: ','Errors: ')}{session.failed}</div>}
-      {items.slice(0,3).map(w=><div class="muted work-item" key={w.id}>
+      {items.length>0&&<details class="work-details"><summary>{l('В работе','In progress')}: {items.length}</summary>{items.slice(0,3).map(w=><div class="muted work-item" key={w.id}>
         {w.kind==='product'?l('Товар','Product'):w.kind==='store'?l('Магазин','Store'):l('Выдача','Listing')}
         {w.item?' #'+w.item:''}{w.title?' · '+w.title:''}{w.position?' · '+l('позиция ','result ')+w.position:''}
         {' · '}<button class="link" onClick={()=>void browser.tabs.update(w.tabId,{active:true}).catch(()=>{})}>{l('вкладка','tab')} {w.tabId}</button>
       </div>)}
       {items.length>3&&<div class="muted">{l('И ещё ','And ')}{items.length-3}{l(' задач',' more')}</div>}
-      {session&&<div class="actions">
-        {session.active?<button class="btn" disabled={busy} onClick={()=>void command(()=>marketCommand(market,'stop'))}>{l('Остановить ','Stop ')+market.site}</button>:
-          <button class="link" disabled={busy} onClick={()=>ask(l('Удалить запись '+market.site+' (товары, продавцы и очередь)?','Delete '+market.site+' recording (products, sellers and queue)?'),()=>void command(()=>marketCommand(market,'clear')))}>{l('Очистить ','Clear ')+market.site}</button>}
-      </div>}
+      </details>}
+
     </div>)}
     {[...work.tabs.filter(x=>['run','paused','ready'].includes(x.phase.kind)),...work.tabs.filter(x=>!['run','paused','ready'].includes(x.phase.kind)).sort((a,b)=>(b.phase.updatedAt??0)-(a.phase.updatedAt??0)).slice(0,4)].map(({tabId,phase})=><div class="small" key={tabId}>
       <b>{phase.site??l('Экспорт','Export')}</b>{' · '}

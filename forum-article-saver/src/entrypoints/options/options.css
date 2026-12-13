@@ -1,7 +1,7 @@
 .opt.options-workspace {
   width: 100%;
   max-width: 1160px;
-  padding: clamp(20px, 4vw, 48px) clamp(16px, 4vw, 48px) 64px;
+  padding: clamp(16px, 2.5vw, 32px) clamp(14px, 3vw, 36px) 44px;
   grid-template-columns: 180px minmax(0, 1fr);
   column-gap: clamp(20px, 4vw, 48px);
   font-size: 14px;
@@ -9,12 +9,12 @@
 .options-workspace > .opt-head {
   align-items: center;
   gap: 12px;
-  margin-bottom: 24px;
-  padding-bottom: 20px;
+  margin-bottom: 16px;
+  padding-bottom: 12px;
 }
 .workspace-title { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .workspace-title img { flex: none; }
-.workspace-title h1 { font-size: clamp(21px, 2.5vw, 29px); font-weight: 690; line-height: 1.18; letter-spacing: -.025em; }
+.workspace-title h1 { font-size: clamp(20px, 2.1vw, 25px); font-weight: 690; line-height: 1.18; letter-spacing: -.025em; }
 .options-workspace .workspace-tabs {
   background: var(--bg);
   border: 0;
@@ -88,7 +88,9 @@
   grid-template-columns: minmax(0, 1fr);
   max-width: 1160px;
 }
-.options-workspace #monitor .watch-toolbar { padding-block: 12px; border-block: 1px solid var(--line); margin-bottom: 16px; }
+.options-workspace #monitor .watch-toolbar { padding-block: 8px; border-block: 1px solid var(--line); margin-bottom: 8px; }
+.options-workspace #monitor{padding:clamp(12px,2vw,20px);border-radius:10px}
+.options-workspace #monitor>h2{font-size:19px;margin-bottom:8px;line-height:1.25}
 .options-workspace #monitor .watch-toolbar label { color: var(--fg); font-weight: 550; }
 .options-workspace .customs-tools > summary { padding-block: 5px; }
 .options-workspace #diagnostics .debug-panel { padding-top: 12px; }

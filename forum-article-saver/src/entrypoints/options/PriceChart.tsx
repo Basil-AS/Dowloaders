@@ -1,4 +1,4 @@
-import { useEffect,useRef,useState } from 'preact/hooks';
+import { useEffect,useMemo,useRef,useState } from 'preact/hooks';
 import type { PricePoint } from '../../core/price-watch';
 import { chartHistory,groupedHistory,priceSeriesKey,primarySegments,observationKey,selectedObservation,nearestObservation,comparableRange,chartVariantDisplay,chartGeometry,chartAxisPrice,chartAxisDate,latestPriceObservation } from '../../core/price-chart';
 import { totalPricing,pricingText } from '../../core/price-total';
@@ -18,15 +18,17 @@ export function PriceChart({points,ru}:{points:PricePoint[];ru:boolean}){
     const measure=()=>{const n=Math.floor(el.getBoundingClientRect().width);if(n>0)setWidth(n);};
     measure();const observer=new ResizeObserver(measure);observer.observe(el);return()=>observer.disconnect();
   },[hasData]);
-  const groups=new Map<string,PricePoint>();
-  for(const p of points)if(totalPricing(p).amount!=null&&Number.isFinite(p.at)){
-    const k=priceSeriesKey(p),old=groups.get(k);if(!old||p.at>=old.at)groups.set(k,p);
-  }
-  const newest=latestPriceObservation(points);
+  const groups=useMemo(()=>{
+    const map=new Map<string,PricePoint>();
+    for(const p of points)if(totalPricing(p).amount!=null&&Number.isFinite(p.at)){
+      const k=priceSeriesKey(p),old=map.get(k);if(!old||p.at>=old.at)map.set(k,p);
+    }return map;
+  },[points]);
+  const newest=useMemo(()=>latestPriceObservation(points),[points]);
   const key=groups.has(choice)?choice:'';
   const currency=(key?groups.get(key):newest)?.currency??null;
-  const rows=chartHistory(points,currency,key,days);
-  const series=groupedHistory(rows);
+  const rows=useMemo(()=>chartHistory(points,currency,key,days),[points,currency,key,days]);
+  const series=useMemo(()=>groupedHistory(rows),[rows]);
   const color=(k:string)=>seriesColors[Math.max(0,[...groups.keys()].indexOf(k))%seriesColors.length]!;
   if(!rows.length)return <p class="muted small">{l('Нет замеров с ценой','No price observations')}</p>;
   const latest=rows.at(-1)!,current=selectedObservation(rows,hover??selection)!,pinned=selectedObservation(rows,selection)!;
@@ -55,14 +57,20 @@ export function PriceChart({points,ru}:{points:PricePoint[];ru:boolean}){
   const reset=()=>{setSelection(null);setHover(null);};
   const allLatest=()=>{setChoice('');reset();};
   const pick=(event:PointerEvent,pin:boolean)=>{
-    if(!pin&&event.pointerType!=='mouse')return;
+    if(!pin&&event.pointerType!=='mouse'&&event.pointerType!=='pen')return;
     const rect=(event.currentTarget as SVGSVGElement).getBoundingClientRect();
     const px=(event.clientX-rect.left)*w/Math.max(1,rect.width);
     const at=first+(last-first)*Math.max(0,Math.min(1,(px-left)/(right-left)));
     const nearest=nearestObservation(rows,at);if(!nearest)return;
     const py=(event.clientY-rect.top)*h/Math.max(1,rect.height);
     const row=rows.filter(r=>r.point.at===nearest.point.at).reduce((best,r)=>Math.abs(y(r.pricing.amount!)-py)<Math.abs(y(best.pricing.amount!)-py)?r:best,nearest);
-    if(pin){setSelection(observationKey(row.point));setHover(null);}else setHover(observationKey(row.point));
+    const selected=observationKey(row.point);
+    if(pin){setSelection(selected);setHover(null);}else setHover(previous=>previous===selected?previous:selected);
+  };
+  const keyboard=(event:KeyboardEvent)=>{
+    const index=rows.indexOf(pinned);let next=index;
+    switch(event.key){case 'ArrowLeft':case 'ArrowDown':next--;break;case 'ArrowRight':case 'ArrowUp':next++;break;case 'Home':next=0;break;case 'End':next=rows.length-1;break;case 'Escape':reset();return;default:return;}
+    event.preventDefault();setHover(null);setSelection(observationKey(rows[Math.max(0,Math.min(rows.length-1,next))]!.point));
   };
   const timeTicks=last===first?[first]:[first,...(w>=700?[first+(last-first)/3,first+2*(last-first)/3]:[]),last];
 
@@ -71,7 +79,7 @@ export function PriceChart({points,ru}:{points:PricePoint[];ru:boolean}){
       <div class="price-periods">{[[7,l('7 д','7d')],[30,l('30 д','30d')],[0,l('Всё','All')]].map(([n,name])=><button key={n} class={'btn sm'+(days===n?' selected':'')} aria-pressed={days===n} onClick={()=>{setDays(Number(n));reset();}}>{name}</button>)}</div>
     </div>
     {groups.size>1&&<div class="price-periods price-series-controls"><button class={'btn sm'+(!key?' selected':'')} aria-pressed={!key} onClick={allLatest}>{l('Все серии','All series')}</button>{[...groups].map(([k,p])=><button key={k} class={'btn sm'+(key===k?' selected':'')} aria-pressed={key===k} onClick={()=>{setChoice(k);reset();}} title={seriesLabel(p)}><i class="price-series-dot" style={{background:color(k)}}/>{seriesLabel(p)}</button>)}</div>}
-    <div class="price-plot-wrap" ref={plot}><svg class="watch-trend price-plot" viewBox={'0 0 '+w+' '+h} style={{height:h+'px'}} role="img" aria-label={l('График цены оплаты и обычной цены','Payment and regular price chart')} onPointerMove={e=>pick(e,false)} onPointerLeave={()=>setHover(null)} onPointerDown={e=>pick(e,true)}>
+    <div class="price-plot-wrap" ref={plot}><svg class="watch-trend price-plot" viewBox={'0 0 '+w+' '+h} style={{height:h+'px'}} role="group" tabIndex={0} aria-label={l('График цен: наведите курсор или используйте стрелки, нажмите для фиксации замера','Price chart: hover or use arrow keys; click to pin an observation')} onKeyDown={keyboard} onPointerMove={e=>pick(e,e.pointerType!=='touch'&&e.buttons===1)} onPointerLeave={()=>setHover(null)} onPointerDown={e=>pick(e,true)}>
       {[0,1,2,3].map(i=>{const n=hi-(hi-lo)*i/3,yy=y(n);return <g key={i}><line x1={left} x2={right} y1={yy} y2={yy} stroke="var(--line)"/><text x={left-8} y={yy+4} text-anchor="end" fill="var(--fg-2)" font-size="11">{axisLabels[i]}</text></g>;})}
       {regularVisible&&regular.map(({k,group},i)=><polyline key={i} points={group.map(r=>x(r.point.at)+','+y(r.point.price!)).join(' ')} stroke={color(k)} stroke-dasharray="3 4" stroke-width="1.5" fill="none"/>)}
       {series.flatMap(([k,rs])=>primarySegments(rs).map((group,i)=>{
@@ -85,11 +93,10 @@ export function PriceChart({points,ru}:{points:PricePoint[];ru:boolean}){
     <div class="price-legend muted small"><span><i class="legend-line total"/>{l('Цена оплаты без пошлины','Payment price before duty')}</span>
       <label><input type="checkbox" checked={regularVisible} onChange={e=>setRegularVisible(e.currentTarget.checked)}/>{l('Обычная без пошлины','Regular before duty')}</label>
     </div>
-    {rows.length>1&&<input class="price-scrubber" type="range" min="0" max={rows.length-1} step="1" value={rows.indexOf(pinned)} aria-label={l('Выбрать замер на графике','Select observation')} aria-valuetext={date(pinned.point.at)+' · '+money(pinned.pricing.amount)} onInput={e=>{setHover(null);setSelection(observationKey(rows[Number(e.currentTarget.value)]!.point));}}/>}
     <div class="price-chart-selection" data-historical={historical?'true':'false'}>
       <div class="price-chart-amount"><span class="muted small">{historical?l('Исторический замер','Historical observation'):l('Последний замер','Latest observation')} · {date(current.point.at)}</span><strong>{money(current.pricing.amount)}</strong></div>
       <div class="price-chart-breakdown small"><span>{l('Цена оплаты','Payment price')} · {label.payment}</span><span class="muted">{label.label}: {label.amount} · {label.duty}</span><span class="muted">{seriesLabel(current.point)}</span></div>
-      {historical&&<button class="btn sm price-latest" onClick={allLatest}>{l('К последнему','Latest')} · {newest?money(totalPricing(newest).amount):''}</button>}
+      {historical&&<button class="btn sm price-latest" onClick={allLatest}>{l('К последнему','Latest')}</button>}
     </div>
     {range&&<p class="muted small price-chart-stats">{l('Мин. / макс. сравнимых','Comparable min / max')}: {money(range.low)} / {money(range.high)} · {range.count} {l('зам.','obs.')}</p>}
   </div>;

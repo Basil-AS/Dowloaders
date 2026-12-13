@@ -68,7 +68,13 @@ try {
   assert.equal(await item.locator('.price-chart svg circle').count(),4,'All three observations plus selection must be visible by default');
   await item.getByRole('button',{name:/^Браузер ·/}).click();
   await item.getByRole('button',{name:'7 д',exact:true}).click();
-  await item.getByRole('slider',{name:'Выбрать замер на графике'}).fill('0');
+  assert.equal(await item.locator('input.price-scrubber').count(),0,'No redundant range slider');
+  const graph=item.locator('svg.price-plot');
+  const firstPoint=graph.locator('.price-observation').first();
+  await firstPoint.hover();
+  await item.locator('.price-chart-selection strong').filter({hasText:/1\s?150/}).waitFor();
+  await firstPoint.click();
+  await graph.focus();await graph.press('Home');
   await item.locator('.price-chart-selection strong').filter({hasText:/1\s?150/}).waitFor();
   await item.locator('.price-chart-selection[data-historical=true]').waitFor();
   await item.getByRole('button',{name:/^К последнему/}).click();

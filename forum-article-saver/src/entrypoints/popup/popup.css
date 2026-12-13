@@ -1,6 +1,6 @@
 .popup {
-  gap: 10px;
-  padding: 10px 14px;
+  gap: 7px;
+  padding: 9px 11px;
 }
 
 .popup .head {
@@ -19,7 +19,7 @@
 }
 
 .popup .page-title {
-  font: 600 20px/1.18 Georgia, Cambria, serif;
+  font: 600 17px/1.25 system-ui, sans-serif;
   letter-spacing: -.015em;
   text-wrap: pretty;
 }
@@ -118,8 +118,8 @@ html[data-mobile="true"] .popup .article-export .save .actions { grid-template-c
 
 .popup .market-panel {
   grid-template-columns: minmax(0,1fr);
-  gap: 7px;
-  padding: 10px;
+  gap: 6px;
+  padding: 8px;
   overflow-wrap: anywhere;
 }
 .market-heading, .market-stats {
@@ -147,3 +147,9 @@ html[data-mobile="true"] .popup .article-export .save .actions { grid-template-c
 html:not([data-mobile="true"]) .market-panel .btn { min-height: 32px; }
 html[data-mobile="true"] .popup .market-panel { gap: 9px; }
 html[data-mobile="true"] .market-panel .link { min-height: 36px; }
+
+.popup .market-panel h3{font-size:14px;line-height:1.35;font-weight:600;margin:2px 0}
+.popup .market-panel .small{line-height:1.35}
+.popup .market-panel .market-stats{padding:5px 7px;gap:4px 6px;font-size:12px;background:var(--surface)}
+.popup .market-panel .market-downloads{gap:5px}
+html[data-mobile="true"] .popup .page-title{font-size:19px}
