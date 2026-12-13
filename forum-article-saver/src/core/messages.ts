@@ -7,6 +7,12 @@ import type { DocKind, ExtractOptions, Format, Progress, Theme } from './types';
 export type Action = 'download' | 'copy';
 
 export type Msg =
+  | { type:'fas/uae-read' }
+  | { type:'fas/uae-listing-watch';market:import('./uae-marketplaces').UaeMarketId;sessionId:string }
+  | { type:'fas/uae-listing-stop' }
+  | { type:'fas/uae-fetch';market:import('./uae-marketplaces').UaeMarketId;url:string }
+  | { type:'fas/uae-candidates';market:import('./uae-marketplaces').UaeMarketId;sessionId:string;sourceUrl:string;candidates:import('./uae-marketplaces').UaeProduct[] }
+  | { type:'fas/uae-start'|'fas/uae-add'|'fas/uae-stop'|'fas/uae-pause'|'fas/uae-resume'|'fas/uae-clear';market:import('./uae-marketplaces').UaeMarketId;tabId?:number;replace?:boolean }
   | {type:'fas/price-read';url:string}
   | { type:'fas/wb-read'; includeListing:boolean; watchId?:string; expand?:boolean; expected?:string }
   | { type:'fas/wb-copy'; format:OzonFormat }
@@ -65,7 +71,7 @@ export interface WorkOverview {
   marketplace: (import('./active-work').MarketplaceWork & {id:number})[];
   recordings: { ozon: number; ali: number; wb:number };
   pauses: { ozon: boolean; ali: boolean; wb:boolean };
-  sessions: Record<'ozon'|'ali'|'wb',RecordingSummary|null>;
+  sessions: Record<'ozon'|'ali'|'wb',RecordingSummary|null> & Partial<Record<import('./uae-marketplaces').UaeMarketId,RecordingSummary|null>>;
   tabs: {tabId:number;phase:TabPhase}[];
 }
 

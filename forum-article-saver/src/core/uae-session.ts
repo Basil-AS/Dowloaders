@@ -1,0 +1,145 @@
+import {browser} from 'wxt/browser';
+import {createDrainScheduler} from './drain-scheduler';
+import {completeUaeTask,mergeUaeCandidates,sameUaeGeneration,uaeSourceCompatible,type UaeSession} from './uae-session-model';
+import {UAE_MARKETS,uaeListingMarket,uaeProductKey,type UaeMarketId,type UaeProduct} from './uae-marketplaces';
+import {fetchUaeTab,watchUaeListingTab} from './pipeline';
+import type {UaeFetchResult} from './uae-listing-content';
+
+const key=(market:UaeMarketId)=>'uaeSession:'+market;
+const markets=Object.keys(UAE_MARKETS) as UaeMarketId[];
+export const getUaeSession=(market:UaeMarketId)=>browser.storage.local.get(key(market)).then(x=>(x[key(market)] as UaeSession|undefined)??null);
+export function summarizeUae(s:UaeSession){return {products:s.products.length,details:s.products.filter(p=>p.source==='product').length,pending:s.tasks.filter(t=>t.state==='pending').length,failed:s.tasks.filter(t=>t.state==='failed').length};}
+const sourcePath=(url:string)=>{const u=new URL(url);return u.origin+u.pathname;};
+const nextGeneration=(s:UaeSession)=>(s.generation??0)+1;
+
+export function installUaeRecording(){
+  let serial:Promise<unknown>=Promise.resolve();
+  const serialize=<T>(fn:()=>Promise<T>)=>{const job=serial.then(fn);serial=job.catch(()=>{});return job;};
+  const write=(s:UaeSession)=>browser.storage.local.set({[key(s.market)]:s});
+  const get=getUaeSession;
+  const pauseSource=(s:UaeSession,error:string)=>serialize(async()=>{
+    const current=await get(s.market);
+    if(sameUaeGeneration(current,s))await write({...current,paused:true,lastError:error,generation:nextGeneration(current)});
+  });
+  const stopWatcher=(tabId:number)=>browser.tabs.sendMessage(tabId,{type:'fas/uae-listing-stop'},{frameId:0}).catch(()=>{});
+  const attach=async(s:UaeSession)=>{
+    if(!sameUaeGeneration(await get(s.market),s))return;
+    const tab=await browser.tabs.get(s.sourceTabId).catch(()=>undefined);
+    if(!tab?.url||tab.discarded){await pauseSource(s,'SOURCE_TAB_CLOSED');return;}
+    if(!uaeSourceCompatible(s,tab.url)){await pauseSource(s,'OPEN_A_STORE_LISTING_TO_CONTINUE');return;}
+    if(uaeListingMarket(tab.url)===s.market){
+      const watching=await watchUaeListingTab(s.sourceTabId,s.market,s.id).catch(()=>false);
+      if(!watching){await pauseSource(s,'SOURCE_TAB_UNAVAILABLE');return;}
+    }
+    if(sameUaeGeneration(await get(s.market),s))kick(s.market);
+  };
+  async function drain(market:UaeMarketId){
+    while(true){
+      const s=await get(market);if(!s?.active||s.paused)return;
+      const task=s.tasks.find(t=>t.state==='pending');if(!task)return;
+      const tab=await browser.tabs.get(s.sourceTabId).catch(()=>undefined);
+      if(!tab?.url||tab.discarded){await pauseSource(s,'SOURCE_TAB_CLOSED');return;}
+      if(!uaeSourceCompatible(s,tab.url)){await pauseSource(s,'OPEN_A_STORE_LISTING_TO_CONTINUE');return;}
+      const waitMs=(s.nextRequestAt??0)-Date.now();if(waitMs>0)await new Promise(r=>setTimeout(r,Math.min(waitMs,1500)));
+      const permit=await serialize(async()=>{
+        const now=await get(market);
+        if(!sameUaeGeneration(now,s)||now.tasks.find(t=>t.key===task.key)?.state!=='pending')return null;
+        await write({...now,nextRequestAt:Date.now()+1500});return now;
+      });
+      if(!permit)return;
+      let result:UaeFetchResult;let timeout:ReturnType<typeof setTimeout>|undefined;
+      try{
+        result=await Promise.race([fetchUaeTab(permit.sourceTabId,market,task.url),new Promise<UaeFetchResult>(resolve=>{timeout=setTimeout(()=>resolve({error:'SOURCE_TAB_UNAVAILABLE'}),20000);})]);
+      }catch{result={error:'SOURCE_TAB_UNAVAILABLE'};}
+      finally{clearTimeout(timeout);}
+      const product=result?.product,valid=!!product&&product.source==='product'&&uaeProductKey(product.url,market)===task.key;
+      await serialize(async()=>{
+        const current=await get(market);
+        // A stopped, paused, replaced or moved recording must not be changed by an old reply.
+        if(!sameUaeGeneration(current,permit)||current.tasks.find(t=>t.key===task.key)?.state!=='pending')return;
+        if(valid){await write(completeUaeTask(current,task.url,product!));return;}
+        const error=result?.error??'DETAILS_MISSING',failures=current.consecutiveFailures+1,blocked=!!result?.blocked||result?.status===403||result?.status===429||error==='SOURCE_TAB_UNAVAILABLE'||error==='ORIGIN_MISMATCH';
+        const paused=blocked||failures>=4;
+        await write({...current,consecutiveFailures:failures,lastError:error,paused,generation:paused?nextGeneration(current):current.generation,
+          tasks:current.tasks.map(t=>t.key===task.key?{...t,state:'failed' as const,error}:t)});
+      });
+      if(!sameUaeGeneration(await get(market),permit))return;
+    }
+  }
+  const drains=new Map<UaeMarketId,ReturnType<typeof createDrainScheduler>>();
+  function kick(market:UaeMarketId){
+    let scheduler=drains.get(market);if(!scheduler){scheduler=createDrainScheduler(()=>drain(market));drains.set(market,scheduler);}
+    void scheduler().catch(async()=>{
+      const s=await get(market);if(s?.active&&!s.paused)await pauseSource(s,'QUEUE_ERROR');
+    }).catch(()=>{});
+  }
+
+  browser.runtime.onMessage.addListener((raw:unknown,sender,reply)=>{
+    if(!raw||typeof raw!=='object')return;
+    const m=raw as {type?:string;market?:UaeMarketId;sessionId?:string;sourceUrl?:string;tabId?:number;replace?:boolean;candidates?:UaeProduct[]};
+    if(m.type==='fas/uae-candidates'){
+      const market=uaeListingMarket(sender.url??'');
+      if(sender.frameId!==0||sender.tab?.id==null||!market||market!==m.market||!m.sessionId||!Array.isArray(m.candidates)||
+        uaeListingMarket(m.sourceUrl??'')!==market||sourcePath(sender.url!)!==sourcePath(m.sourceUrl!)){reply({accepted:[]});return;}
+      void serialize(async()=>{
+        const s=await get(market);if(!s?.active||s.paused||s.id!==m.sessionId||s.sourceTabId!==sender.tab!.id||!uaeSourceCompatible(s,sender.url!))return {accepted:[] as string[]};
+        const merged=mergeUaeCandidates(s,m.candidates!.slice(0,200),sourcePath(sender.url!));
+        if(merged.session.tasks.length!==s.tasks.length)await write(merged.session);
+        if(merged.session.tasks.some(t=>t.state==='pending'))kick(market);
+        return {accepted:merged.accepted};
+      }).then(reply,()=>reply({accepted:[]}));return true;
+    }
+    if(!['fas/uae-start','fas/uae-add','fas/uae-stop','fas/uae-pause','fas/uae-resume','fas/uae-clear'].includes(m.type??''))return;
+    if(!sender.url?.startsWith(browser.runtime.getURL('/'))){reply({error:'FORBIDDEN'});return;}
+    const run=async()=>{
+      if(!m.market||!Object.hasOwn(UAE_MARKETS,m.market))throw Error('UNKNOWN_MARKET');
+      const market=m.market,tabId=m.tabId,tab=tabId==null?undefined:await browser.tabs.get(tabId).catch(()=>undefined);
+      const change=await serialize(async()=>{
+        const old=await get(market);
+        if(m.type==='fas/uae-start'){
+          if(!tab?.url||uaeListingMarket(tab.url)!==market)throw Error('OPEN_A_SUPPORTED_LISTING');
+          if(old?.active)throw Error('RECORDING_ALREADY_ACTIVE');
+          if(old&&(old.products.length||old.tasks.length)&&!m.replace)throw Error('CONFIRM_REPLACE');
+          const next:UaeSession={id:crypto.randomUUID(),market,active:true,paused:false,startedAt:new Date().toISOString(),stoppedAt:null,sourceTabId:tabId!,sourceUrl:sourcePath(tab.url),products:[],tasks:[],generation:0,nextRequestAt:0,consecutiveFailures:0,lastError:null};
+          await write(next);return {old,next,attach:true,stop:false};
+        }
+        if(!old)return null;
+        if(m.type==='fas/uae-clear'){
+          if(old.active)throw Error('STOP_RECORDING_FIRST');
+          await browser.storage.local.remove(key(market));return {old,next:null,attach:false,stop:true};
+        }
+        let next=old,reattach=false,stop=false;
+        if(m.type==='fas/uae-add'||m.type==='fas/uae-resume'){
+          if(!tab?.url||!uaeSourceCompatible(old,tab.url)||(m.type==='fas/uae-add'&&uaeListingMarket(tab.url)!==market))throw Error('OPEN_A_STORE_LISTING_TO_CONTINUE');
+          if(m.type==='fas/uae-add'&&!old.active)throw Error('START_RECORDING_FIRST');
+          const resume=m.type==='fas/uae-resume';
+          next={...old,sourceTabId:tabId!,sourceUrl:uaeListingMarket(tab.url)===market?sourcePath(tab.url):old.sourceUrl,generation:nextGeneration(old),
+            ...(resume?{active:true,paused:false,stoppedAt:null,consecutiveFailures:0,lastError:null,tasks:old.tasks.map(t=>t.state==='failed'?{...t,state:'pending' as const,error:undefined}:t)}:{})};
+          reattach=next.active&&!next.paused;stop=old.sourceTabId!==next.sourceTabId;
+        }else if(m.type==='fas/uae-pause'&&old.active){
+          next={...old,paused:true,lastError:null,generation:nextGeneration(old)};stop=true;
+        }else if(m.type==='fas/uae-stop'&&old.active){
+          next={...old,active:false,paused:false,stoppedAt:new Date().toISOString(),generation:nextGeneration(old)};stop=true;
+        }
+        if(next!==old)await write(next);
+        return {old,next,attach:reattach,stop};
+      });
+      if(change?.stop&&change.old)void stopWatcher(change.old.sourceTabId);
+      if(change?.attach&&change.next)await attach(change.next);
+      return {session:await get(market)};
+    };
+    void run().then(reply,e=>reply({error:String((e as Error).message??e)}));return true;
+  });
+  const visitSources=async(tabId?:number,closed=false)=>{
+    for(const market of markets){
+      const s=await get(market);
+      if(!s?.active||s.paused||(tabId!==undefined&&s.sourceTabId!==tabId))continue;
+      if(closed)await pauseSource(s,'SOURCE_TAB_CLOSED');else await attach(s);
+    }
+  };
+  browser.tabs.onRemoved.addListener(tabId=>void visitSources(tabId,true).catch(()=>{}));
+  browser.tabs.onUpdated.addListener((tabId,change)=>{
+    if(change.status==='complete')void visitSources(tabId).catch(()=>{});
+  });
+  void visitSources().catch(()=>{});
+}

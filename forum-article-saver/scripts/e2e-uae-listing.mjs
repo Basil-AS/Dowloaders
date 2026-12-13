@@ -1,0 +1,35 @@
+// Installed Chromium extension with synthetic UAE catalog/product pages; no live store requests.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import {launch,openPopup,cleanup,waitForValue} from './harness.mjs';
+
+const origin='https://uae.emaxme.com';
+const listing=origin+'/shop-laptoptabletandcomputeraccessories-laptops';
+const product=origin+'/buy-hp-test-laptop-p-01ABC.html';
+const ctx=await launch();
+try{
+  await ctx.route(origin+'/**',route=>{
+    const url=new URL(route.request().url());
+    if(url.pathname.startsWith('/buy-'))return route.fulfill({status:200,contentType:'text/html; charset=utf-8',body:`<html><head><title>HP Test Laptop</title><meta property="product:id" content="01ABC"><meta property="product:price:amount" content="2499"><meta property="product:availability" content="in stock"><meta property="product:brand" content="HP"><meta property="product:description" content="Test product description"></head><body><h1>HP Test Laptop</h1></body></html>`});
+    return route.fulfill({status:200,contentType:'text/html; charset=utf-8',body:`<html><head><title>Laptops</title></head><body><main><div class="product-item" data-product-id="01ABC"><a href="${product}"><h2>HP Test Laptop</h2></a><span class="price">AED 2,499</span></div><section class="recommendations"><div class="product-item"><a href="${origin}/buy-rec-laptop-p-02DEF.html"><h2>Recommended laptop</h2></a></div></section></main></body></html>`});
+  });
+  const {pop}=await openPopup(ctx,listing);
+  await pop.getByText('HP Test Laptop').first().waitFor();
+  await pop.evaluate(async()=>chrome.storage.sync.set({settings:{format:'json',lang:'ru'}}));
+  await pop.reload();
+  await pop.getByText('HP Test Laptop').first().waitFor();
+  await pop.getByRole('button',{name:'Начать запись выдачи'}).click();
+  const key='uaeSession:emax';
+  await waitForValue(pop,async key=>(await chrome.storage.local.get(key))[key]?.tasks?.length===1,key,{timeout:15000});
+  await waitForValue(pop,async key=>{
+    const s=(await chrome.storage.local.get(key))[key];return s?.products?.some(p=>p.sku==='01ABC'&&p.source==='product'&&p.price===2499&&p.brand==='HP');
+  },key,{timeout:30000});
+  const saved=await pop.evaluate(async key=>(await chrome.storage.local.get(key))[key],key);
+  assert.equal(saved.tasks.length,1);assert.equal(saved.tasks[0].state,'done');assert.equal(saved.products.length,1);
+  assert.equal(saved.products[0].sourceUrl,listing);assert.equal(saved.products[0].description,'Test product description');
+  const download=pop.waitForEvent('download',{timeout:15000});download.catch(()=>{});
+  await pop.getByRole('button',{name:'Стоп и скачать'}).click();
+  const file=await download,data=JSON.parse(fs.readFileSync(await file.path(),'utf8'));
+  assert.equal(data.collection.completed,1);assert.equal(data.products[0].sku,'01ABC');
+  console.log('✓ UAE listing watcher, recommendation exclusion, queued same-store detail fetch, persistent progress and JSON export');
+}finally{await ctx.close();cleanup();}

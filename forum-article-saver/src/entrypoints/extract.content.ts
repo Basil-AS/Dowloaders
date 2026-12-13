@@ -1,4 +1,6 @@
 import { detectMarketplace } from '../core/marketplaces';
+import { readUaePage,uaeListingMarket } from '../core/uae-marketplaces';
+import { createUaeListingWatcher,fetchUaeProduct } from '../core/uae-listing-content';
 import { readWatchDocument } from '../core/price-watch-reader';
 import { deliverExport } from '../core/export-delivery';
 import { ExportReadError } from '../core/export-failure';
@@ -111,6 +113,9 @@ export default defineContentScript({
     g.__fasWbStop?.();
     const wbWatcher=createWbWatcher();
     g.__fasWbStop=wbWatcher.stop;
+    g.__fasUaeStop?.();
+    const uaeWatcher=createUaeListingWatcher();
+    g.__fasUaeStop=uaeWatcher.stop;
     let busy = false;
     let running:{id:string;adapter:string;controller:AbortController;cancellable:boolean}|undefined;
     const ctx = (clear = false): Ctx => ({ url: new URL(location.href), doc: document, fetch: makeGated(clear), bgFetch, cache, pageCache });
@@ -136,6 +141,13 @@ export default defineContentScript({
         try{sendResponse(readWatchDocument(document,msg.url,location.href,nav?.responseStatus));}catch{sendResponse({error:'NO_PRICE'});}
         return;
       }
+      if(msg.type==='fas/uae-read'){sendResponse(readUaePage(document,location.href));return;}
+      if(msg.type==='fas/uae-listing-watch'){
+        if(uaeListingMarket(location.href)!==msg.market){sendResponse(false);return;}
+        uaeWatcher.watch(msg.sessionId,msg.market);sendResponse(true);return;
+      }
+      if(msg.type==='fas/uae-listing-stop'){uaeWatcher.stop();sendResponse(true);return;}
+      if(msg.type==='fas/uae-fetch'){void fetchUaeProduct(msg.url,msg.market).then(sendResponse,()=>sendResponse({error:'FETCH_FAILED'}));return true;}
       if(msg.type==='fas/wb-read'){
         const key=wbPageKey(location.href);
         void readWbPage(msg.includeListing,msg.expand,msg.expected).then(r=>{

@@ -1,0 +1,49 @@
+import { uaeListingMarket,uaeProductKey,type UaeMarketId,type UaeProduct } from './uae-marketplaces';
+
+export interface UaeTask {url:string;key:string;title:string;state:'pending'|'done'|'failed';error?:string;discoveredAt:string}
+export interface UaeSession {
+  id:string;market:UaeMarketId;active:boolean;paused:boolean;startedAt:string;stoppedAt:string|null;sourceTabId:number;sourceUrl:string;
+  products:UaeProduct[];tasks:UaeTask[];generation?:number;nextRequestAt:number;consecutiveFailures:number;lastError:string|null;
+}
+export function mergeUaeProducts(current:readonly UaeProduct[],incoming:readonly UaeProduct[]):UaeProduct[]{
+  const map=new Map(current.map(p=>[uaeProductKey(p.url)??p.url,p]));
+  for(const p of incoming){const key=uaeProductKey(p.url)??p.url,old=map.get(key);map.set(key,old?{
+    ...old,...p,sku:p.sku??old.sku,price:p.price??old.price,currency:p.currency??old.currency,
+    originalPrice:p.originalPrice??old.originalPrice,availability:p.availability??old.availability,
+    brand:p.brand??old.brand,description:p.description??old.description,image:p.image??old.image,
+    rating:p.rating??old.rating,reviewCount:p.reviewCount??old.reviewCount,
+    specifications:{...old.specifications,...p.specifications},source:p.source==='product'?'product':old.source,
+  }:p);}
+  return [...map.values()];
+}
+export function mergeUaeCandidates(session:UaeSession,candidates:readonly UaeProduct[],sourceUrl:string,now=new Date(),maxPending=500):{session:UaeSession;accepted:string[]}{
+  if(uaeListingMarket(sourceUrl)!==session.market||new URL(sourceUrl).origin!==new URL(session.sourceUrl).origin)return {session,accepted:[]};
+  const map=new Map(session.tasks.map(t=>[t.key,t])),accepted:string[]=[],acceptedSet=new Set<string>();
+  const added:UaeProduct[]=[];
+  let capacity=Math.max(0,maxPending-session.tasks.filter(t=>t.state==='pending').length);
+  for(const candidate of candidates){
+    if(candidate.source!=='listing')continue;
+    const key=uaeProductKey(candidate.url,session.market);if(!key||!key.startsWith(new URL(sourceUrl).origin+'/'))continue;
+    if(acceptedSet.has(key))continue;
+    const previous=map.get(key);
+    // Acknowledge terminal tasks too: a restarted watcher must advance past them.
+    if(previous){accepted.push(key);acceptedSet.add(key);continue;}
+    if(capacity<=0)continue;
+    capacity--;map.set(key,{url:key,key,title:candidate.name,state:'pending',discoveredAt:now.toISOString()});
+    accepted.push(key);acceptedSet.add(key);added.push({...candidate,url:key,sourceUrl:new URL(sourceUrl).origin+new URL(sourceUrl).pathname});
+  }
+  return {session:{...session,products:mergeUaeProducts(session.products,added),tasks:[...map.values()]},accepted};
+}
+export function completeUaeTask(session:UaeSession,url:string,product:UaeProduct):UaeSession{
+  const key=uaeProductKey(url,session.market);if(!key||product.source!=='product'||uaeProductKey(product.url,session.market)!==key)return session;
+  return {...session,products:mergeUaeProducts(session.products,[product]),tasks:session.tasks.map(t=>t.key===key?{...t,state:'done',error:undefined}:t),consecutiveFailures:0,lastError:null};
+}
+
+/** Source changes must not turn a same-origin queue into cross-origin requests. */
+export function uaeSourceCompatible(session:UaeSession,url:string):boolean{
+  if(uaeListingMarket(url)!==session.market&&!uaeProductKey(url,session.market))return false;
+  try{return new URL(url).origin===new URL(session.sourceUrl).origin;}catch{return false;}
+}
+export function sameUaeGeneration(current:UaeSession|null,previous:UaeSession):current is UaeSession{
+  return !!current&&current.active&&!current.paused&&current.id===previous.id&&current.sourceTabId===previous.sourceTabId&&(current.generation??0)===(previous.generation??0);
+}
