@@ -41,6 +41,7 @@ export async function fetchUaeProduct(value:string,market:UaeMarketId):Promise<U
   try{
     const response=await fetch(expected,{method:'GET',credentials:'same-origin',cache:'no-store',redirect:'follow',signal:controller.signal});
     if(response.status===403||response.status===429)return {status:response.status,error:'SITE_BLOCKED',blocked:true};
+    if(response.status===503)return {status:response.status,error:'SITE_UNAVAILABLE',blocked:true};
     if(!response.ok)return {status:response.status,error:'HTTP_'+response.status};
     const finalUrl=new URL(response.url);if(finalUrl.origin!==location.origin||uaeProductKey(finalUrl,market)!==expected)return {status:response.status,error:'REDIRECT_MISMATCH'};
     if(!(response.headers.get('content-type')??'').toLowerCase().includes('text/html'))return {status:response.status,error:'NOT_HTML'};

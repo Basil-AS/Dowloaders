@@ -9,6 +9,12 @@ describe('UAE detail queue request guard',()=>{
     const result=await fetchUaeProduct('https://www.noon.com/uae-en/p/laptop/','noon');
     expect(result).toMatchObject({status:429,blocked:true,error:'SITE_BLOCKED'});expect(fetch).toHaveBeenCalledTimes(1);
   });
+  it('pauses on Amazon service error pages such as the live 503 response',async()=>{
+    vi.stubGlobal('location',{protocol:'https:',origin:'https://www.amazon.ae',href:'https://www.amazon.ae/s?k=laptops'});
+    const fetch=vi.fn().mockResolvedValue({status:503,headers:new Headers(),url:'https://www.amazon.ae/dp/B0C1234XYZ/',text:async()=>''});vi.stubGlobal('fetch',fetch);
+    const result=await fetchUaeProduct('https://www.amazon.ae/dp/B0C1234XYZ/','amazon');
+    expect(result).toMatchObject({status:503,blocked:true,error:'SITE_UNAVAILABLE'});expect(fetch).toHaveBeenCalledTimes(1);
+  });
   it('never fetches a product URL from a different store',async()=>{
     vi.stubGlobal('location',{protocol:'https:',origin:'https://www.noon.com',href:'https://www.noon.com/uae-en/electronics-and-mobiles/computers-new/laptops/'});
     const fetch=vi.fn();vi.stubGlobal('fetch',fetch);
