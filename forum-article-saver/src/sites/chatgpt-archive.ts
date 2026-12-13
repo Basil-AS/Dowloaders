@@ -48,7 +48,7 @@ function partText(value: unknown): string {
   const part = object(value);
   // Only surface text and explicitly named, user-visible resources. Never
   // serialize raw multimodal payloads, private URLs or hidden tool outputs.
-  const kind = text(part.content_type);
+  const kind = text(part.content_type ?? part.type);
   if (kind === 'text' || kind === 'input_text' || kind === 'output_text')
     return text(part.text ?? part.content);
   if (kind === 'image_asset_pointer') return '[Изображение]';
@@ -58,11 +58,13 @@ function partText(value: unknown): string {
 }
 
 export function messageContent(value: unknown): string {
+  if(typeof value==='string')return value.trim();
   const content = object(value);
-  const parts = Array.isArray(content.parts) ? content.parts : [];
+  if(content.content_type && !['text','multimodal_text','input_text','output_text'].includes(text(content.content_type)))return '';
+  const parts = Array.isArray(content.parts) ? content.parts : Array.isArray(value)?value:[];
   const blocks = parts.map(partText).filter(Boolean);
   if (blocks.length) return blocks.join('\n\n').trim();
-  if (content.content_type === 'text' || content.content_type === 'multimodal_text')
+  if (content.content_type || content.text)
     return text(content.text).trim();
   return '';
 }
@@ -101,6 +103,8 @@ export function archiveChatConversation(
 ): Item[] | null {
   const top = object(source);
   const conversation = object(top.conversation ?? top.data ?? source);
+  const actualId = text(conversation.conversation_id ?? conversation.id);
+  if (expectedId && actualId && actualId !== expectedId) return null;
   // Current API: selected conversation branch is already an ordered array.
   // Never require a virtualized viewport to overlap its message IDs.
   if(Array.isArray(conversation.messages)) {
@@ -122,7 +126,7 @@ export function archiveChatConversation(
       if(id)seen.add(id);
       const dom=id?byId.get(id):undefined;
       const apiText=cleanChatText(messageContent(msg.content),msg.metadata);
-      const content=apiText && (!dom?.text || dom.text.length<apiText.length*0.9)
+      const content=apiText && (!dom?.text || !dom.text.includes(apiText))
         ? apiText : (dom?.text||apiText);
       if(!content.trim())continue;
       const previous=out.at(-1);
@@ -132,16 +136,14 @@ export function archiveChatConversation(
         date:dom?.date||iso(msg.create_time),
         score:null,level:0,replyTo:null,...(previous&&{parentId:previous.id}),
         text:content,
-        ...(dom?.html&&(!apiText||dom.text.length>=apiText.length*0.9)&&{html:dom.html}),
+        ...(dom?.html&&(!apiText||dom.text.includes(apiText))&&{html:dom.html}),
       });
     }
     return out.length ? out : null;
   }
 
   const mapping = object(conversation.mapping);
-  const current = text(conversation.current_node);
-  const actualId = text(conversation.conversation_id ?? conversation.id);
-  if (expectedId && actualId && actualId !== expectedId) return null;
+  const current = text(conversation.current_node ?? conversation.currentNode ?? conversation.current_node_id);
   if (!current || !Object.hasOwn(mapping, current)) return null;
   const chain = linearizeCurrent(mapping, current);
   if (!chain.length) return null;
@@ -163,7 +165,7 @@ export function archiveChatConversation(
     const dom = byId.get(id);
     // The full API text is authoritative. Virtualized DOM snapshots can be
     // abbreviated (preview cards) even when message IDs match.
-    const content = apiText && (!dom?.text || dom.text.length < apiText.length * 0.9)
+    const content = apiText && (!dom?.text || !dom.text.includes(apiText))
       ? apiText : (dom?.text || apiText);
     if (!content.trim()) return null;
     const parentId = branch ? text(node.parent) || undefined : previousId;
@@ -173,7 +175,7 @@ export function archiveChatConversation(
       date: dom?.date || iso(msg.create_time),
       score: null, level: 0, replyTo: null,
       parentId, text: content,
-      ...(dom?.html && (!apiText || dom.text.length >= apiText.length * 0.9) && { html: dom.html }),
+      ...(dom?.html && (!apiText || dom.text.includes(apiText)) && { html: dom.html }),
       ...(branch && { branch: true }),
     };
   };
