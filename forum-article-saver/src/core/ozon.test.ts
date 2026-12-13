@@ -235,3 +235,46 @@ describe('Ozon product extraction', () => {
     expect(p.cardPrice).toBeNull(); expect(p.price).toBe(109376);
   });
 });
+
+describe('Ozon public card enrichment',()=>{
+  it('captures separate lazy composition, full characteristics, gallery and purchase-button delivery',()=>{
+    const {doc,url,state}=fixture();
+    state('webGallery',{sku:'5987907020',coverImage:'https://ir.ozone.ru/s3/multimedia-1-a/100.jpg?tracking=private',images:[
+      {src:'https://ir.ozone.ru/s3/multimedia-1-a/100.jpg'},{src:'https://ir.ozone.ru/s3/multimedia-1-b/101.jpg'},{src:'https://evil.example/private.jpg'}]});
+    state('webBrand',{content:{title:{text:[{type:'link',content:'Sample Brand'}]}}});
+    state('paginator',{layoutContainer:'pdpPage2column',nextPage:url.pathname+'?layout_container=pdpPage2column&private=DO_NOT_EXPORT'});
+    const partial=parseOzonProduct(doc,url)!;
+    expect(partial.detailsStatus).toBe('deferred');
+    expect(partial.composition).toBeNull();
+    expect(partial.brand).toBe('Sample Brand');
+    expect(partial.images).toEqual(['https://ir.ozone.ru/s3/multimedia-1-a/100.jpg','https://ir.ozone.ru/s3/multimedia-1-b/101.jpg']);
+    const section=doc.createElement('section');
+    section.innerHTML='<div data-widget="webDescription"><h2>Описание</h2><p>Полное описание товара</p></div><div data-widget="webDescription"><div><h3>Состав</h3><p>AQUA, GLYCERIN, ZINC PCA</p></div></div><div data-widget="webCharacteristics"><dl><dt>Особенности состава</dt><dd>Без спирта</dd></dl><dl><dt>Объем, мл</dt><dd>50</dd></dl></div><div data-widget="webAddToCart"><span>В корзину</span><span>Доставим завтра</span></div><div data-widget="webCoupon">Купон 10% при заказе от 500 ₽</div><div data-widget="profileLogo">PRIVATE_ACCOUNT</div>';
+    doc.body.append(section);
+    const full=parseOzonProduct(doc,url)!;
+    expect(full.detailsStatus).toBe('observed');
+    expect(full.composition).toBe('AQUA, GLYCERIN, ZINC PCA');
+    expect(full.deliveries).toContainEqual(expect.objectContaining({etaText:'завтра',cost:null,method:null,locationDependent:true}));
+    expect(full.couponTerms).toEqual(['Купон 10% при заказе от 500 ₽']);
+    const merged=mergeOzonProduct(full,partial);
+    expect(merged.composition).toBe(full.composition);
+    expect(merged.detailsStatus).toBe('observed');
+    const output=JSON.parse(formatOzonProducts([full],'json'));
+    expect(output.products[0].images).toHaveLength(2);
+    expect(output.products[0].missingFields).not.toContain('composition');
+    expect(output.coverage.lowerSectionsObserved).toBe(1);
+    expect(output.coverage.fields.composition).toEqual({filled:1,missing:0});
+    expect(output.coverage.fields.images).toEqual({filled:1,missing:0});
+    expect(output.coverage.fields.available).toEqual({filled:1,missing:0});
+    expect(JSON.stringify(output)).not.toMatch(/DO_NOT_EXPORT|PRIVATE_ACCOUNT|evil\.example|tracking=private/);
+    expect(formatOzonProducts([full],'md')).toContain('Условия купонов');
+  });
+  it('extracts labelled composition without guessing from composition features',()=>{
+    const {doc,url,state}=fixture();
+    state('webDescription',{description:'Sample. Состав: Aqua, Glycerin. Способ применения: ежедневно.'});
+    expect(parseOzonProduct(doc,url)?.composition).toBe('Aqua, Glycerin');
+    doc.querySelector('[id^="state-webDescription-"]')?.remove();
+    state('webDescription',{description:'Особенности состава: без спирта.'});
+    expect(parseOzonProduct(doc,url)?.composition).toBeNull();
+  });
+});

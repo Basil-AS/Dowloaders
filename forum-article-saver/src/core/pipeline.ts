@@ -30,13 +30,14 @@ export const fetchAliTab = (tabId:number,url:string) => send<AliFetchResult>(tab
 export const readRenderedAliTab = (tabId:number,url:string) => send<AliFetchResult>(tabId,{type:'fas/ali-rendered-read',url});
 export const revealAliDetails = (tabId:number) => send<boolean>(tabId,{type:'fas/ali-details'});
 
-export const readOzonTab = (tabId: number, watchId?: string) => send<OzonProduct | null>(tabId, { type: 'fas/ozon-read', watchId });
+export const readOzonTab = (tabId: number, watchId?: string,expand=false) => send<OzonProduct | null>(tabId, { type: 'fas/ozon-read', watchId,expand });
+export const readRenderedOzonTab = (tabId:number,url:string) => send<import('./ozon-rendered').OzonReadResult>(tabId,{type:'fas/ozon-rendered-read',url});
 export const readOzonSellerTab = (tabId: number) => send<OzonSeller | null>(tabId, { type: 'fas/ozon-seller-read' });
 export const copyOzonTab = (tabId: number, format: OzonFormat) => send<{ ok: boolean; error?: string }>(tabId, { type: 'fas/ozon-copy', format });
 export const watchOzonListingTab = (tabId: number, sessionId: string) => send<boolean>(tabId, { type: 'fas/ozon-listing-watch', sessionId });
 export const stopOzonListingTab = (tabId: number) => send<boolean>(tabId, { type: 'fas/ozon-listing-stop' });
 export const fetchOzonListingTab = (tabId: number, url: string) =>
-  send<{ product?: OzonProduct; error?: string }>(tabId, { type: 'fas/ozon-listing-fetch', url });
+  send<{ product?: OzonProduct; error?: string; status?:number;retryAfterMs?:number|null }>(tabId, { type: 'fas/ozon-listing-fetch', url });
 export const revealOzonDetails = (tabId: number) => send<boolean>(tabId, { type: 'fas/ozon-details' });
 
 export const readPageContext=(tabId:number)=>send<PageContext>(tabId,{type:'fas/page-context'});

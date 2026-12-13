@@ -342,7 +342,7 @@ export function App() {
         }}>{lang==='ru'?'Разрешить доступ к сайту':'Allow access to this site'}</button>
       )}
 
-      <ActiveWorkPanel ru={lang==='ru'}/>
+      <ActiveWorkPanel ru={lang==='ru'} currentMarket={market}/>
       {market && <MarketPanel key={String(tabId)+':'+revision} id={market} tabId={tabId} lang={lang}
         format={s.format==='json'?'json':'md'} onFormat={format=>patch({format})}/>}
       {!market && site === null && (

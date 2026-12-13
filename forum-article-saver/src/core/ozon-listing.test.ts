@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Window } from 'happy-dom';
 import { formatOzonProducts, mergeOzonProduct, parseOzonBreadcrumbs, type OzonProduct } from './ozon';
-import { ozonListingType, safeOzonListingUrl, scanOzonListing } from './ozon-listing';
+import { ozonListingType, safeOzonListingUrl, scanOzonListing, OzonListingBuffer } from './ozon-listing';
 
 const url = new URL('https://www.ozon.ru/product/iron-2607837688/');
 const html = `<main><div data-widget="breadCrumbs"><ol>
@@ -119,5 +119,49 @@ describe('Ozon targeted listing detection', () => {
   it('drops identifying query parameters from captured listing provenance', () => {
     expect(safeOzonListingUrl('https://www.ozon.ru/search/?text=iron&token=secret&location=home&page=2'))
       .toBe('https://www.ozon.ru/search/?text=iron&page=2');
+  });
+});
+
+describe('Ozon primary listing boundaries and virtual rows',()=>{
+  it('rejects reused generic grids with real title-wrapper shapes, browsing history and nested recommendations',()=>{
+    const tile=(sku:string,title:string)=>'<div class="tile-root" data-index="0"><a href="/product/item-'+sku+'/"></a><a href="/product/item-'+sku+'/">'+title+'</a></div>';
+    const d=doc('<div data-widget="searchResultsV2">'+
+      '<div data-widget="tileGridDesktop"><div>'+tile('11001','Genuine result with unrelated wording')+tile('11002','Promoted genuine result')+'</div></div>'+
+      '<div data-widget="tileGridDesktop"><div class="title-wrapper"><span>Рекомендуем также</span></div><div>'+tile('11003','Unrelated recommendation')+'</div></div>'+
+      '<div data-widget="tileGridDesktop"><div>Вы смотрели</div><div>'+tile('11004','Unrelated viewed product')+'</div></div>'+
+      '<div data-widget="tileGridDesktop"><div>Подобрали для вас</div><div>'+tile('11005','Suggestion')+'</div></div>'+
+      '<div data-widget="recentlyViewed"><div data-widget="tileGridDesktop">'+tile('11006','Viewed')+'</div></div>'+
+      '<div data-widget="tileScrollDesktop">'+tile('11007','Slider')+'</div>'+
+      '<div><div data-widget="textBlock">Недавно просмотренные товары</div><div data-widget="separator"></div><div data-widget="tileGridDesktop">'+tile('11008','History')+'</div></div>'+
+      '</div><div data-widget="tileGridDesktop"><div>Рекомендуем также</div>'+tile('11009','Other grid')+'</div>');
+    const scan=scanOzonListing(d,new URL('https://www.ozon.ru/search/?text=Example+Cream'));
+    expect(scan.candidates.map(c=>c.sku)).toEqual(['11001','11002']);
+    expect(scan.candidates.map(c=>c.position)).toEqual([1,2]);
+  });
+  it('does not treat a page with only viewed-product grids as actual results',()=>{
+    const scan=scanOzonListing(doc('<div data-widget="tileGridDesktop"><div>Вы смотрели</div><div><a href="/product/other-12001/">Other</a></div></div>'),new URL('https://www.ozon.ru/search/?text=No+results'));
+    expect(scan).toEqual({type:'search',foundResults:false,candidates:[]});
+  });
+  it('keeps only the principal SKU of each actual product tile and rejects cross-origin links',()=>{
+    const d=doc('<div data-widget="searchResultsV2"><div class="tile-root"><a href="/product/item-12001/">Main</a><a href="/product/item-12002/">Variant</a></div><div class="tile-root"><a href="https://ozon.ru/product/item-12003/">Wrong origin</a><a href="/product/item-12004/">Main</a></div></div>');
+    expect(scanOzonListing(d,new URL('https://www.ozon.ru/search/?text=anything')).candidates.map(c=>c.sku)).toEqual(['12001','12004']);
+  });
+  it('buffers 1000 unique visible rows even when the virtual grid removes them before admission',()=>{
+    const buffer=new OzonListingBuffer();
+    const u=new URL('https://www.ozon.ru/search/?text=sample');
+    for(let page=0;page<10;page++){
+      const rows=Array.from({length:100},(_,i)=>'<div class="tile-root"><a href="/product/item-'+(30000+100*page+i)+'/">Item</a></div>').join('');
+      const d=doc('<div data-widget="tileGridDesktop">'+rows+'</div>');
+      buffer.observe(scanOzonListing(d,u,10000,buffer.known()).candidates);
+      const accepted=buffer.batch(12).slice(0,6);buffer.acknowledge(accepted.map(c=>c.sku));
+    }
+    expect(buffer.size).toBe(1000);
+    expect(buffer.waiting).toBe(940);
+    const rest=[];
+    while(buffer.waiting){const batch=buffer.batch(24);rest.push(...batch);buffer.acknowledge(batch.map(c=>c.sku));}
+    expect(rest).toHaveLength(940);
+    expect(new Set(rest.map(c=>c.sku)).size).toBe(940);
+    expect(rest.at(-1)?.position).toBe(1000);
+    expect(buffer.size).toBe(1000);
   });
 });

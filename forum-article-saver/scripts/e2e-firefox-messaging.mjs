@@ -68,6 +68,7 @@ try {
         await browser.runtime.sendMessage({type:'fas/ozon-listing-rescan',tabId});
         await new Promise(resolve=>setTimeout(resolve,4000));
         const {ozonSession:s}=await browser.storage.local.get('ozonSession');
+        if(s.products.some(p=>p.sku==='123456'))throw Error('Unrelated open product must not enter listing recording');
         if(s.listingStats.phase!=='waiting'||s.listingStats.attempted!==1||s.listingStats.queued!==0)
           throw Error('Ozon rescan did not stay idle: '+JSON.stringify(s.listingStats));
         await browser.runtime.sendMessage({type:'fas/ozon-stop',tabId});

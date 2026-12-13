@@ -21,7 +21,7 @@ export async function permittedWatchUrl(url:string):Promise<string|null>{
   return null;
 }
 export function renderWatchProduct(url:string,allowed:()=>Promise<boolean>,mobile=false):Promise<WatchRead>{
-  return mobile?read(url,allowed,true):runHelperTask(()=>read(url,allowed,false));
+  return mobile?read(url,allowed,true):runHelperTask(()=>read(url,allowed,false),watchTarget(url)?.market??'unknown');
 }
 async function read(url:string,allowed:()=>Promise<boolean>,mobile:boolean):Promise<WatchRead>{
   const target=watchTarget(url);

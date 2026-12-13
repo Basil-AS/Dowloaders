@@ -136,6 +136,7 @@ it('keeps three due markets independent and merges user snapshots while a backgr
    expect(await send({action:'item-interval',id:ids[0],minutes:60})).toEqual({ok:true});
    expect(get(0).points.map(p=>p.price)).toEqual([1000,950]);
    expect(get(0).checkingAt).toBeDefined();
+   await vi.waitFor(()=>{expect(get(1).points.at(-1)?.price).toBe(1900);expect(get(2).points.at(-1)?.price).toBe(2900);});
  }finally{release();}
  await run;
  expect(get(0).points.map(p=>p.price)).toEqual([1000,950,900]);

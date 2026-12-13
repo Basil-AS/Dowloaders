@@ -22,7 +22,7 @@ export const DEFAULT_SETTINGS: Settings = {
   history: true,
   forumCache: false,
   github: { state: 'all', include: '', exclude: '', maxFileKb: 100, maxItems: 1000 },
-  ozon: { queueLimit: 192, batchSize: 24, requestIntervalMs: 1800, failureLimit: 3 },
+  ozon: { queueLimit: 192, batchSize: 24, listingConcurrency: 2, requestIntervalMs: 1800, failureLimit: 3 },
 };
 
 export const MAX_HISTORY = 50;
@@ -60,6 +60,7 @@ function sanitizeOzon(value: Partial<OzonOptions> | undefined): OzonOptions {
   return {
     queueLimit,
     batchSize: Math.min(queueLimit, bounded(value?.batchSize, d.batchSize, 8, 48)),
+    listingConcurrency: bounded(value?.listingConcurrency, d.listingConcurrency??2, 1, 4),
     // Never disable throttling, even with malformed imported settings.
     requestIntervalMs: bounded(value?.requestIntervalMs, d.requestIntervalMs, 1200, 10000),
     failureLimit: bounded(value?.failureLimit, d.failureLimit, 1, 5),

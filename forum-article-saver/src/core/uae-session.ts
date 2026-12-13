@@ -93,7 +93,10 @@ export function installUaeRecording(){
     if(!sender.url?.startsWith(browser.runtime.getURL('/'))){reply({error:'FORBIDDEN'});return;}
     const run=async()=>{
       if(!m.market||!Object.hasOwn(UAE_MARKETS,m.market))throw Error('UNKNOWN_MARKET');
-      const market=m.market,tabId=m.tabId,tab=tabId==null?undefined:await browser.tabs.get(tabId).catch(()=>undefined);
+      const market=m.market;
+      // Global controls resume from the retained source, not the current unrelated tab.
+      const previous=m.type==='fas/uae-resume'&&m.tabId==null?await get(market):null;
+      const tabId=m.tabId??previous?.sourceTabId,tab=tabId==null?undefined:await browser.tabs.get(tabId).catch(()=>undefined);
       const change=await serialize(async()=>{
         const old=await get(market);
         if(m.type==='fas/uae-start'){

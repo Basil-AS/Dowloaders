@@ -13,7 +13,7 @@ import { pageCache } from '../core/page-cache-client';
 import { createOzonListingWatcher, fetchOzonListingProduct } from '../core/ozon-listing-content';
 import { ozonListingType } from '../core/ozon-listing';
 import { parseOzonSellerPage } from '../core/ozon-details';
-import { copyOzonProduct, createOzonWatcher, revealOzonDetails, waitForOzonProduct } from '../core/ozon-content';
+import { copyOzonProduct, createOzonWatcher, readRenderedOzonDetails, revealOzonDetails, waitForOzonProduct } from '../core/ozon-content';
 import { browser } from 'wxt/browser';
 import { ADAPTERS } from '../sites';
 import { hostLabel, pickAdapter, runAdapter } from '../core/run';
@@ -171,8 +171,13 @@ export default defineContentScript({
       if(msg.type==='fas/ali-rendered-read'){sendResponse(readRenderedAliPage(msg.url));return;}
       if(msg.type==='fas/ali-details'){sendResponse(revealAliDetails());return;}
       if (msg.type === 'fas/ozon-read') {
-        void waitForOzonProduct().then(p => { if (p && msg.watchId) ozonWatcher.watch(msg.watchId, p); sendResponse(p); }, () => sendResponse(null));
+        void waitForOzonProduct(msg.expand).then(p => { if (p && msg.watchId) ozonWatcher.watch(msg.watchId, p); sendResponse(p); }, () => sendResponse(null));
         return true;
+      }
+      if (msg.type === 'fas/ozon-rendered-read') {
+        const nav=performance.getEntriesByType('navigation')[0] as (PerformanceNavigationTiming&{responseStatus?:number})|undefined;
+        try{sendResponse(readRenderedOzonDetails(msg.url,nav?.responseStatus));}catch{sendResponse({error:'DETAILS_MISSING'});}
+        return;
       }
       if (msg.type === 'fas/ozon-seller-read') {
         sendResponse(parseOzonSellerPage(document, new URL(location.href)));
@@ -196,7 +201,7 @@ export default defineContentScript({
       }
       if (msg.type === 'fas/ozon-listing-fetch') {
         void fetchOzonListingProduct(msg.url).then(product => sendResponse({ product }),
-          (e: unknown) => sendResponse({ error: String((e as Error).message ?? e) }));
+          (e: unknown) => sendResponse({ error: String((e as Error).message ?? e),...(e instanceof RateLimitError?{status:e.status,retryAfterMs:e.retryAfterMs}:{}) }));
         return true;
       }
       if (msg.type === 'fas/detect') {

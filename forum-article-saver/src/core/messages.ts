@@ -28,7 +28,8 @@ export type Msg =
   | { type: 'fas/debug-read' }
   | { type: 'fas/debug-clear' }
   | { type:'fas/diagnostic'; diagnostic:import('./diagnostics').DiagnosticInput }
-  | { type: 'fas/ozon-read'; watchId?: string }
+  | { type: 'fas/ozon-read'; watchId?: string; expand?:boolean }
+  | { type: 'fas/ozon-rendered-read';url:string }
   | { type: 'fas/ozon-seller-read' }
   | { type: 'fas/ozon-copy'; format: OzonFormat }
   | { type: 'fas/ozon-details' }
