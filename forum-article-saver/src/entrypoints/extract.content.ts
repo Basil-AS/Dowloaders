@@ -210,8 +210,8 @@ export default defineContentScript({
       busy=true;
       const runId=Date.now().toString(36)+'-'+crypto.getRandomValues(new Uint32Array(2)).join('-');
       const controller=new AbortController();
-      running={id:runId,adapter:adapter.id,controller,cancellable:adapter.id==='4pda'};
-      if(adapter.id==='4pda'){c.signal=controller.signal;c.fetch=makeGated(!!(msg.opts.resume||msg.opts.skip),controller.signal);}
+      running={id:runId,adapter:adapter.id,controller,cancellable:adapter.id==='4pda'||adapter.kind==='conversation'};
+      if(running.cancellable){c.signal=controller.signal;c.fetch=makeGated(!!(msg.opts.resume||msg.opts.skip),controller.signal);}
       const platform=(msg.mobile??isFirefoxAndroid(navigator.userAgent))?'android':'desktop';
       const phase=(p:TabPhase)=>browser.runtime.sendMessage({type:'fas/phase',phase:{...p,runId,adapter:adapter.id,site:label(adapter,c),platform,command:msg.action,forumCache:adapter.id==='4pda'&&!!msg.opts.forumCache}} satisfies Msg)
         .then(r=>r as true|false|{reason:'TOPIC_BUSY';tabId:number},()=>false);

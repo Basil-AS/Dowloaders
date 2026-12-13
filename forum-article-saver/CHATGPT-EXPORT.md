@@ -1,4 +1,12 @@
-# ChatGPT and shared resource export (draft)
+# ChatGPT, Claude and Gemini
+
+See the [comparison of 14 implementations](CHAT-EXPORT-COMPARISON.md).
+
+ChatGPT follows older pages with before and newer pages with after when the initial response advertises a forward cursor. Missing continuations and repeated pages stop export. A matching DOM preview only enriches an API message when it includes the complete API text.
+
+Claude reads the selected branch on /chat/ when the open page has a matching same-origin resource entry. No account listing is requested. Only human and assistant text blocks are included. Shared pages and unavailable trees use the DOM.
+
+Gemini reads the page on app, gem and share routes. All three adapters share a bounded two-direction scroll pass with overlapping snapshots, restoration and cancellation. The pass stops after 1,600 steps or four minutes. Pages with slow loading, streaming, collapsed content or ambiguous repeated text without stable identifiers can have gaps or duplicates. DOM results always include a warning. Wait for generation to finish before exporting.
 
 ## Based on MIT-licensed upstream code
 
