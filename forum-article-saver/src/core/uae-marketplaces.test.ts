@@ -110,3 +110,12 @@ describe('retail page identity',()=>{
     expect(uaeListingMarket('https://www.noon.com:8443/uae-en/search')).toBeNull();
   });
 });
+
+describe('shared retail field semantics',()=>{
+  it('keeps offer range separate from original price and rating count separate from reviews',()=>{
+    const url='https://uae.sharafdg.com/product/example/';
+    const doc=new DOMParser().parseFromString('<h1>Example</h1><script type="application/ld+json">'+JSON.stringify({'@type':'Product',url,sku:'EXAMPLE',name:'Example',image:['https://cdn.example.test/a.jpg','https://cdn.example.test/b.jpg'],offers:{'@type':'AggregateOffer',lowPrice:10,highPrice:25,priceCurrency:'AED'},aggregateRating:{ratingValue:4.7,ratingCount:100}})+'</script><table class="specification"><tr><th>Состав</th><td>Aqua, Glycerin</td></tr></table>','text/html');
+    const p=readUaePage(doc,url)?.products[0];
+    expect(p).toMatchObject({originalPrice:null,priceRange:{low:10,high:25},ratingCount:100,reviewCount:null,composition:'Aqua, Glycerin',images:['https://cdn.example.test/a.jpg','https://cdn.example.test/b.jpg']});
+  });
+});

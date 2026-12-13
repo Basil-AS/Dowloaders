@@ -1,5 +1,6 @@
 import { productPricing,type CustomsRate } from './customs';
 import { pricingText } from './price-total';
+import {WB_FIELDS,withCommerceQuality,qualityCoverage} from './commerce-quality';
 /** Wildberries public page adapter. Never read header geography, account,
  * checkout, customer names, tokens or opaque catalog payloads. */
 export const WB_ORIGINS=['https://www.wildberries.ru/*','https://wildberries.ru/*'];
@@ -292,7 +293,7 @@ export function mergeWbSellers(before:WbSeller[],next:WbSeller[]):WbSeller[]{
   return [...map.values()];
 }
 export function formatWb(products:WbProduct[],sellers:WbSeller[],format:'md'|'json',collection?:unknown,rate:CustomsRate|null=null){
-  if(format==='json')return JSON.stringify({schemaVersion:1,site:'Wildberries',exportedAt:new Date().toISOString(),products:products.map(p=>({pricing:productPricing(p,rate),...p})),sellers,...(collection?{collection}:{})},null,2);
+  if(format==='json'){const audited=products.map(p=>withCommerceQuality({...p,pricing:productPricing(p,rate)},WB_FIELDS));return JSON.stringify({schemaVersion:1,site:'Wildberries',exportedAt:new Date().toISOString(),qualityCoverage:qualityCoverage(audited),products:audited,sellers,...(collection?{collection}:{})},null,2);}
   const esc=(v:unknown)=>String(v).replace(/[\\|<>]/g,c=>'\\'+c).replace(/\r?\n/g,' ');
   const row=(key:string,value:unknown)=>value!=null&&value!==''?'- '+key+': '+esc(value):null;
   const fields=(p:WbProduct)=>[

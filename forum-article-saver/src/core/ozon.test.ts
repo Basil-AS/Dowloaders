@@ -159,10 +159,11 @@ describe('Ozon product extraction', () => {
     state('webBestSeller',{count:'21'});
     state('webQuestionCount',{text:'176 вопросов'});
     const p=parseOzonProduct(doc,url)!;
-    expect(p.variants).toEqual([
+    expect(p.variants).toMatchObject([
       {aspect:'Цвет',sku:'5987907020',value:'Blue',price:104245,available:true,selected:true},
       {aspect:'Цвет',sku:'5987907021',value:'Red',price:105200,available:false,selected:false},
     ]);
+    expect(p.variants?.every(v=>v.priceBasis==='unknown'&&v.observedAt===p.capturedAt&&v.currency===null)).toBe(true);
     expect(p.alternativeOffersCount).toBe(21);
     expect(p.questionsCount).toBe(176);
     const json=JSON.parse(formatOzonProducts([p],'json'));
@@ -276,5 +277,39 @@ describe('Ozon public card enrichment',()=>{
     doc.querySelector('[id^="state-webDescription-"]')?.remove();
     state('webDescription',{description:'Особенности состава: без спирта.'});
     expect(parseOzonProduct(doc,url)?.composition).toBeNull();
+  });
+});
+
+describe('Ozon source and quality diagnostics',()=>{
+  it('does not use a contradictory schema identity or a promotion URL as a merchant profile',()=>{
+    const {doc,url,state}=fixture();
+    const ld=doc.querySelector('script[type="application/ld+json"]')!;
+    const p=JSON.parse(ld.textContent!);p.sku='100001';ld.textContent=JSON.stringify(p);
+    doc.querySelector('[id^="state-webProductMainWidget-"]')?.remove();
+    expect(parseOzonProduct(doc,url)).toBeNull();
+    state('webProductMainWidget',{sku:ozonSku(url)});
+    state('webProductHeading',{title:'Example product'});
+    doc.querySelector('[id^="state-webCurrentSeller-"]')?.remove();
+    state('webCurrentSeller',{sellerCell:{centerBlock:{title:{text:'Example promotion'}},common:{action:{link:'/highlight/example/'}}}});
+    const product=parseOzonProduct(doc,url)!;
+    expect(product.seller).toBeNull();
+    expect(product.sellerIdentityIssue).toBe('NON_SELLER_LINK');
+    expect(product.description).toBeNull();
+  });
+  it('records uncertainty and potential conflicts without overwriting original product fields',()=>{
+    const {doc,url}=fixture();const p=parseOzonProduct(doc,url)!;
+    const one={...p,sku:'100001',title:'Example product 200 мл',reviewCount:12000,characteristics:[{name:'Объём, мл',values:['500']}],
+      variants:[{sku:'100002',aspect:'Size',value:'Example',price:300,selected:false,available:null,priceBasis:'unknown' as const}]};
+    const two={...p,sku:'100002',title:'Other product',reviewCount:12000,price:200,cardPrice:180};
+    const data=JSON.parse(formatOzonProducts([one,two],'json'));
+    expect(data.products[0].dataQuality.warnings).toContainEqual({code:'TITLE_VOLUME_DIFFERS',fields:['title','characteristics']});
+    expect(data.products[0].dataQuality.measures.totalVolumeMl).toBeNull();
+    expect(data.products[0].characteristics).toEqual(one.characteristics);
+    expect(data.products[0].reviewCountScope).toBe('unknown');
+    expect(data.consistency.possibleSharedReviewCounters).toEqual([{count:12000,skus:['100001','100002'],scope:'unknown'}]);
+    expect(data.consistency.unresolvedVariantPriceDifferences[0]).toMatchObject({parentSku:'100001',variantSku:'100002',basis:'unknown'});
+    expect(data.coverage.fields.alternativeOffersCount.missing).toBe(2);
+    expect(data.products[0].missingFields).toContain('alternativeOffersCount');
+    expect(data.qualityCoverage.fields.composition.unknown).toBe(2);
   });
 });

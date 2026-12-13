@@ -1,0 +1,148 @@
+/** Shared, non-destructive commerce export diagnostics. Presence is not
+ * verification against a live page. Missing data must never become zero,
+ * a domestic-delivery assertion or an invented field-level source. */
+export type FieldState='present'|'unknown'|'deferred'|'unsupported';
+export type FieldMap=Readonly<Record<string,readonly string[]>>;
+export interface QualityWarning {code:string;fields:string[]}
+const own=(o:object,k:string)=>Object.prototype.hasOwnProperty.call(o,k);
+export function fieldValue(record:unknown,path:string):unknown{
+  let current=record;
+  for(const key of path.split('.')){
+    if(!current||typeof current!=='object'||!own(current,key))return undefined;
+    current=(current as Record<string,unknown>)[key];
+  }
+  return current;
+}
+export function filled(value:unknown):boolean{
+  if(value==null)return false;
+  if(typeof value==='number')return Number.isFinite(value);
+  if(typeof value==='string')return !!value.trim();
+  if(Array.isArray(value))return value.some(filled);
+  if(typeof value==='object')return Object.values(value).some(filled);
+  return typeof value==='boolean';
+}
+export const OZON_FIELDS:FieldMap=Object.fromEntries([
+  'sku','url','title','price','cardPrice','currency','available','rating','reviewCount','brand','description','composition',
+  'characteristics','images','originalPrice','variants','deliveries','couponTerms','seller.name','seller.url','seller.sellerId',
+  'seller.rating','seller.tenure','seller.orders','seller.ordersCount','seller.premium','seller.premiumDescription',
+  'seller.reviewCount','seller.productAverageRating','seller.verifiedBrands','seller.subscribersCount',
+  'breadcrumbs','customsPayment','purchasesCount','questionsCount','globalDelivery','alternativeOffersCount','pricing.total'
+].map(key=>[key,[key]]));
+export const ALI_FIELDS:FieldMap={
+  id:['id'],url:['url'],title:['title'],price:['price'],currency:['currency'],available:['stockCount'],cardPrice:[],couponPrice:['couponPrice'],
+  originalPrice:['originalPrice'],rating:['rating'],reviewCount:['reviewCount'],brand:['brand'],description:['description'],
+  composition:[],characteristics:['characteristics'],images:[],variants:['selectedOptions'],deliveries:['deliveries'],couponTerms:['couponTerms','coupons'],
+  sellerId:['storeId'],purchasesCount:['ordersCount'],questionsCount:[],customsPayment:['customsPayment'],'pricing.total':['pricing.total']
+};
+export const WB_FIELDS:FieldMap={
+  id:['id'],url:['url'],title:['title'],price:['price','listingPrice'],currency:['currency'],available:['available'],walletPrice:['walletPrice'],
+  originalPrice:['originalPrice'],rating:['rating'],ratingCount:['ratingsCount'],reviewCount:[],brand:['brand'],description:['description'],
+  composition:[],characteristics:['characteristics'],images:['imageUrls'],variants:['variants'],deliveries:['delivery','deliveryCostLabel'],
+  couponTerms:[],sellerId:['sellerId'],purchasesCount:[],questionsCount:['questionsCount'],customsPayment:['customsPayment'],'pricing.total':['pricing.total']
+};
+export const RETAIL_FIELDS:FieldMap={
+  sku:['sku'],url:['url'],title:['name'],price:['price'],currency:['currency'],available:['availability'],originalPrice:['originalPrice'],
+  rating:['rating'],ratingCount:['ratingCount'],reviewCount:['reviewCount'],brand:['brand'],description:['description'],composition:['composition'],
+  characteristics:['specifications'],images:['images','image'],variants:[],deliveries:[],couponTerms:[],sellerId:[],
+  purchasesCount:[],questionsCount:[],customsPayment:[]
+};
+export interface Measures{
+  declaredVolumeMl:number|null;declaredNetMassG:number|null;unitsPerPack:number|null;
+  totalVolumeMl:number|null;totalNetMassG:number|null;
+  regularPricePer100Ml:number|null;regularPricePer100G:number|null;regularPricePerItem:number|null;currency:string|null;
+}
+type Spec={name:string;values:string[]};
+function specs(record:unknown):Spec[]{
+  const list=fieldValue(record,'characteristics');
+  if(Array.isArray(list))return list.flatMap(raw=>{
+    const name=fieldValue(raw,'name'),v=fieldValue(raw,'values')??fieldValue(raw,'value');
+    return typeof name==='string'?[{name,values:(Array.isArray(v)?v:[v]).filter((s):s is string=>typeof s==='string')}]:[];
+  });
+  const map=fieldValue(record,'specifications');
+  return map&&typeof map==='object'&&!Array.isArray(map)?Object.entries(map).flatMap(([name,value])=>typeof value==='string'?[{name,values:[value]}]:[]):[];
+}
+const label=(s:string)=>s.toLowerCase().replace(/ё/g,'е').trim();
+const unique=(values:number[])=>[...new Set(values)];
+function quantity(value:string,kind:'volume'|'mass',labelUnit=''):number|null{
+  const v=value.trim().toLowerCase().replace(/\u00a0|\u202f/g,' ');
+  const units=kind==='volume'?'мл|ml|л|l':'кг|kg|г|g';
+  const m=v.match(new RegExp('^(\\d+(?:[.,]\\d+)?)\\s*('+units+')?$','i'));
+  if(!m)return null;
+  const unit=(m[2]??labelUnit).toLowerCase();if(!new RegExp('^(?:'+units+')$','i').test(unit))return null;
+  const n=Number(m[1].replace(',','.'))*(/^(л|l|кг|kg)$/.test(unit)?1000:1);
+  return Number.isFinite(n)&&n>0&&n<=1e9?n:null;
+}
+function titleQuantities(title:string,kind:'volume'|'mass'){
+  const units=kind==='volume'?'мл|ml|л|l':'кг|kg|г|g';
+  const out:number[]=[];
+  for(const m of title.matchAll(new RegExp('(?:^|[^\\p{L}\\p{N}.,])([0-9]+(?:[.,][0-9]+)?)\\s*('+units+')(?=$|[^\\p{L}\\p{N}])','giu'))){
+    const value=quantity(m[1]+' '+m[2],kind);if(value!=null)out.push(value);
+  }
+  return unique(out);
+}
+export function inspectCommerce(record:unknown,fields:FieldMap,deferred=false){
+  const fieldStates:Record<string,FieldState>={};
+  for(const [name,paths] of Object.entries(fields)){
+    fieldStates[name]=!paths.length?'unsupported':paths.some(p=>filled(fieldValue(record,p)))?'present':
+      deferred&&/^(description|composition|characteristics)$/.test(name)?'deferred':'unknown';
+  }
+  const warnings:QualityWarning[]=[];
+  const warn=(code:string,...fields:string[])=>warnings.push({code,fields});
+  const name=String(fieldValue(record,'title')??fieldValue(record,'name')??'');
+  const seller=fieldValue(record,'seller.name')??fieldValue(record,'sellerName');
+  if(typeof seller==='string'&&/(?:…|\.{3})\s*$/.test(seller))warn('SELLER_NAME_TRUNCATED','seller.name');
+  if(fieldValue(record,'sellerIdentityIssue'))warn('SELLER_LINK_NOT_PROFILE','seller.url');
+  if(filled(fieldValue(record,'cardPriceLabel'))&&!filled(fieldValue(record,'cardPrice')))warn('CONDITIONAL_LABEL_WITHOUT_PRICE','cardPrice','cardPriceLabel');
+  if(!filled(fieldValue(record,'composition'))&&/(?:^|[.!?\n\r]\s*)(?:состав(?:\s*\(inci\))?|ингредиенты|ingredients|composition|inci)\s*:/im.test(String(fieldValue(record,'description')??'')))warn('COMPOSITION_LABEL_IN_DESCRIPTION','composition','description');
+  const properties=specs(record);
+  const measure=(kind:'volume'|'mass',mode:'declared'|'single'|'total')=>{
+    const names=kind==='volume'?'(?:объем|volume)':'(?:масса нетто|net weight|net mass)';
+    const suffix=mode==='declared'?'':mode==='single'?'\\s+(?:одной упаковки|единицы|per unit|per pack)':'';
+    const prefix=mode==='total'?'(?:общий |total )':'';
+    const units=kind==='volume'?'мл|ml|л|l':'кг|kg|г|g';
+    const re=new RegExp('^'+prefix+names+suffix+'(?:\\s*[,(/]\\s*('+units+')\\)?)?$','i');
+    return unique(properties.flatMap(p=>{
+      const match=label(p.name).match(re);if(!match)return [];
+      return p.values.flatMap(v=>{const n=quantity(v,kind,match[1]);return n==null?[]:[n];});
+    }));
+  };
+  const volumes=measure('volume','declared'),masses=measure('mass','declared');
+  const counts=unique(properties.filter(p=>/^(?:количество (?:единиц|штук)(?: в упаковке)?|units per pack|pack count)(?:,\\s*(?:шт\\.?|pcs))?$/i.test(label(p.name))).flatMap(p=>p.values.flatMap(v=>{
+    const m=v.trim().match(/^(\d+)\s*(?:шт\.?|pcs)?$/i);const n=m?Number(m[1]):0;return Number.isSafeInteger(n)&&n>0&&n<=100000?[n]:[];
+  })));
+  const one=(a:number[])=>a.length===1?a[0]!:null;
+  const unitsPerPack=one(counts);
+  if(counts.length>1)warn('PACK_COUNT_CONFLICT','characteristics');
+  const normalized=(kind:'volume'|'mass',declared:number[])=>{
+    const per=measure(kind,'single'),total=measure(kind,'total'),title=titleQuantities(name,kind);
+    const all=unique([...declared,...per,...total]);
+    const conflict=declared.length>1||per.length>1||total.length>1||
+      (per.length===1&&total.length===1&&unitsPerPack!=null&&per[0]!*unitsPerPack!==total[0]);
+    if(conflict)warn(kind==='volume'?'VOLUME_SPEC_CONFLICT':'NET_MASS_SPEC_CONFLICT','characteristics');
+    // A title may refer to a different pack level. Report a possible conflict,
+    // never rewrite source values or use a disputed quantity for unit pricing.
+    const expected=unique([...all,...(unitsPerPack&&per.length===1?[per[0]!*unitsPerPack]:[])]);
+    const titleDiff=title.length===1&&expected.length>0&&!expected.includes(title[0]!);
+    if(titleDiff)warn(kind==='volume'?'TITLE_VOLUME_DIFFERS':'TITLE_NET_MASS_DIFFERS','title','characteristics');
+    const exact=conflict||titleDiff||counts.length>1?null:one(total)??(unitsPerPack!=null&&per.length===1?per[0]!*unitsPerPack:unitsPerPack===1?one(declared):null);
+    return {declared:one(declared),total:exact};
+  };
+  const volume=normalized('volume',volumes),mass=normalized('mass',masses);
+  const price=fieldValue(record,'price'),currency=fieldValue(record,'currency');
+  const money=typeof price==='number'&&Number.isFinite(price)&&price>=0&&typeof currency==='string'&&/^[A-Z]{3}$/.test(currency)?price:null;
+  const per=(n:number|null,mult:number)=>money!=null&&n!=null&&n>0?Math.round(money*mult/n*100)/100:null;
+  const measures:Measures={declaredVolumeMl:volume.declared,declaredNetMassG:mass.declared,unitsPerPack,totalVolumeMl:volume.total,totalNetMassG:mass.total,
+    regularPricePer100Ml:per(volume.total,100),regularPricePer100G:per(mass.total,100),regularPricePerItem:per(unitsPerPack,1),currency:money!=null?currency as string:null};
+  return {version:1,fieldStates,warnings,measures};
+}
+export function qualityCoverage(rows:readonly {dataQuality:ReturnType<typeof inspectCommerce>}[]){
+  const fields:Record<string,Record<FieldState,number>>={};
+  for(const row of rows)for(const [field,status] of Object.entries(row.dataQuality.fieldStates)){
+    const c=fields[field]??={present:0,unknown:0,deferred:0,unsupported:0};c[status]++;
+  }
+  return {version:1,total:rows.length,fields,withWarnings:rows.filter(r=>r.dataQuality.warnings.length>0).length,
+    interpretation:'presence-only; not verified against the complete live source'};
+}
+export function withCommerceQuality<T extends object>(row:T,fields:FieldMap,deferred=false){
+  return {...row,dataQuality:inspectCommerce(row,fields,deferred)};
+}

@@ -9,16 +9,17 @@ import { deliverExport,deliveryLabel } from '../../core/export-delivery';
 import { collectionFilename } from '../../core/collection-filename';
 import { copyTextToClipboard } from '../../core/clipboard';
 import type { Lang } from '../../core/types';
+import {RETAIL_FIELDS,withCommerceQuality,qualityCoverage} from '../../core/commerce-quality';
 import {foreignCurrencies,useExchangeRates,RubleEquivalent,ExchangeRateNote} from '../../ui/CurrencyPreview';
 
 function render(p:UaePageCapture,format:'md'|'json',ru:boolean){
   const currency=(UAE_MARKETS[p.market] as {currency?:string}).currency??'AED';
-  if(format==='json')return JSON.stringify(p,null,2)+'\n';
+  if(format==='json'){const products=p.products.map(x=>withCommerceQuality(x,RETAIL_FIELDS));return JSON.stringify({...p,products,qualityCoverage:qualityCoverage(products)},null,2)+'\n';}
   const rows=p.products.map((x:UaeProduct)=>[
     `## ${x.name}`,``,x.sku?`- SKU: ${x.sku}`:'',`- ${ru?'Цена':'Price'}: ${x.price==null?'—':`${x.price} ${x.currency??currency}`}`,
     x.originalPrice!=null?`- ${ru?'Старая цена':'Original price'}: ${x.originalPrice} ${x.currency??currency}`:'',x.brand?`- ${ru?'Бренд':'Brand'}: ${x.brand}`:'',
     x.availability?`- ${ru?'Наличие':'Availability'}: ${x.availability}`:'',x.rating!=null?`- ${ru?'Рейтинг':'Rating'}: ${x.rating}${x.reviewCount!=null?` (${x.reviewCount})`:''}`:'',
-    x.description?`- ${ru?'Описание':'Description'}: ${x.description}`:'',...Object.entries(x.specifications).map(([k,v])=>`- ${k}: ${v}`),x.sourceUrl?`- ${ru?'Источник выдачи':'Listing source'}: ${x.sourceUrl}`:'',`- URL: ${x.url}`
+    x.description?`- ${ru?'Описание':'Description'}: ${x.description}`:'',x.composition?`- ${ru?'Состав':'Ingredients'}: ${x.composition}`:'',...(x.images??(x.image?[x.image]:[])).map(url=>`- ${ru?'Фото':'Image'}: ${url}`),x.ratingCount!=null?`- ${ru?'Оценок':'Ratings'}: ${x.ratingCount}`:'',...Object.entries(x.specifications).map(([k,v])=>`- ${k}: ${v}`),x.sourceUrl?`- ${ru?'Источник выдачи':'Listing source'}: ${x.sourceUrl}`:'',`- URL: ${x.url}`
   ].filter(Boolean).join('\n'));
   return [`# ${p.shop} · ${p.title}`,``,`${ru?'Тип страницы':'Page type'}: ${p.pageType}`,`${ru?'Собрано':'Collected'}: ${p.observedAt}`,`${ru?'Товаров на открытой странице':'Products on the open page'}: ${p.products.length}`,``,...rows].join('\n')+'\n';
 }
@@ -39,7 +40,7 @@ export function UaePanel({market,tabId,lang,format}:{market:UaeMarketId;tabId:nu
     return {market,shop:UAE_MARKETS[market].label,pageType:'listing',sourceUrl:s?.sourceUrl??page?.sourceUrl??'',title:page?.title??UAE_MARKETS[market].label,observedAt:s?.startedAt??page?.observedAt??new Date().toISOString(),products,
       warnings:s?.tasks.some(t=>t.state==='failed')?[`${s.tasks.filter(t=>t.state==='failed').length} product detail requests failed.`]:[]};
   };
-  const out=(s?:UaeSession)=>{const value=capture(s);if(!value)return '';const data=format==='json'&&s?JSON.stringify({schemaVersion:1,market,shop:value.shop,collection:{startedAt:s.startedAt,stoppedAt:s.stoppedAt,active:s.active,paused:s.paused,discovered:s.tasks.length,completed:s.tasks.filter(t=>t.state==='done').length,failed:s.tasks.filter(t=>t.state==='failed').length,errors:s.tasks.filter(t=>t.state==='failed').map(t=>({url:t.url,error:t.error}))},products:value.products},null,2)+'\n':render(value,format,ru);const name=collectionFilename({site:UAE_MARKETS[market].label,items:value.products.map(p=>({title:p.name,id:p.sku??p.url})),startedAt:s?.startedAt??value.observedAt},format,ru);return {data,name};};
+  const out=(s?:UaeSession)=>{const value=capture(s);if(!value)return '';const data=format==='json'&&s?JSON.stringify({schemaVersion:1,market,shop:value.shop,collection:{startedAt:s.startedAt,stoppedAt:s.stoppedAt,active:s.active,paused:s.paused,discovered:s.tasks.length,completed:s.tasks.filter(t=>t.state==='done').length,failed:s.tasks.filter(t=>t.state==='failed').length,errors:s.tasks.filter(t=>t.state==='failed').map(t=>({url:t.url,error:t.error}))},products:value.products.map(p=>withCommerceQuality(p,RETAIL_FIELDS)),qualityCoverage:qualityCoverage(value.products.map(p=>withCommerceQuality(p,RETAIL_FIELDS)))},null,2)+'\n':render(value,format,ru);const name=collectionFilename({site:UAE_MARKETS[market].label,items:value.products.map(p=>({title:p.name,id:p.sku??p.url})),startedAt:s?.startedAt??value.observedAt},format,ru);return {data,name};};
   const download=()=>{const v=out();if(!v)return;setBusy(true);void deliverExport(v.data,v.name,format).then(r=>setStatus(deliveryLabel(r,ru)),e=>setStatus(String(e))).finally(()=>setBusy(false));};
   const downloadSession=(s=session)=>{const v=s?out(s):'';if(!v)return;setBusy(true);void deliverExport(v.data,v.name,format).then(r=>setStatus(deliveryLabel(r,ru)),e=>setStatus(String(e))).finally(()=>setBusy(false));};
   const copy=()=>{const v=out();if(!v)return;setBusy(true);void copyTextToClipboard(v.data).then(()=>setStatus(l('Скопировано','Copied')),e=>setStatus(String(e))).finally(()=>setBusy(false));};

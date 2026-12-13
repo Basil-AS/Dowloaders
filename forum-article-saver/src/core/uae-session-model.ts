@@ -11,6 +11,8 @@ export function mergeUaeProducts(current:readonly UaeProduct[],incoming:readonly
     ...old,...p,sku:p.sku??old.sku,price:p.price??old.price,currency:p.currency??old.currency,
     originalPrice:p.originalPrice??old.originalPrice,availability:p.availability??old.availability,
     brand:p.brand??old.brand,description:p.description??old.description,image:p.image??old.image,
+    images:[...new Set([...(p.images??[]),...(old.images??[]),...(p.image?[p.image]:[]),...(old.image?[old.image]:[])])],composition:p.composition??old.composition,
+    ratingCount:p.ratingCount??old.ratingCount,priceRange:p.priceRange??old.priceRange,
     rating:p.rating??old.rating,reviewCount:p.reviewCount??old.reviewCount,
     specifications:{...old.specifications,...p.specifications},source:p.source==='product'?'product':old.source,
   }:p);}
