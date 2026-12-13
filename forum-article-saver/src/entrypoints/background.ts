@@ -1,5 +1,6 @@
 import { installExportInbox } from '../core/export-inbox-handler';
 import { installWbRecording } from '../core/wildberries-session';
+import { installUaeRecording } from '../core/uae-session';
 import { wbKind } from '../core/wildberries';
 import { clearDiagnostics, diagnosticSite, logDiagnostic, readDiagnostics } from '../core/diagnostics';
 import { listWork } from '../core/active-work';
@@ -123,6 +124,7 @@ export default defineBackground(() => {
   installOzonRecording(id=>syncRecordingBadge(id,'ozon'));
   installAliRecording(id=>syncRecordingBadge(id,'ali'));
   installWbRecording(id=>syncRecordingBadge(id,'wb'));
+  installUaeRecording();
   installBadge();
   installPageCache(async(scope,owner)=>{
     await ready;
