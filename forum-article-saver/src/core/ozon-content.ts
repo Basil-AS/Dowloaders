@@ -1,5 +1,6 @@
 import { exportRate } from './customs-export-rate';
 import { browser } from 'wxt/browser';
+import {ozonDetailExpanders} from './ozon-enrichment';
 import { formatOzonProducts, mergeOzonProduct, ozonSku, ozonSnapshotFingerprint, parseOzonProduct, type OzonFormat, type OzonProduct } from './ozon';
 
 export async function waitForOzonProduct(expand=false): Promise<OzonProduct | null> {
@@ -39,9 +40,12 @@ export async function copyOzonProduct(format: OzonFormat): Promise<{ ok: boolean
   } catch (e) { return { ok: false, error: (e as Error).message }; }
 }
 
+const attemptedExpansion=new WeakSet<HTMLElement>();
 export function revealOzonDetails(): boolean {
   if (!ozonSku(location.href)) return false;
-  const target = document.querySelector('[id^="section-description"]') ?? document.querySelector('[data-widget="paginator"]');
+  const button=ozonDetailExpanders(document).find(el=>!attemptedExpansion.has(el));
+  if(button){attemptedExpansion.add(button);button.scrollIntoView({block:'center',behavior:'auto'});button.click();return true;}
+  const target = document.querySelector('[id^="section-description"]') ?? document.querySelector('[id^="section-characteristics"]') ?? document.querySelector('[data-widget="paginator"]');
   if (!target) return false;
   target.scrollIntoView({ block: 'center', behavior: 'auto' });
   return true;

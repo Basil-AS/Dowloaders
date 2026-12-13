@@ -70,10 +70,18 @@ export function extractOzonCoupons(doc:Document):string[]{
 
 export {labelledComposition} from './commerce-quality';
 
+/** Only labelled expansion controls inside known product detail sections. */
+export function ozonDetailExpanders(doc:Document):HTMLElement[]{
+  const roots='[id^="section-description"],[id^="section-characteristics"],[data-widget="webDescription"],[data-widget="webProductDescription"],[data-widget="webFullCharacteristics"],[data-widget="webCharacteristics"],[data-widget="webProductCharacteristics"]';
+  return [...doc.querySelectorAll<HTMLElement>(roots+' button,'+roots.split(',').map(s=>s+' [role="button"]').join(','))]
+    .filter(el=>!!el.closest(roots)&&!el.hasAttribute('disabled')&&el.getAttribute('aria-expanded')!=='true'&&
+      /^(?:показать полностью|показать (?:все )?характеристики|все характеристики|показать состав|show more|show all specifications|read more)$/i.test(compact(el.textContent??'')));
+}
 export function ozonDetailsState(doc:Document,url:URL):'observed'|'deferred'|'unconfirmed'{
   const has=(selector:string)=>Array.from(doc.querySelectorAll(selector)).some(el=>compact(el.textContent??'').length>20);
   const description=has('[data-widget="webDescription"],[data-widget="webProductDescription"],[id^="section-description"]');
   const specs=has('[data-widget="webCharacteristics"],[data-widget="webFullCharacteristics"],[data-widget="webProductCharacteristics"],[id^="section-characteristics"]');
+  if(ozonDetailExpanders(doc).length)return 'deferred';
   if(description&&specs)return 'observed';
   for(const el of doc.querySelectorAll('[id^="state-paginator-"][data-state]')){
     const data=state(el);

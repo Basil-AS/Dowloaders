@@ -196,13 +196,13 @@ function readable(doc: Document, value: unknown): string | null {
   return str(parsed.body.textContent);
 }
 function headingSection(doc: Document, labels: RegExp): string | null {
-  const roots = doc.querySelectorAll('[id^="section-description"], [data-widget="webDescription"], [data-widget="webProductDescription"], [data-widget="webCharacteristics"], [data-widget="webProductCharacteristics"]');
+  const roots = doc.querySelectorAll('[id^="section-description"], [id^="section-characteristics"], [data-widget="webDescription"], [data-widget="webProductDescription"], [data-widget="webCharacteristics"], [data-widget="webProductCharacteristics"], [data-widget="webFullCharacteristics"]');
   for (const root of roots) {
-    for (const el of root.querySelectorAll('h2,h3,h4,b,strong,div,span')) {
+    for (const el of root.querySelectorAll('h2,h3,h4,b,strong,div,span,dt,th')) {
       if (el.children.length || !labels.test(compact(el.textContent ?? ''))) continue;
       const sibling = el.nextElementSibling ?? el.parentElement?.nextElementSibling;
       const val = str(sibling?.textContent);
-      if (val && !labels.test(compact(val))) return val;
+      if (val && !labels.test(compact(val))&&!/^(?:показать (?:полностью|еще|ещё)|show more|читать далее|свернуть)$/i.test(compact(val))) return val;
     }
   }
   return null;
@@ -288,9 +288,10 @@ export function parseOzonProduct(doc: Document, url: URL, now = new Date()): Ozo
   const description = pick('description',[realDescription(headingSection(doc, /^описание$/i)),'dom:description'],
     [realDescription(readable(doc, desc.description ?? desc2.description)),'state:description'],
     [realDescription(readable(doc, p.description)),'jsonld:description']);
-  const composition = pick('composition',[headingSection(doc, /^(состав(?:\s*\(inci\))?|ингредиенты|ingredients|composition|inci)[:：]?$/i),'dom:composition'],
-    [readable(doc, desc.composition ?? desc.ingredients ?? desc2.composition ?? desc2.ingredients),'state:composition'],
-    [readable(doc,p.ingredients ?? p.composition),'jsonld:composition'],
+  const formulaValue=(value:unknown)=>Array.isArray(value)?(value.length>0&&value.every(v=>typeof v==='string'&&v.trim())?value.join(', '):null):readable(doc,value);
+  const composition = pick('composition',[headingSection(doc, /^(?:(?:полный )?состав(?:\s*\(inci\))?|ингредиенты|ingredients|composition|inci)[:：]?$/i),'dom:composition'],
+    [formulaValue(desc.composition ?? desc.ingredients ?? desc2.composition ?? desc2.ingredients),'state:composition'],
+    [formulaValue(p.ingredients ?? p.composition),'jsonld:composition'],
     [labelledComposition(description),'label:description'],[labelledComposition(readable(doc,p.description)),'jsonld:labelled-description']);
   const seller = widget(doc, 'webCurrentSeller'), cell = obj(seller.sellerCell);
   const sellerAnchor = doc.querySelector('[data-widget="webCurrentSeller"] a[href*="/seller/"], [data-widget="webCurrentSeller"] a[href*="/shop/"]');
@@ -338,7 +339,7 @@ export function parseOzonProduct(doc: Document, url: URL, now = new Date()): Ozo
   const tenureText = sellerRoot?.textContent?.match(/(?:на (?:ozon|озон)|на площадке)\s*[:–—]?\s*[^.\n]{1,60}/i)?.[0] ?? null;
   const canonical = cleanUrl(p.url, url);
   const breadcrumbs = parseOzonBreadcrumbs(doc, url);
-  const compositionSpec = [...specs.entries()].find(([k]) => /^(состав|ингредиенты|ingredients|composition|inci)$/i.test(compact(k).replace(/[:：]$/,'')));
+  const compositionSpec = [...specs.entries()].find(([k]) => /^(?:(?:полный )?состав(?:\s*\(inci\))?|ингредиенты|ingredients|composition|inci)$/i.test(compact(k).replace(/[:：]$/,'')));
   const brandSpec = [...specs.entries()].find(([k]) => /^(бренд|brand)$/i.test(compact(k)));
   const brandWidget = widget(doc,'webBrand');
   const brandRoot = doc.querySelector('[data-widget="webBrand"] a[href*="/brand/"]');
@@ -416,7 +417,7 @@ export function mergeOzonProduct(old: OzonProduct | undefined, next: OzonProduct
   const result:OzonProduct = {
     ...next,
     description: old.description&&next.description&&old.description.startsWith(next.description)?old.description:next.description ?? old.description,
-    composition: next.composition ?? old.composition,
+    composition: old.composition&&next.composition&&old.composition.startsWith(next.composition)?old.composition:next.composition ?? old.composition,
     brand: next.brand ?? old.brand,
     images: next.images||old.images?[...new Set([...(next.images??[]),...(old.images??[])])]:undefined,
     // Do not downgrade a previously observed lower section on a later brief read.
@@ -500,15 +501,15 @@ function exportCoverage(products:readonly OzonProduct[],rate:CustomsRate|null){
 function variantAndReviewAudit(products:readonly OzonProduct[]){
   const bySku=new Map(products.map(p=>[p.sku,p]));
   const variantSkus=new Set<string>(),differences:{parentSku:string;variantSku:string;variantPrice:number;regularPrice:number;cardPrice:number|null;basis:'unknown';observedAt:string|null;productObservedAt:string}[]=[];
-  const groups=new Map<number,Set<string>>();let entries=0;
+  const groups=new Map<string,{count:number;skus:Set<string>}>();let entries=0;
   for(const p of products){
-    if(p.reviewCount!=null&&p.reviewCount>=1000){const group=groups.get(p.reviewCount)??new Set<string>();group.add(p.sku);groups.set(p.reviewCount,group);}
+    if(p.reviewCount!=null&&p.reviewCount>0&&p.rating!=null){const key=p.rating+':'+p.reviewCount;const group=groups.get(key)??{count:p.reviewCount,skus:new Set<string>()};group.skus.add(p.sku);groups.set(key,group);}
     for(const v of p.variants??[]){entries++;variantSkus.add(v.sku);const target=bySku.get(v.sku);
       if(target&&v.price!=null&&target.price!=null&&v.price!==target.price&&v.price!==target.cardPrice)differences.push({parentSku:p.sku,variantSku:v.sku,variantPrice:v.price,regularPrice:target.price,cardPrice:target.cardPrice,basis:'unknown',observedAt:v.observedAt??null,productObservedAt:target.capturedAt});
     }
   }
   return {variantEntries:entries,uniqueVariantSkus:variantSkus.size,variantSkusWithoutOwnRecord:[...variantSkus].filter(id=>!bySku.has(id)).length,unresolvedVariantPriceDifferences:differences,
-    possibleSharedReviewCounters:[...groups].filter(([,skus])=>skus.size>1).map(([count,skus])=>({count,skus:[...skus],scope:'unknown'})),
+    possibleSharedReviewCounters:[...groups.values()].filter(g=>g.skus.size>1).map(({count,skus})=>({count,skus:[...skus],scope:'unknown'})),
     interpretation:'signals only; payment basis, variant coverage and review scope are not established'};
 }
 export function formatOzonProducts(products: OzonProduct[], format: OzonFormat, profiles: readonly OzonSeller[] = [],rate:CustomsRate|null=null,collection?:OzonExportCollection): string {

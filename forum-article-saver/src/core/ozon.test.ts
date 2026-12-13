@@ -328,3 +328,15 @@ it('preserves actual field evidence when an older full description survives a br
   expect(merged.fieldEvidence?.composition).toEqual({source:'state:composition',observedAt:t1.toISOString()});
   expect(merged.fieldEvidence?.price).toEqual({source:'state:webPrice',observedAt:t2.toISOString()});
 });
+
+it('reads ordered ingredient arrays and full INCI labels without inventing concentrations',()=>{
+  const {doc,url,state}=fixture();
+  state('webDescription',{ingredients:['Aqua','Glycerin','Panthenol']});
+  expect(parseOzonProduct(doc,url)?.composition).toBe('Aqua, Glycerin, Panthenol');
+  doc.querySelector('[id^="state-webDescription-"]')?.remove();
+  const section=doc.createElement('section');section.setAttribute('data-widget','webFullCharacteristics');
+  section.innerHTML='<dl><dt>Полный состав (INCI)</dt><dd>Aqua, Glycerin, Panthenol</dd></dl>';doc.body.append(section);
+  expect(parseOzonProduct(doc,url)?.composition).toBe('Aqua, Glycerin, Panthenol');
+  section.innerHTML='<button>Показать полностью</button>';
+  expect(parseOzonProduct(doc,url)?.detailsStatus).toBe('deferred');
+});

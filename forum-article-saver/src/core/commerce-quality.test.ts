@@ -1,12 +1,12 @@
 import {describe,it,expect} from 'vitest';
-import {inspectCommerce,withCommerceQuality,qualityCoverage,filled,OZON_FIELDS,ALI_FIELDS,WB_FIELDS,RETAIL_FIELDS} from './commerce-quality';
+import {inspectCommerce,withCommerceQuality,qualityCoverage,filled,compositionFromRecord,OZON_FIELDS,ALI_FIELDS,WB_FIELDS,RETAIL_FIELDS} from './commerce-quality';
 describe('shared quality contract',()=>{
   it('does not turn false, zero or absent values into an invented fact',()=>{
     expect([filled(false),filled(0),filled(null),filled([]),filled('  '),filled({a:null})]).toEqual([true,true,false,false,false,false]);
     const row=withCommerceQuality({price:0,available:false,composition:null},OZON_FIELDS,true);
     expect(row.dataQuality.fieldStates).toMatchObject({price:'present',available:'present',composition:'deferred',brand:'unknown'});
     expect(qualityCoverage([row]).fields.composition).toEqual({present:0,unknown:0,deferred:1,unsupported:0});
-    expect(inspectCommerce({},ALI_FIELDS).fieldStates.composition).toBe('unsupported');
+    expect(inspectCommerce({},ALI_FIELDS).fieldStates.composition).toBe('unknown');
     expect(inspectCommerce({},WB_FIELDS).fieldStates.reviewCount).toBe('unsupported');
     expect(inspectCommerce({},RETAIL_FIELDS).fieldStates.variants).toBe('unsupported');
   });
@@ -25,4 +25,25 @@ it('flags explicit formulation, format and duration discrepancies without rewrit
   const warnings=inspectCommerce(p,OZON_FIELDS).warnings.map(w=>w.code);
   expect(warnings).toEqual(expect.arrayContaining(['POSSIBLE_FORM_CONFLICT','POSSIBLE_DURATION_CONFLICT','POSSIBLE_FRAGRANCE_CONFLICT']));
   expect(p.composition).toBe('Water, Parfum, Glycerin');
+});
+
+it('blocks misleading unit prices for ambiguous multipacks and grouped quantities',()=>{
+  const make=(title:string,volume:string,count:string)=>({title,price:300,currency:'RUB',characteristics:[{name:'Объём, мл',values:[volume]},{name:'Количество в упаковке, шт',values:[count]}]});
+  const large=inspectCommerce(make('Example 75 мл','1 003','1'),OZON_FIELDS);
+  expect(large.measures.declaredVolumeMl).toBe(1003);
+  expect(large.measures.regularPricePer100Ml).toBeNull();
+  const pack=inspectCommerce(make('Example 2 шт.','150','150'),OZON_FIELDS);
+  expect(pack.warnings.map(x=>x.code)).toContain('PACK_COUNT_CONFLICT');
+  expect(pack.measures.regularPricePerItem).toBeNull();
+  expect(inspectCommerce(make('Example 3 × 75 мл','265','3'),OZON_FIELDS).warnings.map(x=>x.code)).toContain('TITLE_VOLUME_DIFFERS');
+  expect(inspectCommerce(make('Example 50 мл','50,013','1'),OZON_FIELDS).measures.regularPricePer100Ml).toBeNull();
+});
+it('flags conflicting scent and a scent field used for formula labels',()=>{
+  const p={title:'Парфюмированный крем',description:'Крем без запаха',characteristics:[{name:'Аромат',values:['без запаха','с церамидами']}]};
+  expect(inspectCommerce(p,OZON_FIELDS).warnings.map(x=>x.code)).toEqual(expect.arrayContaining(['POSSIBLE_SCENT_LABEL_CONFLICT','SCENT_FIELD_MAY_DESCRIBE_DIFFERENT_FORMULA']));
+});
+it('reads explicitly labelled ingredient fields, preserving order',()=>{
+  expect(compositionFromRecord({description:'Полный состав (INCI)\nAqua, Glycerin\nСпособ применения: ежедневно.'})).toEqual({composition:'Aqua, Glycerin',compositionSource:'labelled-description'});
+  expect(compositionFromRecord({characteristics:[{name:'Бьюти-ингредиенты',values:['Retinol']}]}).composition).toBeNull();
+  expect(compositionFromRecord({specifications:{'Полный состав (INCI)':'Water, Glycerin'}}).composition).toBe('Water, Glycerin');
 });

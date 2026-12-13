@@ -1,7 +1,7 @@
 import { DOMParser as TextParser } from 'linkedom/worker';
 import { productPricing,type CustomsRate } from './customs';
 import { pricingText } from './price-total';
-import {ALI_FIELDS,withCommerceQuality,qualityCoverage} from './commerce-quality';
+import {ALI_FIELDS,withCommerceQuality,qualityCoverage,compositionFromRecord} from './commerce-quality';
 /** AliExpress.ru public marketplace snapshots. No account data or raw site state. */
 export const ALI_ORIGINS = ['https://aliexpress.ru/*', 'https://www.aliexpress.ru/*'];
 export type AliFormat = 'md' | 'json';
@@ -534,7 +534,7 @@ export function inspectAliDocument(doc:Document,url:URL):AliFetchResult{
   return {capture:capture!,diagnostic};
 }
 export function formatAli(products:AliProduct[],sellers:AliSeller[],format:AliFormat,collection?:AliCollectionSummary,rate:CustomsRate|null=null):string{
-  if(format==='json'){const audited=products.map(p=>withCommerceQuality({...p,pricing:productPricing(p,rate)},ALI_FIELDS));return JSON.stringify({schemaVersion:1,marketplace:'aliexpress.ru',exportedAt:new Date().toISOString(),qualityCoverage:qualityCoverage(audited),...(collection?{collection}:{}),sellers,
+  if(format==='json'){const audited=products.map(p=>withCommerceQuality({...p,...compositionFromRecord(p),pricing:productPricing(p,rate)},ALI_FIELDS));return JSON.stringify({schemaVersion:1,marketplace:'aliexpress.ru',exportedAt:new Date().toISOString(),qualityCoverage:qualityCoverage(audited),...(collection?{collection}:{}),sellers,
     sellerMissingFields:sellers.map(s=>({storeId:s.storeId,missingFields:[!s.joinedAt?'joinedAt':null,s.sellerRatingPercent===null?'sellerRatingPercent':null,s.productRating===null?'productRating':null,s.deliveredOrders===null?'deliveredOrders':null,s.reviewsCount===null?'reviewsCount':null,s.subscribers===null?'subscribers':null,s.averageShippingDays===null?'averageShippingDays':null].filter(Boolean)})),
     products:audited.map(p=>({...p,detailsStatus:p.source==='listing'?'listing':completeAliProduct(p)?'complete':'partial',priceWithCustoms:p.price!==null&&p.customsPayment!==null?p.price+p.customsPayment:null,
       couponPriceWithCustoms:p.couponPrice!==null&&p.customsPayment!==null?p.couponPrice+p.customsPayment:null,
