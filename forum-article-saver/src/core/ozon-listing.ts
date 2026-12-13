@@ -63,46 +63,128 @@ const RESULT_ROOTS = [
   '[data-widget="sellerProductsV2"]',
   '.widget-search-result-container',
 ].join(', ');
+const PRODUCT_LINK = 'a[href*="/product/"]';
 const EXCLUDED = [
   '[data-widget*="recommend" i]',
   '[data-widget*="suggest" i]',
   '[data-widget*="carousel" i]',
   '[data-widget*="banner" i]',
-  '[data-widget*="advert" i]',
-  '[data-widget*="sponsor" i]',
+  '[data-widget*="viewed" i]',
+  '[data-widget*="recent" i]',
+  '[data-widget*="history" i]',
+  '[data-widget*="related" i]',
+  '[data-widget*="similar" i]',
+  '[data-widget*="crosssell" i]',
+  '[data-widget*="upsell" i]',
+  '[data-widget*="tileScroll" i]',
+  '[data-widget="webPdpGrid"]',
+  '[data-widget="webListReviews"]',
+  '[data-widget="webReviewTabs"]',
   '[class*="recommend" i]',
   '[class*="carousel" i]',
-  '[data-testid="ad-card"]',
+  '[class*="recently-viewed" i]',
+  '[class*="recentlyViewed" i]',
 ].join(', ');
+const secondaryTitle = /^(?:вы (?:недавно )?смотрели|вы просматривали|недавно (?:просмотренные|смотрели)(?: товары)?|история просмотров|просмотренные товары|рекомендуем(?: также| вам)?|рекомендации(?: для вас)?|подобрали для вас|для вас|вам (?:также )?может понравиться|вам понравится|похожие товары|похожие предложения|с этим товаром покупают|покупают вместе|часто покупают вместе|другие товары продавца|другие предложения|recently viewed(?: products)?|you (?:recently )?viewed|recommended(?: for you)?|you may also like|similar (?:products|items)|frequently bought together)(?:\s*[:.!…]|\s+все)?$/i;
+const heading = (el:Element):boolean=>{
+  if(el.querySelector(PRODUCT_LINK))return false;
+  const text=(el.textContent??'').replace(/\s+/g,' ').trim();
+  return text.length<=100&&secondaryTitle.test(text);
+};
+/** tileGridDesktop is reused for recommendations and browsing history.
+ * Widget names alone are not sufficient: inspect short section headings,
+ * including real Ozon title wrappers (plain divs) and sibling text widgets.
+ * Do not interpret product titles or the search term as section headings. */
+function secondarySection(el:Element):boolean{
+  if(el.matches(EXCLUDED))return true;
+  if(el.matches('.tile-root')||el.matches(PRODUCT_LINK))return false;
+  for(const child of Array.from(el.children).slice(0,8)){
+    if(child.matches(PRODUCT_LINK)||child.matches('.tile-root')||child.querySelector(PRODUCT_LINK))break;
+    if(heading(child))return true;
+  }
+  let previous=el.previousElementSibling;
+  for(let i=0;previous&&i<3;i++,previous=previous.previousElementSibling){
+    if(previous.matches(PRODUCT_LINK)||previous.matches('.tile-root')||previous.querySelector(PRODUCT_LINK))break;
+    if(heading(previous))return true;
+    if((previous.textContent??'').trim())break;
+  }
+  return false;
+}
+function productLink(link:Element,pageUrl:URL):{sku:string;url:string}|null{
+  if(link.closest(EXCLUDED))return null;
+  try{
+    const u=new URL(link.getAttribute('href')??'',pageUrl);
+    const sku=ozonSku(u);
+    if(!sku||u.origin!==pageUrl.origin||u.username||u.password||u.port)return null;
+    u.search='';u.hash='';
+    return {sku,url:u.href};
+  }catch{return null;}
+}
 
-/** Does not initiate requests. Scan enough loaded results for later virtual-scroll rows;
- * callers enqueue at most a small new batch. Never scan an unbounded page. */
+/** Scan loaded primary results only. Ads genuinely present as product tiles in
+ * the main result list are results too; independent banners/carousels are not.
+ * No title/keyword filtering: the marketplace itself defines the result set. */
 export function scanOzonListing(doc: Document, pageUrl: URL, max = 160, accepted?: ReadonlySet<string>): OzonListingScan {
   const type = ozonListingType(pageUrl);
-  const limit = Math.max(0, Math.min(160, Number.isFinite(max) ? Math.floor(max) : 0));
+  const limit = Math.max(0, Math.min(10000, Number.isFinite(max) ? Math.floor(max) : 0));
   if (!type) return { type: null, foundResults: false, candidates: [] };
-  const roots = [...doc.querySelectorAll(RESULT_ROOTS)];
+  const secondaryCache=new WeakMap<Element,boolean>();
+  const isSecondary=(el:Element):boolean=>{
+    const cached=secondaryCache.get(el);if(cached!==undefined)return cached;
+    const value=secondarySection(el);secondaryCache.set(el,value);return value;
+  };
+  const excluded=(el:Element):boolean=>{
+    if(el.closest(EXCLUDED))return true;
+    for(let ancestor:Element|null=el;ancestor&&ancestor!==doc.body&&ancestor!==doc.documentElement;ancestor=ancestor.parentElement){
+      if(isSecondary(ancestor))return true;
+    }
+    return false;
+  };
+  const roots = [...doc.querySelectorAll(RESULT_ROOTS)].filter(root=>!excluded(root));
   if (!roots.length) return { type, foundResults: false, candidates: [] };
   if (!limit) return { type, foundResults: true, candidates: [] };
+  const allowedRoots=new Set(roots);
   const candidates: OzonListingCandidate[] = [];
   const seen = new Set<string>();
+  const seenTiles=new Set<Element>();
   for (const root of roots) {
-    for (const link of root.querySelectorAll('a[href*="/product/"]')) {
-      if (link.closest(EXCLUDED)) continue;
-      const href = link.getAttribute('href');
-      if (!href) continue;
-      let u: URL;
-      try { u = new URL(href, pageUrl); } catch { continue; }
-      const sku = ozonSku(u);
-      if (!sku || seen.has(sku)) continue;
-      if (seen.size >= 10000) return { type, foundResults: true, candidates };
-      seen.add(sku);
-      // The batch limit applies to new rows, not the already processed prefix.
-      if (accepted?.has(sku)) continue;
-      u.search = ''; u.hash = '';
-      candidates.push({ sku, url: u.href, position: seen.size });
-      if (candidates.length >= limit) return { type, foundResults: true, candidates };
+    for (const link of root.querySelectorAll(PRODUCT_LINK)) {
+      // The nearest result widget owns the link. An outer search container
+      // must not accidentally re-admit a nested excluded tileGridDesktop.
+      if(link.closest(RESULT_ROOTS)!==root||!allowedRoots.has(root)||excluded(link))continue;
+      const tile=link.closest('.tile-root');
+      if(tile&&seenTiles.has(tile))continue;
+      const candidate=productLink(link,pageUrl);
+      if(!candidate)continue;
+      if(tile)seenTiles.add(tile);
+      if(seen.has(candidate.sku))continue;
+      if(seen.size>=10000)return {type,foundResults:true,candidates};
+      seen.add(candidate.sku);
+      if(accepted?.has(candidate.sku))continue;
+      candidates.push({...candidate,position:seen.size});
+      if(candidates.length>=limit)return {type,foundResults:true,candidates};
     }
   }
   return { type, foundResults: true, candidates };
+}
+
+/** Retain observed rows until the durable background queue acknowledges them.
+ * A virtualized grid may remove a tile before a bounded batch is admitted. */
+export class OzonListingBuffer{
+  private readonly pending=new Map<string,OzonListingCandidate>();
+  private readonly acknowledged=new Set<string>();
+  get size(){return this.pending.size+this.acknowledged.size;}
+  get waiting(){return this.pending.size;}
+  known():ReadonlySet<string>{return new Set([...this.acknowledged,...this.pending.keys()]);}
+  observe(candidates:readonly OzonListingCandidate[]){
+    for(const c of candidates){
+      if(this.size>=10000)break;
+      if(this.acknowledged.has(c.sku)||this.pending.has(c.sku))continue;
+      this.pending.set(c.sku,{...c,position:this.size+1});
+    }
+  }
+  batch(limit:number){return [...this.pending.values()].slice(0,limit);}
+  acknowledge(skus:readonly string[]){
+    for(const sku of skus){if(this.pending.delete(sku))this.acknowledged.add(sku);}
+  }
 }

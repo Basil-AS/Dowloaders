@@ -14,7 +14,10 @@ describe('durable Ozon queue',()=>{
     const first=admit([],[candidate('200'),candidate('201')]);
     const stored=JSON.parse(JSON.stringify(detachOzonSource(first.queue,1))) as OzonListingJob[];
     expect(stored.every(j=>j.tabId===-1)).toBe(true);
-    expect(attachOzonSource(stored,'https://www.ozon.ru/search/?text=other',7)).toEqual(stored);
+    expect(attachOzonSource(stored,'https://ozon.ru/search/?text=other',7)).toEqual(stored);
+    const advanced=attachOzonSource(stored,'https://www.ozon.ru/search/?text=other&page=2',7);
+    expect(advanced.map(j=>j.tabId)).toEqual([7,7]);
+    expect(advanced.every(j=>j.listingUrl===source)).toBe(true);
     expect(attachOzonSource(stored,source,7).map(j=>j.tabId)).toEqual([7,7]);
     expect(admit(stored,[candidate('200')],9).queue[0]?.tabId).toBe(9);
   });

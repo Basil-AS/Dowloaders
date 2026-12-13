@@ -35,6 +35,9 @@ const results = `<html><body>
   <div data-widget="searchResultsV2">
     <article class="tile-root"><a href="${product('3101')}?from=search">first</a><a href="${product('3101')}">duplicate</a></article>
     <aside data-widget="recommendations"><a href="${product('9002')}">inline recommendations</a></aside>
+    <div data-widget="tileGridDesktop"><div><span>Вы смотрели</span></div><div class="tile-root"><a href="${product('9003')}">Viewed</a></div></div>
+    <div data-widget="tileGridDesktop"><div>Подобрали для вас</div><div class="tile-root"><a href="${product('9004')}">Suggested</a></div></div>
+    <div data-widget="tileScrollDesktop"><a href="${product('9005')}">Carousel</a></div>
     <article class="tile-root"><a href="${product('3102')}">second</a></article>
   </div></body></html>`;
 
@@ -87,7 +90,7 @@ try {
   assert.equal(s.products[0].captureSource.kind,'listing');
   assert.equal(s.products[0].captureSource.listingType,'search');
   assert.ok(!s.products[0].captureSource.listingUrl.includes('tracking='));
-  assert.ok(!fetched.includes('9000') && !fetched.includes('9001') && !fetched.includes('9002'));
+  assert.ok(!fetched.some(id=>id.startsWith('9')),'no recommendation, browsing-history or carousel requests');
   assert.equal(await pop.evaluate(() => chrome.action.getBadgeText({})), '2');
 
   // An empty queue stays idle across periodic scans and manual rescans.

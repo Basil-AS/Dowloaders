@@ -1,7 +1,7 @@
 import { browser } from 'wxt/browser';
 import {RateLimitError,parseRetryAfter} from './http';
 import { ozonSku, parseOzonProduct, type OzonProduct } from './ozon';
-import { safeOzonListingUrl, ozonListingType, scanOzonListing, type OzonListingCandidate } from './ozon-listing';
+import { safeOzonListingUrl, ozonListingType, scanOzonListing, OzonListingBuffer } from './ozon-listing';
 import { DEFAULT_SETTINGS, loadSettings } from './settings';
 
 /**
@@ -54,7 +54,7 @@ export function createOzonListingWatcher() {
       let retryTimer: ReturnType<typeof setInterval> | undefined;
       let scanning = false;
       let previousSource = safeOzonListingUrl(location.href);
-      const seen = new Set<string>();
+      let buffer = new OzonListingBuffer();
       const schedule = () => {
         // The source tab may be behind the extension popup or another Ozon tab.
         // Discover only already-rendered results even when the tab is hidden.
@@ -65,18 +65,19 @@ export function createOzonListingWatcher() {
         if (stopped || scanning) return;
         const initialUrl = safeOzonListingUrl(location.href);
         if (!initialUrl) { stop(); return; }
-        if (previousSource !== initialUrl) { seen.clear(); previousSource = initialUrl; }
+        if (previousSource !== initialUrl) { buffer = new OzonListingBuffer(); previousSource = initialUrl; }
         scanning = true;
         try {
           const batchSize = (await loadSettings().catch(() => DEFAULT_SETTINGS)).ozon.batchSize;
           if(stopped || safeOzonListingUrl(location.href)!==initialUrl)return;
-          const result = scanOzonListing(document, new URL(initialUrl), 160, seen);
-          const candidates: OzonListingCandidate[] = result.candidates.slice(0, batchSize);
+          const result = scanOzonListing(document, new URL(initialUrl), 10000, buffer.known());
+          buffer.observe(result.candidates);
+          const candidates = buffer.batch(batchSize);
           // Send an explicit heartbeat even when the page has no recognizable results.
           // This distinguishes an empty/changed Ozon layout from a stalled extension.
           await browser.runtime.sendMessage({ type: 'fas/ozon-listing-scan-status', sessionId, sourceUrl: initialUrl,
-            foundResults: result.foundResults, candidateCount: seen.size + result.candidates.length, hasCandidates: candidates.length > 0 }).catch(() => {});
-          if (stopped||!candidates.length) return;
+            foundResults: result.foundResults, candidateCount: buffer.size, hasCandidates: candidates.length > 0 }).catch(() => {});
+          if (stopped||!candidates.length||safeOzonListingUrl(location.href)!==initialUrl) return;
           const accepted = await browser.runtime.sendMessage({
             type: 'fas/ozon-listing-candidates', sessionId, sourceUrl: initialUrl, candidates,
           }) as { ok?: boolean; acceptedSkus?: string[] } | undefined;
@@ -84,14 +85,15 @@ export function createOzonListingWatcher() {
           if (!accepted?.ok) return;
           // The background deduplicates by session/SKU; do not resend while the
           // main page mutates or the user scrolls inside the same listing.
-          const acceptedSkus = new Set(accepted.acceptedSkus ?? []);
-          candidates.forEach(c => { if (acceptedSkus.has(c.sku)) seen.add(c.sku); });
-          if (acceptedSkus.size && result.candidates.length > batchSize) schedule();
+          const submitted=new Set(candidates.map(c=>c.sku));
+          const acceptedSkus=(accepted.acceptedSkus??[]).filter(sku=>submitted.has(sku));
+          buffer.acknowledge(acceptedSkus);
+          if(acceptedSkus.length&&buffer.waiting)schedule();
         } catch { /* The browser may suspend the service worker; later mutations retry. */ }
         finally { scanning = false; }
       };
       const observer = new MutationObserver(schedule);
-      observer.observe(document.documentElement, { subtree: true, childList: true });
+      observer.observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter:['href','data-widget','data-index'] });
       const changed = (changes: Record<string, { newValue?: unknown }>, area: string) => {
         if (area !== 'local' || !changes.ozonSession) return;
         const s = changes.ozonSession.newValue as { id?: string; active?: boolean; paused?:boolean; listingEnabled?: boolean } | undefined;

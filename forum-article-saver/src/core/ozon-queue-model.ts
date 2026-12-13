@@ -18,7 +18,7 @@ export function admitOzonCandidates(input:{
     if(recorded.has(candidate.sku)||failed.has(candidate.sku)){accepted.add(candidate.sku);continue;}
     const previous=jobs.get(candidate.sku);
     if(previous){
-      if(previous.tabId<0){jobs.set(candidate.sku,{sessionId,tabId,sku:candidate.sku,url:url.href,listingType:kind,listingUrl:safe,position:candidate.position});changed=true;}
+      if(previous.tabId<0&&new URL(previous.listingUrl).origin===url.origin){jobs.set(candidate.sku,{...previous,tabId});changed=true;}
       accepted.add(candidate.sku);continue;
     }
     if(jobs.size>=input.limit)continue;
@@ -27,7 +27,11 @@ export function admitOzonCandidates(input:{
   return {queue:[...jobs.values()],acceptedSkus:[...accepted],changed};
 }
 export function attachOzonSource(queue:readonly OzonListingJob[],source:string,tabId:number):OzonListingJob[]{
-  return queue.map(job=>job.tabId<0&&job.listingUrl===source?{...job,tabId}:job);
+  const safe=safeOzonListingUrl(source);if(!safe)return [...queue];
+  const origin=new URL(safe).origin;
+  // The receiving listing tab is only the transport. Keep the original query,
+  // position and URL of discovery when the user advances to another page.
+  return queue.map(job=>job.tabId<0&&new URL(job.listingUrl).origin===origin?{...job,tabId}:job);
 }
 export function detachOzonSource(queue:readonly OzonListingJob[],tabId:number):OzonListingJob[]{
   return queue.map(job=>job.tabId===tabId?{...job,tabId:-1}:job);
