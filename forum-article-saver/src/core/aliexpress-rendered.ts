@@ -12,7 +12,7 @@ const fail=(code:NonNullable<AliFetchResult['diagnostic']>['code'],error:string,
  * Never navigate the user's source tab, never activate the helper.
  */
 export function renderAliDocument(sourceTabId:number,value:string,allowed:()=>Promise<boolean>):Promise<AliFetchResult>{
-  return runHelperTask(()=>render(sourceTabId,value,allowed));
+  return runHelperTask(()=>render(sourceTabId,value,allowed),'AliExpress');
 }
 async function render(sourceTabId:number,value:string,allowed:()=>Promise<boolean>):Promise<AliFetchResult>{
   const key=aliPageKey(value),kind=aliKind(key??undefined);

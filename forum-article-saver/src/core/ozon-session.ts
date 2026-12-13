@@ -114,6 +114,8 @@ export function installOzonRecording(refreshBadge: (tabId?: number) => Promise<v
     const s=await getOzonSession();if(!sameRun(s,job.sessionId,g))return;
     const queue=outstanding(s).map(item=>item.sku===job.sku&&item.tabId===job.tabId&&item.listingUrl===job.listingUrl?{...item,tabId:-1}:item);
     await write({...s,listingQueue:queue,listingStats:stats(s,{queued:queue.length})});
+    // Another already-open compatible listing may be able to resume this job.
+    void scanOpenListings().catch(()=>{});
   });
   async function drainListing(){
     const initial=await getOzonSession();if(!initial?.active||initial.paused||!initial.listingEnabled)return;
@@ -236,10 +238,11 @@ export function installOzonRecording(refreshBadge: (tabId?: number) => Promise<v
       }
       if (!s.listingEnabled) return;
       const key = s.id + ':' + listingUrl;
-      if (watchedListings.get(tabId) === key) return;
       try {
-        if (!await watchOzonListingTab(tabId, s.id)) throw new Error('Ozon: listing unavailable');
-        watchedListings.set(tabId, key);
+        if(watchedListings.get(tabId)!==key){
+          if (!await watchOzonListingTab(tabId, s.id)) throw new Error('Ozon: listing unavailable');
+          watchedListings.set(tabId, key);
+        }
         await serialize(async()=>{
           const latest=await getOzonSession();if(!latest?.active||latest.paused||!latest.listingEnabled||latest.id!==s.id)return;
           const old=outstanding(latest),queue=attachOzonSource(old,listingUrl,tabId);
@@ -285,7 +288,7 @@ export function installOzonRecording(refreshBadge: (tabId?: number) => Promise<v
       const s=await getOzonSession();if(!s?.active)return;
       const old=outstanding(s),queue=detachOzonSource(old,id);
       if(queue.some((item,i)=>item!==old[i]))await write({...s,listingQueue:queue,listingStats:stats(s,{queued:queue.length})});
-    }).catch(()=>{});
+    }).then(()=>scanOpenListings(),()=>{}).catch(()=>{});
   });
   void scanOpenListings().then(startDrain).catch(()=>{});
 

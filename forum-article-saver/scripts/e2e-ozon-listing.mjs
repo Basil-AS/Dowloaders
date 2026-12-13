@@ -29,15 +29,17 @@ const results = `<html><body>
   </div></body></html>`;
 
 const ctx = await launch();
-const fetched = [];
+const fetched = [];let activeRequests=0,peakRequests=0;const starts=[];
 try {
-  await ctx.route(origin + '/**', route => {
+  await ctx.route(origin + '/**', async route => {
     const u = new URL(route.request().url());
     if (u.pathname.startsWith('/product/')) {
       const match = u.pathname.match(/-(\d+)\/?$/);
       const id = match?.[1] ?? '';
-      fetched.push(id);
-      return route.fulfill({ status:200, contentType:'text/html; charset=utf-8', body:detail(id) });
+      fetched.push(id);starts.push(Date.now());activeRequests++;peakRequests=Math.max(peakRequests,activeRequests);
+      try{if(['3101','3102','3103'].includes(id))await new Promise(r=>setTimeout(r,3500));
+        return await route.fulfill({ status:200, contentType:'text/html; charset=utf-8', body:detail(id) });
+      }finally{activeRequests--;}
     }
     return route.fulfill({ status:200, contentType:'text/html; charset=utf-8', body:results });
   });
@@ -61,6 +63,8 @@ try {
     }));
   };
   let s = await waitForProducts(2);
+  assert.equal(peakRequests,2,'two Ozon detail requests should overlap');
+  assert.ok(starts[1]-starts[0]>=1500,'provider-wide pacing must remain in effect');
   assert.deepEqual(s.products.map(p => p.sku).sort(), ['3101','3102']);
   assert.deepEqual(s.products[0].categoryPath,['Бытовая техника','Утюги','REDMOND']);
   assert.equal(s.products[0].breadcrumbs[2].kind,'filter');
@@ -75,6 +79,7 @@ try {
   await pop.waitForTimeout(3600);
   assert.equal((await readSession()).listingStats.phase,'waiting');
   assert.equal(fetched.length,2);
+  assert.deepEqual((await readSession()).listingQueue,[],'completed work must be removed from durable queue');
   await pop.getByText('Очередь пуста',{exact:false}).waitFor({timeout:5000});
   await page.evaluate(url => {
     history.replaceState({},'',location.pathname+location.search+'&tracking2=changed');
@@ -84,6 +89,12 @@ try {
     el.append(a);
     document.querySelector('[data-widget="searchResultsV2"]').append(el);
   }, product('3103'));
+  await pop.waitForFunction(async()=> (await chrome.storage.local.get('ozonSession')).ozonSession?.listingQueue?.some(t=>t.sku==='3103'));
+  await pop.getByRole('button',{name:'Пауза',exact:true}).click();
+  await pop.waitForFunction(async()=> (await chrome.storage.local.get('ozonSession')).ozonSession?.paused===true);
+  await pop.waitForTimeout(4000);
+  const paused=await readSession();assert.equal(paused.products.length,2);assert.ok(paused.listingQueue.some(t=>t.sku==='3103'),'paused work remains durable');
+  await pop.getByRole('button',{name:'Продолжить',exact:true}).click();
   s = await waitForProducts(3);
   assert.equal(s.products.length,3);
   assert.equal(await pop.evaluate(() => chrome.action.getBadgeText({})), '3');

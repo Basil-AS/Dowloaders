@@ -19,7 +19,8 @@ export function WatchPanel({ru}:{ru:boolean}) {
   const [minutes,setMinutes]=useState<WatchMinutes>(DEFAULT_WATCH_MINUTES);
   const [blocks,setBlocks]=useState<Record<string,unknown>>({});
   const [busy,setBusy]=useState(false);
-  const [checking,setChecking]=useState<string|null>(null);
+  const checkingIds=useRef(new Set<string>());
+  const [checking,setChecking]=useState<ReadonlySet<string>>(new Set());
   const [now,setNow]=useState(Date.now);
   useEffect(()=>{const timer=setInterval(()=>setNow(Date.now()),5000);return()=>clearInterval(timer);},[]);
   const [mobile,setMobile]=useState(false);
@@ -57,15 +58,15 @@ export function WatchPanel({ru}:{ru:boolean}) {
     } catch(e) {setError(String(e));}
   }
   async function checkNow(w:Watch){
-    if(checking)return;
-    setChecking(w.id);setError('');
+    if(checkingIds.current.has(w.id))return;
+    checkingIds.current.add(w.id);setChecking(new Set(checkingIds.current));setError('');
     try{
       // Explicit gesture; also repairs missing canonical alias permission on existing watches.
       if(!await browser.permissions.request({origins:watchOrigins(w.url)}))throw Error(l('Разрешите доступ к площадке','Allow marketplace access'));
       if(mobile){await browser.tabs.create({url:w.url,active:true});return;}
       const response=await browser.runtime.sendMessage({type:'price-watch',action:'check-now',id:w.id});
       if(!response?.ok)throw Error(response?.error==='Error: CHECK_TOO_SOON'?l('Проверка уже выполнена недавно','Checked just recently'):response?.error||'Storage error');
-    }catch(e){setError(String(e));}finally{setChecking(null);}
+    }catch(e){setError(String(e));}finally{checkingIds.current.delete(w.id);setChecking(new Set(checkingIds.current));}
   }
   async function changeInterval(value:WatchMinutes|null,id?:string){
     setBusy(true);
@@ -130,7 +131,7 @@ export function WatchPanel({ru}:{ru:boolean}) {
           {inProgress?<span class="watch-progress">{l('Проверяется…','Checking…')}</span>:interval===0?l('Автопроверки выключены','Automatic checks off'):blocked>now?l('Пауза площадки до ','Marketplace cooldown until ')+date(blocked):
             next>now?l('Следующая проверка около ','Next check around ')+date(next):l('Ожидает проверки','Check queued')}</p>
         {w.error && <p class="watch-error small" role="status">{l('Последняя автопроверка не обновила цену','Last automatic check did not update the price')} · {w.error==='VERIFICATION'?l('Площадка запросила проверку. Цену можно сохранить из открытой карточки.','The site requested verification. Save the displayed price from the product tab.'):w.error==='OPEN_CARD_REQUIRED'?l('Android: откройте карточку товара и сохраните цену из вкладки.','Android: open the product and save its displayed price.'):w.error==='TIMEOUT'?l('Истекло время загрузки карточки','Product load timed out'):w.error==='PRICE_UNSTABLE'?l('Цена менялась при загрузке, замер не записан','Price did not settle during loading'):w.error==='NO_PRICE'?l('Нет цены в карточке','No product price'):w.error==='PERMISSION'?l('Нет доступа к сайту. Нажмите «Проверить сейчас».','Site permission missing. Click Check now.'):w.error==='SKU_MISMATCH'||w.error==='SKU_UNVERIFIED'?l('Не подтверждён выбранный вариант товара','Selected variant not verified'):w.error==='TAB_UNAVAILABLE'||w.error==='MESSAGING'?l('Браузер не загрузил карточку','Browser did not load the product'):w.error==='IDENTITY_MISMATCH'||w.error==='REDIRECTED'?l('Сайт открыл другую страницу','Site opened another page'):/NetworkError|Failed to fetch|NETWORK_ERROR/i.test(w.error)?l('Сетевая ошибка предыдущей проверки. Повторите проверку.','Previous network error. Check again.'):w.error}</p>}
-        <div class="watch-actions"><button class="btn sm" disabled={checking!==null||inProgress||!mobile&&blocked>now} onClick={()=>void checkNow(w)}>{checking===w.id||inProgress?l('Проверка…','Checking…'):mobile?l('Открыть карточку','Open product'):l('Проверить сейчас','Check now')}</button><label><input type="checkbox" checked={w.notify} onChange={()=>void action(w,'notify')}/> {l('Уведомлять о снижении','Notify on price drops')}</label>
+        <div class="watch-actions"><button class="btn sm" disabled={checking.has(w.id)||inProgress||!mobile&&blocked>now} onClick={()=>void checkNow(w)}>{checking.has(w.id)||inProgress?l('Проверка…','Checking…'):mobile?l('Открыть карточку','Open product'):l('Проверить сейчас','Check now')}</button><label><input type="checkbox" checked={w.notify} onChange={()=>void action(w,'notify')}/> {l('Уведомлять о снижении','Notify on price drops')}</label>
         <div class="watch-frequency"><label for={'interval-'+w.id}>{l('Интервал','Interval')}</label>
           <select class="field" id={'interval-'+w.id} disabled={busy} value={w.intervalMinutes==null?'default':String(w.intervalMinutes)}
             onChange={e=>void changeInterval(e.currentTarget.value==='default'?null:Number(e.currentTarget.value) as WatchMinutes,w.id)}>

@@ -1,3 +1,4 @@
+import {withMarketRequest} from '../core/marketplace-queue';
 import { totalPricing,pricingText } from '../core/price-total';
 import { androidRuntime } from '../core/platform-runtime';
 import { renderWatchProduct } from './price-browser';
@@ -33,13 +34,15 @@ export function installPriceWatch(){
   function serial<T>(work:()=>Promise<T>){
     const job=pending.then(work);pending=job.catch(()=>{});return job;
   }
-  let networkTail:Promise<unknown>=Promise.resolve();
+  const networkTails=new Map<string,Promise<unknown>>();
   const jobs=new Map<string,Promise<void>>();
   const runCheck=(id:string,force=false)=>{
     const existing=jobs.get(id);
     if(existing)return existing;
-    const job=networkTail.then(()=>check(id,force));
-    networkTail=job.catch(()=>{});
+    const market=id.startsWith('ozon:')?'Ozon':id.startsWith('ali:')?'AliExpress':id.startsWith('wb:')?'Wildberries':'unknown';
+    const job=(networkTails.get(market)??Promise.resolve()).then(()=>withMarketRequest(market,true,()=>check(id,force)));
+    const tail=job.catch(()=>{});networkTails.set(market,tail);
+    void tail.then(()=>{if(networkTails.get(market)===tail)networkTails.delete(market);});
     jobs.set(id,job);
     void job.finally(()=>{if(jobs.get(id)===job)jobs.delete(id);}).catch(()=>{});
     return job;
@@ -125,10 +128,14 @@ export function installPriceWatch(){
       const fallback=defaultWatchMinutes(blocks[WATCH_INTERVAL_KEY]);
       const due=watches.filter(w=>watchMinutes(w,fallback)!==0&&w.next<=Date.now()&&!(Number(blocks['priceBlock:'+w.market])>Date.now()))
         .sort((a,b)=>a.next-b.next).slice(0,8);
-      for(const [i,w] of due.entries()){
-        if(i)await new Promise(r=>setTimeout(r,1000));
-        await runCheck(w.id).catch(()=>{});
-      }
+      const groups=new Map<string,Watch[]>();
+      for(const w of due){const group=groups.get(w.market)??[];group.push(w);groups.set(w.market,group);}
+      await Promise.all([...groups.values()].map(async group=>{
+        for(const [i,w] of group.entries()){
+          if(i)await new Promise(r=>setTimeout(r,1000));
+          await runCheck(w.id).catch(()=>{});
+        }
+      }));
     }catch{void logDiagnostic({site:'Extension',stage:'price-check',code:'STORAGE_ERROR'});}
     finally{running=false;}
   }

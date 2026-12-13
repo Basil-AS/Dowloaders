@@ -7,7 +7,7 @@ import {UAE_MARKETS,type UaeMarketId} from '../../core/uae-marketplaces';
 
 type Market={site:string;key:'ozon'|'ali'|'wb'|UaeMarketId};
 const markets:Market[]=[{site:'Ozon',key:'ozon'},{site:'AliExpress',key:'ali'},{site:'Wildberries',key:'wb'},...(Object.keys(UAE_MARKETS) as UaeMarketId[]).map(key=>({key,site:UAE_MARKETS[key].label}))];
-export function ActiveWorkPanel({ru}:{ru:boolean}) {
+export function ActiveWorkPanel({ru,currentMarket}:{ru:boolean;currentMarket?:string|null}) {
   const ask=useConfirmDialog();
   const [work,setWork]=useState<WorkOverview|null>(null);
   const [busy,setBusy]=useState(false),[note,setNote]=useState(''),[showArchived,setShowArchived]=useState(false);
@@ -49,11 +49,11 @@ export function ActiveWorkPanel({ru}:{ru:boolean}) {
     return session||items.length?[{market,session,items}]:[];
   });
   const active=marketRows.filter(r=>r.session?.active);
-  const archived=marketRows.filter(r=>!r.session?.active&&!r.items.length);
-  const visible=marketRows.filter(r=>r.session?.active||r.items.length);
+  const archived=marketRows.filter(r=>r.market.key!==currentMarket&&!r.session?.active&&!r.items.length);
+  const visible=marketRows.filter(r=>r.market.key!==currentMarket&&(r.session?.active||r.items.length));
 
   const finished=work.tabs.some(({phase})=>phase.kind==='done'||phase.kind==='failed'||phase.kind==='cancelled');
-  if(!marketRows.length&&!work.tabs.length&&!note)return null;
+  if(!visible.length&&!archived.length&&active.length<=1&&!work.tabs.length&&!note)return null;
   return <section class="active-work" aria-label={l('Активные задачи','Active tasks')}>
     <div class="work-top"><strong class="small">{l('Задачи и записи','Tasks & recordings')}{active.length?' · '+active.length:''}</strong>{archived.length>0&&<button class="link small" aria-expanded={showArchived} onClick={()=>setShowArchived(v=>!v)}>{showArchived?l('Скрыть завершённые','Hide saved'):l('Завершённые','Saved')+' ('+archived.length+')'}</button>}</div>
     {active.length>1&&<button class="btn" disabled={busy} onClick={()=>void command(async()=>{

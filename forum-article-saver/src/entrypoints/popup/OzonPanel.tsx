@@ -126,7 +126,7 @@ export function OzonPanel({ tabId, lang, format, onFormat }: Props) {
           : l('Фоновый обработчик расширения недоступен. Перезапустите расширение и откройте страницу Ozon снова.',
               'Extension background is unavailable. Restart the extension and reopen the Ozon page.'));
       } else {
-        setStatus((e as Error).message ?? String(e));
+        setStatus((e as Error).message==='MARKETPLACE_COOLDOWN'?l('Площадка ограничила запросы. Продолжение доступно после паузы.','The marketplace restricted requests. Resume after the cooldown.'):((e as Error).message ?? String(e)));
       }
     } finally { setBusy(false); }
   };
@@ -263,7 +263,7 @@ export function OzonPanel({ tabId, lang, format, onFormat }: Props) {
         setRetryCopy(null);setStatus(l('Скопировано','Copied'));
       },e=>setStatus(String((e as Error).message ?? e)));
     }}>{l('Копировать готовый текст','Copy prepared text')}</button>}
-    {session?.active && session.lastError && <p class="warn small">{session.lastError==='ANDROID_FOREGROUND_REQUIRED'?l('Очередь сохранена. Открывайте карточки в браузере.','Queue retained. Open cards in the browser.'):session.lastError}</p>}
+    {session?.active && session.lastError && <p class="warn small">{session.lastError==='MARKETPLACE_COOLDOWN'?l('Ограничение площадки · очередь сохранена','Marketplace cooldown · queue retained'):session.lastError==='ANDROID_FOREGROUND_REQUIRED'?l('Очередь сохранена. Открывайте карточки в браузере.','Queue retained. Open cards in the browser.'):session.lastError}</p>}
     {status && <p class="muted small" role="status" aria-live="polite">{status}</p>}
     {backgroundUnavailable && <button class="btn" type="button" disabled={busy}
       onClick={() => browser.runtime.reload()}>

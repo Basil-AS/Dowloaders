@@ -66,3 +66,16 @@ export function withMarketRequest<T>(market:string,exclusive:boolean,work:()=>Pr
   let lane=lanes.get(market);if(!lane){lane=new MarketLane();lanes.set(market,lane);}
   return lane.run(exclusive,work);
 }
+
+/** Fair global budget for rendered helper tabs. */
+export class AsyncSlots{
+  private active=0;
+  private waiting:(()=>void)[]=[];
+  constructor(private readonly capacity:number){}
+  async run<T>(work:()=>Promise<T>):Promise<T>{
+    if(this.active>=this.capacity)await new Promise<void>(resolve=>this.waiting.push(resolve));
+    else this.active++;
+    try{return await work();}
+    finally{const next=this.waiting.shift();if(next)next();else this.active--;}
+  }
+}

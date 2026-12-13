@@ -14,7 +14,7 @@ const COOLDOWN=11*60*60*1000;
  * No undocumented API replay, header fabrication, token handling or bypass.
  * The current browser's visible regional/payment terms apply. */
 export function renderWbDocument(url:string,allowed:()=>Promise<boolean>,expand=true):Promise<WbReadResult>{
-  return runHelperTask(()=>render(url,allowed,expand));
+  return runHelperTask(()=>render(url,allowed,expand),'Wildberries');
 }
 async function render(url:string,allowed:()=>Promise<boolean>,expand:boolean):Promise<WbReadResult>{
   const key=wbPageKey(url),kind=wbKind(url);
