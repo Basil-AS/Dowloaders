@@ -29,7 +29,10 @@ export function extractOzonImages(doc:Document,schema:unknown,gallery:Dict,sku:s
     const root=doc.querySelector('[data-widget="webGallery"]');
     for(const img of root?.querySelectorAll('img[alt]')??[]){
       if(!img.getAttribute('alt')?.trim())continue;
-      for(const attr of ['data-src','src'])add(img.getAttribute(attr));
+      for(const attr of ['data-src','src']){
+        const value=img.getAttribute(attr);
+        if(value&&/\/multimedia[^/]*\//i.test(value))add(value);
+      }
     }
   }
   return [...urls];
@@ -68,7 +71,7 @@ export function extractOzonCoupons(doc:Document):string[]{
 /** Explicit ingredient label only: do not confuse marketing claims with a formula. */
 export function labelledComposition(value:string|null):string|null{
   if(!value)return null;
-  const match=value.match(/(?:^|[\n\r]|[.!?]\s+)\s*(?:состав|ингредиенты|ingredients|composition|inci)\s*[:：]\s*([\s\S]+)/i);
+  const match=value.match(/(?:^|[\n\r]|[.!?]\s+)\s*(?:состав(?:\s*\(inci\))?|ингредиенты|ingredients|composition|inci)\s*[:：]\s*([\s\S]+)/i);
   if(!match?.[1])return null;
   const result=match[1].split(/(?:[\n\r]+|[.!?]\s+)\s*(?:способ применения|применение|меры предосторожности|условия хранения|описание|характеристики|directions|how to use|warnings)\s*[:：]?\s*/i)[0]?.trim();
   return result&&result.length<=12000?result:null;

@@ -8,6 +8,15 @@ const search = origin + '/search/?text=iron&tracking=remove-me';
 const product = id => origin + '/product/iron-' + id + '/';
 const attr = value => JSON.stringify(value).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g,'&lt;');
 const state = (name, value) => '<div id="state-' + name + '-1-default-1" data-state="' + attr(value) + '"></div>';
+const lazyDetails = id => id!=='3104'?'':`
+  ${state('paginator',{layoutContainer:'pdpPage2column',nextPage:new URL(product(id)).pathname+'?layout_container=pdpPage2column&private=DO_NOT_EXPORT'})}
+  ${state('webGallery',{sku:id,images:[{src:'https://ir.ozone.ru/s3/multimedia-1-a/100.jpg'},{src:'https://ir.ozone.ru/s3/multimedia-1-b/101.jpg'}]})}
+  <div style="height:2400px"></div><div id="lazy-details" data-widget="paginator" style="min-height:300px"></div>
+  <script>window.addEventListener('scroll',()=>{
+    const el=document.getElementById('lazy-details');
+    if(el.childElementCount||el.getBoundingClientRect().top>innerHeight)return;
+    el.innerHTML='<div data-widget="webDescription"><h2>Описание</h2><p>Полное описание после прокрутки.</p></div><div data-widget="webDescription"><h3>Состав</h3><p>AQUA, GLYCERIN, ZINC PCA</p></div><div data-widget="webCharacteristics"><dl><dt>Тип</dt><dd>Средство ухода</dd></dl><dl><dt>Объем, мл</dt><dd>50</dd></dl></div><div data-widget="webAddToCart"><span>В корзину</span><span>Доставим завтра</span></div><div data-widget="webCoupon">Купон 10% при заказе от 500 ₽</div>';
+  });</script>`;
 const detail = id => `<html><body>
   <div data-widget="breadCrumbs"><ol>
     <li><a href="/category/bytovaya-tehnika-10500/">Бытовая техника</a></li>
@@ -18,6 +27,7 @@ const detail = id => `<html><body>
   ${state('webProductMainWidget',{sku:id})}
   ${state('webPrice',{price:'150 ₽',cardPrice:'120 ₽',lexemes:{withOzonCard:'С банками'}})}
   ${state('webCurrentSeller',{sellerCell:{centerBlock:{title:{text:'Test shop'}}},rating:{title:{text:'4.8'}}})}
+  ${lazyDetails(id)}
   </body></html>`;
 const results = `<html><body>
   <nav><a href="${product('9000')}">site suggestions</a></nav>
@@ -112,21 +122,49 @@ try {
   assert.equal(fetched.filter(id=>id==='3103').length,2,'resume retries the unfinished request exactly once');
   assert.equal(await pop.evaluate(() => chrome.action.getBadgeText({})), '3');
 
+  // The initial HTML for 3104 contains the product identity, but the ingredient
+  // section is created by a page script only after a normal page scroll.
+  const tabsBefore=await pop.evaluate(async()=> (await chrome.tabs.query({})).map(t=>t.id).sort());
+  await page.evaluate(url=>{
+    const article=document.createElement('article');article.className='tile-root';
+    const a=document.createElement('a');a.href=url;a.textContent='deferred detail';article.append(a);
+    document.querySelector('[data-widget="searchResultsV2"]').append(article);
+  },product('3104'));
+  s=await waitForProducts(4,45000);
+  const hydrated=s.products.find(p=>p.sku==='3104');
+  assert.equal(hydrated.detailsStatus,'observed','do not accept first HTML as full when lower sections are deferred');
+  assert.equal(hydrated.detailSource,'rendered');
+  assert.equal(hydrated.captureSource.kind,'listing');
+  assert.equal(hydrated.composition,'AQUA, GLYCERIN, ZINC PCA');
+  assert.equal(hydrated.images.length,2);
+  assert.equal(hydrated.price,150);
+  assert.equal(hydrated.cardPrice,120);
+  assert.equal(hydrated.deliveries[0].etaText,'завтра');
+  assert.deepEqual(hydrated.couponTerms,['Купон 10% при заказе от 500 ₽']);
+  assert.ok(!hydrated.enrichmentWarning);
+  assert.equal(fetched.filter(id=>id==='3104').length,2,'only one normal navigation after initial HTML');
+  assert.deepEqual(await pop.evaluate(async()=> (await chrome.tabs.query({})).map(t=>t.id).sort()),tabsBefore,'helper tab must be closed');
+
   await pop.locator('#ozon-collect-listings').uncheck();
   await waitForValue(pop,async () => (await chrome.storage.local.get('ozonSession')).ozonSession?.listingEnabled === false);
   await page.evaluate(url => {
     const el = document.createElement('a'); el.href = url; el.textContent = 'fourth';
     document.querySelector('[data-widget="searchResultsV2"]').append(el);
-  }, product('3104'));
+  }, product('3105'));
   await pop.waitForTimeout(2400);
-  assert.equal((await pop.evaluate(async () => (await chrome.storage.local.get('ozonSession')).ozonSession)).products.length,3);
+  assert.equal((await pop.evaluate(async () => (await chrome.storage.local.get('ozonSession')).ozonSession)).products.length,4);
   const dl = pop.waitForEvent('download', {timeout:15000});
   await pop.getByRole('button',{name:'Стоп и скачать'}).click();
   const file = await dl;
-  assert.match(file.suggestedFilename(),/^Ozon - Утюги - 3 - .*\.json$/);
+  assert.match(file.suggestedFilename(),/^Ozon - Утюги - 4 - .*\.json$/);
 
   const exported = JSON.parse(fs.readFileSync(await file.path(), 'utf8'));
-  assert.equal(exported.products.length,3);
+  assert.equal(exported.products.length,4);
   assert.equal(exported.products[0].breadcrumbs.length,3);
+  assert.equal(exported.products.find(p=>p.sku==='3104').composition,'AQUA, GLYCERIN, ZINC PCA');
+  assert.equal(exported.coverage.lowerSectionsObserved,1);
+  assert.equal(exported.coverage.fields.composition.filled,1);
+  assert.equal(exported.collection.pending,0);
+  assert.ok(!JSON.stringify(exported).includes('DO_NOT_EXPORT'));
   console.log('✓ opt-in main-results auto-capture, no visible detail tabs, dedup, excluded recommendations, lazy results, mode off, breadcrumb export, badge');
 } finally { releaseThird(); await ctx.close(); cleanup(); }

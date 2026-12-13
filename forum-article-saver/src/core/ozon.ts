@@ -267,7 +267,7 @@ export function parseOzonProduct(doc: Document, url: URL, now = new Date()): Ozo
   const description = realDescription(headingSection(doc, /^описание$/i))
     ?? realDescription(readable(doc, desc.description ?? desc2.description))
     ?? realDescription(readable(doc, p.description));
-  const composition = headingSection(doc, /^(состав|ингредиенты|ingredients|composition|inci)[:：]?$/i)
+  const composition = headingSection(doc, /^(состав(?:\s*\(inci\))?|ингредиенты|ingredients|composition|inci)[:：]?$/i)
     ?? readable(doc, desc.composition ?? desc.ingredients ?? desc2.composition ?? desc2.ingredients ?? p.ingredients ?? p.composition)
     ?? labelledComposition(description) ?? labelledComposition(readable(doc,p.description));
   const seller = widget(doc, 'webCurrentSeller'), cell = obj(seller.sellerCell);
@@ -357,7 +357,7 @@ export function missingFields(p: OzonProduct): string[] {
     p.reviewCount === null && 'reviewCount', !p.description && 'description', !p.composition && 'composition',
     !p.characteristics.length && 'characteristics', !p.breadcrumbs?.length && 'breadcrumbs',
     !p.images?.length && 'images', !p.brand && 'brand', !p.couponTerms?.length && 'couponTerms',
-    p.originalPrice == null && 'originalPrice', p.available == null && 'available', !p.variants?.length && 'variants',
+    p.originalPrice == null && 'originalPrice', p.available == null && 'available', !p.variants?.length && 'variants', !p.currency && 'currency',
     !p.seller?.name && 'seller', p.seller?.rating == null && 'seller.rating', !p.seller?.tenure && 'seller.tenure',
     !p.seller?.orders && 'seller.orders', p.seller?.premium == null && 'seller.premium',
     p.seller?.reviewCount == null && 'seller.reviewCount', p.seller?.productAverageRating == null && 'seller.productAverageRating',
@@ -433,7 +433,18 @@ function sellerIndex(products: readonly OzonProduct[], profiles: readonly OzonSe
   }
   return { idFor, sellers };
 }
-export function formatOzonProducts(products: OzonProduct[], format: OzonFormat, profiles: readonly OzonSeller[] = [],rate:CustomsRate|null=null): string {
+export interface OzonExportCollection {discovered:number|null;attempted:number|null;failed:number|null;pending:number;active:boolean;listingEnabled:boolean;paused:boolean;scope:'observed-listings-and-open-cards'}
+/** Completeness of this export, not of all pages or offers on the marketplace. */
+function exportCoverage(products:readonly OzonProduct[]){
+  const fields:Record<string,{filled:number;missing:number}>={};
+  const keys=['sku','url','title','price','cardPrice','currency','available','rating','reviewCount','brand','description','composition','characteristics','images','originalPrice','variants','deliveries','couponTerms','seller','breadcrumbs','customsPayment','purchasesCount','questionsCount'] as const;
+  for(const key of keys){
+    const filled=products.filter(p=>{const v=p[key];return v!=null&&v!==''&&(!Array.isArray(v)||v.length>0);}).length;
+    fields[key]={filled,missing:products.length-filled};
+  }
+  return {total:products.length,lowerSectionsObserved:products.filter(p=>p.detailsStatus==='observed').length,deferred:products.filter(p=>p.detailsStatus==='deferred').length,unconfirmed:products.filter(p=>!p.detailsStatus||p.detailsStatus==='unconfirmed').length,withEnrichmentWarning:products.filter(p=>p.enrichmentWarning).length,fields};
+}
+export function formatOzonProducts(products: OzonProduct[], format: OzonFormat, profiles: readonly OzonSeller[] = [],rate:CustomsRate|null=null,collection?:OzonExportCollection): string {
   const registry = sellerIndex(products, profiles);
   if (format === 'json') {
     // v2 export is normalized: seller-specific facts are stored once in sellers.
@@ -441,11 +452,12 @@ export function formatOzonProducts(products: OzonProduct[], format: OzonFormat, 
     return JSON.stringify({
       schemaVersion: 2,
       exportedAt: new Date().toISOString(),
-      coverage: { total: products.length, lowerSectionsObserved: products.filter(p=>p.detailsStatus==='observed').length, deferred: products.filter(p=>p.detailsStatus==='deferred').length, unconfirmed: products.filter(p=>!p.detailsStatus||p.detailsStatus==='unconfirmed').length, withEnrichmentWarning: products.filter(p=>p.enrichmentWarning).length },
+      coverage: exportCoverage(products),
+      ...(collection?{collection}:{}),
       sellers: [...registry.sellers].map(([id,seller]) => ({ id, ...seller })),
       products: products.map(p => {
         const { seller, ...data } = p;
-        return { pricing:productPricing(p,rate),...data, sellerId: seller ? registry.idFor(seller) : null, missingFields: missingFields(p) };
+        return { pricing:productPricing(p,rate),...data, collectionOrigin:p.captureSource?.kind==='listing'?'listing':p.detailSource==='rendered'?'product':'unknown', sellerId: seller ? registry.idFor(seller) : null, missingFields: missingFields(p) };
       }),
     }, null, 2);
   }
@@ -506,6 +518,7 @@ export function formatOzonProducts(products: OzonProduct[], format: OzonFormat, 
   ].join('\n')).join('\n\n---\n\n');
   return ['# Ozon — экспорт товаров', '',
     'Сведения о доставке являются снимком страницы: срок и стоимость могут различаться в зависимости от региона и сессии.',
+    ...(collection?['',`Обнаружено в наблюдавшихся выдачах: ${collection.discovered??'неизвестно'}; попыток: ${collection.attempted??'неизвестно'}; ошибок: ${collection.failed??'неизвестно'}; незавершённых задач: ${collection.pending}. Полнота всех страниц не подтверждается.`]:[]),
     '', '## Продавцы (' + registry.sellers.size + ')', '', sellerSection || 'Нет данных', '',
     '## Товары (' + products.length + ')', '', productSection].join('\n') + '\n';
 }

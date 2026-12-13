@@ -263,6 +263,9 @@ describe('Ozon public card enrichment',()=>{
     expect(output.products[0].images).toHaveLength(2);
     expect(output.products[0].missingFields).not.toContain('composition');
     expect(output.coverage.lowerSectionsObserved).toBe(1);
+    expect(output.coverage.fields.composition).toEqual({filled:1,missing:0});
+    expect(output.coverage.fields.images).toEqual({filled:1,missing:0});
+    expect(output.coverage.fields.available).toEqual({filled:1,missing:0});
     expect(JSON.stringify(output)).not.toMatch(/DO_NOT_EXPORT|PRIVATE_ACCOUNT|evil\.example|tracking=private/);
     expect(formatOzonProducts([full],'md')).toContain('Условия купонов');
   });

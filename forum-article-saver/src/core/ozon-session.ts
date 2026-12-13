@@ -32,6 +32,8 @@ export interface OzonSession {
   paused?:boolean;
   listingQueue?:ListingJob[];
   listingFailedSkus?:string[];
+  /** One explicit rescan may retry legacy or known-deferred product records. */
+  listingRetrySkus?:string[];
   listingGeneration?:number;
   listingStats?: { attempted: number; added: number; failed: number; discovered?: number; queued?: number; foundResults?: boolean; phase?: 'waiting' | 'scanning' | 'collecting' | 'paused' | 'limit'; lastError?: string };
 }
@@ -80,13 +82,14 @@ export function installOzonRecording(refreshBadge: (tabId?: number) => Promise<v
     const mobileCandidates=s.mobileCandidates?.filter(c=>c.sku!==product.sku);
     const listingQueue=outstanding(s).filter(job=>job.sku!==product.sku);
     const listingFailedSkus=(s.listingFailedSkus??[]).filter(sku=>sku!==product.sku);
+    const listingRetrySkus=(s.listingRetrySkus??[]).filter(sku=>sku!==product.sku);
     const lastError=s.listingEnabled?null:s.lastError;
-    if (products !== s.products || s.lastError !== lastError || mobileCandidates?.length!==s.mobileCandidates?.length || listingQueue.length!==outstanding(s).length || listingFailedSkus.length!==(s.listingFailedSkus??[]).length) {
+    if (products !== s.products || s.lastError !== lastError || mobileCandidates?.length!==s.mobileCandidates?.length || listingQueue.length!==outstanding(s).length || listingFailedSkus.length!==(s.listingFailedSkus??[]).length || listingRetrySkus.length!==(s.listingRetrySkus??[]).length) {
       const wasAdded = products.length > s.products.length && product.captureSource?.kind === 'listing';
       const listingStats = wasAdded
         ? { ...s.listingStats, attempted: s.listingStats?.attempted ?? 0, added: (s.listingStats?.added ?? 0) + 1, failed: s.listingStats?.failed ?? 0 }
         : s.listingStats;
-      await write({...s,products,mobileCandidates,listingQueue,listingFailedSkus,listingStats:{attempted:0,added:0,failed:0,...listingStats,queued:mobileCandidates?.length??listingQueue.length},lastError});
+      await write({...s,products,mobileCandidates,listingQueue,listingFailedSkus,listingRetrySkus,listingStats:{attempted:0,added:0,failed:0,...listingStats,queued:mobileCandidates?.length??listingQueue.length},lastError});
       await refreshBadge(tabId).catch(() => {});
     }
     return true;
@@ -191,7 +194,7 @@ export function installOzonRecording(refreshBadge: (tabId?: number) => Promise<v
                   const product:OzonProduct={...result!.product!,captureSource:{kind:'listing',listingType:job.listingType,listingUrl:job.listingUrl,position:job.position,observedAt:new Date().toISOString()}};
                   const products=upsertOzonProduct(s.products,product),queue=outstanding(s).filter(t=>t.sku!==job.sku);
                   const mobileCandidates=s.mobileCandidates?.filter(t=>t.sku!==job.sku);
-                  await write({...s,products,mobileCandidates,listingQueue:queue,lastError:null,
+                  await write({...s,products,mobileCandidates,listingQueue:queue,listingRetrySkus:(s.listingRetrySkus??[]).filter(sku=>sku!==job.sku),lastError:null,
                     listingStats:stats(s,{attempted,added:(s.listingStats?.added??0)+(products.length>s.products.length?1:0),queued:mobileCandidates?.length??queue.length,phase:queue.length?'collecting':'waiting'})});
                   changed=true;return;
                 }
@@ -207,7 +210,7 @@ export function installOzonRecording(refreshBadge: (tabId?: number) => Promise<v
                 if(pause)halted=true;
                 const queue=restricted?outstanding(s):outstanding(s).filter(t=>t.sku!==job.sku);
                 const failedSkus=restricted?(s.listingFailedSkus??[]):[...new Set([...(s.listingFailedSkus??[]),job.sku])].slice(-10000);
-                await write({...s,listingQueue:queue,listingFailedSkus:failedSkus,paused:pause||s.paused,
+                await write({...s,listingQueue:queue,listingFailedSkus:failedSkus,listingRetrySkus:restricted?s.listingRetrySkus:(s.listingRetrySkus??[]).filter(sku=>sku!==job.sku),paused:pause||s.paused,
                   listingGeneration:pause?g+1:s.listingGeneration,lastError:pause?reason:s.lastError,
                   listingStats:stats(s,{attempted,failed:(s.listingStats?.failed??0)+1,queued:queue.length,phase:pause?'paused':'collecting',lastError:reason})});
               });
@@ -384,7 +387,8 @@ export function installOzonRecording(refreshBadge: (tabId?: number) => Promise<v
         const accepted=await serialize(async()=>{
           const current=await getOzonSession();
           if(stopping||!current?.active||current.paused||!current.listingEnabled||current.id!==s.id)return {ok:false,acceptedSkus:[] as string[]};
-          const result=admitOzonCandidates({queue:outstanding(current),recorded:new Set(current.products.map(p=>p.sku)),failed:new Set(current.listingFailedSkus??[]),
+          const retry=new Set(current.listingRetrySkus??[]);
+          const result=admitOzonCandidates({queue:outstanding(current),recorded:new Set(current.products.filter(p=>!retry.has(p.sku)).map(p=>p.sku)),failed:new Set(current.listingFailedSkus??[]),
             candidates:m.candidates!,sessionId:current.id,tabId,source,limit:options.queueLimit,batch:options.batchSize});
           if(result.changed)await write({...current,listingQueue:result.queue,listingStats:stats(current,{
             queued:result.queue.length,discovered:Math.max(current.listingStats?.discovered??0,current.products.length+result.queue.length),phase:result.queue.some(t=>t.tabId>=0)?'collecting':'waiting'})});
@@ -444,7 +448,7 @@ export function installOzonRecording(refreshBadge: (tabId?: number) => Promise<v
         if(!s?.active||s.paused||!s.listingEnabled)throw Error('Enable listing collection first');
         if(await blockedUntil()>Date.now())throw Error('MARKETPLACE_COOLDOWN');
         clearTransient();resetPacing();
-        await serialize(async()=>{const latest=await getOzonSession();if(latest?.active&&!latest.paused&&latest.id===s.id&&latest.listingEnabled)await write({...latest,listingFailedSkus:[],listingStats:stats(latest,{phase:'scanning'})});});
+        await serialize(async()=>{const latest=await getOzonSession();if(latest?.active&&!latest.paused&&latest.id===s.id&&latest.listingEnabled)await write({...latest,listingFailedSkus:[],listingRetrySkus:latest.products.filter(p=>!p.detailSource||p.detailsStatus==='deferred'||!!p.enrichmentWarning).map(p=>p.sku),listingStats:stats(latest,{phase:'scanning'})});});
         await capture(m.tabId,true);await scanOpenListings();startDrain();
       } else if (m.type === 'fas/ozon-clear') {
         await serialize(async () => {
