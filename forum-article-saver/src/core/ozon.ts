@@ -485,7 +485,7 @@ function sellerIndex(products: readonly OzonProduct[], profiles: readonly OzonSe
   }
   return { idFor, sellers };
 }
-export interface OzonExportCollection {discovered:number|null;attempted:number|null;failed:number|null;pending:number;active:boolean;listingEnabled:boolean;paused:boolean;scope:'observed-listings-and-open-cards';sessionId?:string;startedAt?:string;stoppedAt?:string|null;failedSkus?:string[];pendingSkus?:string[];lastError?:string|null}
+export interface OzonExportCollection {discovered:number|null;attempted:number|null;failed:number|null;pending:number;active:boolean;listingEnabled:boolean;paused:boolean;scope:'observed-listings-and-open-cards';recordingScope?:'listing'|'cards';sessionId?:string;startedAt?:string;stoppedAt?:string|null;failedSkus?:string[];pendingSkus?:string[];lastError?:string|null}
 /** Completeness of this export, not of all pages or offers on the marketplace. */
 function exportCoverage(products:readonly OzonProduct[],rate:CustomsRate|null){
   const fields:Record<string,{filled:number;missing:number}>={};
@@ -523,11 +523,11 @@ export function formatOzonProducts(products: OzonProduct[], format: OzonFormat, 
       coverage: exportCoverage(products,rate),
       qualityCoverage:qualityCoverage(audited),
       consistency:{...variantAndReviewAudit(products),availabilityDistribution:{available:products.filter(p=>p.available===true).length,unavailable:products.filter(p=>p.available===false).length,unknown:products.filter(p=>p.available==null).length}},
-      ...(collection?{collection:{...collection,observedQueueState:collection.paused?'paused':collection.active?'active':collection.pending>0||(collection.failed??0)>0?'incomplete':collection.failed==null?'unknown':'drained',fullCatalogCoverage:'unknown'}}:{}),
+      ...(collection?{collection:{...collection,expectedCount:null,collectedCount:products.length,failedCount:collection.failedSkus?new Set(collection.failedSkus).size:null,skippedCount:null,sources:[...new Set(products.flatMap(p=>p.captureSource?[p.captureSource.listingUrl]:[]))],productsWithoutListingSource:products.filter(p=>!p.captureSource).length,observedQueueState:collection.paused?'paused':collection.active?'active':collection.pending>0||(collection.failed??0)>0?'incomplete':collection.failed==null?'unknown':'drained',fullCatalogCoverage:'unknown'}}:{}),
       sellers: [...registry.sellers].map(([id,seller]) => ({ id, ...seller,identityBasis:id.startsWith('seller-id:')?'id':id.startsWith('url:')?'url':'name_unverified' })),
       products: audited.map(p => {
         const { seller, ...data } = p;
-        return {...data, reviewCountScope:p.reviewCountScope??'unknown',collectionOrigin:p.captureSource?.kind==='listing'?'listing':p.detailSource==='rendered'?'product':'unknown', sellerId: seller ? registry.idFor(seller) : null, missingFields:[...new Set([...missingFields(p),...Object.entries(p.dataQuality.fieldStates).filter(([,s])=>s!=='present').map(([key])=>key)])] };
+        return {...data, reviewCountScope:p.reviewCountScope??'unknown',collectionOrigin:p.captureSource?.kind==='listing'?'listing':p.detailSource==='rendered'?'product':'unknown', sellerId: seller ? registry.idFor(seller) : null, missingFields:[...new Set([...missingFields(p),...Object.entries(p.dataQuality.fieldStates).filter(([,s])=>s!=='present').map(([key])=>key),...(collection?.recordingScope==='listing'&&!p.captureSource?['captureSource']:[])])] };
       }),
     }, null, 2);
   }

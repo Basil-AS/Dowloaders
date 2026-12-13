@@ -11,3 +11,23 @@ export function upsertOzonProduct(list: readonly OzonProduct[], product: OzonPro
   result[idx] = merged;
   return result;
 }
+
+/** Scope is independent of the listing scanner's on/off switch. */
+export type RecordingScope='listing'|'cards';
+export interface RecordingScopeState {
+  id:string; recordingScope?:RecordingScope;listingEnabled?:boolean;
+  listingSourceTabIds?:readonly number[];products:readonly OzonProduct[];
+  listingQueue?:readonly {sku:string;sessionId:string}[];mobileCandidates?:readonly {sku:string}[];
+}
+export function recordingScope(s:RecordingScopeState):RecordingScope{
+  return s.recordingScope??(s.listingEnabled||s.listingQueue?.length||s.mobileCandidates?.length||s.products.some(p=>p.captureSource?.kind==='listing')?'listing':'cards');
+}
+export function authorizedListingTab(s:RecordingScopeState,tabId:number):boolean{
+  return recordingScope(s)==='listing'&&!!s.listingEnabled&&(s.listingSourceTabIds===undefined||s.listingSourceTabIds.includes(tabId));
+}
+export function admittedProduct(s:RecordingScopeState,sku:string):boolean{
+  if(recordingScope(s)==='cards')return true;
+  if(!s.listingEnabled)return false;
+  return !!s.listingQueue?.some(t=>t.sessionId===s.id&&t.sku===sku)||!!s.mobileCandidates?.some(t=>t.sku===sku)||
+    s.products.some(p=>p.sku===sku&&p.captureSource?.kind==='listing'&&(!p.captureSource.sessionId||p.captureSource.sessionId===s.id));
+}

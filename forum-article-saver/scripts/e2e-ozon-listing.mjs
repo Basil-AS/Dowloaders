@@ -100,6 +100,12 @@ try {
   assert.equal(fetched.length,2);
   assert.deepEqual((await readSession()).listingQueue,[],'completed work must be removed from durable queue');
   await pop.getByText('Очередь пуста',{exact:false}).waitFor({timeout:5000});
+  // An unrelated open listing must not join an existing recording implicitly.
+  const unrelated=await ctx.newPage();await unrelated.goto(origin+'/search/?text=unrelated');
+  await unrelated.evaluate(url=>{document.querySelector('[data-widget="searchResultsV2"]').innerHTML='<article class="tile-root"><a href="'+url+'">Unrelated product</a></article>';},product('9191'));
+  await pop.waitForTimeout(3000);
+  assert.ok(!fetched.includes('9191'),'unattached listing must not be fetched');
+  await unrelated.close();
   await page.evaluate(url => {
     history.replaceState({},'',location.pathname+location.search+'&tracking2=changed');
     const el = document.createElement('article');
@@ -154,7 +160,9 @@ try {
     const el = document.createElement('a'); el.href = url; el.textContent = 'fourth';
     document.querySelector('[data-widget="searchResultsV2"]').append(el);
   }, product('3105'));
+  const outsideCard=await ctx.newPage();await outsideCard.goto(product('9192'));
   await pop.waitForTimeout(2400);
+  await outsideCard.close();
   assert.equal((await pop.evaluate(async () => (await chrome.storage.local.get('ozonSession')).ozonSession)).products.length,4);
   const dl = pop.waitForEvent('download', {timeout:15000});
   await pop.getByRole('button',{name:'Стоп и скачать'}).click();
@@ -168,6 +176,8 @@ try {
   assert.equal(exported.coverage.lowerSectionsObserved,1);
   assert.equal(exported.coverage.fields.composition.filled,1);
   assert.equal(exported.collection.pending,0);
+  assert.equal(exported.collection.recordingScope,'listing');
+  assert.equal(exported.collection.productsWithoutListingSource,0);
   assert.ok(!JSON.stringify(exported).includes('DO_NOT_EXPORT'));
   console.log('✓ opt-in main-results auto-capture, no visible detail tabs, dedup, excluded recommendations, lazy results, mode off, breadcrumb export, badge');
 } finally { releaseThird(); await ctx.close(); cleanup(); }
