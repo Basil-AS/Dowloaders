@@ -69,7 +69,7 @@ function quantity(value:string,kind:'volume'|'mass',labelUnit=''):number|null{
   const m=v.match(new RegExp('^(\\d+(?:[.,]\\d+)?)\\s*('+units+')?$','i'));
   if(!m)return null;
   const unit=(m[2]??labelUnit).toLowerCase();if(!new RegExp('^(?:'+units+')$','i').test(unit))return null;
-  const n=Number(m[1].replace(',','.'))*(/^(л|l|кг|kg)$/.test(unit)?1000:1);
+  const n=Number((m[1]??'').replace(',','.'))*(/^(л|l|кг|kg)$/.test(unit)?1000:1);
   return Number.isFinite(n)&&n>0&&n<=1e9?n:null;
 }
 function titleQuantities(title:string,kind:'volume'|'mass'){
