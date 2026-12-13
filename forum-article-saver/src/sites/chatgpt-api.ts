@@ -11,6 +11,7 @@
  * Background extension requests are intentionally NOT used: the request must
  * originate inside the browser tab with its existing same-site cookies.
  */
+import { checkChat } from './chat-scroll';
 import type { Ctx } from '../core/types';
 
 type ObjectValue = Record<string, unknown>;
@@ -43,11 +44,12 @@ export async function loadCurrentChat(
     checkedSession=true;
     try {
       const sessionUrl=new URL('/api/auth/session',base).href;
+      checkChat(ctx);
       const ctl=new AbortController();
       const timer=setTimeout(()=>ctl.abort(),5000);
       try {
         const response=await ctx.fetch(sessionUrl,{
-          credentials:'include',cache:'no-store',redirect:'error',signal:ctl.signal,
+          credentials:'include',cache:'no-store',redirect:'error',signal:ctx.signal?AbortSignal.any([ctx.signal,ctl.signal]):ctl.signal,
         });
         if(!response.ok) return {};
         const data=obj(await response.json());
@@ -62,17 +64,16 @@ export async function loadCurrentChat(
   }
   async function request(url: URL, auth=true):Promise<{status:number;payload:unknown}|null> {
     async function read(headers:Record<string,string>) {
-      const ctl=new AbortController();
-      const timer=setTimeout(()=>ctl.abort(),12000);
-      try {
-        return await ctx.fetch(url.href,{
-          credentials:'include',cache:'no-store',redirect:'error',signal:ctl.signal,headers,
-        });
-      } finally{clearTimeout(timer);}
+      checkChat(ctx);
+      const timeout=AbortSignal.timeout(20000);
+      return ctx.fetch(url.href,{
+        credentials:'include',cache:'no-store',redirect:'error',headers,
+        signal:ctx.signal?AbortSignal.any([ctx.signal,timeout]):timeout,
+      });
     }
     let response:Response;
     try {
-      response=await read({});
+      response=await read(checkedSession ? await sessionHeaders() : {});
       if(auth && (response.status===401||response.status===403) && !target.shared){
         const headers=await sessionHeaders();
         if(Object.keys(headers).length) {
@@ -85,7 +86,9 @@ export async function loadCurrentChat(
     if(!response.ok)return {status:response.status,payload:null};
     const declared=Number(response.headers.get('content-length')??0);
     if(declared>MAX_PAGE_BYTES) throw new IncompleteChatError('страница ответа слишком большая');
-    const text=await response.text();
+    let text:string;
+    try{text=await response.text();}
+    catch{checkChat(ctx);throw new IncompleteChatError('чтение страницы прервано');}
     if(text.length>MAX_PAGE_BYTES)throw new IncompleteChatError('страница ответа слишком большая');
     try{return {status:200,payload:JSON.parse(text) as unknown};}
     catch{return {status:200,payload:null};}
@@ -96,51 +99,76 @@ export async function loadCurrentChat(
     url.searchParams.set('num_turns',String(PAGE_SIZE));
     const first=await request(url);
     if(first?.status===429)throw new IncompleteChatError('лимит запросов ChatGPT, повторите позже');
-    const start=obj(first?.payload);
+    function unwrap(value:unknown){
+      const top=obj(value);
+      return obj(top.conversation??top.data??value);
+    }
+    const start=unwrap(first?.payload);
+    if(first?.status===200&&start.mapping&&(start.current_node??start.currentNode??start.current_node_id)){
+      const actual=str(start.conversation_id??start.id);
+      if(actual&&actual!==target.id)throw new IncompleteChatError('неверный идентификатор переписки');
+      return {payload:start,source:'legacy',pages:1};
+    }
     const firstMessages=Array.isArray(start.messages) ? start.messages : null;
     if(first?.status===200 && firstMessages){
       const actual=str(start.conversation_id??start.id);
       if(actual && actual!==target.id)throw new IncompleteChatError('неверный идентификатор переписки');
       const pages:unknown[][]=[firstMessages];
-      const cursors=new Set<string>();
+      const messageId=(entry:unknown)=>str(obj(obj(entry).message).id??obj(entry).id);
+      const known=new Set(firstMessages.map(messageId).filter(Boolean));
       let totalBytes=JSON.stringify(firstMessages).length;
-      let page=obj(start.page_info);
-      let count=1;
-      onProgress?.(count,firstMessages.length);
-      while(page.has_previous_page===true){
-        if(count>=MAX_PAGES)throw new IncompleteChatError('достигнут предел страниц API');
-        const cursor=str(page.start_cursor);
-        if(!cursor || cursors.has(cursor))throw new IncompleteChatError('отсутствует курсор продолжения');
-        cursors.add(cursor);
-        url.searchParams.set('before',cursor);
-        const next=await request(url);
-        const nextObj=obj(next?.payload);
-        const chunk=Array.isArray(nextObj.messages) ? nextObj.messages : null;
-        if(!next || next.status!==200 || !chunk?.length)
-          throw new IncompleteChatError('API прервал постраничную загрузку');
-        const pageId=str(nextObj.conversation_id??nextObj.id);
-        if(pageId && pageId!==target.id)throw new IncompleteChatError('ответ относится к другой переписке');
-        totalBytes+=JSON.stringify(chunk).length;
-        if(totalBytes>MAX_TOTAL_BYTES)throw new IncompleteChatError('превышен безопасный размер экспорта');
-        pages.unshift(chunk);
-        page=obj(nextObj.page_info);
-        if(!('has_previous_page' in page))throw new IncompleteChatError('API не подтвердил последнюю страницу');
-        count++;
-        onProgress?.(count,pages.reduce((n,chunk)=>n+chunk.length,0));
+      const initial=obj(start.page_info??start.pageInfo);
+      let count=1, loaded=firstMessages.length;
+      onProgress?.(count,loaded);
+      // Navigate outward from the original page. An older page points back
+      // towards the first one, so its next cursor must never seed the tail.
+      for(const direction of ['before','after'] as const){
+        const older=direction==='before';
+        const cursors=new Set<string>();
+        let page=initial;
+        for(;;){
+          const more=older?page.has_previous_page??page.hasPreviousPage:page.has_next_page??page.hasNextPage;
+          if(more===false || (more===undefined&&!older&&page===initial))break;
+          if(more!==true)throw new IncompleteChatError('API не подтвердил последнюю страницу');
+          if(count>=MAX_PAGES)throw new IncompleteChatError('достигнут предел страниц API');
+          const cursor=str(older?page.start_cursor??page.startCursor:page.end_cursor??page.endCursor);
+          if(!cursor || cursors.has(cursor))throw new IncompleteChatError('отсутствует или повторяется курсор продолжения');
+          cursors.add(cursor);
+          const endpoint=new URL(url);
+          endpoint.searchParams.set(direction,cursor);
+          const next=await request(endpoint);
+          checkChat(ctx);
+          const data=unwrap(next?.payload);
+          const chunk=Array.isArray(data.messages)?data.messages:null;
+          if(next?.status!==200 || !chunk?.length)
+            throw new IncompleteChatError('API прервал постраничную загрузку');
+          const pageId=str(data.conversation_id??data.id);
+          if(pageId && pageId!==target.id)throw new IncompleteChatError('ответ относится к другой переписке');
+          totalBytes+=JSON.stringify(chunk).length;
+          if(totalBytes>MAX_TOTAL_BYTES)throw new IncompleteChatError('превышен безопасный размер экспорта');
+          const keys=chunk.map(messageId);
+          if(keys.every(id=>id&&known.has(id)))throw new IncompleteChatError('повтор страницы');
+          for(const id of keys)if(id)known.add(id);
+          if(older)pages.unshift(chunk);else pages.push(chunk);
+          page=obj(data.page_info??data.pageInfo);
+          loaded+=chunk.length;
+          count++;
+          onProgress?.(count,loaded);
+        }
       }
-      if(!('has_previous_page' in page) && firstMessages.length>=PAGE_SIZE)
-        throw new IncompleteChatError('нет сведений о продолжении истории');
       // Dedupe boundary messages, preserving the chronological ordering.
       const ids=new Set<string>();
       const messages:unknown[]=[];
       for(const chunk of pages)for(const value of chunk){
         const v=obj(value);
-        const id=str(v.id??obj(v.message).id);
+        const id=messageId(v);
         if(id&&ids.has(id))continue;
         if(id)ids.add(id);
         messages.push(value);
       }
-      return { payload:{...start,messages,page_info:{...page,has_previous_page:false,has_next_page:false}},
+      if(typeof start.total_messages==='number'&&start.total_messages>messages.length)
+        throw new IncompleteChatError('получено меньше записей, чем указано в истории');
+      return { payload:{...start,messages,page_info:{...initial,has_previous_page:false,has_next_page:false}},
         source:'modern',pages:count };
     }
   }
@@ -150,7 +178,7 @@ export async function loadCurrentChat(
   const old=await request(new URL(path,base));
   const data=obj(old?.payload);
   const unwrapped=obj(data.conversation??data);
-  if(old?.status===200 && unwrapped.mapping && unwrapped.current_node){
+  if(old?.status===200 && unwrapped.mapping && (unwrapped.current_node??unwrapped.currentNode??unwrapped.current_node_id)){
     const id=str(unwrapped.conversation_id??unwrapped.id);
     if(id&&id!==target.id&&!target.shared)throw new IncompleteChatError('неверный идентификатор переписки');
     return {payload:old.payload,source:'legacy',pages:1};

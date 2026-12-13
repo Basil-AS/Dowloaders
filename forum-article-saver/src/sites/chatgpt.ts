@@ -1,3 +1,4 @@
+import { checkChat, sweepChat } from './chat-scroll';
 import { domToText, type TextOpts } from '../core/html';
 import { safeRichHtml } from '../core/rich-html';
 import { archiveChatConversation } from './chatgpt-archive';
@@ -7,8 +8,8 @@ import type { Ctx, ExtractOptions, Item, ParsedDoc, SiteAdapter } from '../core/
 const ROLES = ['user','assistant'] as const;
 type Role = typeof ROLES[number];
 const role = (v: unknown): v is Role => ROLES.includes(v as Role);
-const selector = '[data-message-author-role],li[data-message-role],[data-chatgpt-search-unit-key$=":user"],[data-chatgpt-search-unit-key$=":assistant"]';
-const sleep = (ms:number)=>new Promise<void>(r=>setTimeout(r,ms));
+const selector = '[data-turn="user"],[data-turn="assistant"],[data-message-author-role],li[data-message-role],[data-chatgpt-search-unit-key$=":user"],[data-chatgpt-search-unit-key$=":assistant"]';
+
 export function chatTarget(url: URL): {id:string;shared:boolean}|null {
   if (url.protocol !== 'https:' || !['chatgpt.com', 'chat.openai.com'].includes(url.hostname)) return null;
   // ChatGPT Export (MIT) also supports /share/e/<id>, in addition to
@@ -18,8 +19,8 @@ export function chatTarget(url: URL): {id:string;shared:boolean}|null {
   const shared = url.pathname.match(/^\/share\/(?:e\/)?([A-Za-z0-9_-]{8,})\/?$/);
   return shared ? { id: shared[1]!, shared: true } : null;
 }
-const msgRole=(el:Element)=>el.getAttribute('data-message-author-role')??el.getAttribute('data-message-role')??el.getAttribute('data-chatgpt-search-unit-key')?.split(':').pop();
-const idOf=(el:Element)=>el.getAttribute('data-message-id')??el.getAttribute('data-chatgpt-selection-message-id')??el.getAttribute('data-chatgpt-search-message-ids')?.split(/\s+/)[0]??el.id??'';
+const msgRole=(el:Element)=>el.getAttribute('data-message-author-role')??el.getAttribute('data-message-role')??el.getAttribute('data-turn')??el.getAttribute('data-chatgpt-search-unit-key')?.split(':').pop();
+const idOf=(el:Element)=>el.getAttribute('data-message-id')??el.getAttribute('data-chatgpt-selection-message-id')??el.getAttribute('data-chatgpt-search-message-ids')?.split(/\s+/)[0]??el.getAttribute('data-turn-id')??el.id??'';
 
 function cleanVisible(root: Element): Element {
   const clone=root.cloneNode(true) as Element;
@@ -40,9 +41,14 @@ function cleanVisible(root: Element): Element {
 }
 
 export function visibleMessages(doc: Document, url: URL, o: ExtractOptions): Item[] {
-  const scopes=['main','[role="main"]','[data-conversation-transcript]'];
+  const scopes=['#thread','main','[role="main"]','[data-conversation-transcript]'];
   const roots=Array.from(new Set(scopes.flatMap(scope=>Array.from(doc.querySelectorAll(selector.split(',').map(s=>scope+' '+s).join(','))))));
-  const selected=roots.filter(el=>role(msgRole(el))&&!roots.some(parent=>parent!==el&&parent.contains(el)&&role(msgRole(parent))));
+  const candidates=new Set(roots.filter(el=>role(msgRole(el))&&
+    !(el.hasAttribute('data-turn')&&el.querySelector('[data-message-author-role]'))));
+  const selected=[...candidates].filter(el=>{
+    for(let p=el.parentElement;p;p=p.parentElement)if(candidates.has(p))return false;
+    return true;
+  });
   // A generated image in the newer transcript can be rendered as a bare media unit.
   const media=Array.from(new Set(scopes.flatMap(scope=>Array.from(doc.querySelectorAll(scope+' [data-chatgpt-search-message-ids]:not([data-chatgpt-search-unit-key])'))))).filter(el=>el.querySelector('img')&&!selected.some(parent=>parent.contains(el)));
   const ordered=[...selected,...media].sort((a,b)=>a===b?0:a.compareDocumentPosition(b)&4?-1:1);
@@ -65,45 +71,6 @@ export function visibleMessages(doc: Document, url: URL, o: ExtractOptions): Ite
     items.push({id,role:r,author:r==='user'?(o.lang==='ru'?'Пользователь':'User'):'ChatGPT',date,score:null,level:0,replyTo:null,...(previous&&{parentId:previous.id}),text,...(o.format==='html'&&{html:safeRichHtml(clone,opts,url)})});
   }
   return items;
-}
-
-/** Bounded sweep of the conversation scroller; restore exact position even on failure. */
-async function sweep(ctx:Ctx,o:ExtractOptions,progress:(p:{done:number;total:number;current?:string})=>void):Promise<{items:Item[];partial:boolean}>{
-  const {doc,url}=ctx;
-  let first=visibleMessages(doc,url,o);
-  for(let i=0;!first.length&&i<8;i++){await sleep(250);first=visibleMessages(doc,url,o);}
-  const scrollable=(el:HTMLElement|null)=>!!el&&el.clientHeight>0&&el.scrollHeight>el.clientHeight+10;
-  const message=doc.querySelector<HTMLElement>(selector.split(',').map(s=>'main '+s+', [role="main"] '+s+', [data-conversation-transcript] '+s).join(','));
-  let root:HTMLElement|null=doc.querySelector<HTMLElement>('[data-app-action-timeline-scroll], [data-swipable-detail-body], main [class*="overflow-y-auto"]');
-  if(!scrollable(root)){
-    root=null;
-    for(let parent=message?.parentElement;parent;parent=parent.parentElement){
-      if(scrollable(parent)&&/auto|scroll/.test(doc.defaultView?.getComputedStyle(parent).overflowY??'')){root=parent;break;}
-    }
-    if(!root&&message&&scrollable(doc.scrollingElement as HTMLElement|null))root=doc.scrollingElement as HTMLElement;
-  }
-  if(!root||!scrollable(root))return {items:first,partial:false};
-  const saved=root.scrollTop, reversed=doc.defaultView?.getComputedStyle(root).flexDirection==='column-reverse';
-  const collected=new Map<string,Item>();let partial=false;
-  const min=()=>reversed?Math.min(0,root.clientHeight-root.scrollHeight):0;
-  const max=()=>reversed?0:Math.max(0,root.scrollHeight-root.clientHeight);
-  try{
-    root.scrollTop=min();await sleep(250);
-    let pos=root.scrollTop, stalls=0;const deadline=Date.now()+25000;
-    for(let i=0;i<180;i++){
-      if(Date.now()>deadline){partial=true;break;}
-      for(const row of visibleMessages(doc,url,o))collected.set(row.id,row);
-      progress({done:collected.size,total:0,current:o.lang==='ru'?'Прокрутка: найдено сообщений '+collected.size:'Scrolling: '+collected.size+' messages found'});
-      if(pos>=max()-5)break;
-      root.scrollTop=Math.min(max(),pos+Math.max(100,root.clientHeight*.65));
-      await sleep(140);
-      if(root.scrollTop<=pos+1){if(++stalls>=4){partial=true;break;}}else stalls=0;
-      pos=root.scrollTop;
-      if(i===179)partial=true;
-    }
-  }finally{root.scrollTop=saved;}
-  for(const row of first)if(!collected.has(row.id))collected.set(row.id,row);
-  return {items:[...collected.values()].map((row,i,all)=>({...row,parentId:all[i-1]?.id})),partial};
 }
 
 /** Source-compatible public API used by existing tests and adapters. */
@@ -133,15 +100,23 @@ export const chatgpt:SiteAdapter={
     } catch (e) {
       // If page 2+ failed, the user must never get a silently truncated file.
       if(e instanceof IncompleteChatError)throw e;
+      checkChat(ctx);
       // An unavailable endpoint is still eligible for bounded DOM fallback.
     }
     let partial = false;
+    checkChat(ctx);
+    if (items && visible.length > items.filter(m=>!m.branch).length) {
+      // A stale response can end before the latest visible turn.
+      items=null;
+      source='DOM';
+    }
     if (!items) {
       progress({done:0,total:0,current:l('Чтение сообщений со страницы','Reading messages from the page')});
-      const captured = await sweep(ctx,o,progress);
+      const captured = await sweepChat(ctx,selector,()=>visibleMessages(ctx.doc,ctx.url,o),progress,o.lang==='ru');
       items = captured.items;
       partial = captured.partial;
     }
+    checkChat(ctx);
     if (!items.length) throw new Error(o.lang==='ru'
       ? 'Сообщения не найдены. Откройте переписку и дождитесь её загрузки.'
       : 'No messages found. Open a conversation and wait for it to load.');

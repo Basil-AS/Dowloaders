@@ -81,4 +81,35 @@ try{
   assert.ok(!markdown.includes('PRIVATE REASONING'));
   console.log('✓ ChatGPT complete 230-turn paginated API export, current-branch privacy, visible-page match and working theme control');
 
+  for(const [site,address,userTag,answerTag] of [
+    ['Claude','https://claude.ai/share/abc123','data-testid="user-message"','data-testid="assistant-message"'],
+    ['Gemini','https://gemini.google.com/app/abc123','class="user-query-container"','class="response-content"'],
+  ]){
+    await ctx.route(address,r=>r.fulfill({contentType:'text/html; charset=utf-8',body:`
+      <title>Sample - ${site}</title>
+      <main style="height:150px;overflow-y:auto">
+        <div ${userTag} style="height:300px">Middle question</div>
+        <div ${answerTag}>Last answer<button>ignored control</button></div>
+      </main>
+      <script>
+        const box=document.querySelector('main');
+        box.scrollTop=box.scrollHeight;
+        box.onscroll=()=>{
+          if(box.scrollTop>1)return;
+          box.onscroll=null;
+          setTimeout(()=>box.insertAdjacentHTML('afterbegin','<div ${userTag}>First question</div>'),450);
+        };
+      </script>`}));
+    const {page:tab,pop:popup}=await openPopup(ctx,address);
+    await popup.locator('#chat-images').selectOption('none');
+    await popup.getByLabel('Markdown').check({force:true});
+    const pending=tab.waitForEvent('download',{timeout:50000});
+    pending.catch(()=>{});
+    await popup.getByRole('button',{name:/^(Сохранить как|Save as)/}).click();
+    const text=fs.readFileSync(await (await pending).path(),'utf8');
+    assert.match(text,/First question[\s\S]*Middle question[\s\S]*Last answer/);
+    assert.equal(text.split('Middle question').length,2);
+    assert.doesNotMatch(text,/ignored control/);
+    console.log('✓ '+site+' lazy history and message order');
+  }
 }finally{await ctx.close();cleanup();}
