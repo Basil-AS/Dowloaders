@@ -91,7 +91,7 @@ export function installOzonRecording(refreshBadge: (tabId?: number) => Promise<v
       const source=queued?.listingUrl??mobile?.listingUrl;
       const type=ozonListingType(source);
       if(!queued&&!mobile&&old?.captureSource?.kind!=='listing')return false;
-      product={...product,captureSource:old?.captureSource??(source&&type?{kind:'listing',listingType:type,listingUrl:source,position:queued?.position??mobile?.position??1,observedAt:new Date().toISOString(),sessionId:s.id,page:Number(new URL(source).searchParams.get('page'))||null}:undefined)};
+      product={...product,captureSource:old?.captureSource??(source&&type?{kind:'listing',listingType:type,listingUrl:source,position:queued?.position??mobile?.position??1,observedAt:new Date().toISOString(),sessionId:s.id,page:Number(new URL(source).searchParams.get('page'))||null,passId:queued?.passId??mobile?.passId}:undefined)};
     }
     const products = upsertOzonProduct(s.products, product);
     const mobileCandidates=s.mobileCandidates?.filter(c=>c.sku!==product.sku);
@@ -206,7 +206,7 @@ export function installOzonRecording(refreshBadge: (tabId?: number) => Promise<v
                 const attempted=(s.listingStats?.attempted??0)+1;
                 if(valid){
                   consecutiveFailures=0;if(++successfulReads>=5){successfulReads=0;adaptiveLimit=Math.min(4,adaptiveLimit+1);}
-                  const product:OzonProduct={...result!.product!,captureSource:{kind:'listing',listingType:job.listingType,listingUrl:job.listingUrl,position:job.position,observedAt:new Date().toISOString(),sessionId:id,page:Number(new URL(job.listingUrl).searchParams.get('page'))||null}};
+                  const product:OzonProduct={...result!.product!,captureSource:{kind:'listing',listingType:job.listingType,listingUrl:job.listingUrl,position:job.position,observedAt:new Date().toISOString(),sessionId:id,page:Number(new URL(job.listingUrl).searchParams.get('page'))||null,passId:job.passId}};
                   const products=upsertOzonProduct(s.products,product),queue=outstanding(s).filter(t=>t.sku!==job.sku);
                   const mobileCandidates=s.mobileCandidates?.filter(t=>t.sku!==job.sku);
                   await write({...s,products,mobileCandidates,listingQueue:queue,listingRetrySkus:(s.listingRetrySkus??[]).filter(sku=>sku!==job.sku),lastError:null,

@@ -1,5 +1,5 @@
 import { ozonSku } from './ozon';
-import { safeOzonListingUrl } from './ozon-listing';
+import { safeOzonListingUrl,validListingPass } from './ozon-listing';
 import { aliKind,aliPageKey } from './aliexpress';
 import { wbKind,wbPageKey } from './wildberries';
 export type QueueMode='guided'|'auto';
@@ -20,7 +20,7 @@ export function nextMobileCandidate(market:Market,tasks:readonly MobileCandidate
   }
   return null;
 }
-export interface OzonMobileCandidate{sku:string;url:string;position:number;listingUrl?:string}
+export interface OzonMobileCandidate{sku:string;url:string;position:number;listingUrl?:string;passId?:string}
 export function mergeMobileOzon(existing:readonly OzonMobileCandidate[],incoming:readonly OzonMobileCandidate[],recorded:readonly string[],limit=10000){
   const done=new Set(recorded),map=new Map(existing.filter(c=>!done.has(c.sku)).map(c=>[c.sku,c]));
   const acceptedSkus:string[]=[];
@@ -30,7 +30,7 @@ export function mergeMobileOzon(existing:readonly OzonMobileCandidate[],incoming
     if(map.size>=limit)break;
     const u=new URL(c.url);u.search='';u.hash='';
     const source=c.listingUrl?safeOzonListingUrl(c.listingUrl):null;
-    map.set(c.sku,{sku:c.sku,url:u.href,position:c.position,...(source&&new URL(source).origin===u.origin?{listingUrl:source}:{})});
+    map.set(c.sku,{sku:c.sku,url:u.href,position:c.position,...(validListingPass(c.passId)?{passId:c.passId}:{}),...(source&&new URL(source).origin===u.origin?{listingUrl:source}:{})});
     acceptedSkus.push(c.sku);
   }
   return {candidates:[...map.values()],acceptedSkus};

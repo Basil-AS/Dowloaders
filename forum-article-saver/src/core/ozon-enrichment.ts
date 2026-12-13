@@ -73,7 +73,7 @@ export {labelledComposition} from './commerce-quality';
 /** Only labelled expansion controls inside known product detail sections. */
 export function ozonDetailExpanders(doc:Document):HTMLElement[]{
   const roots='[id^="section-description"],[id^="section-characteristics"],[data-widget="webDescription"],[data-widget="webProductDescription"],[data-widget="webFullCharacteristics"],[data-widget="webCharacteristics"],[data-widget="webProductCharacteristics"]';
-  return [...doc.querySelectorAll<HTMLElement>(roots+' button,'+roots.split(',').map(s=>s+' [role="button"]').join(','))]
+  return [...doc.querySelectorAll<HTMLElement>(roots.split(',').flatMap(s=>[s+' button',s+' [role="button"]']).join(','))]
     .filter(el=>!!el.closest(roots)&&!el.hasAttribute('disabled')&&el.getAttribute('aria-expanded')!=='true'&&
       /^(?:показать полностью|показать (?:все )?характеристики|все характеристики|показать состав|show more|show all specifications|read more)$/i.test(compact(el.textContent??'')));
 }

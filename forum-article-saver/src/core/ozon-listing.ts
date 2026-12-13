@@ -6,6 +6,7 @@ export interface OzonListingCandidate {
   sku: string;
   url: string;
   position: number;
+  passId?:string;
 }
 export interface OzonListingScan {
   type: OzonListingType | null;
@@ -170,7 +171,9 @@ export function scanOzonListing(doc: Document, pageUrl: URL, max = 160, accepted
 
 /** Retain observed rows until the durable background queue acknowledges them.
  * A virtualized grid may remove a tile before a bounded batch is admitted. */
+export const validListingPass=(value:unknown):value is string=>typeof value==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(value);
 export class OzonListingBuffer{
+  private readonly passId=crypto.randomUUID();
   private readonly pending=new Map<string,OzonListingCandidate>();
   private readonly acknowledged=new Set<string>();
   get size(){return this.pending.size+this.acknowledged.size;}
@@ -180,7 +183,7 @@ export class OzonListingBuffer{
     for(const c of candidates){
       if(this.size>=10000)break;
       if(this.acknowledged.has(c.sku)||this.pending.has(c.sku))continue;
-      this.pending.set(c.sku,{...c,position:this.size+1});
+      this.pending.set(c.sku,{...c,position:this.size+1,passId:this.passId});
     }
   }
   batch(limit:number){return [...this.pending.values()].slice(0,limit);}

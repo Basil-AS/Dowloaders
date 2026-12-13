@@ -65,12 +65,14 @@ export interface OzonCaptureSource {
   observedAt: string;
   sessionId?:string;
   page?:number|null;
+  passId?:string;
 }
 export interface OzonProduct {
   sku: string;
   title: string;
   url: string;
   capturedAt: string;
+  parserVersion?:string;
   currency: string | null;
   cardPrice: number | null;
   cardPriceLabel: string | null;
@@ -208,6 +210,7 @@ function headingSection(doc: Document, labels: RegExp): string | null {
   return null;
 }
 
+export const OZON_PARSER_VERSION='ozon/3';
 export function parseOzonProduct(doc: Document, url: URL, now = new Date()): OzonProduct | null {
   const sku = ozonSku(url);
   if (!sku) return null;
@@ -344,7 +347,7 @@ export function parseOzonProduct(doc: Document, url: URL, now = new Date()): Ozo
   const brandWidget = widget(doc,'webBrand');
   const brandRoot = doc.querySelector('[data-widget="webBrand"] a[href*="/brand/"]');
   return {
-    sku, title, url: canonical && ozonSku(canonical) === sku ? canonical : cleanUrl(url.href, url)!, capturedAt: now.toISOString(),
+    sku, title, url: canonical && ozonSku(canonical) === sku ? canonical : cleanUrl(url.href, url)!, capturedAt: now.toISOString(),parserVersion:OZON_PARSER_VERSION,
     couponTerms: extractOzonCoupons(doc),
     images: extractOzonImages(doc,p.image,widget(doc,'webGallery'),sku),
     detailsStatus: ozonDetailsState(doc,url),
@@ -521,10 +524,13 @@ export function formatOzonProducts(products: OzonProduct[], format: OzonFormat, 
     return JSON.stringify({
       schemaVersion: 2,
       exportedAt: new Date().toISOString(),
+      parserVersion:products.length>0&&products.every(p=>p.parserVersion&&p.parserVersion===products[0]?.parserVersion)?products[0]?.parserVersion:null,
+      parserVersions:[...new Set(products.flatMap(p=>p.parserVersion?[p.parserVersion]:[]))],
+      unknownParserVersionCount:products.filter(p=>!p.parserVersion).length,
       coverage: exportCoverage(products,rate),
       qualityCoverage:qualityCoverage(audited),
       consistency:{...variantAndReviewAudit(products),availabilityDistribution:{available:products.filter(p=>p.available===true).length,unavailable:products.filter(p=>p.available===false).length,unknown:products.filter(p=>p.available==null).length}},
-      ...(collection?{collection:{...collection,expectedCount:null,collectedCount:products.length,failedCount:collection.failedSkus?new Set(collection.failedSkus).size:null,skippedCount:null,sources:[...new Set(products.flatMap(p=>p.captureSource?[p.captureSource.listingUrl]:[]))],productsWithoutListingSource:products.filter(p=>!p.captureSource).length,observedQueueState:collection.paused?'paused':collection.active?'active':collection.pending>0||(collection.failed??0)>0?'incomplete':collection.failed==null?'unknown':'drained',fullCatalogCoverage:'unknown'}}:{}),
+      ...(collection?{collection:{...collection,expectedCount:null,collectedCount:products.length,failedCount:collection.failedSkus?new Set(collection.failedSkus).size:null,skippedCount:null,finishedAt:collection.stoppedAt??null,status:collection.paused?'paused':collection.active?'collecting':collection.pending>0||(collection.failed??0)>0?'stopped_incomplete':'stopped',sources:[...new Set(products.flatMap(p=>p.captureSource?[p.captureSource.listingUrl]:[]))],productsWithoutListingSource:products.filter(p=>!p.captureSource).length,observedQueueState:collection.paused?'paused':collection.active?'active':collection.pending>0||(collection.failed??0)>0?'incomplete':collection.failed==null?'unknown':'drained',fullCatalogCoverage:'unknown'}}:{}),
       sellers: [...registry.sellers].map(([id,seller]) => ({ id, ...seller,identityBasis:id.startsWith('seller-id:')?'id':id.startsWith('url:')?'url':'name_unverified' })),
       products: audited.map(p => {
         const { seller, ...data } = p;

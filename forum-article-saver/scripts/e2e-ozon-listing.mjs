@@ -178,6 +178,8 @@ try {
   assert.equal(exported.collection.pending,0);
   assert.equal(exported.collection.recordingScope,'listing');
   assert.equal(exported.collection.productsWithoutListingSource,0);
+  assert.ok(exported.products.every(p=>p.captureSource.passId));
+  assert.equal(exported.unknownParserVersionCount,0);
   assert.ok(!JSON.stringify(exported).includes('DO_NOT_EXPORT'));
   console.log('✓ opt-in main-results auto-capture, no visible detail tabs, dedup, excluded recommendations, lazy results, mode off, breadcrumb export, badge');
 } finally { releaseThird(); await ctx.close(); cleanup(); }
