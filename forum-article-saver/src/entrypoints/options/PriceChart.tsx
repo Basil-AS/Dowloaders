@@ -86,8 +86,8 @@ export function PriceChart({points,ru}:{points:PricePoint[];ru:boolean}){
         return <g key={k+':'+i}><polyline points={group.map(r=>x(r.point.at)+','+y(r.pricing.amount!)).join(' ')} stroke={color(k)} stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
           {group.map((r,j)=><circle key={j} cx={x(r.point.at)} cy={y(r.pricing.amount!)} class="price-observation" r={rows.length>40?1.5:2.7} fill={color(k)} stroke={color(k)}><title>{date(r.point.at)} · {l('Цена оплаты','Payment price')}: {money(r.pricing.amount)}</title></circle>)}</g>;
       }))}
-      <line x1={x(current.point.at)} x2={x(current.point.at)} y1={top} y2={bottom} stroke="var(--fg-2)" stroke-dasharray="3 3" opacity=".65"/>
-      <circle class="price-current" cx={x(current.point.at)} cy={y(current.pricing.amount!)} r="4.5" stroke="var(--surface)" stroke-width="2" fill={color(priceSeriesKey(current.point))}/>
+      <line x1={x(current.point.at)} x2={x(current.point.at)} y1={top} y2={bottom} stroke="var(--fg-2)" stroke-dasharray="3 3" opacity=".65" pointer-events="none"/>
+      <circle pointer-events="none" class="price-current" cx={x(current.point.at)} cy={y(current.pricing.amount!)} r="4.5" stroke="var(--surface)" stroke-width="2" fill={color(priceSeriesKey(current.point))}/>
       {timeTicks.map((at,i)=><text key={i} x={x(at)} y={h-7} text-anchor={timeTicks.length===1?'middle':i===0?'start':i===timeTicks.length-1?'end':'middle'} fill="var(--fg-2)" font-size="11">{shortDate(at)}</text>)}
     </svg></div>
     <div class="price-legend muted small"><span><i class="legend-line total"/>{l('Цена оплаты без пошлины','Payment price before duty')}</span>
