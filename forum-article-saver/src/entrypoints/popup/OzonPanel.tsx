@@ -150,7 +150,7 @@ export function OzonPanel({ tabId, lang, format, onFormat }: Props) {
         if (!(await revealOzonDetails(tabId))) throw new Error(l('Блок подробностей не найден', 'Details section not found'));
         await new Promise(r => setTimeout(r, 1600));
       }
-      const p = await readOzonTab(tabId);
+      const p = await readOzonTab(tabId,undefined,true);
       setProduct(p);
       if (!p) throw new Error(l('Карточка товара не распознана', 'Product not detected'));
       if (action === 'details') {

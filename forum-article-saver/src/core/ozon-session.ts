@@ -1,4 +1,6 @@
 import { isPriceHelperTab,boundedRead } from './price-helper-tabs';
+import {renderOzonDetails} from './ozon-rendered';
+import {mergeOzonProduct} from './ozon';
 import {drainBoundedQueue,PacedStartGate,withMarketRequest} from './marketplace-queue';
 import {admitOzonCandidates,attachOzonSource,detachOzonSource,listingJobKey,type OzonListingJob as ListingJob} from './ozon-queue-model';
 import { androidRuntime } from './platform-runtime';
@@ -154,6 +156,22 @@ export function installOzonRecording(refreshBadge: (tabId?: number) => Promise<v
                 });
               }catch(e){result={error:(e as Error).message??'MESSAGING'};}
               if(!result)return;
+              // A valid first HTML page may contain only prices and short characteristics.
+              // Hydrate the ordinary product page within the same cancellable, paced provider lane.
+              if(result.product?.detailsStatus==='deferred'&&result.product.sku===job.sku){
+                const initial=result.product;
+                if(mobile){result={product:{...initial,enrichmentWarning:'ANDROID_OPEN_CARD_REQUIRED'}};}
+                else if(await stillCurrent(job)){
+                  const rendered=await renderOzonDetails(job.tabId,job.url,()=>stillCurrent(job),work=>startGate.start(config.requestIntervalMs,()=>stillCurrent(job),work));
+                  if(rendered.status&&[401,403,429,503].includes(rendered.status))result=rendered;
+                  else if(rendered.error==='CANCELLED')return;
+                  else{
+                    const product=rendered.product?.sku===job.sku?mergeOzonProduct(initial,rendered.product):initial;
+                    result={product:{...product,...(product.detailsStatus!=='observed'?{enrichmentWarning:'LAZY_DETAILS_UNAVAILABLE' as const}: {})}};
+                    if(product.detailsStatus!=='observed')void logDiagnostic({site:'Ozon',stage:'queue-result',code:'DETAILS_MISSING',item:job.sku,tabId:job.tabId,taskId:id});
+                  }
+                }else return;
+              }
               const status=result.status??Number(result.error?.match(/\bHTTP\s*(401|403|429|503)\b/)?.[1]??0);
               const restricted=[401,403,429,503].includes(status);
               if(restricted)halted=true;

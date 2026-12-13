@@ -2,6 +2,7 @@ import { productPricing,type CustomsRate } from './customs';
 import { pricingText } from './price-total';
 // Read only product-specific public data from the currently loaded Ozon document.
 import { extractDelivery, extractProductCounts, extractSellerDetails } from './ozon-details';
+import { extractOzonImages, extractOzonCoupons, labelledComposition, ozonDetailsState } from './ozon-enrichment';
 import { extractOzonCustomsPayment, type OzonCustomsPayment } from './ozon-customs';
 export const OZON_ORIGINS = ['https://ozon.ru/*', 'https://*.ozon.ru/*'];
 export type OzonFormat = 'md' | 'json';
@@ -75,6 +76,12 @@ export interface OzonProduct {
   brand: string | null;
   description: string | null;
   composition: string | null;
+  /** Public product gallery URLs, never image bytes, account avatars or review photos. */
+  images?: string[];
+  /** Observed lower sections are not a guarantee that every optional field exists. */
+  detailsStatus?: 'observed' | 'deferred' | 'unconfirmed';
+  detailSource?: 'html' | 'rendered';
+  enrichmentWarning?: 'LAZY_DETAILS_UNAVAILABLE' | 'ANDROID_OPEN_CARD_REQUIRED';
   characteristics: { name: string; values: string[] }[];
   variants?: OzonVariant[];
   /** Other sellers and faster offers; not the number of purchases. */
@@ -207,7 +214,7 @@ export function parseOzonProduct(doc: Document, url: URL, now = new Date()): Ozo
   const paymentText = (priceRoot?.textContent ?? '').replace(/\s+/g, ' ');
   const visibleCard = paymentText.match(/([\d][\d\s.,]*₽)\s*(С банками|С Ozon Картой|С Озон Картой|С картой Ozon)/i);
   const visibleRegular = priceRoot?.querySelector('.tsHeadline500Medium')?.textContent;
-  const visibleScore = (doc.querySelector('[data-widget="webSingleProductScore"]')?.textContent ?? '').match(/([0-5](?:[.,]\d+)?)\s*[•·]\s*([\d\s\u202f]+)\s*отзыв/i);
+  const visibleScore = (str(widget(doc,'webSingleProductScore').text) ?? doc.querySelector('[data-widget="webSingleProductScore"]')?.textContent ?? '').match(/([0-5](?:[.,]\d+)?)\s*[•·]\s*([\d\s\u202f]+)\s*отзыв/i);
   const score = widget(doc, 'webReviewProductScore'), aggregate = obj(p.aggregateRating);
   const specs = new Map<string, Set<string>>();
   const add = (name: unknown, values: unknown) => {
@@ -260,9 +267,9 @@ export function parseOzonProduct(doc: Document, url: URL, now = new Date()): Ozo
   const description = realDescription(headingSection(doc, /^описание$/i))
     ?? realDescription(readable(doc, desc.description ?? desc2.description))
     ?? realDescription(readable(doc, p.description));
-  const composition = headingSection(doc, /^(состав|ингредиенты|ingredients|composition)$/i)
-    ?? readable(doc, desc.composition ?? desc.ingredients ?? desc2.composition ?? desc2.ingredients)
-    ?? null;
+  const composition = headingSection(doc, /^(состав|ингредиенты|ingredients|composition|inci)[:：]?$/i)
+    ?? readable(doc, desc.composition ?? desc.ingredients ?? desc2.composition ?? desc2.ingredients ?? p.ingredients ?? p.composition)
+    ?? labelledComposition(description) ?? labelledComposition(readable(doc,p.description));
   const seller = widget(doc, 'webCurrentSeller'), cell = obj(seller.sellerCell);
   const sellerAnchor = doc.querySelector('[data-widget="webCurrentSeller"] a[href*="/seller/"], [data-widget="webCurrentSeller"] a[href*="/shop/"]');
   const sellerName = text(obj(cell.centerBlock).title) ?? str(sellerAnchor?.textContent);
@@ -302,18 +309,22 @@ export function parseOzonProduct(doc: Document, url: URL, now = new Date()): Ozo
   const tenureText = sellerRoot?.textContent?.match(/(?:на (?:ozon|озон)|на площадке)\s*[:–—]?\s*[^.\n]{1,60}/i)?.[0] ?? null;
   const canonical = cleanUrl(p.url, url);
   const breadcrumbs = parseOzonBreadcrumbs(doc, url);
-  const compositionSpec = [...specs.entries()].find(([k]) => /^(состав|ингредиенты|ingredients|composition)$/i.test(k));
+  const compositionSpec = [...specs.entries()].find(([k]) => /^(состав|ингредиенты|ingredients|composition|inci)$/i.test(compact(k).replace(/[:：]$/,'')));
+  const brandSpec = [...specs.entries()].find(([k]) => /^(бренд|brand)$/i.test(compact(k)));
+  const brandWidget = widget(doc,'webBrand');
+  const brandRoot = doc.querySelector('[data-widget="webBrand"] a[href*="/brand/"]');
   return {
     sku, title, url: canonical && ozonSku(canonical) === sku ? canonical : cleanUrl(url.href, url)!, capturedAt: now.toISOString(),
-    couponTerms: [...new Set(Array.from(doc.querySelectorAll('[data-widget="webCoupon"], [data-widget="webCoupons"], [data-widget="webPrice"] [class*="oupon"]'))
-      .map(el => compact(el.textContent ?? '').slice(0,240)).filter(text => /купон|промокод/i.test(text)))].slice(0,8),
+    couponTerms: extractOzonCoupons(doc),
+    images: extractOzonImages(doc,p.image,widget(doc,'webGallery'),sku),
+    detailsStatus: ozonDetailsState(doc,url),
     currency: str(offer.priceCurrency) ?? (/₽|\bRUB\b|руб\.?/i.test([str(pr.cardPrice),str(pr.price),visibleRegular,visibleCard?.[1]].filter(Boolean).join(' ')) ? 'RUB' : null),
     cardPrice: numeric(pr.cardPrice) ?? numeric(visibleCard?.[1]), cardPriceLabel: str(obj(pr.lexemes).withOzonCard) ?? str(visibleCard?.[2]),
     price: numeric(pr.price) ?? numeric(visibleRegular) ?? numeric(offer.price), originalPrice: numeric(pr.originalPrice),
     available: typeof pr.isAvailable === 'boolean' ? pr.isAvailable : str(offer.availability)?.endsWith('/InStock') ? true : str(offer.availability)?.endsWith('/OutOfStock') ? false : null,
     rating: rating(aggregate.ratingValue) ?? rating(score.totalScore) ?? rating(visibleScore?.[1]),
     reviewCount: count(aggregate.reviewCount) ?? count(score.reviewsCount) ?? count(visibleScore?.[2]),
-    brand: str(obj(p.brand).name) ?? str(p.brand),
+    brand: str(obj(p.brand).name) ?? str(p.brand) ?? rich(obj(obj(brandWidget.content).title).text) ?? str(brandRoot?.textContent) ?? (brandSpec ? [...brandSpec[1]][0] ?? null : null),
     description, composition: composition ?? (compositionSpec ? [...compositionSpec[1]].join(', ') : null),
     characteristics: [...specs].map(([name, values]) => ({ name, values: [...values] })),
     variants,
@@ -345,6 +356,8 @@ export function missingFields(p: OzonProduct): string[] {
     p.cardPrice === null && 'cardPrice', p.price === null && 'price', p.rating === null && 'rating',
     p.reviewCount === null && 'reviewCount', !p.description && 'description', !p.composition && 'composition',
     !p.characteristics.length && 'characteristics', !p.breadcrumbs?.length && 'breadcrumbs',
+    !p.images?.length && 'images', !p.brand && 'brand', !p.couponTerms?.length && 'couponTerms',
+    p.originalPrice == null && 'originalPrice', p.available == null && 'available', !p.variants?.length && 'variants',
     !p.seller?.name && 'seller', p.seller?.rating == null && 'seller.rating', !p.seller?.tenure && 'seller.tenure',
     !p.seller?.orders && 'seller.orders', p.seller?.premium == null && 'seller.premium',
     p.seller?.reviewCount == null && 'seller.reviewCount', p.seller?.productAverageRating == null && 'seller.productAverageRating',
@@ -367,6 +380,12 @@ export function mergeOzonProduct(old: OzonProduct | undefined, next: OzonProduct
     ...next,
     description: next.description ?? old.description,
     composition: next.composition ?? old.composition,
+    brand: next.brand ?? old.brand,
+    images: next.images?.length ? next.images : old.images,
+    // Do not downgrade a previously observed lower section on a later brief read.
+    detailsStatus: old.detailsStatus === 'observed' ? 'observed' : next.detailsStatus ?? old.detailsStatus,
+    detailSource: next.detailsStatus === 'observed' ? next.detailSource : old.detailsStatus === 'observed' ? old.detailSource : next.detailSource ?? old.detailSource,
+    enrichmentWarning: next.detailsStatus === 'observed' || old.detailsStatus === 'observed' ? undefined : next.enrichmentWarning ?? old.enrichmentWarning,
     characteristics: [...specs.values()],
     variants: next.variants?.length ? next.variants : old.variants,
     alternativeOffersCount: next.alternativeOffersCount ?? old.alternativeOffersCount,
@@ -422,6 +441,7 @@ export function formatOzonProducts(products: OzonProduct[], format: OzonFormat, 
     return JSON.stringify({
       schemaVersion: 2,
       exportedAt: new Date().toISOString(),
+      coverage: { total: products.length, lowerSectionsObserved: products.filter(p=>p.detailsStatus==='observed').length, deferred: products.filter(p=>p.detailsStatus==='deferred').length, unconfirmed: products.filter(p=>!p.detailsStatus||p.detailsStatus==='unconfirmed').length, withEnrichmentWarning: products.filter(p=>p.enrichmentWarning).length },
       sellers: [...registry.sellers].map(([id,seller]) => ({ id, ...seller })),
       products: products.map(p => {
         const { seller, ...data } = p;
@@ -463,6 +483,10 @@ export function formatOzonProducts(products: OzonProduct[], format: OzonFormat, 
     '- Купили товар: ' + value(p.purchasesCount),
     '- Вопросов о товаре: ' + value(p.questionsCount),
     '- Бренд: ' + esc(p.brand ?? '—'),
+    '- Нижние разделы карточки: ' + (p.detailsStatus==='observed'?'прочитаны':p.detailsStatus==='deferred'?'не загружены полностью':'не подтверждены'),
+    ...(p.enrichmentWarning ? ['- Предупреждение: ' + p.enrichmentWarning] : []),
+    ...(p.images?.length ? ['- Изображения:', ...p.images.map(url=>'  - '+url)] : []),
+    ...(p.couponTerms?.length ? ['- Условия купонов:', ...p.couponTerms.map(v=>'  - '+esc(v))] : []),
     '- Альтернативных предложений: ' + value(p.alternativeOffersCount),
     ...(p.variants?.length ? ['- Варианты:', ...p.variants.map(v => '  ' + esc(v.aspect) + ': ' + esc(v.value) + ' (SKU ' + v.sku + (v.selected ? ', выбран' : '') + ')')] : []),
     '- Категории: ' + esc((p.categoryPath?.length ? p.categoryPath : p.breadcrumbs?.map(c => c.name) ?? []).join(' → ') || '—'),

@@ -166,6 +166,12 @@ export function extractDelivery(doc: Document): OzonDelivery[] {
       }
     }
   }
+  // Some cards expose only an ETA next to the purchase button. Keep just
+  // the explicit date, not the cart state, address, price or buyer information.
+  for(const root of doc.querySelectorAll('[data-widget="webAddToCart"]')){
+    const eta=(root.textContent??'').match(/(?:Доставим|Доставка)\s*[:–—]?\s*(сегодня|завтра|послезавтра|(?:с\s+|до\s+)?\d{1,2}\s+(?:января|февраля|марта|апреля|мая|июня|июля|августа|сентября|октября|ноября|декабря)(?:\s+\d{4})?)/i)?.[1];
+    if(eta&&!result.some(d=>d.etaText?.toLowerCase()===eta.toLowerCase()))result.push({method:null,etaText:eta,costText:null,cost:null,includedInOrder:null,free:null,global:null,locationDependent:true});
+  }
   return result;
 }
 export function extractProductCounts(doc: Document): { purchasesCount: number | null; questionsCount: number | null } {

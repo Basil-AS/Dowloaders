@@ -34,7 +34,7 @@ export async function fetchOzonListingProduct(value: string): Promise<OzonProduc
     if(/captcha|access denied|too many requests|проверка безопасности|доступ ограничен|подтвердите, что вы не робот|verify you are human/i.test(doc.title)||doc.querySelector('iframe[src*="captcha"],form[action*="captcha"],[data-testid="captcha"]'))throw new RateLimitError(403,null);
     const product = parseOzonProduct(doc, target);
     if (!product || product.sku !== sku) throw new Error('Ozon product not present in fetched HTML');
-    return product;
+    return {...product,detailSource:'html'};
   } finally { clearTimeout(timeout); }
 }
 

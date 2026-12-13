@@ -1,23 +1,27 @@
 import { exportRate } from './customs-export-rate';
 import { browser } from 'wxt/browser';
-import { formatOzonProducts, ozonSku, parseOzonProduct, type OzonFormat, type OzonProduct } from './ozon';
+import { formatOzonProducts, mergeOzonProduct, ozonSku, parseOzonProduct, type OzonFormat, type OzonProduct } from './ozon';
 
-export async function waitForOzonProduct(): Promise<OzonProduct | null> {
+export async function waitForOzonProduct(expand=false): Promise<OzonProduct | null> {
   const sku = ozonSku(location.href);
   if (!sku) return null;
   let latest: OzonProduct | null = null;
   for (let i = 0; i < 16; i++) {
     if (ozonSku(location.href) !== sku) return null;
-    latest = parseOzonProduct(document, new URL(location.href));
-    if (latest && (latest.cardPrice !== null || latest.available === false)) return latest;
+    const current = parseOzonProduct(document, new URL(location.href));
+    if(current)latest=mergeOzonProduct(latest??undefined,{...current,detailSource:'rendered'});
+    if(latest && (latest.cardPrice !== null || latest.price !== null || latest.available === false)){
+      if(!expand||latest.detailsStatus!=='deferred')return latest;
+      revealOzonDetails();
+    }
     await new Promise(resolve => setTimeout(resolve, 400));
   }
-  return ozonSku(location.href) === sku ? latest : null;
+  return ozonSku(location.href) === sku && latest ? {...latest,...(expand&&latest.detailsStatus==='deferred'?{enrichmentWarning:'LAZY_DETAILS_UNAVAILABLE' as const}:{})} : null;
 }
 
 export async function copyOzonProduct(format: OzonFormat): Promise<{ ok: boolean; error?: string }> {
   try {
-    const product = await waitForOzonProduct();
+    const product = await waitForOzonProduct(true);
     if (!product) return { ok: false, error: 'Ozon: product not detected' };
     const value = formatOzonProducts([product],format,[],await exportRate([product]));
     try { await navigator.clipboard.writeText(value); }
@@ -37,10 +41,20 @@ export async function copyOzonProduct(format: OzonFormat): Promise<{ ok: boolean
 
 export function revealOzonDetails(): boolean {
   if (!ozonSku(location.href)) return false;
-  const target = document.querySelector('[id^="section-description"], [data-widget="paginator"]');
+  const target = document.querySelector('[id^="section-description"]') ?? document.querySelector('[data-widget="paginator"]');
   if (!target) return false;
   target.scrollIntoView({ block: 'center', behavior: 'auto' });
   return true;
+}
+
+/** Read a normal browser-rendered product document without starting another recording. */
+export function readRenderedOzonDetails(expected:string,status?:number):{product?:OzonProduct;error?:string;status?:number}{
+  if(status!=null&&[401,403,429,503].includes(status))return {error:'HTTP '+status,status};
+  if(/captcha|access denied|too many requests|проверка безопасности|доступ ограничен|подтвердите, что вы не робот|verify you are human/i.test(document.title)||document.querySelector('iframe[src*="captcha"],form[action*="captcha"],[data-testid="captcha"]'))return {error:'HTTP 403',status:403};
+  if(!ozonSku(expected)||ozonSku(expected)!==ozonSku(location.href)||new URL(expected).origin!==location.origin)return {error:'IDENTITY_MISMATCH'};
+  const product=parseOzonProduct(document,new URL(location.href));
+  if(product?.detailsStatus==='deferred')revealOzonDetails();
+  return product?{product:{...product,detailSource:'rendered'}}:{error:'DETAILS_MISSING'};
 }
 
 /** Watch the already-open card for lazy sections; no independent crawler or network calls. */
@@ -71,8 +85,10 @@ export function createOzonWatcher() {
         // Do not scan hidden tabs: resume on visibilitychange.
         if (document.visibilityState === 'hidden') return;
         nextParseAt = Date.now() + MIN_PARSE_INTERVAL_MS;
-        const product = parseOzonProduct(document, new URL(location.href));
-        if (!product || fingerprint(product) === previous) return;
+        const parsed = parseOzonProduct(document, new URL(location.href));
+        if (!parsed) return;
+        const product:OzonProduct={...parsed,detailSource:'rendered'};
+        if (fingerprint(product) === previous) return;
         sending = true;
         try {
           const accepted = await browser.runtime.sendMessage({ type: 'fas/ozon-observed', sessionId, product });
