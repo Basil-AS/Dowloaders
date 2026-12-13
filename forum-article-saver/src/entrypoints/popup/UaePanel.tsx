@@ -9,6 +9,7 @@ import { deliverExport,deliveryLabel } from '../../core/export-delivery';
 import { collectionFilename } from '../../core/collection-filename';
 import { copyTextToClipboard } from '../../core/clipboard';
 import type { Lang } from '../../core/types';
+import {foreignCurrencies,useExchangeRates,RubleEquivalent,ExchangeRateNote} from '../../ui/CurrencyPreview';
 
 function render(p:UaePageCapture,format:'md'|'json',ru:boolean){
   const currency=(UAE_MARKETS[p.market] as {currency?:string}).currency??'AED';
@@ -28,6 +29,8 @@ export function UaePanel({market,tabId,lang,format}:{market:UaeMarketId;tabId:nu
   const read=async()=>{if(typeof tabId!=='number')return null;const p=await readUaeTab(tabId);if(!p)throw Error(l('Не удалось прочитать страницу','Could not read this page'));return p;};
   useEffect(()=>{let live=true;setPage(undefined);setStatus('');void read().then(p=>{if(live)setPage(p);},e=>{if(live){setPage(null);setStatus(String(e?.message??e));}});return()=>{live=false;};},[tabId,market]);
   useEffect(()=>{let live=true;const storageKey='uaeSession:'+market;const apply=(value:UaeSession|null)=>{if(live)setSession(value);};void getUaeSession(market).then(apply,()=>{});const changed=(changes:Record<string,{newValue?:unknown}>,area:string)=>{const change=changes[storageKey];if(area==='local'&&change)apply((change.newValue as UaeSession|undefined)??null);};browser.storage.onChanged.addListener(changed);return()=>{live=false;browser.storage.onChanged.removeListener(changed);};},[market]);
+  const visibleProducts=page?.products.slice(0,8)??[];
+  const currencies=foreignCurrencies(visibleProducts),exchangeRates=useExchangeRates(currencies.length>0);
   const sourceUrl=page?.sourceUrl??'';
   const canRecord=uaeListingMarket(sourceUrl)===market;
   const capture=(s?:UaeSession):UaePageCapture|null=>{
@@ -53,7 +56,8 @@ export function UaePanel({market,tabId,lang,format}:{market:UaeMarketId;tabId:nu
   return <>
     {page===undefined&&<p class="muted small">{l('Чтение открытой страницы…','Reading the open page…')}</p>}
     {page&&<><h3>{page.title}</h3><p class="muted small">{page.pageType==='product'?l('Карточка товара','Product page'):page.pageType==='listing'?l('Каталог / поиск','Catalog / search'):l('Другой раздел сайта','Other page')} · {l('товаров на странице: ','products on page: ')}{page.products.length}</p>
-      {page.products.slice(0,8).map(p=><p class="small">{p.name} · {p.price==null?'—':`${p.price} ${p.currency??((UAE_MARKETS[market] as {currency?:string}).currency??'AED')}`}</p>)}
+      {visibleProducts.map(p=><p class="small" key={p.url}>{p.name} · {p.price==null?'—':`${p.price.toLocaleString(ru?'ru-RU':'en-GB')} ${p.currency??''}`}<RubleEquivalent price={p.price} currency={p.currency} table={exchangeRates} ru={ru}/></p>)}
+      <ExchangeRateNote currencies={currencies} table={exchangeRates} ru={ru}/>
       {page.products.length>8&&<p class="muted small">+{page.products.length-8}</p>}
       {page.warnings.map(x=><p class="muted small">{x}</p>)}
       {page.pageType==='listing'&&<p class="muted small">{l('Снимок охватывает только карточки, уже показанные в DOM этой страницы.','This snapshot includes only product cards currently rendered in this page DOM.')}</p>}

@@ -5,6 +5,7 @@ import { wbKind } from '../core/wildberries';
 import { clearDiagnostics, diagnosticSite, logDiagnostic, readDiagnostics } from '../core/diagnostics';
 import { listWork } from '../core/active-work';
 import { installPriceWatch } from "../background/price-watch";
+import { getExchangeRates } from '../background/customs-rate';
 import { installAliRecording } from '../core/aliexpress-session';
 import { aliKind } from '../core/aliexpress';
 import { installPageCache } from '../core/page-cache-handler';
@@ -199,6 +200,10 @@ export default defineBackground(() => {
   browser.runtime.onMessage.addListener((raw: unknown, sender, sendResponse) => {
     if(!raw||typeof raw!=='object')return;
     const msg = raw as Msg;
+    if(msg.type==='fas/exchange-rates'){
+      if(!sender.url?.startsWith(browser.runtime.getURL('/')))return;
+      void getExchangeRates().then(rates=>sendResponse({rates}),()=>sendResponse({rates:null}));return true;
+    }
     if(msg.type==='fas/progress'&&sender.tab?.id!=null&&sender.frameId===0){
       const id=sender.tab.id, p=msg.progress;
       void ready.then(()=>{

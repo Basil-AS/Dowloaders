@@ -43,6 +43,14 @@ const bg = page => page.evaluate(() => getComputedStyle(document.body).backgroun
     const { pop: p2 } = await openPopup(dark, SITES.habr.url);
     assert.equal(await bg(p2), 'rgb(244, 246, 246)');
   });
+  await check('compact AI prompt button copies article-specific instructions', async () => {
+    await pop.evaluate(()=>{Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async text=>{window.__analysisPrompt=text;}}});});
+    const button=pop.getByRole('button',{name:'Copy AI analysis prompt'});
+    await button.click();
+    assert.match(await pop.evaluate(()=>window.__analysisPrompt),/Read the entire attached file/);
+    assert.match(await pop.evaluate(()=>window.__analysisPrompt),/For an article/);
+    assert.equal(await button.getAttribute('data-state'),'copied');
+  });
   await check('settings radio groups expose their visible names', async () => {
     for (const name of ['Theme', 'Default format', 'Images']) {
       assert.ok(await opt.getByRole('radiogroup', { name, exact: true }).isVisible());

@@ -516,3 +516,7 @@ html[data-mobile="true"] .mobile-tab-picker .field {width:100%;min-width:0;max-w
 .active-work .work-details>summary,.active-work .work-archive>summary{cursor:pointer;color:var(--fg-2);font-size:12px}
 @media(max-width:480px){.watch-item .watch-price-block .watch-price{font-size:21px}.watch-top h3{font-size:14px}.price-chart{padding:6px 8px}.price-chart-selection{gap:4px 8px}.watch-actions{gap:5px 8px}.price-chart-breakdown{flex-basis:100%}}
 html[data-mobile="true"] .active-work .work-controls .btn{min-height:40px}
+
+/* Compact shared analysis action: feedback stays local to the button. */
+.analysis-prompt-control{display:inline-flex;position:relative;flex:none}.analysis-prompt{font:700 11px/1 system-ui,sans-serif;letter-spacing:-.02em}.analysis-prompt[data-state="copied"]{color:var(--accent)}.analysis-prompt[data-state="error"]{color:var(--fg)}.analysis-prompt-notice{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;pointer-events:none}.analysis-prompt:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.fx-equivalent{white-space:normal;color:var(--fg-2);font-variant-numeric:tabular-nums}.fx-note{font-size:11px;line-height:1.35;overflow-wrap:anywhere;margin:2px 0;color:var(--fg-2)}
