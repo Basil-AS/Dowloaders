@@ -99,6 +99,8 @@ try {
   const dl = pop.waitForEvent('download', {timeout:15000});
   await pop.getByRole('button',{name:'Стоп и скачать'}).click();
   const file = await dl;
+  assert.match(file.suggestedFilename(),/^Ozon - Утюги - 3 - .*\.json$/);
+
   const exported = JSON.parse(fs.readFileSync(await file.path(), 'utf8'));
   assert.equal(exported.products.length,3);
   assert.equal(exported.products[0].breadcrumbs.length,3);

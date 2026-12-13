@@ -66,7 +66,9 @@ try{
   await pop.waitForFunction(async()=>await chrome.action.getBadgeText({})==='3');
   const dl=pop.waitForEvent('download',{timeout:15000});dl.catch(()=>{});
   await pop.getByRole('button',{name:'Стоп и скачать'}).click();
-  const download=await dl;const json=JSON.parse(fs.readFileSync(await download.path(),'utf8'));
+  const download=await dl;
+  assert.match(download.suggestedFilename(),/^AliExpress - .+ - .+\.json$/);
+  const json=JSON.parse(fs.readFileSync(await download.path(),'utf8'));
   assert.equal(json.products.length,3);assert.equal(json.sellers.length,1);
   assert.equal(json.sellers[0].reviewsCount,3631);assert.equal(json.collection.productsRead,3);
   assert.equal(json.collection.pending,0);assert.equal(json.collection.failed,0);

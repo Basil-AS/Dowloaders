@@ -78,7 +78,9 @@ try{
   assert.doesNotMatch(JSON.stringify(s),/PRIVATE_GEO_NOT_FOR_EXPORT|999999999|search=fixture/);
   const dl=shop.pop.waitForEvent('download');
   await shop.pop.getByRole('button',{name:'Стоп и скачать'}).click();
-  const d=await dl;const json=JSON.parse(await readFile(await d.path(),'utf8'));
+  const d=await dl;
+  assert.match(d.suggestedFilename(),/^Wildberries - .+ - .+\.json$/);
+  const json=JSON.parse(await readFile(await d.path(),'utf8'));
   assert.equal(json.products.length,4);assert.equal(json.sellers.length,1);
   assert.equal(json.collection.productsRead,4);
   const one=await openPopup(ctx,product(ids[0]));

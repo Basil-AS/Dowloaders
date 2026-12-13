@@ -1,11 +1,11 @@
 .popup {
-  gap: 16px;
-  padding: 14px 18px 16px;
+  gap: 10px;
+  padding: 10px 14px;
 }
 
 .popup .head {
   gap: 3px;
-  padding-bottom: 12px;
+  padding-bottom: 7px;
   border-bottom: 1px solid var(--line);
 }
 
@@ -19,7 +19,7 @@
 }
 
 .popup .page-title {
-  font: 600 23px/1.18 Georgia, Cambria, serif;
+  font: 600 20px/1.18 Georgia, Cambria, serif;
   letter-spacing: -.015em;
   text-wrap: pretty;
 }
@@ -27,11 +27,11 @@
 .article-export {
   display: grid;
   min-width: 0;
-  gap: 14px;
+  gap: 9px;
 }
 
 .article-export .controls {
-  gap: 10px;
+  gap: 7px;
   padding: 0;
   border: 0;
   background: transparent;
@@ -78,7 +78,7 @@
 
 .popup .recent {
   border-top: 1px solid var(--line);
-  padding-top: 12px;
+  padding-top: 8px;
 }
 
 .popup .recent h2 {
@@ -115,3 +115,35 @@ html[data-mobile="true"] .article-export .actions .btn {
 
 html[data-mobile="true"] .popup .article-export .save .actions { grid-template-columns: minmax(0, 1fr) auto; }
 @media (max-width: 340px) { html[data-mobile="true"] .popup .article-export .save .actions { grid-template-columns: minmax(0, 1fr); } }
+
+.popup .market-panel {
+  grid-template-columns: minmax(0,1fr);
+  gap: 7px;
+  padding: 10px;
+  overflow-wrap: anywhere;
+}
+.market-heading, .market-stats {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+.market-heading label { font-weight: 600; }
+.market-heading select { max-width: 100%; }
+.market-stats { background: var(--accent-soft); padding: 6px 8px; border-radius: var(--r); }
+.market-stats b { color: var(--accent); }
+.market-stats .warn b { color: var(--danger); }
+.market-panel .ozon-meta { gap: 4px; }
+.market-panel .ozon-meta p + p { margin-top: 0; }
+.market-panel .row > label { flex: 1 1 auto; min-width: 0; }
+.market-panel .switch { flex-shrink: 0; }
+.popup .market-panel .actions, .market-downloads {
+  display: grid;
+  grid-template-columns: repeat(auto-fit,minmax(min(126px,100%),1fr));
+  gap: 6px;
+}
+.popup .market-panel .btn { min-width: 0; padding: 5px 7px; white-space: normal; }
+html:not([data-mobile="true"]) .market-panel .btn { min-height: 32px; }
+html[data-mobile="true"] .popup .market-panel { gap: 9px; }
+html[data-mobile="true"] .market-panel .link { min-height: 36px; }
