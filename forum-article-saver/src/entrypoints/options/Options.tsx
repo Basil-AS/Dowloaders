@@ -222,15 +222,16 @@ export function Options() {
         <section id="ozon">
           <h2>{lang === 'ru' ? 'Маркетплейсы: Ozon и AliExpress' : 'Marketplaces: Ozon and AliExpress'}</h2>
           <p class="muted">{lang === 'ru'
-            ? 'Сбор товаров из поиска, категорий и страниц продавцов. Параметры применяются к следующим запросам без перезапуска. Одновременно выполняется только один запрос; при 403/429 сбор приостанавливается.'
-            : 'Capture products from search, categories and seller listings. Changes apply to subsequent requests without restarting. Only one request runs at a time; 403/429 pauses collection.'}</p>
+            ? 'Сбор товаров из поиска, категорий и страниц продавцов. Параметры применяются к следующим запросам без перезапуска. Ozon использует ограниченный пул запросов; при ограничениях площадки сбор приостанавливается.'
+            : 'Capture products from search, categories and seller listings. Changes apply to subsequent requests without restarting. Ozon uses a bounded request pool; site restrictions pause collection.'}</p>
           {ozonNumber('queueLimit', 'Размер очереди товаров', 'Pending product queue', 48, 512)}
           {ozonNumber('batchSize', 'Товаров в одной порции', 'Products per batch', 8, 48)}
-          {ozonNumber('requestIntervalMs', 'Пауза между запросами (мс)', 'Delay between requests (ms)', 1200, 10000)}
+          {ozonNumber('listingConcurrency', 'Ozon: параллельных карточек', 'Ozon: concurrent product reads', 1, 4)}
+          {ozonNumber('requestIntervalMs', 'Интервал запуска запросов (мс)', 'Request start interval (ms)', 1200, 10000)}
           {ozonNumber('failureLimit', 'Ошибок подряд до остановки', 'Consecutive errors before pause', 1, 5)}
           <p class="hint">{lang === 'ru'
-            ? 'По умолчанию: очередь 192, порция 24, интервал 1800 мс, 3 ошибки. Ограничения на суммарное число запросов нет. Обе площадки используют эти настройки. Сбор выполняется последовательно; у AliExpress дополнительно загружаются профили уникальных магазинов.'
-            : 'Default: queue 192, batch 24, 1800 ms interval, 3 errors. No total request quota. Both marketplaces use these settings; AliExpress also reads unique public store profiles.'}</p>
+            ? 'По умолчанию: очередь 192, порция 24, 2 карточки Ozon одновременно, общий интервал запуска 1800 мс, 3 ошибки. На Android не более одного запроса. AliExpress сохраняет последовательный сбор с отдельной загрузкой профилей магазинов.'
+            : 'Default: queue 192, batch 24, 2 concurrent Ozon reads, global start interval 1800 ms, 3 errors. Android uses at most one request. AliExpress retains sequential collection and unique store-profile reads.'}</p>
         </section>
 
         <section id="github">

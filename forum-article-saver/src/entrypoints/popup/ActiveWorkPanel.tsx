@@ -67,9 +67,9 @@ export function ActiveWorkPanel({ru}:{ru:boolean}) {
         !session.active?l('остановлено','stopped'):session.paused?l('пауза','paused'):session.error?l('ошибка','error'):
         items.length||session.pending?l('сбор','collecting'):l('ожидание карточек','waiting for cards')}</span>}</span>
       {session&&<div class="work-controls">{session.active?<>
-        <button class="btn sm" disabled={busy} onClick={()=>void command(()=>marketCommand(market,session.paused?'resume':'pause'))}>{session.paused?l('Продолжить','Resume'):l('Пауза','Pause')}</button>
-        <button class="btn sm" disabled={busy} onClick={()=>void command(()=>marketCommand(market,'stop'))}>{l('Стоп','Stop')}</button>
-      </>:<button class="link" disabled={busy} onClick={()=>ask(l('Удалить запись '+market.site+'?','Delete '+market.site+' recording?'),()=>void command(()=>marketCommand(market,'clear')))}>{l('Очистить','Clear')}</button>}</div>}</div>
+        <button class="btn sm" aria-label={(session.paused?l('Продолжить ','Resume '):l('Пауза ','Pause '))+market.site} disabled={busy} onClick={()=>void command(()=>marketCommand(market,session.paused?'resume':'pause'))}>{session.paused?l('Продолжить','Resume'):l('Пауза','Pause')}</button>
+        <button class="btn sm" aria-label={l('Остановить ','Stop ')+market.site} disabled={busy} onClick={()=>void command(()=>marketCommand(market,'stop'))}>{l('Стоп','Stop')}</button>
+      </>:<button class="link" aria-label={l('Очистить ','Clear ')+market.site} disabled={busy} onClick={()=>ask(l('Удалить запись '+market.site+'?','Delete '+market.site+' recording?'),()=>void command(()=>marketCommand(market,'clear')))}>{l('Очистить','Clear')}</button>}</div>}</div>
       {session&&(session.pending>0||session.failed>0)&&<div class="muted work-item">{l('В очереди: ','Pending: ')}{session.pending} · {l('Ошибки: ','Errors: ')}{session.failed}</div>}
       {items.length>0&&<details class="work-details"><summary>{l('В работе','In progress')}: {items.length}</summary>{items.slice(0,3).map(w=><div class="muted work-item" key={w.id}>
         {w.kind==='product'?l('Товар','Product'):w.kind==='store'?l('Магазин','Store'):l('Выдача','Listing')}

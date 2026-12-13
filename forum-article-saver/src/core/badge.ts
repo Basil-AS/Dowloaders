@@ -72,7 +72,7 @@ export function syncRecordingBadge(sourceTabId?:number,sourceMarket?:Market):Pro
     const wb=w?.active?wc:-1;
     const before=badgeSignature();
     wbPaused=!!(w?.active&&w.paused);
-    ozonPaused=!!(s?.active&&!s.listingEnabled&&s.listingStats?.phase==='paused'&&s.lastError);
+    ozonPaused=!!(s?.active&&(s.paused||(!s.listingEnabled&&s.listingStats?.phase==='paused'&&s.lastError)));
     aliPaused=!!(a?.active&&a.paused);
     sessions={ozon:summary(s,oc,ozonPaused,s?.listingStats?.queued??0,s?.listingStats?.failed??0),
       ali:summary(a,ac,aliPaused,a?.tasks?.filter(t=>t.state==='pending').length??0,a?.tasks?.filter(t=>t.state==='failed').length??0),

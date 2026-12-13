@@ -171,6 +171,8 @@ export interface OzonOptions {
   queueLimit: number;
   /** Number of candidates admitted from one listing scan message. */
   batchSize: number;
+  /** Maximum simultaneous Ozon detail reads. */
+  listingConcurrency?: number;
   /** Minimum interval between marketplace listing GET requests. */
   requestIntervalMs: number;
   /** Pause listing capture after this many consecutive extraction/network errors. */

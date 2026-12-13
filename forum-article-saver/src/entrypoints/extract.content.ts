@@ -196,7 +196,7 @@ export default defineContentScript({
       }
       if (msg.type === 'fas/ozon-listing-fetch') {
         void fetchOzonListingProduct(msg.url).then(product => sendResponse({ product }),
-          (e: unknown) => sendResponse({ error: String((e as Error).message ?? e) }));
+          (e: unknown) => sendResponse({ error: String((e as Error).message ?? e),...(e instanceof RateLimitError?{status:e.status,retryAfterMs:e.retryAfterMs}:{}) }));
         return true;
       }
       if (msg.type === 'fas/detect') {

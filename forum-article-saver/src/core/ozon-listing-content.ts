@@ -1,4 +1,5 @@
 import { browser } from 'wxt/browser';
+import {RateLimitError,parseRetryAfter} from './http';
 import { ozonSku, parseOzonProduct, type OzonProduct } from './ozon';
 import { safeOzonListingUrl, ozonListingType, scanOzonListing, type OzonListingCandidate } from './ozon-listing';
 import { DEFAULT_SETTINGS, loadSettings } from './settings';
@@ -21,6 +22,7 @@ export async function fetchOzonListingProduct(value: string): Promise<OzonProduc
       method: 'GET', credentials: 'same-origin', cache: 'no-store',
       redirect: 'follow', signal: controller.signal,
     });
+    if([401,403,429,503].includes(res.status))throw new RateLimitError(res.status,parseRetryAfter(res.headers.get('retry-after')));
     if (!res.ok) throw new Error('Ozon product HTTP ' + res.status);
     if (new URL(res.url).origin !== page.origin || ozonSku(res.url) !== sku) throw new Error('Ozon redirected to another product');
     if (!(res.headers.get('content-type') ?? '').toLowerCase().includes('text/html')) throw new Error('Ozon did not return HTML');
@@ -29,6 +31,7 @@ export async function fetchOzonListingProduct(value: string): Promise<OzonProduc
     const html = await res.text();
     if (html.length > maxBytes) throw new Error('Ozon HTML exceeds limit');
     const doc = new DOMParser().parseFromString(html, 'text/html');
+    if(/captcha|access denied|too many requests|проверка безопасности|доступ ограничен|подтвердите, что вы не робот|verify you are human/i.test(doc.title)||doc.querySelector('iframe[src*="captcha"],form[action*="captcha"],[data-testid="captcha"]'))throw new RateLimitError(403,null);
     const product = parseOzonProduct(doc, target);
     if (!product || product.sku !== sku) throw new Error('Ozon product not present in fetched HTML');
     return product;
@@ -91,8 +94,8 @@ export function createOzonListingWatcher() {
       observer.observe(document.documentElement, { subtree: true, childList: true });
       const changed = (changes: Record<string, { newValue?: unknown }>, area: string) => {
         if (area !== 'local' || !changes.ozonSession) return;
-        const s = changes.ozonSession.newValue as { id?: string; active?: boolean; listingEnabled?: boolean } | undefined;
-        if (!s?.active || !s.listingEnabled || s.id !== sessionId) stop();
+        const s = changes.ozonSession.newValue as { id?: string; active?: boolean; paused?:boolean; listingEnabled?: boolean } | undefined;
+        if (!s?.active || s.paused || !s.listingEnabled || s.id !== sessionId) stop();
       };
       browser.storage.onChanged.addListener(changed);
       document.addEventListener('visibilitychange', schedule);

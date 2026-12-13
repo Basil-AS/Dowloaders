@@ -86,8 +86,8 @@ export function createOzonWatcher() {
       observer.observe(document.documentElement, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['data-state'] });
       const changed = (changes: Record<string, { newValue?: unknown }>, area: string) => {
         if (area !== 'local' || !changes.ozonSession) return;
-        const s = changes.ozonSession.newValue as { id?: string; active?: boolean } | undefined;
-        if (!s?.active || s.id !== sessionId) stop();
+        const s = changes.ozonSession.newValue as { id?: string; active?: boolean; paused?:boolean } | undefined;
+        if (!s?.active || s.paused || s.id !== sessionId) stop();
       };
       browser.storage.onChanged.addListener(changed);
       document.addEventListener('visibilitychange', schedule);
