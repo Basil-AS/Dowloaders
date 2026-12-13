@@ -3,6 +3,7 @@ import { androidRuntime } from './platform-runtime';
 import type { WbReadResult } from './wildberries-content';
 import type { AliCapture, AliFormat, AliFetchResult } from './aliexpress';
 import type { OzonFormat, OzonProduct, OzonSeller } from './ozon';
+import type { UaePageCapture } from './uae-marketplaces';
 import { browser } from 'wxt/browser';
 import { runPool } from './http';
 import { createContentMessenger, InjectError } from './content-messaging';
@@ -18,6 +19,7 @@ const send = createContentMessenger({
 }, CONTENT_FILE).send;
 
 export const readWatchProductTab=(tabId:number,url:string)=>send<WatchRead>(tabId,{type:'fas/price-read',url});
+export const readUaeTab=(tabId:number)=>send<UaePageCapture|null>(tabId,{type:'fas/uae-read'});
 export const readWbTab=(tabId:number,includeListing=true,watchId?:string,expand=false,expected?:string)=>send<WbReadResult>(tabId,{type:'fas/wb-read',includeListing,watchId,expand,expected});
 export const copyWbTab=(tabId:number,format:AliFormat)=>send<{ok:boolean;error?:string}>(tabId,{type:'fas/wb-copy',format});
 export const readAliTab = (tabId:number,includeListing=true,watchId?:string,loadStore=false) => send<AliCapture|null>(tabId,{type:'fas/ali-read',includeListing,watchId,loadStore});

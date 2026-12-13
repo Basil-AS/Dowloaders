@@ -1,13 +1,24 @@
 import { isOzonUrl } from './ozon';
 import { aliKind } from './aliexpress';
 import { wbKind } from './wildberries';
+import { UAE_MARKETS } from './uae-marketplaces';
 
 export const marketplaces = {
   ozon: {label:'Ozon', state:'ozon', matches:isOzonUrl},
   ali: {label:'AliExpress', state:'aliexpress', matches:aliKind},
   wb: {label:'Wildberries', state:'wildberries', matches:wbKind},
+  jumbo:{label:UAE_MARKETS.jumbo.label,state:'jumbo',matches:(url?:string)=>urlMatches(url,'jumbo')},
+  carrefour:{label:UAE_MARKETS.carrefour.label,state:'carrefour',matches:(url?:string)=>urlMatches(url,'carrefour')},
+  virgin:{label:UAE_MARKETS.virgin.label,state:'virgin',matches:(url?:string)=>urlMatches(url,'virgin')},
+  sharafdg:{label:UAE_MARKETS.sharafdg.label,state:'sharafdg',matches:(url?:string)=>urlMatches(url,'sharafdg')},
+  emax:{label:UAE_MARKETS.emax.label,state:'emax',matches:(url?:string)=>urlMatches(url,'emax')},
+  noon:{label:UAE_MARKETS.noon.label,state:'noon',matches:(url?:string)=>urlMatches(url,'noon')},
 };
 export type MarketId = keyof typeof marketplaces;
+export type UaeMarketId=keyof typeof UAE_MARKETS;
+function urlMatches(url:string|undefined,id:UaeMarketId){
+  try{const u=new URL(String(url));return u.protocol==='https:'&&UAE_MARKETS[id].hosts.includes(u.hostname as never);}catch{return false;}
+}
 export function detectMarketplace(url?:string): MarketId|null {
   return (Object.keys(marketplaces) as MarketId[]).find(id=>marketplaces[id].matches(url)) ?? null;
 }

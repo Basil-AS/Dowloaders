@@ -1,4 +1,5 @@
 import { detectMarketplace } from '../core/marketplaces';
+import { readUaePage } from '../core/uae-marketplaces';
 import { readWatchDocument } from '../core/price-watch-reader';
 import { deliverExport } from '../core/export-delivery';
 import { ExportReadError } from '../core/export-failure';
@@ -136,6 +137,7 @@ export default defineContentScript({
         try{sendResponse(readWatchDocument(document,msg.url,location.href,nav?.responseStatus));}catch{sendResponse({error:'NO_PRICE'});}
         return;
       }
+      if(msg.type==='fas/uae-read'){sendResponse(readUaePage(document,location.href));return;}
       if(msg.type==='fas/wb-read'){
         const key=wbPageKey(location.href);
         void readWbPage(msg.includeListing,msg.expand,msg.expected).then(r=>{
