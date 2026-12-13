@@ -6,6 +6,9 @@ export const UAE_MARKETS={
   emax:{label:'Emax UAE',hosts:['uae.emaxme.com','emaxme.com'],cards:['[data-product-id]','.product-item','[class*="product-card"]'],url:/\/(?:product|p\/|shop-)|\/buy-.*-p-[a-z0-9]+/i,productPath:/\/(?:product|p\/)|\/buy-.*-p-[a-z0-9]+/i,listingPath:/\/shop-.*laptop|\/category\/|\/search|laptops?/i},
   noon:{label:'noon UAE',hosts:['www.noon.com','noon.com'],cards:['[data-qa="product-card"]','[data-testid*="product"]','[class*="ProductBox"]'],url:/\/(?:p\/|product)/i,productPath:/\/(?:p|product)\//i,listingPath:/\/electronics-and-mobiles\/|\/search|laptops?/i},
   amazon:{label:'Amazon.ae',hosts:['www.amazon.ae','amazon.ae'],cards:['[data-component-type="s-search-result"][data-asin]'],url:/\/(?:dp|gp\/product|gp\/aw\/d)\/[a-z0-9]{10}(?:\/|$)/i,productPath:/\/(?:dp|gp\/product|gp\/aw\/d)\/[a-z0-9]{10}(?:\/|$)/i,listingPath:/^\/(?:s|b)(?:\/|$)/i},
+  ulybka:{label:'Улыбка Радуги',hosts:['www.r-ulybka.ru','r-ulybka.ru'],cards:['main [id^="product_card_"]'],url:/\/catalog\/(?:[^/]+\/)*goods\/[^/]+\/[^/]+(?:\/|$)/i,productPath:/\/catalog\/(?:[^/]+\/)*goods\/[^/]+\/[^/]+(?:\/|$)/i,listingPath:/\/catalog\/|\/search\//i,currency:'RUB'},
+  perekrestok:{label:'Перекрёсток',hosts:['www.perekrestok.ru','perekrestok.ru'],cards:['main .product-card','main [data-qa^="product-card-"]'],url:/\/product\/[^/]+--\d+(?:\/|$)/i,productPath:/\/product\/[^/]+--\d+(?:\/|$)/i,listingPath:/^\/$|\/catalog(?:\/|$)|\/cat(?:\/|$)|\/tags?\/|\/search(?:\/|$)/i,currency:'RUB'},
+  vkusvill:{label:'ВкусВилл',hosts:['vkusvill.ru','www.vkusvill.ru'],cards:['main .ProductCards__list .ProductCard.js-datalayer-catalog-list-item'],url:/\/goods\/[^/]+-\d+\/$/i,productPath:/\/goods\/[^/]+-\d+\/$/i,listingPath:/\/goods(?:\/|$)|\/search\//i,currency:'RUB'},
 } as const;
 export type UaeMarketId=keyof typeof UAE_MARKETS;
 export interface UaeProduct{
@@ -19,6 +22,7 @@ export interface UaePageCapture{
   title:string; observedAt:string; products:UaeProduct[]; warnings:string[];
 }
 const clean=(v:unknown,max=5000):string|null=>typeof v==='string'&&v.trim()?v.replace(/\s+/g,' ').trim().slice(0,max):null;
+const identifier=(v:unknown,max=150):string|null=>typeof v==='string'||typeof v==='number'?clean(String(v),max):null;
 const obj=(x:unknown):Record<string,unknown>=>x&&typeof x==='object'&&!Array.isArray(x)?x as Record<string,unknown>:{};
 const arr=(x:unknown):unknown[]=>Array.isArray(x)?x:[x];
 const text=(root:ParentNode,selectors:string[])=>{for(const selector of selectors){const v=clean(root.querySelector(selector)?.textContent);if(v)return v;}return null;};
@@ -59,11 +63,11 @@ function productNode(raw:unknown,base:URL,market:UaeMarketId,source:UaeProduct['
   const aggregate=obj(p.aggregateRating),brand=obj(p.brand),img=Array.isArray(p.image)?p.image[0]:p.image;
   const spec:Record<string,string>={};
   for(const rawProp of arr(p.additionalProperty)){const x=obj(rawProp),k=clean(x.name,100),v=clean(x.value,300);if(k&&v)spec[k]=v;}
-  return {sku:clean(p.sku??p.mpn??p.productID,150),name,url,price:numeric(offer.price??offer.lowPrice),currency:clean(offer.priceCurrency,8),originalPrice:numeric(offer.highPrice),availability:clean(offer.availability,100),brand:clean(brand.name??brand,150),description:clean(p.description),image:safeImage(img,base,market),rating:numeric(aggregate.ratingValue),reviewCount:numeric(aggregate.reviewCount??aggregate.ratingCount),specifications:spec,source};
+  return {sku:identifier(p.sku??p.mpn??p.productID),name,url,price:numeric(offer.price??offer.lowPrice),currency:clean(offer.priceCurrency,8),originalPrice:numeric(offer.highPrice),availability:clean(offer.availability,100),brand:clean(brand.name??brand,150),description:clean(p.description),image:safeImage(img,base,market),rating:numeric(aggregate.ratingValue),reviewCount:numeric(aggregate.reviewCount??aggregate.ratingCount),specifications:spec,source};
 }
 function safeImage(raw:unknown,base:URL,market:UaeMarketId):string|null{
   if(typeof raw!=='string'||!raw.trim())return null;
-  try{const u=new URL(raw,base);if(u.protocol!=='https:'||u.username||u.password||u.port)return null;return u.origin+u.pathname;}catch{return null;}
+  try{const u=new URL(raw,base);if(u.protocol!=='https:'||u.username||u.password||u.port)return null;if(market==='ulybka'&&u.pathname==='/_next/image/'){const original=u.searchParams.get('url');if(original)return safeImage(original,base,market);}return u.origin+u.pathname;}catch{return null;}
 }
 function jsonProducts(doc:Document,base:URL,market:UaeMarketId):UaeProduct[]{
   const out:UaeProduct[]=[];
@@ -74,15 +78,18 @@ function jsonProducts(doc:Document,base:URL,market:UaeMarketId):UaeProduct[]{
 function productPage(doc:Document,url:URL,market:UaeMarketId):UaeProduct|null{
   for(const s of doc.querySelectorAll('script[type="application/ld+json"]')){try{const found:UaeProduct[]=[];const visit=(x:unknown)=>{if(Array.isArray(x)){x.forEach(visit);return;}const o=obj(x);const p=productNode(o,url,market,'product');if(p)found.push(p);if(o['@graph'])visit(o['@graph']);};visit(JSON.parse(s.textContent??''));if(found[0])return found[0];}catch{/* Keep trying the page's product metadata. */}}
   const name=text(doc,['meta[property="og:title"]','h1','[itemprop="name"]']);if(!name)return null;
-  const sku=clean(doc.querySelector('[itemprop="sku"]')?.getAttribute('content')??doc.querySelector('meta[property="product:retailer_item_id"]')?.getAttribute('content'),150);
+  const sku=identifier(doc.querySelector('[itemprop="sku"]')?.getAttribute('content')??doc.querySelector('meta[property="product:retailer_item_id"]')?.getAttribute('content'),150);
   const meta=(selector:string)=>doc.querySelector(selector)?.getAttribute('content')??null;
-  const actualSku=sku??clean(meta('meta[property="product:id"]')??meta('meta[property="product:mpn"]')??meta('meta[property="product:retailer_part_no"]'),150);
-  const price=numeric(doc.querySelector('[itemprop="price"]')?.getAttribute('content'))??numeric(meta('meta[property="product:price:amount"]'))??numeric(text(doc,['[itemprop="price"]','[data-testid*="price"]','[class*="price"]']));
+  const actualSku=sku??identifier(meta('meta[property="product:id"]')??meta('meta[property="product:mpn"]')??meta('meta[property="product:retailer_part_no"]'),150)??(market==='ulybka'?identifier(url.pathname.match(/\/([^/]+)\/$/)?.[1]):null);
+  const pageText=clean(doc.querySelector('main')?.textContent??doc.body?.textContent,20000)??'';
+  const visiblePrice=pageText.match(/[\d][\d\s\u00a0.,]*\s*(?:₽|руб(?:\.|лей|ля|лями)?)/i)?.[0];
+  const price=numeric(doc.querySelector('[itemprop="price"]')?.getAttribute('content'))??numeric(meta('meta[property="product:price:amount"]'))??numeric(text(doc,['[itemprop="price"]','[data-testid*="price"]','[class*="price"]']))??numeric(visiblePrice);
   if(price===null&&!actualSku)return null;
   const canonical=safeProductUrl(doc.querySelector('link[rel="canonical"]')?.getAttribute('href')??url.href,url,market);if(!canonical)return null;
   const props:Record<string,string>={};for(const row of doc.querySelectorAll('[itemprop="additionalProperty"], [class*="specification"] tr, [class*="Specification"] tr')){const k=clean(row.querySelector('th,dt,[class*="name"]')?.textContent,100),v=clean(row.querySelector('td,dd,[class*="value"]')?.textContent,300);if(k&&v)props[k]=v;}
   const originalPrice=numeric(meta('meta[property="product:original_price:amount"]'))??numeric(meta('meta[property="product:price:original_price:amount"]'))??numeric(meta('meta[property="product:price:original_amount"]'));
-  return {sku:actualSku,name,url:canonical,price,currency:clean(doc.querySelector('[itemprop="priceCurrency"]')?.getAttribute('content')??meta('meta[property="product:price:currency"]')??'AED',8),originalPrice:originalPrice!=null&&price!=null&&originalPrice>price?originalPrice:null,availability:clean(doc.querySelector('[itemprop="availability"]')?.getAttribute('href')??meta('meta[property="product:availability"]')??text(doc,['[class*="stock"]','[class*="availability"]']),100),brand:clean(doc.querySelector('[itemprop="brand"]')?.textContent??meta('meta[property="product:brand"]'),150),description:clean(doc.querySelector('[itemprop="description"]')?.textContent??meta('meta[property="product:description"]')??meta('meta[name="description"]')),image:safeImage(meta('meta[property="product:image"]')??meta('meta[property="og:image"]'),url,market),rating:numeric(doc.querySelector('[itemprop="ratingValue"]')?.getAttribute('content')),reviewCount:numeric(doc.querySelector('[itemprop="reviewCount"]')?.getAttribute('content')),specifications:props,source:'product'};
+  const currency=(UAE_MARKETS[market] as {currency?:string}).currency??'AED';
+  return {sku:actualSku,name,url:canonical,price,currency:clean(doc.querySelector('[itemprop="priceCurrency"]')?.getAttribute('content')??meta('meta[property="product:price:currency"]')??currency,8),originalPrice:originalPrice!=null&&price!=null&&originalPrice>price?originalPrice:null,availability:clean(doc.querySelector('[itemprop="availability"]')?.getAttribute('href')??meta('meta[property="product:availability"]')??text(doc,['[class*="stock"]','[class*="availability"]']),100),brand:clean(doc.querySelector('[itemprop="brand"]')?.textContent??meta('meta[property="product:brand"]'),150),description:clean(doc.querySelector('[itemprop="description"]')?.textContent??meta('meta[property="product:description"]')??meta('meta[name="description"]')),image:safeImage(meta('meta[property="product:image"]')??meta('meta[property="og:image"]'),url,market),rating:numeric(doc.querySelector('[itemprop="ratingValue"]')?.getAttribute('content')),reviewCount:numeric(doc.querySelector('[itemprop="reviewCount"]')?.getAttribute('content')),specifications:props,source:'product'};
 }
 function amazonProductPage(doc:Document,url:URL):UaeProduct|null{
   const market:UaeMarketId='amazon',asin=url.pathname.match(/\/(?:dp|gp\/product|gp\/aw\/d)\/([a-z0-9]{10})(?:\/|$)/i)?.[1]?.toUpperCase();
@@ -135,8 +142,14 @@ function listingProducts(doc:Document,url:URL,market:UaeMarketId):UaeProduct[]{
     return out;
   }
   for(const selector of config.cards){for(const card of main.querySelectorAll(selector)){
-    if(card.closest('[class*="recommend" i],[class*="synerise-slide" i],[data-testid*="recommend" i],[aria-label*="recommend" i]'))continue;
-    const anchor=[...card.querySelectorAll('a[href]')].find(a=>{try{return config.url.test(new URL(a.getAttribute('href')??'',url).pathname);}catch{return false;}});if(!anchor)continue;const productUrl=safeProductUrl(anchor.getAttribute('href'),url,market);if(!productUrl)continue;const name=text(card,['[itemprop="name"]','[data-testid*="title"]','h2','h3','[class*="title"]','[class*="name"]'])??clean(anchor.getAttribute('aria-label'));if(!name)continue;const priceRaw=card.querySelector('[itemprop="price"]')?.getAttribute('content')??text(card,['[data-testid*="price"]','[class*="price"]']);const img=card.querySelector('img')?.getAttribute('src')??card.querySelector('img')?.getAttribute('data-src');out.push({sku:clean(card.getAttribute('data-product-id')??card.getAttribute('data-sku')??card.getAttribute('data-id'),150),name,url:productUrl,price:numeric(priceRaw),currency:'AED',originalPrice:null,availability:null,brand:null,description:null,image:safeImage(img,url,market),rating:null,reviewCount:null,specifications:{},source:'listing'});
+    if(card.closest('[class*="recommend" i],[class*="synerise-slide" i],[data-testid*="recommend" i],[aria-label*="recommend" i],[class*="ProductCardRecommendations" i],[data-qa="promo-listing-carousel"]'))continue;
+    const anchor=[...card.querySelectorAll('a[href]')].find(a=>{try{return config.url.test(new URL(a.getAttribute('href')??'',url).pathname);}catch{return false;}});if(!anchor)continue;const productUrl=safeProductUrl(anchor.getAttribute('href'),url,market);if(!productUrl)continue;
+    const imageEl=card.querySelector('img'),name=text(card,['[itemprop="name"]','[data-testid*="title"]','.js-datalayer-catalog-list-name','h2','h3','.product-card__title','.ProductCard__name','.ProductCard__title','[class*="title"]','[class*="name"]'])??clean(imageEl?.getAttribute('alt'))??clean(anchor.getAttribute('aria-label'));if(!name)continue;
+    const priceRaw=card.querySelector('[itemprop="price"]')?.getAttribute('content')??text(card,['[data-testid*="price"]','.ProductCard__price','.product-card__price-value','[class*="product-card__price"]','[class*="ProductCard__price"]','[class*="price"]'])??clean(card.textContent,3000)?.match(/[\d][\d\s\u00a0.,]*\s*(?:₽|руб(?:\.|лей|ля|лями)?)/i)?.[0]??null;
+    const sku=identifier(card.getAttribute('data-product-id')??card.getAttribute('data-sku')??card.getAttribute('data-id')??card.id.match(/product_card_(.+)/)?.[1],150)??(market==='perekrestok'?productUrl.match(/--(\d+)(?:\/|$)/)?.[1]:market==='vkusvill'?productUrl.match(/-(\d+)\/$/)?.[1]:market==='ulybka'?productUrl.match(/\/([^/]+)\/$/)?.[1]:null)??null;
+    const image=imageEl?.getAttribute('src')??imageEl?.getAttribute('data-src')??imageEl?.getAttribute('srcset')?.split(',')[0]?.trim().split(/\s+/)[0];
+    const currency=(UAE_MARKETS[market] as {currency?:string}).currency??'AED';
+    out.push({sku,name,url:productUrl,price:numeric(priceRaw),currency,originalPrice:null,availability:clean(text(card,['.product-card__balance-badge','[class*="availability"]']),100),brand:null,description:null,image:safeImage(image,url,market),rating:numeric(text(card,['.product-card__rating','[class*="rating"]'])),reviewCount:null,specifications:{},source:'listing'});
   }}
   return out;
 }
