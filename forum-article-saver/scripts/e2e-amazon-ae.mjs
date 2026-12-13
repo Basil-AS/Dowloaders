@@ -1,0 +1,34 @@
+// Amazon.ae listing capture against synthetic pages; no live marketplace requests.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import {launch,openPopup,cleanup,waitForValue} from './harness.mjs';
+
+const origin='https://www.amazon.ae';
+const listing=origin+'/s?k=laptops';
+const product=origin+'/dp/B0C1234XYZ/';
+const ctx=await launch();
+try{
+  await ctx.route(origin+'/**',route=>{
+    const url=new URL(route.request().url());
+    if(url.pathname.startsWith('/dp/'))return route.fulfill({status:200,contentType:'text/html; charset=utf-8',body:`<html><head><title>Amazon laptop</title><meta property="og:price:currency" content="AED"></head><body><h1 id="productTitle">Amazon laptop</h1><div id="corePriceDisplay_desktop_feature_div"><span class="a-offscreen">AED 4,299.00</span></div><div class="basisPrice"><span class="a-offscreen">AED 4,999.00</span></div><a id="bylineInfo">Visit the Acme Store</a><div id="availability"><span>In Stock</span></div><div id="feature-bullets">16 GB RAM test description</div><img id="landingImage" data-old-hires="https://images.example.test/laptop.jpg"><table id="productDetails_techSpec_section_1"><tr><th>RAM</th><td>16 GB</td></tr></table></body></html>`});
+    return route.fulfill({status:200,contentType:'text/html; charset=utf-8',body:`<html><head><title>Amazon laptops</title></head><body><main><div data-component-type="s-search-result" data-asin="B0C1234XYZ"><h2><a href="/gp/product/B0C1234XYZ?ref=sr_1_1"><span>Amazon laptop</span></a></h2><span class="a-price"><span class="a-offscreen">AED 4,299.00</span></span><img class="s-image" src="https://images.example.test/laptop.jpg"></div><section class="recommendations"><div data-component-type="s-search-result" data-asin="B0D5678ABC"><h2><a href="/dp/B0D5678ABC"><span>Recommended laptop</span></a></h2></div></section></main></body></html>`});
+  });
+  const {pop}=await openPopup(ctx,listing);
+  await pop.getByText('Amazon laptop').first().waitFor();
+  await pop.locator('#amazon-format').selectOption('json');
+  await pop.getByRole('button',{name:'Начать запись выдачи'}).click();
+  const key='uaeSession:amazon';
+  await waitForValue(pop,async key=>(await chrome.storage.local.get(key))[key]?.tasks?.length===1,key,{timeout:15000});
+  await waitForValue(pop,async key=>{
+    const session=(await chrome.storage.local.get(key))[key];
+    return session?.products?.some(p=>p.sku==='B0C1234XYZ'&&p.source==='product'&&p.price===4299&&p.brand==='Acme');
+  },key,{timeout:30000});
+  const saved=await pop.evaluate(async key=>(await chrome.storage.local.get(key))[key],key);
+  assert.equal(saved.tasks[0].state,'done');assert.equal(saved.products.length,1);
+  assert.equal(saved.products[0].url,product);assert.equal(saved.products[0].description,'16 GB RAM test description');
+  const download=pop.waitForEvent('download',{timeout:15000});download.catch(()=>{});
+  await pop.getByRole('button',{name:'Стоп и скачать'}).click();
+  const file=await download,data=JSON.parse(fs.readFileSync(await file.path(),'utf8'));
+  assert.equal(data.collection.completed,1);assert.equal(data.products[0].sku,'B0C1234XYZ');
+  console.log('✓ Amazon.ae scoped results, ASIN normalization, queued details, recommendation exclusion and JSON export');
+}finally{await ctx.close();cleanup();}

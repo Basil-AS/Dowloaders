@@ -13,6 +13,7 @@ export const marketplaces = {
   sharafdg:{label:UAE_MARKETS.sharafdg.label,state:'sharafdg',matches:(url?:string)=>urlMatches(url,'sharafdg')},
   emax:{label:UAE_MARKETS.emax.label,state:'emax',matches:(url?:string)=>urlMatches(url,'emax')},
   noon:{label:UAE_MARKETS.noon.label,state:'noon',matches:(url?:string)=>urlMatches(url,'noon')},
+  amazon:{label:UAE_MARKETS.amazon.label,state:'amazon',matches:(url?:string)=>urlMatches(url,'amazon')},
 };
 export type MarketId = keyof typeof marketplaces;
 export type UaeMarketId=keyof typeof UAE_MARKETS;
