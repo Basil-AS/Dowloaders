@@ -16,15 +16,18 @@ export interface RunOutput {
 export const hostLabel = (u: URL | Location) => u.hostname.replace(/^(www|old|new)\./, '');
 
 export function pickAdapter(adapters: SiteAdapter[], ctx: Ctx, opts: { fallback?: boolean } = {}): SiteAdapter | undefined {
-  const allowFallback = opts.fallback ?? true;
-  return adapters.find(a => {
-    if (a.fallback && !allowFallback) return false;
-    try {
-      return a.detect(ctx);
-    } catch {
-      return false;
-    }
+  const matches = (a: SiteAdapter) => {
+    try { return a.detect(ctx); } catch { return false; }
+  };
+  const specific = adapters.find(a => !a.fallback && matches(a));
+  if (specific) return specific;
+  if (opts.fallback === false) return undefined;
+  // Do not silently extract a random teaser from an unsupported owned page.
+  const owned = adapters.some(a => {
+    if (a.fallback || !a.owns) return false;
+    try { return a.owns(ctx); } catch { return true; }
   });
+  return owned ? undefined : adapters.find(a => a.fallback && matches(a));
 }
 
 /** Один и тот же конвейер для всех площадок: extract → фильтры → формат → имя файла. */

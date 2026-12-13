@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { habr } from './habr';
+import { habr,habrArticleId } from './habr';
 import { reddit } from './reddit';
 import { detectPagination, fourpda, MAX_4PDA_PAGES, MAX_4PDA_EXPORT_PAGES, parsePosts } from './fourpda';
 import { discourse, cookedToText } from './discourse';
@@ -71,6 +71,29 @@ describe('4pda: граница пагинации', () => {
       `<span class="pagelink-menu">${MAX_4PDA_PAGES + 1} страниц</span>`,
       `<span class="pagelinklast"><a href="?showtopic=1&st=${oversized}">последняя</a></span>`,
     ]) expect(() => pagination(body)).toThrow(`exceeds ${MAX_4PDA_PAGES} pages`);
+  });
+});
+
+describe('Habr page identity and owned-page fallback', () => {
+  const paragraph='A sufficiently long synthetic article teaser for Readability, with commas and ordinary prose, not a complete article. '.repeat(15);
+  const feed='<html><head><title>Articles</title></head><body><main><article><h2><a href="/ru/articles/123/">First teaser</a></h2><p>'+paragraph+'</p></article><article><h2><a href="/ru/articles/456/">Second teaser</a></h2><p>'+paragraph+'</p></article></main></body></html>';
+  it('accepts article/news/comment permalinks including legacy company routes', () => {
+    for(const path of ['/ru/articles/123/','/en/news/123','/ru/articles/123/comments/','/ru/post/123/','/ru/company/example/blog/123/','/ru/companies/example/articles/123/','/en/companies/example/news/123/']){
+      const ctx=mkCtx('https://habr.com'+path,feed);
+      expect(habrArticleId(ctx.url)).toBe('123');
+      expect(pickAdapter(ADAPTERS,ctx)?.id).toBe('habr');
+    }
+  });
+  it('rejects feeds, search and unrelated numeric routes even with readable teasers', async()=>{
+    for(const path of ['/','/ru/feed/','/ru/articles/','/ru/articles/page2/','/ru/search/?q=sample','/ru/hubs/example/articles/','/ru/companies/example/articles/','/ru/users/example/posts/','/ru/users/123/','/ru/articles/123/extra/']){
+      const ctx=mkCtx('https://habr.com'+path,feed);
+      expect(habr.detect(ctx)).toBe(false);
+      expect(pickAdapter(ADAPTERS,ctx,{fallback:true})).toBeUndefined();
+      await expect(habr.extract(ctx,o,noop)).rejects.toThrow();
+    }
+    const unrelated=mkCtx('https://habr.com.example.org/posts/123',feed);
+    expect(habrArticleId(unrelated.url)).toBeNull();
+    expect(pickAdapter(ADAPTERS,unrelated)?.id).toBe('generic');
   });
 });
 

@@ -199,6 +199,19 @@ for (const [name, s] of Object.entries(SITES)) {
   }
 }
 
+await check('habr: readable article feed is not exported as a single article', async () => {
+  const url='https://habr.com/ru/articles/';
+  const teaser='Synthetic readable article preview with ordinary text, commas and enough words to trigger reader detection. '.repeat(16);
+  await ctx.route(url,r=>r.fulfill({status:200,contentType:'text/html; charset=utf-8',body:'<html><head><title>Articles</title></head><body><main><article><h2><a href="/ru/articles/123/">First teaser</a></h2><p>'+teaser+'</p></article><article><h2><a href="/ru/articles/456/">Second teaser</a></h2><p>'+teaser+'</p></article></main></body></html>'}));
+  const {page,pop}=await openPopup(ctx,url);
+  try{
+    await pop.locator('.popup[data-site-state="unsupported"]').waitFor();
+    assert.equal(await saveBtn(pop).count(),0);
+    assert.equal(await pop.getByRole('button',{name:'Копировать промпт для ИИ',exact:true}).count(),0);
+    assert.match(await pop.textContent('.popup'),/нельзя/);
+  }finally{await pop.close();await page.close();await ctx.unroute(url);}
+});
+
 // ───── 3. История и «Все вкладки» ─────
 const { pop: hp } = await openPopup(ctx, SITES.habr.url);
 await check('история: записи видны в popup', async () => assert.ok((await hp.locator('.recent li').count()) >= 3));
