@@ -1,11 +1,11 @@
 // E2E: собранное расширение в настоящем Chromium. Запуск: npm run build && npm run e2e
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { launch, openPopup, optionsUrl, cleanup, SITES } from './harness.mjs';
+import { launch, openPopup, optionsUrl, cleanup, SITES, waitForValue } from './harness.mjs';
 const results = [];
 const check = async (name, fn) => {
   let r;
-  try { await fn(); r = ['ok', name]; } catch (e) { r = ['FAIL', `${name}: ${String(e.message).split('\n')[0]}`]; }
+  try { await fn(); r = ['ok', name]; } catch (e) { r = ['FAIL', `${name}: ${String(e.stack??e.message??e)}`]; }
   results.push(r);
   if (process.env.DEBUG_E2E) console.log(r[0] === 'ok' ? '  ✓' : '  ✗', r[1]);
 };
@@ -35,7 +35,7 @@ const bg = page => page.evaluate(() => getComputedStyle(document.body).backgroun
   await opt.waitForSelector('.opt');
   await check('настройки: явная светлая тема перекрывает тёмную ОС', async () => {
     await opt.getByLabel('Light').check({ force: true });
-    await opt.waitForTimeout(300);
+    await waitForValue(opt,async()=>document.documentElement.dataset.theme==='light'&&(await chrome.storage.sync.get('settings')).settings?.theme==='light');
     assert.equal(await opt.evaluate(() => document.documentElement.dataset.theme), 'light');
     assert.equal(await bg(opt), 'rgb(244, 246, 246)');
   });
@@ -49,6 +49,7 @@ const bg = page => page.evaluate(() => getComputedStyle(document.body).backgroun
     await button.click();
     assert.match(await pop.evaluate(()=>window.__analysisPrompt),/Read the entire attached file/);
     assert.match(await pop.evaluate(()=>window.__analysisPrompt),/For an article/);
+    await waitForValue(pop,()=>document.querySelector('.analysis-prompt')?.getAttribute('data-state')==='copied');
     assert.equal(await button.getAttribute('data-state'),'copied');
   });
   await check('settings radio groups expose their visible names', async () => {
@@ -59,9 +60,11 @@ const bg = page => page.evaluate(() => getComputedStyle(document.body).backgroun
   await check('prepared files follow extension preferences and remain usable at narrow widths', async () => {
     await opt.locator('#o-lang').selectOption('ru');
     await opt.getByRole('heading', { name: /Настройки/ }).first().waitFor();
+    await waitForValue(opt,async()=>{const s=(await chrome.storage.sync.get('settings')).settings;return s?.lang==='ru'&&s?.theme==='light'&&document.documentElement.lang==='ru';});
     const files = await dark.newPage();
     await files.goto(new URL('files.html', optionsUrl).href);
-    await files.getByText('Нет готовых файлов').waitFor();
+    await files.getByText('Нет готовых файлов',{exact:true}).waitFor();
+    await files.locator('html[lang="ru"][data-theme="light"]').waitFor({state:'attached'});
     assert.equal(await files.locator('html').getAttribute('lang'), 'ru');
     assert.equal(await bg(files), 'rgb(244, 246, 246)');
     const name = 'article-fixture.md';
@@ -81,8 +84,17 @@ const bg = page => page.evaluate(() => getComputedStyle(document.body).backgroun
     }), name);
     await files.getByRole('button', { name: 'Обновить' }).click();
     const row = files.getByRole('article', { name });
-    await row.getByRole('button', { name: 'Копировать' }).waitFor();
-    assert.equal(await row.getByRole('link', { name: 'Скачать' }).getAttribute('download'), name);
+    const copy=row.getByRole('button',{name:'Копировать',exact:true});
+    const link=row.getByRole('link',{name:'Скачать',exact:true});
+    await copy.waitFor();await link.waitFor();
+    assert.equal(await link.getAttribute('download'),name);
+    await files.evaluate(()=>{Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async text=>{window.__preparedText=text;}}});});
+    await copy.click();await row.getByRole('status').getByText('Скопировано',{exact:true}).waitFor();
+    assert.equal(await files.evaluate(()=>window.__preparedText),'# Test');
+    const download=files.waitForEvent('download',{timeout:15000});download.catch(()=>{});
+    await link.click();const saved=await download;
+    assert.equal(saved.suggestedFilename(),name);
+    assert.equal(fs.readFileSync(await saved.path(),'utf8'),'# Test');
     for (const width of [320, 1000]) {
       await files.setViewportSize({ width, height: 700 });
       const heading = await files.getByRole('heading', { level: 1 }).boundingBox();

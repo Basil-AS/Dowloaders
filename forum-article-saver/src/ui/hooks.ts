@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'preact/hooks';
-import { history as historyStore, loadSettings, saveSettings, watchSettings } from '../core/settings';
+import { useEffect, useLayoutEffect, useMemo, useState } from 'preact/hooks';
+import { DEFAULT_SETTINGS, history as historyStore, loadSettings, saveSettings, watchSettings } from '../core/settings';
 import { resolveLang, t, type Key } from '../core/i18n';
 import { applyTheme } from '../core/theme';
 import type { HistoryEntry, Lang, Settings } from '../core/types';
@@ -8,16 +8,18 @@ import type { HistoryEntry, Lang, Settings } from '../core/types';
 export function useSettings() {
   const [s, setS] = useState<Settings | null>(null);
   useEffect(() => {
-    void loadSettings().then(setS);
-    return watchSettings(setS);
+    let live=true,changed=false;
+    const stop=watchSettings(value=>{changed=true;if(live)setS(value);});
+    void loadSettings().then(value=>{if(live&&!changed)setS(value);},()=>{if(live&&!changed)setS(DEFAULT_SETTINGS);});
+    return()=>{live=false;stop();};
   }, []);
-  useEffect(() => {
-    if (s) applyTheme(s.theme);
-  }, [s?.theme]);
   const lang: Lang = useMemo(() => resolveLang(s?.lang ?? 'auto'), [s?.lang]);
-  useEffect(() => {
+  // Preferences must match the rendered controls before paint, including
+  // the prepared-files page opened immediately after changing settings.
+  useLayoutEffect(() => {
+    if (s) applyTheme(s.theme);
     document.documentElement.lang = lang;
-  }, [lang]);
+  }, [s?.theme,lang]);
   const replace = (next: Settings) => {
     setS(next);
     void saveSettings(next);
