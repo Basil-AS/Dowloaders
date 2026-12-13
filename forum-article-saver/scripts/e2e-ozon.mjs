@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { launch, openPopup, popupUrl, cleanup, waitForValue } from './harness.mjs';
+import {assertPopupSurface} from './popup-layout-assert.mjs';
 
 const origin = 'https://www.ozon.ru';
 const first = origin + '/product/phone-5987907020/';
@@ -27,6 +28,8 @@ try {
   const { page, pop } = await openPopup(ctx, first);
   const detected = pop.locator('.ozon-title');
   await detected.waitFor();
+  await pop.setViewportSize({width:380,height:560});
+  await assertPopupSurface(pop,'.market-panel');
   assert.match(await pop.locator('section[aria-label="Ozon"]').innerText(), /Phone/);
   assert.match(await pop.locator('section[aria-label="Ozon"]').innerText(), /104\s*245/);
   await pop.locator('#ozon-format').selectOption('json');

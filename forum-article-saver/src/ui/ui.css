@@ -25,7 +25,10 @@
   --series-violet: #7755a2;
   --font: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif;
   --mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
-  --r: 8px;
+  --radius-control: 8px;
+  --radius-card: 12px;
+  --radius-small: 6px;
+  --r: var(--radius-control);
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
@@ -56,7 +59,9 @@ h1, h2, h3, p { margin: 0; }
 .faint { color: var(--fg-3); }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
-/* Кнопки */
+/* Кнопки: explicit appearance prevents platform-native button styling from
+   overriding the shared WebExtension shape. Preserve native selects/checkboxes. */
+button.btn, button.icon-btn { appearance: none; -webkit-appearance: none; }
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 36px; padding: 0 14px;
   border: 1px solid var(--line-strong); border-radius: var(--r); background: var(--surface); color: var(--fg); font-weight: 500; cursor: pointer; }
 .btn:hover:not(:disabled) { border-color: var(--fg-3); }
@@ -73,9 +78,11 @@ h1, h2, h3, p { margin: 0; }
 svg.i { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 
 /* Сегментный переключатель на радио-кнопках */
-.seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; border: 1px solid var(--line-strong); border-radius: var(--r); overflow: hidden; background: var(--surface); }
-.seg label { position: relative; display: grid; place-items: center; min-height: 30px; padding: 0 12px; cursor: pointer; color: var(--fg-2); }
+.seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; border: 1px solid var(--line-strong); border-radius: var(--radius-control); overflow: hidden; background: var(--surface); background-clip: padding-box; }
+.seg label { position: relative; display: grid; place-items: center; min-width: 0; min-height: 30px; padding: 0 12px; cursor: pointer; color: var(--fg-2); }
 .seg label + label { border-left: 1px solid var(--line-strong); }
+.seg label:first-child { border-start-start-radius: calc(var(--radius-control) - 1px); border-end-start-radius: calc(var(--radius-control) - 1px); }
+.seg label:last-child { border-start-end-radius: calc(var(--radius-control) - 1px); border-end-end-radius: calc(var(--radius-control) - 1px); }
 .seg input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
 .seg label:has(input:checked) { background: var(--accent-soft); color: var(--fg); font-weight: 600; box-shadow: inset 0 -2px 0 var(--accent); }
 .seg label:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px; }
@@ -119,7 +126,7 @@ body.popup-page #app { width: 100%; min-width: 0; }
 .format-hint { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .where b { font-weight: 600; color: var(--fg); }
 .page-title { font-size: 15px; font-weight: 600; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
-.controls { display: grid; gap: 12px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); min-width: 0; }
+.controls { display: grid; gap: 12px; padding: 12px; border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--surface); min-width: 0; }
 .ozon-summary { display: grid; gap: 4px; min-width: 0; }
 .ozon-title { font-size: 14px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
 .ozon-meta { display: grid; gap: 8px; color: var(--fg-2); }

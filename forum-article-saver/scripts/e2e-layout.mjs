@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { cleanup, launch, openPopup, optionsUrl, SITES } from './harness.mjs';
+import {assertPopupSurface} from './popup-layout-assert.mjs';
 
 // Check the clickable rectangles and the text they contain. Avoid screenshots
 // so small changes in font rasterization between Chromium builds are harmless.
@@ -103,6 +104,7 @@ async function run(theme, locale) {
       }, width === 320);
       await checkControls(options, '.workspace-tabs a, #appearance .seg label, #o-lang, #content .seg label', `Settings ${locale} ${width}px`);
       await checkControls(pop, '.head button, .article-export .seg label, .save .actions button', `Popup ${locale} ${width}px`);
+      await assertPopupSurface(pop,'.article-export');
       await checkControls(files, 'header button, .prepared-item .actions .btn, footer a', `Files ${locale} ${width}px`);
       const overflow = await files.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1);
       assert.equal(overflow, false, `Prepared file name overflows at ${width}px`);

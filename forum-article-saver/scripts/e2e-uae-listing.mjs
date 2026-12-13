@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {launch,openPopup,cleanup,waitForValue,popupUrl} from './harness.mjs';
+import {assertPopupSurface} from './popup-layout-assert.mjs';
 
 const origin='https://uae.emaxme.com';
 const listing=origin+'/shop-laptoptabletandcomputeraccessories-laptops';
@@ -25,6 +26,8 @@ try{
   await pop.reload();
   await pop.getByText('HP Test Laptop').first().waitFor();
   await pop.locator('.fx-equivalent[data-currency="AED"]').waitFor();
+  await pop.setViewportSize({width:380,height:560});
+  await assertPopupSurface(pop,'.market-panel');
   assert.match((await pop.locator('.fx-equivalent').first().innerText()).replace(/\s/g,''),/62475₽/);
   assert.match(await pop.locator('.fx-note').innerText(),/ЦБ РФ/);
   await pop.evaluate(()=>{Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async text=>{window.__analysisPrompt=text;}}});});
