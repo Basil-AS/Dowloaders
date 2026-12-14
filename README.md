@@ -2,10 +2,11 @@
 
 ## Расширение для Chrome и Firefox (`forum-article-saver/`)
 
-Сохраняет текущую страницу в **TXT / Markdown / JSON**. Версия **3.9.0**. Firefox для Android 142+ (см. BUILD.md). Стек: WXT + TypeScript + Preact, Manifest V3 (один код для Chrome и Firefox), Vitest + Playwright.
+Сохраняет текущую страницу в **TXT / Markdown / JSON**. Firefox для Android 142+ (см. BUILD.md). Стек: WXT + TypeScript + Preact, Manifest V3 (один код для Chrome и Firefox), Vitest + Playwright.
 
 | Площадка | Что берёт |
 |---|---|
+| Google Play, RuStore, AppGallery | [APK и APKS с карточки приложения](forum-article-saver/README.md#apk-и-apks) |
 | Хабр (статьи, новости) | статья + дерево комментариев (API Хабра) |
 | Reddit | пост + дерево комментариев (JSON; при 403 разбор открытой страницы, раскрытие «ещё ответы») |
 | 4PDA | тема форума (5 потоков, повторы при 503, дедупликация), цитаты, код, спойлеры |

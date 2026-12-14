@@ -1,0 +1,61 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { launch, cleanup, openPopup } from './harness.mjs';
+import { fixtureApk } from '../src/stores/rustore-fixture.mjs';
+
+const ctx = await launch();
+ctx.setDefaultTimeout(8000);
+const id = 'com.example.app';
+const base = Buffer.from(await (await fixtureApk()).arrayBuffer());
+const split = Buffer.from(await (await fixtureApk('config.arm64_v8a')).arrayBuffer());
+const urls = [base, split].map((body, i) => ({ url: 'https://static.rustore.ru/' + i, size: body.length }));
+const calls = [];
+try {
+  await ctx.route('https://*.rustore.ru/**', route => {
+    const url = new URL(route.request().url());
+    if (url.hostname === 'www.rustore.ru') return route.fulfill({ contentType: 'text/html', body: '<main>App</main>' });
+    calls.push(url.href);
+    if (url.hostname === 'static.rustore.ru') return route.fulfill({ body: url.pathname === '/0' ? base : split });
+    const body = url.pathname.endsWith('/' + id)
+      ? { appId: 10, packageName: id, versionCode: 123 }
+      : { downloadUrls: urls, versionCode: 123 };
+    return route.fulfill({ json: { code: 'OK', body } });
+  });
+  for (const [store, url, key] of [
+    ['gallery', 'https://appgallery.huawei.com/app/C123', 'C123'],
+    ['play', 'https://play.google.com/store/apps/details?id=' + id, id],
+    ['rustore', 'https://www.rustore.ru/catalog/app/' + id, id],
+  ]) {
+    const { pop, page } = await openPopup(ctx, url + (url.includes('?') ? '&' : '?') + 'ref=ignored');
+    const opened = ctx.waitForEvent('page');
+    await pop.locator('.store-panel button').click();
+    const tab = await opened;
+    await tab.waitForSelector('h1');
+    assert.equal(new URL(tab.url()).search, '?store=' + store + '&id=' + key);
+    assert.equal(await tab.locator('h1').innerText(), key);
+    if (process.env.FAS_LAYOUT_SHOTS && store === 'rustore') {
+      await pop.locator('.popup').screenshot({ path: process.env.FAS_LAYOUT_SHOTS + '/store-popup.png' });
+      await tab.screenshot({ path: process.env.FAS_LAYOUT_SHOTS + '/store-tab.png' });
+    }
+    await pop.close();
+    await page.close();
+    assert.equal(calls.length, 0);
+    if (store === 'rustore') {
+      const saved = tab.waitForEvent('download');
+      await tab.locator('button.primary').click();
+      const file = await saved;
+      assert.equal(file.suggestedFilename(), id + '-123.apks');
+      const archive = await readFile(await file.path());
+      assert.ok(archive.includes(base) && archive.includes(split) && archive.includes('meta.sai_v1.json'));
+      assert.equal(calls.length, 4);
+    }
+    if (store === 'play') {
+      await ctx.route('https://auroraoss.com/**', route => route.fulfill({status:403}));
+      await tab.locator('button.primary').click();
+      const link = tab.locator('a[target="_blank"]');
+      assert.equal(await link.getAttribute('href'), 'https://basil-as.github.io/google-play-downloader/?package=' + id);
+    }
+    await tab.close();
+  }
+  console.log('Store detection, opt-in, fallback and APKS download passed');
+} finally { await ctx.close(); cleanup(); }

@@ -29,7 +29,7 @@ html:not([data-mobile="true"]) > body.popup-page .popup {
 }
 
 /* One compact surface treatment for article, marketplace and task panels. */
-.popup > :is(.head, .article-export, .market-panel, .active-work, .recent) {
+.popup > :is(.head, .store-panel, .article-export, .market-panel, .active-work, .recent) {
   border: 1px solid var(--line);
   border-radius: var(--radius-card);
   background: var(--surface);
@@ -198,3 +198,36 @@ html[data-mobile="true"] .market-panel .link { min-height: 36px; }
 .popup .market-panel .market-stats{padding:5px 7px;gap:4px 6px;font-size:12px;background:var(--bg);border:1px solid var(--line);border-radius:var(--radius-control)}
 .popup .market-panel .market-downloads{gap:5px}
 html[data-mobile="true"] .popup .page-title{font-size:19px}
+
+.popup .where b {
+  color: var(--accent);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.popup .head-actions { gap: 5px; }
+.popup .head-actions .icon-btn:not(:hover) { border-color: transparent; }
+.popup .recent:has(.empty) {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+.popup .recent:has(.empty) header { margin: 0; }
+.popup .recent .empty { font-size: 12px; }
+.popup .recent small { font-variant-numeric: tabular-nums; }
+.popup .recent li:last-child { padding-bottom: 0; }
+.popup .recent a:focus-visible { outline-offset: 0; }
+.popup .sites li { overflow-wrap: anywhere; }
+.popup .sites li span:last-child { flex: 0 1 auto; min-width: 35%; }
+
+.store-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  padding: 12px;
+}
+.store-identity { display: grid; gap: 2px; overflow-wrap: anywhere; }
+.store-identity .mono { font-weight: 600; }
+.store-panel .btn.primary { min-height: 42px; white-space: normal; }
+.store-panel [role="alert"] { color: var(--danger); }
+.article-export h2 { font-size: 13px; font-weight: 600; }

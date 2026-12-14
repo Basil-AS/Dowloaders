@@ -1,3 +1,5 @@
+import { detectStore } from '../../sites/stores';
+import { StorePanel } from '../../ui/StorePanel';
 import { detectMarketplace, marketplaces, type MarketId } from '../../core/marketplaces';
 import { MarketPanel } from './MarketPanel';
 import { androidRuntime } from '../../core/platform-runtime';
@@ -57,6 +59,7 @@ export function App() {
   useEffect(()=>{void androidRuntime().then(setMobile);},[]);
   const hist = useHistory(3);
   const [tabId, setTabId] = useState<number | null | undefined>(undefined);
+  const [store, setStore] = useState<ReturnType<typeof detectStore>>(null);
   const [market,setMarket]=useState<MarketId|null>(null);
   const [targetOrigin, setTargetOrigin] = useState<string | null>(null);
   const [tabsList, setTabsList] = useState<{ id:number; title:string; url:string }[]>([]);
@@ -151,6 +154,7 @@ export function App() {
 
   const generic = s?.generic;
   useEffect(() => {
+    setStore(null);
     if (generic === undefined || tabId === undefined) return;
     if (tabId === null) {setMarket(null);return setSite(null);}
     let alive = true;
@@ -162,9 +166,18 @@ export function App() {
       const info=!url?await readPageContext(tabId):null;
       if(!alive)return;
       setTargetOrigin(url&&/^https?:\/\//i.test(url)?new URL(url).origin:info?.origin??null);
+      // A redacted tab can still grant activeTab access. Use the actual document
+      // only while that permission is valid and discard stale navigation results.
+      const source = url ?? (info && !info.marketplace ? await browser.scripting.executeScript({
+        target: { tabId }, func: () => location.href,
+      }).then(results => results[0]?.result).catch(() => undefined) : undefined);
+      if (!alive) return;
+      const target = typeof source === 'string' && (!info || source.startsWith(info.origin + '/'))
+        ? detectStore(source) : null;
+      setStore(target);
       const detected=info?.marketplace ?? detectMarketplace(url);
       setMarket(detected);
-      if (detected) { setSite(null); return; }
+      if (detected || (target && !generic)) { setSite(null); return; }
       return detect(tabId, generic).then(
       d => {
         if (!alive) return;
@@ -285,11 +298,11 @@ export function App() {
   const setGh = (p: Partial<typeof s.github>) => patch({ github: { ...s.github, ...p } });
 
   return (
-    <main class="popup" data-site-state={market?marketplaces[market].state:site===undefined?'loading':site?'ready':'unsupported'}>
+    <main class="popup" data-site-state={store ? 'store' : market?marketplaces[market].state:site===undefined?'loading':site?'ready':'unsupported'}>
       <header class="head">
         <div class="head-top">
           <div class="where">
-            {market ? <b>{marketplaces[market].label}</b> : site ? (
+            {store ? <b>{store.name}</b> : market ? <b>{marketplaces[market].label}</b> : site ? (
               <>
                 <b>{site.label}</b>
                 <span aria-hidden="true">·</span>
@@ -328,7 +341,7 @@ export function App() {
           disabled={status.kind==='run'} onChange={e=>{
             const next=Number(e.currentTarget.value);
             if(!Number.isSafeInteger(next))return;
-            setSite(undefined);setMarket(null);setMode(undefined);
+            setSite(undefined);setStore(null);setMarket(null);setMode(undefined);
             setMobileReady(false);setInboxReady(false);setCopyRetry(null);setTargetOrigin(null);
             setStatus({kind:'idle',text:''});setProg(null);setPaused(null);setTabId(next);
           }}>
@@ -345,10 +358,12 @@ export function App() {
         }}>{lang==='ru'?'Разрешить доступ к сайту':'Allow access to this site'}</button>
       )}
 
+      {store && <StorePanel key={store.store + ':' + store.id} target={store} ru={lang === 'ru'}
+        onOpen={query => browser.tabs.create({ url: browser.runtime.getURL('/store.html') + '?' + query })} />}
       <ActiveWorkPanel ru={lang==='ru'} currentMarket={market}/>
       {market && <MarketPanel key={String(tabId)+':'+revision} id={market} tabId={tabId} lang={lang}
         format={s.format==='json'?'json':'md'} onFormat={format=>patch({format})}/>}
-      {!market && site === null && (
+      {!market && !store && site === null && (
         <section>
           <p class="muted">{tabId === null
             ? lang === 'ru' ? 'Не удалось определить открытую страницу. Вернитесь на сайт и откройте расширение снова.'
@@ -361,6 +376,7 @@ export function App() {
                 <span>{tr(d)}</span>
               </li>
             ))}
+            <li><span>Google Play, RuStore, AppGallery</span><span>APK / APKS</span></li>
             {s.generic && (
               <li>
                 <span>{tr('p_otherSites')}</span>
@@ -373,6 +389,7 @@ export function App() {
 
       {!market && site && (
         <div class="article-export">
+          {store && <h2>{lang === 'ru' ? 'Текст страницы' : 'Page text'}</h2>}
           <section class="controls" aria-label={tr('p_format')}>
             {site.modes && site.modes.length > 1 && mode && (
               <div class="row">
@@ -430,7 +447,7 @@ export function App() {
 
           <section class="save">
             <div class="actions">
-              <button class="btn primary" disabled={running || needsToken} onClick={() => go('download')}>
+              <button class={store ? 'btn' : 'btn primary'} disabled={running || needsToken} onClick={() => go('download')}>
                 <IconDownload />
                 {running ? (lang==='ru'?'Сохраняю…':'Saving…') : tr(isDigest ? 'p_saveDigest' : 'p_save', { fmt: FORMAT_LABEL[s.format] })}
               </button>

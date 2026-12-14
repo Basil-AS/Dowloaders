@@ -1,6 +1,6 @@
 # Privacy Policy — Forum & Article Saver
 
-**Last updated: December 1, 2026**  
+**Last updated: December 14, 2026**
 **Extension:** Forum & Article Saver  
 **Source:** https://github.com/Basil-AS/Dowloaders/tree/main/forum-article-saver  
 **Support and privacy questions:** https://github.com/Basil-AS/Dowloaders/issues (do not post private information or access tokens in public issues)
@@ -22,6 +22,12 @@ Forum & Article Saver is a browser extension for extracting and exporting user-s
 - **Preferences:** format, language, appearance, and extraction settings are stored using browser extension sync storage, which may synchronize them through the user's browser account if browser sync is enabled.
 - **Optional GitHub token:** when supplied, a GitHub personal access token is stored in browser local extension storage, not in sync storage. It is sent in authorization headers only to GitHub endpoints `https://api.github.com` and `https://raw.githubusercontent.com`, when needed to fetch requested GitHub content.
 - **Temporary processing state:** in-progress downloads, request limits, and processing status may be kept in memory or browser session storage to support pause and resume.
+
+### Android store downloads
+
+The extension recognizes app pages locally. The download tab receives a store identifier and package name or AppGallery ID. After a download request, the selected store and its delivery hosts receive requests for that app, including the network address and applicable generic Android profile. Google Play mode requests an anonymous session from Aurora OSS using a generic ARM64 profile. Temporary session data stays in memory. Requests omit browser cookies and referrers. The extension does not send personal Google credentials or a GitHub token to store services.
+
+Host grants can persist until revoked in browser settings. Files are assembled locally and saved through the browser, which may retain download history. Following the optional fallback link shares the app identifier with the corresponding downloader website and subjects the request to that project's service policies.
 
 ### Network requests and third parties
 
