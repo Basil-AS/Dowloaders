@@ -43,6 +43,17 @@ async function installFixtures(tab) {
 }
 
 async function save(tab) {
+  // In the offline fixture only, retain JS exception classes and call sites
+  // so an adapter error hidden behind the translated UI can be diagnosed.
+  const debug = await ctx.newCDPSession(tab);
+  const errors = [];
+  debug.on('Debugger.paused', event => {
+    if (event.data) errors.push([event.data.description?.split('\n')[0]?.slice(0, 130),
+      event.callFrames.slice(0, 3).map(f => [f.functionName, f.location.columnNumber])]);
+    void debug.send('Debugger.resume').catch(() => {});
+  });
+  await debug.send('Debugger.enable');
+  await debug.send('Debugger.setPauseOnExceptions', {state:'all'});
   const saved = tab.waitForEvent('download');
   saved.catch(() => {});
   await tab.locator('button.primary').click();
@@ -51,12 +62,13 @@ async function save(tab) {
     assert.equal(await tab.locator('[role=status].error').count(), 0);
     return await saved;
   } catch (error) {
+    console.error('Fixture exceptions', JSON.stringify(errors.slice(-5)));
     console.error('Download stage', await tab.locator('[role=status]').innerText(), await tab.evaluate(async () => ({
       requests: window.fixtureRequests,
       access: await chrome.permissions.contains({ origins: ['<all_urls>'] }),
     })));
     throw error;
-  }
+  } finally { await debug.detach(); }
 }
 
 try {
