@@ -52,3 +52,15 @@ it('reports cumulative progress across split files without changing bytes', asyn
   await expect(monitor(new Response('excess'), 1, 6).text()).rejects.toThrow();
   expect(update).toHaveBeenCalledTimes(2);
 });
+
+it('distinguishes wildcard permission patterns from exact hosts', async () => {
+  const request = vi.fn<typeof fetch>(async () => new Response('ok'));
+  const signal = new AbortController().signal;
+  const send = storeFetch(['https://*.example.org/*', 'https://api.example.net/*'], signal, request);
+  await send('https://example.org/');
+  await send('https://store.eu.example.org/');
+  await send('https://api.example.net/');
+  await expect(send('https://sub.api.example.net/')).rejects.toThrow();
+  expect(() => storeFetch(['https://*/*'], signal, request)).toThrow();
+  expect(request).toHaveBeenCalledTimes(3);
+});
