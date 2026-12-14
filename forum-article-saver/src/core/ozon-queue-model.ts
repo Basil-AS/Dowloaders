@@ -21,7 +21,7 @@ export function admitOzonCandidates(input:{
     if(recorded.has(candidate.sku)||failed.has(candidate.sku)){accepted.add(candidate.sku);continue;}
     const previous=jobs.get(candidate.sku);
     if(previous){
-      if(previous.tabId<0&&new URL(previous.listingUrl).origin===url.origin){jobs.set(candidate.sku,{...previous,tabId});changed=true;}
+      if(previous.tabId<0&&tabId>=0&&new URL(previous.listingUrl).origin===url.origin){jobs.set(candidate.sku,{...previous,tabId});changed=true;}
       accepted.add(candidate.sku);continue;
     }
     if(jobs.size>=input.limit)continue;

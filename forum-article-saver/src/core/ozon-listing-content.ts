@@ -2,7 +2,7 @@ import { browser } from 'wxt/browser';
 import {RateLimitError,parseRetryAfter} from './http';
 import { ozonSku, parseOzonProduct, type OzonProduct } from './ozon';
 import { safeOzonListingUrl, ozonListingType, scanOzonListing, OzonListingBuffer } from './ozon-listing';
-import { DEFAULT_SETTINGS, loadSettings } from './settings';
+import { DEFAULT_SETTINGS, loadSettings, watchSettings } from './settings';
 
 /**
  * Fetch a public product document while staying in the user's Ozon tab.
@@ -44,78 +44,77 @@ export async function fetchOzonListingProduct(value: string): Promise<OzonProduc
  * network fetching with one global bounded rate-limited queue.
  */
 export function createOzonListingWatcher() {
-  let stop = () => {};
+  let stop=()=>{},refresh=()=>{},currentSession:string|null=null;
   return {
-    stop: () => stop(),
-    watch(sessionId: string) {
-      stop();
-      let stopped = false;
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      let retryTimer: ReturnType<typeof setInterval> | undefined;
-      let scanning = false;
-      let previousSource = safeOzonListingUrl(location.href);
-      let buffer = new OzonListingBuffer();
-      const schedule = () => {
-        // The source tab may be behind the extension popup or another Ozon tab.
-        // Discover only already-rendered results even when the tab is hidden.
-        if (stopped || timer) return;
-        timer = setTimeout(() => { timer = undefined; void scan(); }, 300);
+    stop:()=>stop(),
+    watch(sessionId:string){
+      // A catalog URL change in the same document is not a new recording.
+      if(currentSession===sessionId){refresh();return;}
+      stop();currentSession=sessionId;
+      let stopped=false,scanning=false;
+      let timer:ReturnType<typeof setTimeout>|undefined;
+      let previousSource=safeOzonListingUrl(location.href),buffer=new OzonListingBuffer();
+      let batchSize=DEFAULT_SETTINGS.ozon.batchSize,settingsChanged=false;
+      const unwatch=watchSettings(s=>{settingsChanged=true;batchSize=s.ozon.batchSize;});
+      void loadSettings().then(s=>{if(!settingsChanged)batchSize=s.ozon.batchSize;},()=>{});
+      const schedule=()=>{
+        if(stopped||timer)return;
+        timer=setTimeout(()=>{timer=undefined;void scan();},100);
       };
-      const scan = async () => {
-        if (stopped || scanning) return;
-        const initialUrl = safeOzonListingUrl(location.href);
-        if (!initialUrl) { stop(); return; }
-        if (previousSource !== initialUrl) { buffer = new OzonListingBuffer(); previousSource = initialUrl; }
-        scanning = true;
-        try {
-          const batchSize = (await loadSettings().catch(() => DEFAULT_SETTINGS)).ozon.batchSize;
-          if(stopped || safeOzonListingUrl(location.href)!==initialUrl)return;
-          const result = scanOzonListing(document, new URL(initialUrl), 10000, buffer.known());
-          buffer.observe(result.candidates);
-          const candidates = buffer.batch(batchSize);
-          // Send an explicit heartbeat even when the page has no recognizable results.
-          // This distinguishes an empty/changed Ozon layout from a stalled extension.
-          await browser.runtime.sendMessage({ type: 'fas/ozon-listing-scan-status', sessionId, sourceUrl: initialUrl,
-            foundResults: result.foundResults, candidateCount: buffer.size, hasCandidates: candidates.length > 0 }).catch(() => {});
-          if (stopped||!candidates.length||safeOzonListingUrl(location.href)!==initialUrl) return;
-          const accepted = await browser.runtime.sendMessage({
-            type: 'fas/ozon-listing-candidates', sessionId, sourceUrl: initialUrl, candidates,
-          }) as { ok?: boolean; acceptedSkus?: string[] } | undefined;
-          if(stopped)return;
-          if (!accepted?.ok) return;
-          // The background deduplicates by session/SKU; do not resend while the
-          // main page mutates or the user scrolls inside the same listing.
-          const submitted=new Set(candidates.map(c=>c.sku));
-          const acceptedSkus=(accepted.acceptedSkus??[]).filter(sku=>submitted.has(sku));
-          buffer.acknowledge(acceptedSkus);
-          if(acceptedSkus.length&&buffer.waiting)schedule();
-        } catch { /* The browser may suspend the service worker; later mutations retry. */ }
-        finally { scanning = false; }
+      const scan=async()=>{
+        if(stopped||scanning)return;
+        const source=safeOzonListingUrl(location.href);
+        if(!source){stop();return;}
+        if(previousSource!==source){buffer=new OzonListingBuffer();previousSource=source;}
+        const observed=buffer;
+        scanning=true;
+        try{
+          const result=scanOzonListing(document,new URL(source),10000,observed.known());
+          observed.observe(result.candidates);
+          const pending=observed.batch(10000);
+          // Submit every already-observed batch immediately. The background
+          // serializes durable admission and only then acknowledges it.
+          // No wait for the detail workers or a timer between batches.
+          const sends:Promise<void>[]=[];
+          for(let offset=0;offset<pending.length;offset+=batchSize){
+            const candidates=pending.slice(offset,offset+batchSize);
+            const submitted=new Set(candidates.map(c=>c.sku));
+            sends.push(browser.runtime.sendMessage({type:'fas/ozon-listing-candidates',sessionId,sourceUrl:source,candidates})
+              .then(value=>{
+                const accepted=value as {ok?:boolean;acceptedSkus?:string[]}|undefined;
+                if(accepted?.ok)observed.acknowledge((accepted.acceptedSkus??[]).filter(sku=>submitted.has(sku)));
+              },()=>{}));
+          }
+          await Promise.all(sends);
+          if(stopped||safeOzonListingUrl(location.href)!==source)return;
+          await browser.runtime.sendMessage({type:'fas/ozon-listing-scan-status',sessionId,sourceUrl:source,
+            foundResults:result.foundResults,candidateCount:observed.size,hasCandidates:observed.waiting>0}).catch(()=>{});
+        }catch{/* Retry after suspension or temporary storage failure. */}
+        finally{scanning=false;if(!stopped&&safeOzonListingUrl(location.href)!==source)schedule();}
       };
-      const observer = new MutationObserver(schedule);
-      observer.observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter:['href','data-widget','data-index'] });
-      const changed = (changes: Record<string, { newValue?: unknown }>, area: string) => {
-        if (area !== 'local' || !changes.ozonSession) return;
-        const s = changes.ozonSession.newValue as { id?: string; active?: boolean; paused?:boolean; listingEnabled?: boolean } | undefined;
-        if (!s?.active || s.paused || !s.listingEnabled || s.id !== sessionId) stop();
+      const observer=new MutationObserver(schedule);
+      observer.observe(document.documentElement,{subtree:true,childList:true,attributes:true,attributeFilter:['href','data-widget','data-index']});
+      const changed=(changes:Record<string,{newValue?:unknown}>,area:string)=>{
+        if(area!=='local'||!changes.ozonSession)return;
+        const s=changes.ozonSession.newValue as {id?:string;active?:boolean;paused?:boolean;listingEnabled?:boolean}|undefined;
+        if(!s?.active||s.paused||!s.listingEnabled||s.id!==sessionId)stop();
       };
       browser.storage.onChanged.addListener(changed);
-      document.addEventListener('visibilitychange', schedule);
-      // Retry rejected batches when the bounded background queue has drained,
-      // even if Ozon did not mutate the DOM or the user stopped scrolling.
-      retryTimer = setInterval(schedule, 2500);
-      // Search results can append more cards only after a scroll.
-      window.addEventListener('scroll', schedule, { passive: true });
-      stop = () => {
-        stopped = true;
-        if (timer) clearTimeout(timer);
-        if (retryTimer) clearInterval(retryTimer);
-        observer.disconnect();
+      document.addEventListener('visibilitychange',schedule);
+      window.addEventListener('scroll',schedule,{passive:true});
+      const pageHide=()=>{void scan();};
+      window.addEventListener('pagehide',pageHide);
+      const retryTimer=setInterval(schedule,2000);
+      stop=()=>{
+        stopped=true;currentSession=null;refresh=()=>{};
+        clearTimeout(timer);clearInterval(retryTimer);observer.disconnect();unwatch();
         browser.storage.onChanged.removeListener(changed);
-        document.removeEventListener('visibilitychange', schedule);
-        window.removeEventListener('scroll', schedule);
+        document.removeEventListener('visibilitychange',schedule);
+        window.removeEventListener('scroll',schedule);
+        window.removeEventListener('pagehide',pageHide);
       };
-      schedule();
+      refresh=schedule;
+      void scan();
     },
   };
 }

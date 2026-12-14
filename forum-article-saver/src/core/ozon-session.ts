@@ -3,7 +3,7 @@ import { isPriceHelperTab,boundedRead } from './price-helper-tabs';
 import {renderOzonDetails} from './ozon-rendered';
 import {mergeOzonProduct} from './ozon';
 import {drainBoundedQueue,PacedStartGate,withMarketRequest} from './marketplace-queue';
-import {admitOzonCandidates,attachOzonSource,detachOzonSource,queueOzonEnrichment,listingJobKey,type OzonListingJob as ListingJob} from './ozon-queue-model';
+import {admitOzonCandidates,attachOzonSource,detachOzonSource,queueOzonEnrichment,sameOzonListingJob,listingJobKey,type OzonListingJob as ListingJob} from './ozon-queue-model';
 import { androidRuntime } from './platform-runtime';
 import { collectionMode,mergeMobileOzon,type OzonMobileCandidate,type QueueMode } from './mobile-queue';
 import { controlDiagnostic, logDiagnostic } from './diagnostics';
@@ -12,7 +12,7 @@ import { browser } from 'wxt/browser';
 import { ozonSku, type OzonProduct, type OzonSeller } from './ozon';
 import { ozonListingType, safeOzonListingUrl, type OzonListingCandidate } from './ozon-listing';
 import {upsertOzonProduct,recordingScope,authorizedListingTab,admittedProduct,type RecordingScope} from './ozon-session-model';
-import { DEFAULT_SETTINGS, loadSettings } from './settings';
+import { DEFAULT_SETTINGS, loadSettings, watchSettings } from './settings';
 import type { OzonOptions } from './types';
 export { upsertOzonProduct } from './ozon-session-model';
 import { fetchOzonListingTab, readOzonSellerTab, readOzonTab, stopOzonListingTab, watchOzonListingTab } from './pipeline';
@@ -39,7 +39,7 @@ export interface OzonSession {
   /** One explicit rescan may retry legacy or known-deferred product records. */
   listingRetrySkus?:string[];
   listingGeneration?:number;
-  listingStats?: { attempted: number; added: number; failed: number; discovered?: number; queued?: number; foundResults?: boolean; phase?: 'waiting' | 'scanning' | 'collecting' | 'paused' | 'limit'; lastError?: string };
+  listingStats?: { attempted: number; added: number; failed: number; discovered?: number; queued?: number; foundResults?: boolean; phase?: 'waiting' | 'scanning' | 'collecting' | 'paused' | 'limit'; admissionLimited?:boolean; lastError?: string };
 }
 
 export async function getOzonSession(): Promise<OzonSession | null> {
@@ -48,9 +48,13 @@ export async function getOzonSession(): Promise<OzonSession | null> {
 }
 
 /** Settings live in sync storage; imported values are clamped by sanitizeSettings. */
-const ozonOptions = async (): Promise<OzonOptions> => (await loadSettings().catch(() => DEFAULT_SETTINGS)).ozon;
-
 export function installOzonRecording(refreshBadge: (tabId?: number) => Promise<void>) {
+  // Avoid repeated sync-storage reads for every worker claim and candidate batch.
+  let options=DEFAULT_SETTINGS.ozon,settingsChanged=false;
+  watchSettings(s=>{settingsChanged=true;options=s.ozon;});
+  const optionsReady=loadSettings().then(s=>{if(!settingsChanged)options=s.ozon;},()=>{});
+  const ozonOptions=async():Promise<OzonOptions>=>{await optionsReady;return options;};
+  const documentEpoch=new Map<number,number>();
   let writeQueue: Promise<unknown> = Promise.resolve();
   let stopping = false;
   const jobs = new Map<string, Promise<void>>();
@@ -68,6 +72,13 @@ export function installOzonRecording(refreshBadge: (tabId?: number) => Promise<v
   const updateListingProgress = (id: string, patch: Partial<NonNullable<OzonSession['listingStats']>>) => serialize(async () => {
     const s = await getOzonSession();
     if (!s?.active || s.paused || !s.listingEnabled || s.id !== id) return;
+    // Derive progress from the latest persisted queue, not a snapshot taken
+    // before another tab appended candidates or a worker completed.
+    if(patch.discovered!==undefined)patch={...patch,discovered:Math.max(s.listingStats?.discovered??0,patch.discovered)};
+    if(patch.phase==='collecting'||patch.phase==='waiting'){
+      const guided=s.mobileMode==='guided'&&await androidRuntime();
+      patch={...patch,phase:!guided&&outstanding(s).some(t=>t.tabId>=0)?'collecting':'waiting',queued:s.mobileCandidates?.length??outstanding(s).length};
+    }
     const previous = s.listingStats;
     if (previous && Object.entries(patch).every(([key, value]) => previous[key as keyof typeof previous] === value)) return;
     await write({ ...s, listingStats: { attempted: 0, added: 0, failed: 0, ...previous, ...patch } });
@@ -106,7 +117,7 @@ export function installOzonRecording(refreshBadge: (tabId?: number) => Promise<v
         ? { ...s.listingStats, attempted: s.listingStats?.attempted ?? 0, added: (s.listingStats?.added ?? 0) + 1, failed: s.listingStats?.failed ?? 0 }
         : s.listingStats;
       await write({...s,products,mobileCandidates,listingQueue,listingFailedSkus,listingRetrySkus,listingStats:{attempted:0,added:0,failed:0,...listingStats,queued:mobileCandidates?.length??listingQueue.length},lastError});
-      await refreshBadge(tabId).catch(() => {});
+      void refreshBadge(tabId).catch(() => {});
     }
     return true;
   });
@@ -144,13 +155,14 @@ export function installOzonRecording(refreshBadge: (tabId?: number) => Promise<v
     if(collectionMode(mobile,initial.mobileMode)==='guided')return;
     let halted=false;
     const running=()=>!stopping&&!halted;
-    const matches=(s:OzonSession,job:ListingJob)=>outstanding(s).some(t=>t.sku===job.sku&&t.tabId===job.tabId&&t.listingUrl===job.listingUrl);
+    const matches=(s:OzonSession,job:ListingJob)=>outstanding(s).some(t=>sameOzonListingJob(t,job));
+    const bound=(s:OzonSession,job:ListingJob)=>outstanding(s).some(t=>sameOzonListingJob(t,job)&&t.tabId===job.tabId);
     const stillCurrent=async(job:ListingJob)=>{
-      const s=await getOzonSession();if(!running()||!sameRun(s,id,g)||!matches(s,job)||collectionMode(mobile,s.mobileMode)==='guided')return false;
+      const s=await getOzonSession();if(!running()||!sameRun(s,id,g)||!bound(s,job)||collectionMode(mobile,s.mobileMode)==='guided')return false;
       const tab=await browser.tabs.get(job.tabId).catch(()=>undefined);
-      if(!tab?.url||tab.discarded||!safeOzonListingUrl(tab.url)||new URL(tab.url).origin!==new URL(job.listingUrl).origin){await detach(job,g);return false;}
+      if(!tab?.url||tab.discarded||tab.status==='loading'||!safeOzonListingUrl(tab.url)||new URL(tab.url).origin!==new URL(job.listingUrl).origin){await detach(job,g);return false;}
       if(await blockedUntil()>Date.now()){halted=true;await pauseRun(id,g,'MARKETPLACE_COOLDOWN');return false;}
-      const latest=await getOzonSession();return running()&&sameRun(latest,id,g)&&matches(latest,job);
+      const latest=await getOzonSession();return running()&&sameRun(latest,id,g)&&bound(latest,job);
     };
     try{
       await drainBoundedQueue<ListingJob>({
@@ -167,11 +179,13 @@ export function installOzonRecording(refreshBadge: (tabId?: number) => Promise<v
             await withMarketRequest('Ozon',false,async()=>{
               const config=await ozonOptions();
               let result:Awaited<ReturnType<typeof fetchOzonListingTab>>|undefined;
+              let requestEpoch=documentEpoch.get(job.tabId)??0;
               try{
                 // The explicit enrichment pass already has a verified saved
                 // HTML snapshot. Do not fetch it a second time before rendering.
                 const saved=job.renderDetails?(await getOzonSession())?.products.find(p=>p.sku===job.sku):undefined;
                 result=saved&&await stillCurrent(job)?{product:saved}:job.renderDetails?undefined:await startGate.start(config.requestIntervalMs,()=>stillCurrent(job),()=>{
+                  requestEpoch=documentEpoch.get(job.tabId)??0;
                   void logDiagnostic({site:'Ozon',stage:'request',code:'RUN',item:job.sku,tabId:job.tabId,taskId:id});
                   return withWork({site:'Ozon',tabId:job.tabId,kind:'product',item:job.sku,position:job.position},
                     ()=>boundedRead(fetchOzonListingTab(job.tabId,job.url),16000));
@@ -199,13 +213,18 @@ export function installOzonRecording(refreshBadge: (tabId?: number) => Promise<v
               const status=result.status??Number(result.error?.match(/\bHTTP\s*(401|403|429|503)\b/)?.[1]??0);
               const restricted=[401,403,429,503].includes(status);
               if(restricted)halted=true;
-              const tab=await browser.tabs.get(job.tabId).catch(()=>undefined);
-              if(!restricted&&(!tab?.url||!safeOzonListingUrl(tab.url)||new URL(tab.url).origin!==new URL(job.listingUrl).origin)){await detach(job,g);return;}
+              const valid=!restricted&&result.product?.sku===job.sku;
+              // A valid response can finish while the user changes catalogs.
+              // Persist it using the original job, not the current tab URL.
+              // An interrupted document read is reattached/retried, not failed.
+              if(!valid&&!restricted){
+                const tab=await browser.tabs.get(job.tabId).catch(()=>undefined);
+                if(!tab?.url||tab.discarded||tab.status==='loading'||!safeOzonListingUrl(tab.url)||new URL(tab.url).origin!==new URL(job.listingUrl).origin||(documentEpoch.get(job.tabId)??0)!==requestEpoch){await detach(job,g);return;}
+              }
               if(restricted){
                 const retry=typeof result.retryAfterMs==='number'&&Number.isFinite(result.retryAfterMs)?Math.max(0,result.retryAfterMs):300000;
                 await serialize(async()=>{const old=await blockedUntil();await browser.storage.local.set({[blockKey]:Math.max(old,Date.now()+Math.max(60000,retry))});});
               }
-              const valid=!restricted&&result.product?.sku===job.sku;
               let changed=false;
               await serialize(async()=>{
                 const s=await getOzonSession();if(!sameRun(s,id,g)||(!restricted&&(!matches(s,job)||halted)))return;
@@ -265,7 +284,7 @@ export function installOzonRecording(refreshBadge: (tabId?: number) => Promise<v
     const s = await getOzonSession();
     if (!s?.active || s.paused) return;
     const tab = await browser.tabs.get(tabId).catch(() => undefined);
-    if (!tab?.url || (!force && tab.status === 'loading')) return;
+    if (!tab?.url || tab.status === 'loading'||tab.discarded) return;
     const listingUrl = safeOzonListingUrl(tab.url);
     if (listingUrl) {
       if(recordingScope(s)==='listing'&&!authorizedListingTab(s,tabId))return;
@@ -316,17 +335,19 @@ export function installOzonRecording(refreshBadge: (tabId?: number) => Promise<v
   const scanOpenListings = async () => {
     const s=await getOzonSession();if(!s?.active||s.paused||!s.listingEnabled)return;
     const tabs = await browser.tabs.query({});
-    for (const tab of tabs) if (tab.id != null && authorizedListingTab(s,tab.id) && ozonListingType(tab.url)) {
+    for (const tab of tabs) if (tab.id != null && !isPriceHelperTab(tab.id)&&!tab.discarded&&tab.status!=='loading'&&authorizedListingTab(s,tab.id) && ozonListingType(tab.url)) {
       void capture(tab.id, true).catch(() => {});
     }
   };
   const launch = (id: number) => void capture(id).catch(() => {});
   browser.tabs.onUpdated.addListener((id, change, tab) => {
+    if(change.status==='loading')documentEpoch.set(id,(documentEpoch.get(id)??0)+1);
     if (change.url || change.status === 'loading') watchedListings.delete(id);
     if (change.status === 'complete' || (change.url && tab.status === 'complete')) launch(id);
   });
   browser.tabs.onActivated.addListener(({ tabId }) => launch(tabId));
   browser.tabs.onRemoved.addListener(id => {
+    documentEpoch.delete(id);
     watchedListings.delete(id);
     scanStates.delete(id);
     void serialize(async()=>{
@@ -394,7 +415,9 @@ export function installOzonRecording(refreshBadge: (tabId?: number) => Promise<v
         const s = await getOzonSession();
         if (!s?.active || s.paused || !s.listingEnabled || s.id !== m.sessionId || !authorizedListingTab(s,sender.tab!.id!)) return { ok: false };
         const tab = await browser.tabs.get(tabId).catch(() => undefined);
-        if (!tab?.url || safeOzonListingUrl(tab.url) !== source) return { ok: false };
+        // The sender document was already validated above. Navigation after
+        // send must not discard observations from the preceding catalog.
+        const transport=tab?.url&&!tab.discarded&&tab.status!=='loading'&&safeOzonListingUrl(tab.url)&&new URL(tab.url).origin===new URL(source).origin?tabId:-1;
         if(await androidRuntime()){
           // Persist candidates in both mobile modes before acknowledging the
           // content observer. Switching modes or process death cannot lose them.
@@ -414,12 +437,13 @@ export function installOzonRecording(refreshBadge: (tabId?: number) => Promise<v
           if(stopping||!current?.active||current.paused||!current.listingEnabled||current.id!==s.id||!authorizedListingTab(current,tabId))return {ok:false,acceptedSkus:[] as string[]};
           const retry=new Set(current.listingRetrySkus??[]);
           const result=admitOzonCandidates({queue:outstanding(current),recorded:new Set(current.products.filter(p=>p.captureSource?.kind==='listing'&&!retry.has(p.sku)).map(p=>p.sku)),failed:new Set(current.listingFailedSkus??[]),
-            candidates:m.candidates!,sessionId:current.id,tabId,source,limit:options.queueLimit,batch:options.batchSize});
-          if(result.changed)await write({...current,listingQueue:result.queue,listingStats:stats(current,{
-            queued:result.queue.length,discovered:Math.max(current.listingStats?.discovered??0,current.products.length+result.queue.length),phase:result.queue.some(t=>t.tabId>=0)?'collecting':'waiting'})});
+            candidates:m.candidates!,sessionId:current.id,tabId:transport,source,limit:options.queueLimit,batch:512});
+          const admissionLimited=result.queue.length>=options.queueLimit&&result.acceptedSkus.length<Math.min(m.candidates!.length,512);
+          if(result.changed||admissionLimited!==!!current.listingStats?.admissionLimited)await write({...current,listingQueue:result.queue,listingStats:stats(current,{
+            admissionLimited,queued:result.queue.length,discovered:Math.max(current.listingStats?.discovered??0,new Set([...current.products.map(p=>p.sku),...result.queue.map(j=>j.sku),...(current.listingFailedSkus??[])]).size),phase:result.queue.some(t=>t.tabId>=0)?'collecting':'waiting'})});
           return {ok:true,acceptedSkus:result.acceptedSkus};
         });
-        if(accepted.ok)startDrain();
+        if(accepted.ok){startDrain();if(transport<0)void scanOpenListings().catch(()=>{});}
         return accepted;
       })().then(reply, e => reply({ ok: false, error: String(e) }));
       return true;

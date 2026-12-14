@@ -39,7 +39,7 @@ export function OzonPanel({ tabId, lang, format, onFormat }: Props) {
   useEffect(()=>{void androidRuntime().then(m=>{setMobile(m);if(m)setWantListing(true);});},[]);
   const [listingPage, setListingPage] = useState<OzonListingType | null>(null);
   const [wantListing, setWantListing] = useState(false);
-  const [queueLimit, setQueueLimit] = useState(192);
+  const [queueLimit, setQueueLimit] = useState(10000);
   const [sellerProfile, setSellerProfile] = useState<OzonSeller | null>(null);
   useEffect(() => {
     let alive = true;
@@ -244,6 +244,8 @@ export function OzonPanel({ tabId, lang, format, onFormat }: Props) {
       <details class="ozon-meta small"><summary>{l('Статистика','Statistics')}</summary>
         <p>{l('Магазинов','Stores')}: {session.sellers?.length ?? 0} · {l('Обнаружено','Discovered')}: {session.listingStats?.discovered ?? 0} · {l('Запросы','Requests')}: {session.listingStats?.attempted ?? 0} · {l('Лимит','Limit')}: {queueLimit}</p>
       </details>
+      {session.listingStats?.admissionLimited&&<p class="warn small">{l('Лимит очереди достигнут. Оставьте выдачу открытой до приёма остальных товаров или увеличьте лимит.','Queue capacity reached. Keep the listing open until the remaining products are accepted, or increase the limit.')}</p>}
+      {session.listingEnabled&&<p class="muted small">{l('Новые страницы в подключённой вкладке дополняют очередь.','New catalogs in the attached tab append to the existing queue.')}</p>}
       {session.products.some(p=>p.detailsStatus==='deferred')&&<p class="muted small">{l('Неполные карточки','Deferred cards')}: <b>{session.products.filter(p=>p.detailsStatus==='deferred').length}</b> · {l('основной сбор без вкладок','primary capture without helper tabs')}</p>}
       {!!listingPage && !!session.listingEnabled && !session.paused && <div class="actions">
         <button class="link small" type="button" disabled={busy} onClick={() => void run('fas/ozon-listing-rescan')}>
