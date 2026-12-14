@@ -1,5 +1,5 @@
 import { render } from 'preact';
-import { useRef, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { browser } from 'wxt/browser';
 import { fallbackLink, parseTarget } from '../../sites/stores';
 import { downloadPlay, playOrigins } from '../../stores/play';
@@ -26,6 +26,15 @@ function StorePage() {
   const [busy, setBusy] = useState(false);
   const [file, setFile] = useState<{href:string; name:string} | null>(null);
   const active = useRef<AbortController | null>(null);
+  const [access, setAccess] = useState<boolean>();
+  useEffect(() => {
+    if (!target) return;
+    const { origins } = clients[target.store];
+    const check = () => void browser.permissions.contains({ origins }).then(setAccess, () => setAccess(false));
+    check();
+    browser.permissions.onRemoved.addListener(check);
+    return () => browser.permissions.onRemoved.removeListener(check);
+  }, []);
   if (!target) return <p role="alert">{ru ? 'Откройте расширение на странице приложения.' : 'Open the extension on an app page.'}</p>;
   const {store, id, name} = target;
   const {origins, download} = clients[store];
@@ -41,11 +50,12 @@ function StorePage() {
     setBusy(true);
     setMessage(ru ? 'Запрашиваем доступ…' : 'Requesting access…');
     try {
-      if (!await browser.permissions.request({origins})) {
+      if (!access && !await browser.permissions.request({origins})) {
         setFailed(true);
         setMessage(ru ? 'Нет разрешения на доступ к серверам загрузки.' : 'Access to download servers was denied.');
         return;
       }
+      setAccess(true);
       signal.throwIfAborted();
       const result = await download(id, {
         signal, fetch: storeFetch(origins, signal),
@@ -87,7 +97,7 @@ function StorePage() {
       <div class="actions">
         {file ? <a class="btn primary" href={file.href} download={file.name}><IconDownload />{ru ? 'Сохранить ещё раз' : 'Save again'}</a>
           : busy ? <button class="btn" onClick={() => active.current?.abort()}>{ru ? 'Отменить' : 'Cancel'}</button>
-          : <button class="btn primary" onClick={start}><IconDownload />{failed ? ru ? 'Повторить' : 'Retry' : ru ? 'Скачать' : 'Download'}</button>}
+          : <button class="btn primary" disabled={access === undefined} onClick={start}><IconDownload />{failed ? ru ? 'Повторить' : 'Retry' : ru ? 'Скачать' : 'Download'}</button>}
         {failed && <a target="_blank" rel="noopener noreferrer" href={fallbackLink(target)}>{ru ? 'Открыть веб-загрузчик ↗' : 'Open web downloader ↗'}</a>}
       </div>
       {busy && <progress aria-label={format} value={percent} max={100}/>}
