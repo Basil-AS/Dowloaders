@@ -1,6 +1,6 @@
-import {ozonSku} from './ozon';
+import {ozonSku,type OzonProduct} from './ozon';
 import {safeOzonListingUrl,ozonListingType,validListingPass,type OzonListingCandidate,type OzonListingType} from './ozon-listing';
-export type OzonListingJob={sessionId:string;tabId:number;sku:string;url:string;listingType:OzonListingType;listingUrl:string;position:number;passId?:string};
+export type OzonListingJob={sessionId:string;tabId:number;sku:string;url:string;listingType:OzonListingType;listingUrl:string;position:number;passId?:string;renderDetails?:boolean};
 export const listingJobKey=(job:OzonListingJob)=>job.sessionId+':'+job.sku;
 export function admitOzonCandidates(input:{
   queue:readonly OzonListingJob[];recorded:ReadonlySet<string>;failed:ReadonlySet<string>;
@@ -35,4 +35,23 @@ export function attachOzonSource(queue:readonly OzonListingJob[],source:string,t
 }
 export function detachOzonSource(queue:readonly OzonListingJob[],tabId:number):OzonListingJob[]{
   return queue.map(job=>job.tabId===tabId?{...job,tabId:-1}:job);
+}
+
+/** Explicit second pass only. Queue entries retain the original discovery
+ * provenance and never depend on finding the product again in today's DOM. */
+export function queueOzonEnrichment(queue:readonly OzonListingJob[],products:readonly OzonProduct[],sessionId:string,source:string,tabId:number,limit:number):OzonListingJob[]{
+  const safe=safeOzonListingUrl(source);if(!safe)return [...queue];
+  const origin=new URL(safe).origin,known=new Set(queue.map(job=>job.sku)),out=[...queue];
+  for(const product of products){
+    if(out.length>=limit)break;
+    const c=product.captureSource;
+    if(!c||product.detailsStatus!=='deferred'||known.has(product.sku)||c.sessionId&&c.sessionId!==sessionId)continue;
+    const listing=safeOzonListingUrl(c.listingUrl),kind=ozonListingType(listing??undefined);
+    if(!listing||!kind||ozonSku(product.url)!==product.sku)continue;
+    const url=new URL(product.url);if(url.origin!==origin||new URL(listing).origin!==origin||url.username||url.password||url.port)continue;
+    url.search='';url.hash='';
+    known.add(product.sku);
+    out.push({sessionId,tabId,sku:product.sku,url:url.href,listingType:kind,listingUrl:listing,position:c.position,passId:c.passId,renderDetails:true});
+  }
+  return out;
 }
