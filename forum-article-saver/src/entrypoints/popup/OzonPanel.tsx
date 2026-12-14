@@ -1,3 +1,4 @@
+import {summarizeOzonSources} from '../../core/ozon-session-model';
 import { exportMarket } from '../../core/market-export';
 import { exportRate } from '../../core/customs-export-rate';
 import { MobileQueue } from './MobileQueue';
@@ -40,11 +41,13 @@ export function OzonPanel({ tabId, lang, format, onFormat }: Props) {
   const [listingPage, setListingPage] = useState<OzonListingType | null>(null);
   const [wantListing, setWantListing] = useState(false);
   const [queueLimit, setQueueLimit] = useState(10000);
+  const [pacing,setPacing]=useState({workers:4,interval:1800});
   const [sellerProfile, setSellerProfile] = useState<OzonSeller | null>(null);
   useEffect(() => {
     let alive = true;
-    void loadSettings().then(s => { if (alive) setQueueLimit(s.ozon.queueLimit); }).catch(() => {});
-    const stop = watchSettings(s => { if (alive) setQueueLimit(s.ozon.queueLimit); });
+    const apply=(s:Awaited<ReturnType<typeof loadSettings>>)=>{if(alive){setQueueLimit(s.ozon.queueLimit);setPacing({workers:s.ozon.listingConcurrency??4,interval:s.ozon.requestIntervalMs});}};
+    void loadSettings().then(apply).catch(() => {});
+    const stop = watchSettings(apply);
     return () => { alive = false; stop(); };
   }, []);
   useEffect(() => {
@@ -93,6 +96,8 @@ export function OzonPanel({ tabId, lang, format, onFormat }: Props) {
     return () => { alive = false; };
   }, [tabId]);
 
+  const sourceGroups=session?summarizeOzonSources(session.products,session.listingQueue??[],session.mobileCandidates??[]):[];
+  const sourceLabel=(value:string)=>{try{const u=new URL(value);return (u.searchParams.get('text')??decodeURIComponent(u.pathname)).slice(0,120);}catch{return value.slice(0,120);}};
   const money = (v: number | null) => v === null ? '—' : v.toLocaleString(lang === 'ru' ? 'ru-RU' : 'en-US') + (product?.currency === 'RUB' ? ' ₽' : product?.currency ? ' ' + product.currency : '');
   const describeOzon = (p:OzonProduct) => ({
     title:p.title, id:p.sku, categories:p.breadcrumbs?.length
@@ -244,6 +249,11 @@ export function OzonPanel({ tabId, lang, format, onFormat }: Props) {
       <details class="ozon-meta small"><summary>{l('Статистика','Statistics')}</summary>
         <p>{l('Магазинов','Stores')}: {session.sellers?.length ?? 0} · {l('Обнаружено','Discovered')}: {session.listingStats?.discovered ?? 0} · {l('Запросы','Requests')}: {session.listingStats?.attempted ?? 0} · {l('Лимит','Limit')}: {queueLimit}</p>
       </details>
+      {!!sourceGroups.length&&<details class="ozon-meta small"><summary>{l('Очередь по выдачам','Queue by listing')} ({sourceGroups.length})</summary>
+        {sourceGroups.slice(0,20).map(g=><p key={g.url}>{sourceLabel(g.url)} · {l('сохранено','saved')} {g.saved} · {l('в очереди','pending')} {g.pending}</p>)}
+        {sourceGroups.length>20&&<p class="muted">{l('Ещё','More')}: {sourceGroups.length-20}</p>}
+        <p class="muted">{l('До','Up to')} {mobile?1:pacing.workers} {l('одновременных чтений, интервал запуска','concurrent reads, start interval')} {pacing.interval} {l('мс','ms')}</p>
+      </details>}
       {session.listingStats?.admissionLimited&&<p class="warn small">{l('Лимит очереди достигнут. Оставьте выдачу открытой до приёма остальных товаров или увеличьте лимит.','Queue capacity reached. Keep the listing open until the remaining products are accepted, or increase the limit.')}</p>}
       {session.listingEnabled&&<p class="muted small">{l('Новые страницы в подключённой вкладке дополняют очередь.','New catalogs in the attached tab append to the existing queue.')}</p>}
       {session.products.some(p=>p.detailsStatus==='deferred')&&<p class="muted small">{l('Неполные карточки','Deferred cards')}: <b>{session.products.filter(p=>p.detailsStatus==='deferred').length}</b> · {l('основной сбор без вкладок','primary capture without helper tabs')}</p>}

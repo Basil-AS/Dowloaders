@@ -33,8 +33,9 @@ export function FastListingPanel({market,tabId,session,ru,format}:{market:Market
   },[tabId,market]);
   const valid=probe?.market===market,same=valid&&probe?.scopeHash===session?.scopeHash;
   const errors:Record<string,string>={STOP_FULL_RECORDING_FIRST:l('Сначала остановите полный сбор. Его данные сохранятся.','Stop full capture first. Its data is retained.'),
-    OPEN_ORIGINAL_LISTING_OR_START_NEW:l('Откройте исходную выдачу или начните новую запись.','Open the original listing or start a new capture.'),
-    SOURCE_CHANGED:l('Выдача изменилась. Откройте исходную выдачу.','Listing changed. Open the original listing.'),
+    OPEN_ORIGINAL_LISTING_OR_START_NEW:l('Откройте исходную выдачу или добавьте текущую к записи.','Open the original listing or append the current one.'),
+    SOURCE_CHANGED:l('Выдача изменилась. Добавьте её к записи или вернитесь к исходной.','Listing changed. Append it or return to the original listing.'),
+    PREVIOUS_SCAN_UNCONFIRMED:l('Предыдущий проход не подтверждён полностью; принятые товары сохранены.','Previous scan not fully confirmed; accepted products retained.'),
     SOURCE_CHANGED_OR_UNAVAILABLE:l('Исходная выдача недоступна.','Original listing unavailable.'),
     FINAL_SCAN_UNCONFIRMED:l('Последний проход не подтверждён; сохранена принятая часть.','Final scan unconfirmed; accepted results are retained.'),
     LISTING_ITEM_LIMIT:l('Достигнут лимит записи. Скачайте данные и начните новую.','Capture limit reached. Export and start a new capture.'),
@@ -49,7 +50,7 @@ export function FastListingPanel({market,tabId,session,ru,format}:{market:Market
   const command=async(action:string,replace=false,download=false)=>{
     setBusy(true);setNote('');
     try{
-      const response=await browser.runtime.sendMessage({type:'fas/fast-'+action,market,tabId:action==='start'||action==='resume'?tabId:undefined,replace}) as {session?:FastSession|null;error?:string}|undefined;
+      const response=await browser.runtime.sendMessage({type:'fas/fast-'+action,market,tabId:action==='start'||action==='resume'||action==='append'?tabId:undefined,replace}) as {session?:FastSession|null;error?:string}|undefined;
       if(response?.error==='CONFIRM_REPLACE'){ask(l('Заменить предыдущую запись только выдачи?','Replace the previous listing-only capture?'),()=>void command(action,true));return;}
       if(!response||response.error)throw Error(response?.error??'BACKGROUND_UNAVAILABLE');
       if(download&&response.session)await exportRows(response.session);
@@ -65,6 +66,7 @@ export function FastListingPanel({market,tabId,session,ru,format}:{market:Market
       <button class="btn" disabled={busy||session.paused&&!same} onClick={()=>void command(session.paused?'resume':'pause')}>{session.paused?l('Продолжить','Resume'):l('Пауза','Pause')}</button></div>
     </>:<div class="actions"><button class="btn primary" disabled={busy||!valid||session===undefined} onClick={()=>void command('start')}>{l('Начать быстрый сбор','Start fast capture')}</button>
       {session&&same&&<button class="btn" disabled={busy} onClick={()=>void command('resume')}>{l('Продолжить запись','Resume capture')}</button>}</div>}
+    {session&&valid&&(!same||tabId!==session.sourceTabId)&&<button class="btn" disabled={busy} onClick={()=>void command('append')}>{l('Добавить эту выдачу к записи','Append this listing')}</button>}
     {session&&!session.active&&<p class="muted small">{l('Сохранено товаров','Saved products')}: {session.rows.length}</p>}
     {session?.lastError&&<p class="warn small" role="status">{errors[session.lastError]??session.lastError}</p>}
     {!!session?.rows.length&&<div class="actions"><button class="btn" disabled={busy} onClick={()=>save()}>{l('Скачать собранное','Download collected')}</button><button class="btn" disabled={busy} onClick={()=>save(true)}>{l('Копировать','Copy')}</button>

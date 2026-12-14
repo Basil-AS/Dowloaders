@@ -56,16 +56,24 @@ export function installFastListingRecording(){
         return {accepted:merged.accepted,limit:merged.limit};
       }).then(reply,()=>reply({accepted:[]}));return true;
     }
-    if(!['fas/fast-start','fas/fast-resume','fas/fast-pause','fas/fast-stop','fas/fast-clear'].includes(m.type))return;
+    if(!['fas/fast-start','fas/fast-resume','fas/fast-append','fas/fast-pause','fas/fast-stop','fas/fast-clear'].includes(m.type))return;
     if(!sender.url?.startsWith(browser.runtime.getURL('/'))){reply({error:'FORBIDDEN'});return;}
     const run=async()=>{
-      if(m.type==='fas/fast-start'||m.type==='fas/fast-resume'){
+      if(m.type==='fas/fast-start'||m.type==='fas/fast-resume'||m.type==='fas/fast-append'){
         return withCommerceModeLock(market,async()=>{
           await assertFastModeAllowed(market);
           const old=await getFastSession(market),tabId=m.tabId??old?.sourceTabId;
           if(tabId==null)throw Error('OPEN_A_SUPPORTED_LISTING');
           const probe=await probeFastTab(tabId).catch(()=>null);
           if(!probe||probe.market!==market)throw Error('OPEN_A_SUPPORTED_LISTING');
+          // When switching to another explicit source tab, flush the old
+          // observer while its session/generation is still valid.
+          let unconfirmed=false;
+          if(m.type==='fas/fast-append'&&old?.active&&!old.paused&&old.sourceTabId!==tabId){
+            let timer:ReturnType<typeof setTimeout>|undefined;
+            const flushed=await Promise.race([flushFastTab(old.sourceTabId).catch(()=>false),new Promise<boolean>(resolve=>{timer=setTimeout(()=>resolve(false),5000);})]).finally(()=>clearTimeout(timer));
+            unconfirmed=!flushed;
+          }
           const s=await serialize(async()=>{
             const previous=await getFastSession(market);
             if(m.type==='fas/fast-start'){
@@ -75,9 +83,9 @@ export function installFastListingRecording(){
               await write(value);return value;
             }
             if(!previous)throw Error('NO_RECORDING');
-            if(previous.scopeHash!==probe.scopeHash)throw Error('OPEN_ORIGINAL_LISTING_OR_START_NEW');
+            if(m.type!=='fas/fast-append'&&previous.scopeHash!==probe.scopeHash)throw Error('OPEN_ORIGINAL_LISTING_OR_START_NEW');
             if(previous.lastError==='LISTING_ITEM_LIMIT'||previous.lastError==='LISTING_STORAGE_LIMIT')throw Error('EXPORT_AND_START_NEW_RECORDING');
-            const value={...previous,active:true,paused:false,generation:next(previous),sourceTabId:tabId,stoppedAt:null,lastError:null};await write(value);return value;
+            const value={...previous,active:true,paused:false,generation:next(previous),sourceTabId:tabId,scopeHash:probe.scopeHash,sourceUrl:probe.sourceUrl,stoppedAt:null,lastError:unconfirmed?'PREVIOUS_SCAN_UNCONFIRMED':null};await write(value);return value;
           });
           await attach(s);return {session:await getFastSession(market)};
         });
