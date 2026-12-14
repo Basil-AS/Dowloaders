@@ -35,10 +35,10 @@ export const ALI_FIELDS:FieldMap={
   sellerId:['storeId'],purchasesCount:['ordersCount'],questionsCount:[],customsPayment:['customsPayment'],'pricing.total':['pricing.total']
 };
 export const WB_FIELDS:FieldMap={
-  id:['id'],url:['url'],title:['title'],price:['price','listingPrice'],currency:['currency'],available:['available'],walletPrice:['walletPrice'],
+  id:['id'],url:['url'],title:['title'],price:['price'],listingPrice:['listingPrice'],currency:['currency'],available:['available'],walletPrice:['walletPrice'],
   originalPrice:['originalPrice'],rating:['rating'],ratingCount:['ratingsCount'],reviewCount:[],brand:['brand'],description:['description'],
   composition:['composition'],characteristics:['characteristics'],images:['imageUrls'],variants:['variants'],deliveries:['delivery','deliveryCostLabel'],
-  couponTerms:[],sellerId:['sellerId'],purchasesCount:[],questionsCount:['questionsCount'],customsPayment:['customsPayment'],'pricing.total':['pricing.total']
+  couponTerms:[],sellerId:['sellerId'],sellerName:['sellerName'],sellerRating:['sellerRating'],purchasesCount:[],questionsCount:['questionsCount'],customsPayment:['customsPayment'],'pricing.total':['pricing.total']
 };
 export const RETAIL_FIELDS:FieldMap={
   sku:['sku'],url:['url'],title:['name'],price:['price'],currency:['currency'],available:['availability'],originalPrice:['originalPrice'],
@@ -83,7 +83,7 @@ function titleQuantities(title:string,kind:'volume'|'mass'){
 export function inspectCommerce(record:unknown,fields:FieldMap,deferred=false){
   const fieldStates:Record<string,FieldState>={};
   for(const [name,paths] of Object.entries(fields)){
-    fieldStates[name]=!paths.length?'unsupported':paths.some(p=>filled(fieldValue(record,p)))?'present':
+    fieldStates[name]=!paths.length?'unsupported':paths.some(p=>name==='composition'?!!compositionText(fieldValue(record,p)):filled(fieldValue(record,p)))?'present':
       deferred&&/^(description|composition|characteristics)$/.test(name)?'deferred':'unknown';
   }
   const warnings:QualityWarning[]=[];
@@ -115,7 +115,7 @@ export function inspectCommerce(record:unknown,fields:FieldMap,deferred=false){
   const formula=String(fieldValue(record,'composition')??'');
   if(/без (?:отдушек|отдушки|ароматизаторов)|fragrance[ -]free/i.test(propertyText(/^(?:особенности состава|состав|fragrance)$/i))&&/(?:^|[,;\n])\s*(?:parfum|fragrance|perfume|духи|парфюмерная композиция)\s*(?=$|[,;\n(])/i.test(formula))warn('POSSIBLE_FRAGRANCE_CONFLICT','composition','characteristics');
   const measure=(kind:'volume'|'mass',mode:'declared'|'single'|'total')=>{
-    const names=kind==='volume'?'(?:объем|volume)':'(?:масса нетто|net weight|net mass)';
+    const names=kind==='volume'?'(?:объем(?: товара)?|volume)':'(?:масса нетто|net weight|net mass)';
     const suffix=mode==='declared'?'':mode==='single'?'\\s+(?:одной упаковки|единицы|per unit|per pack)':'';
     const prefix=mode==='total'?'(?:общий |total )':'';
     const units=kind==='volume'?'мл|ml|л|l':'кг|kg|г|g';
@@ -126,8 +126,8 @@ export function inspectCommerce(record:unknown,fields:FieldMap,deferred=false){
     }));
   };
   const volumes=measure('volume','declared'),masses=measure('mass','declared');
-  const counts=unique(properties.filter(p=>/^(?:количество (?:в упаковке|единиц|штук)(?: в упаковке)?|units per pack|pack count)(?:,\s*(?:шт\.?|pcs))?$/i.test(label(p.name))).flatMap(p=>p.values.flatMap(v=>{
-    const m=v.trim().match(/^(\d+(?: \d{3})*)\s*(?:шт\.?|pcs)?$/i);const n=m?Number(m[1]?.replace(/ /g,'')):0;return Number.isSafeInteger(n)&&n>0&&n<=100000?[n]:[];
+  const counts=unique(properties.filter(p=>/^(?:количество (?:в упаковке|единиц|штук)(?: в упаковке)?|комплектация|units per pack|pack count)(?:,\s*(?:шт\.?|pcs))?$/i.test(label(p.name))).flatMap(p=>p.values.flatMap(v=>{
+    const m=v.trim().match(/^(\d+(?: \d{3})*)\s*(шт\.?|pcs)?$/i);if(label(p.name)==='комплектация'&&!m?.[2])return [];const n=m?Number(m[1]?.replace(/ /g,'')):0;return Number.isSafeInteger(n)&&n>0&&n<=100000?[n]:[];
   })));
   const one=(a:number[])=>a.length===1?a[0]!:null;
   const titleCounts=unique([...name.matchAll(/(?:^|[^\d.,])([1-9]\d*)\s*(?:шт\.?|pcs|штук[аи]?)(?=$|[\s,.;)])/gi)].map(m=>Number(m[1])));
@@ -173,23 +173,33 @@ export function withCommerceQuality<T extends object>(row:T,fields:FieldMap,defe
   return {...row,dataQuality:inspectCommerce(row,fields,deferred)};
 }
 
+/** A packaging reference is not an ingredient list. Keep the original
+ * characteristic in the record, but do not claim a formula was captured. */
+function compositionText(value:unknown):string|null{
+  if(typeof value!=='string'||!value.trim()||value.length>12000)return null;
+  const normalized=value.trim().replace(/\s+/g,' ');
+  if(/^(?:(?:см\.?|смотрите|указан[оа]?|указаны|информация)\s+(?:на|в)\s+(?:упаковке|этикетке|вкладыше|инструкции)|(?:see|refer to)\s+(?:the\s+)?(?:packaging|package|label)|not specified|не указан[оа]?|неизвестно)[.! ]*$/i.test(normalized))return null;
+  return value;
+}
+
 /** Explicit ingredient label only: do not confuse marketing claims with a formula. */
 export function labelledComposition(value:string|null):string|null{
   if(!value)return null;
   const match=value.match(/(?:^|[\n\r]|[.!?]\s+)\s*(?:(?:полный\s+)?состав(?:\s*\(inci\))?|ингредиенты|ingredients|composition|inci)(?:\s*[:：]\s*|[ \t]*[\r\n]+\s*)([\s\S]+)/i);
   if(!match?.[1])return null;
   const result=match[1].split(/(?:[\n\r]+|[.!?]\s+)\s*(?:способ применения|применение|меры предосторожности|условия хранения|описание|характеристики|directions|how to use|warnings)\s*[:：]?\s*/i)[0]?.trim();
-  return result&&result.length<=12000?result:null;
+  return compositionText(result);
 }
 
 
 /** Recover explicitly named formula from captured fields. Never infer a
  * complete formula from beauty/active ingredients or product marketing. */
 export function compositionFromRecord(record:unknown):{composition:string|null;compositionSource:string|null}{
-  const direct=fieldValue(record,'composition');
-  if(typeof direct==='string'&&direct.trim())return {composition:direct,compositionSource:'explicit'};
+  const direct=compositionText(fieldValue(record,'composition'));
+  if(direct)return {composition:direct,compositionSource:'explicit'};
   const values=[...new Set(specs(record).filter(p=>/^(?:(?:полный )?состав(?:\s*\(inci\))?|ингредиенты|ingredients|composition|inci)\s*[:：]?$/i.test(label(p.name))).flatMap(p=>p.values))];
-  if(values.length===1&&values[0]!.length<=12000)return {composition:values[0]!,compositionSource:'characteristics'};
+  const valid=values.map(compositionText).filter((value):value is string=>value!==null);
+  if(valid.length===1)return {composition:valid[0]!,compositionSource:'characteristics'};
   const description=fieldValue(record,'description'),formula=labelledComposition(typeof description==='string'?description:null);
   return {composition:formula,compositionSource:formula?'labelled-description':null};
 }

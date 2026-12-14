@@ -47,3 +47,19 @@ it('reads explicitly labelled ingredient fields, preserving order',()=>{
   expect(compositionFromRecord({characteristics:[{name:'Бьюти-ингредиенты',values:['Retinol']}]}).composition).toBeNull();
   expect(compositionFromRecord({specifications:{'Полный состав (INCI)':'Water, Glycerin'}}).composition).toBe('Water, Glycerin');
 });
+
+it('reports listing prices separately from verified ordinary prices',()=>{
+  expect(inspectCommerce({price:null,listingPrice:579,currency:'RUB'},WB_FIELDS).fieldStates).toMatchObject({price:'unknown',listingPrice:'present'});
+});
+it('uses explicit retail volume and pack facts without treating package references as composition or shipping mass as net mass',()=>{
+  const row={title:'Example 1000 мл',price:600,currency:'RUB',composition:'См. на упаковке',
+    characteristics:[{name:'Объем товара',values:['1000 мл']},{name:'Комплектация',values:['1 шт']},
+      {name:'Состав',values:['См. на упаковке']},{name:'Вес с упаковкой, г',values:['1100']}]};
+  const quality=inspectCommerce(row,WB_FIELDS);
+  expect(quality.measures).toMatchObject({unitsPerPack:1,totalVolumeMl:1000,totalNetMassG:null,regularPricePer100Ml:60});
+  expect(quality.fieldStates.composition).toBe('unknown');
+  expect(compositionFromRecord(row)).toEqual({composition:null,compositionSource:null});
+  expect(row.characteristics[2]?.values).toEqual(['См. на упаковке']);
+  expect(compositionFromRecord({description:'Ingredients: See packaging.'}).composition).toBeNull();
+  expect(compositionFromRecord({characteristics:[{name:'Состав',values:['Water, Glycerin']}]}).composition).toBe('Water, Glycerin');
+});

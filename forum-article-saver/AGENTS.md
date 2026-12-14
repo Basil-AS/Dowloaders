@@ -35,3 +35,6 @@ State the observable problem, files changed, migration/rollback consequences and
 - Separate a target listing candidate (SKU/url/rank/source) from verified full-detail product data. Only verified details increment the toolbar badge; category breadcrumbs are ordered and source-backed.
 - Any background detail fetching must require the user's opt-in, use only a declared same-provider origin, bounded concurrency/rate, fail closed on 403/429, and never retry indefinitely, bypass site protection or leak auth/session information.
 - Add minimized fixtures for result tiles and excluded recommendation blocks; preserve legacy JSON and Markdown exports. See ARCHITECTURE.md and issue #38.
+
+## Live QA and shared capture modes
+Use [LIVE-QA.md](LIVE-QA.md) to verify actual installed extension behavior and independently compare all visible source fields and primary listing IDs. Keep source captures and personal QA results outside git. Fast/full/selective enrichment and shared durable storage are planned in ARCHITECTURE.md; implement provider-specific capabilities on shared infrastructure, do not silently relabel snapshots as full captures. Add synthetic regression evidence and distinguish real-browser proof from fixture tests.

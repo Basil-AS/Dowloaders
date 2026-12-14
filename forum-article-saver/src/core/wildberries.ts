@@ -33,7 +33,7 @@ const money=(s:string|null|undefined)=>{
 function safeUrl(input:string|URL|undefined|null):URL|null{
   try{const u=new URL(String(input));return u.protocol==='https:'&&['www.wildberries.ru','wildberries.ru'].includes(u.hostname)&&!u.username&&!u.password&&!u.port?u:null;}catch{return null;}
 }
-export function wbProductId(input:string|URL|undefined|null){return safeUrl(input)?.pathname.match(/^\/catalog\/(\d{3,15})\/detail\.aspx\/?$/)?.[1]??null;}
+export function wbProductId(input:string|URL|undefined|null){return safeUrl(input)?.pathname.match(/^\/(?:eapteka\/)?catalog\/(\d{3,15})\/detail\.aspx\/?$/)?.[1]??null;}
 export function wbStoreId(input:string|URL|undefined|null){return safeUrl(input)?.pathname.match(/^\/seller\/(\d{3,15})\/?$/)?.[1]??null;}
 export function wbCatalog(input:string|URL|undefined|null):WbCatalog|null{
   const u=safeUrl(input);if(!u)return null;
@@ -239,6 +239,9 @@ export function parseWbListing(doc:Document,u:URL):WbProduct[]{
   const bread=doc.querySelector('.catalog-page__breadcrumbs');
   const categories=bread?categoryLinks(bread,u):[];
   for(const card of cards){
+    // Secondary carousels may be nested inside the primary result grid.
+    // Reject the widget boundary, not the item's title or category.
+    if(card.closest('.commonCarousel, .j-home-sale-carousel'))continue;
     const id=card.getAttribute('data-nm-id'),url=href(card.querySelector(test('product-card-link')),u),title=text(card,test('productName'));
     if(!id||wbProductId(url)!==id||!title||out.has(id))continue;
     const p=blank(id,title,'listing');

@@ -60,3 +60,19 @@ it('does not equate expanded characteristics without a hydrated description with
   const full=doc(shell.slice(0,-6)+'<h3>Описание</h3><p>Delayed description of product</p></div>');
   expect(wbFullDetails(parseWbProduct(full,new URL(wbProductUrl(phone)))!)).toBe(true);
 });
+
+it('retains pharmacy-route identities in the primary grid',()=>{
+  const id='500000001',u=new URL('https://www.wildberries.ru/eapteka/catalog/'+id+'/detail.aspx');
+  expect(wbKind(u)).toBe('product');
+  expect(wbPageKey(u)).toBe(wbProductUrl(id));
+  const d=doc(grid(tile(id).replace(wbProductUrl(id),u.href)));
+  const rows=parseWbListing(d,new URL('https://www.wildberries.ru/catalog/0/search.aspx?search=sample'));
+  expect(rows.map(p=>p.id)).toEqual([id]);
+  expect(rows[0]?.listingPrice).toBe(49969);
+  expect(rows[0]?.price).toBeNull();
+});
+it('excludes nested recommendation carousels even when they have unique SKUs',()=>{
+  const primary='500000001',recommended='500000002',other='500000003';
+  const d=doc(grid(tile(primary)+'<section class="commonCarousel j-home-sale-carousel"><h2>Похожие товары</h2>'+tile(primary)+tile(recommended)+'</section>'+tile(other)));
+  expect(parseWbListing(d,new URL('https://www.wildberries.ru/catalog/0/search.aspx?search=sample')).map(p=>p.id)).toEqual([primary,other]);
+});
