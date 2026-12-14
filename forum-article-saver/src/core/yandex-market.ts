@@ -1,11 +1,11 @@
 import type {UaeProduct,RetailPriceObservation,RetailDeliveryEstimate} from './uae-marketplaces';
-import {compositionFromRecord} from './commerce-quality';
+import {compositionFromRecord,filled} from './commerce-quality';
 
 /** Only the product fields explicitly allowed below are read from the
  * selected public widgets. Never export raw zone data, scripts, account
  * information, tracking tokens, selected addresses or HAR contents. */
 const HOST='market.yandex.ru';
-export const YANDEX_CARD_PATH=/^\/card\/[^/]+\/\d{3,15}\/?$/;
+export const YANDEX_CARD_PATH=/^\/card\/[^/]+\/\d{3,24}\/?$/;
 export const YANDEX_LISTING_PATH=/^\/(?:search\/?|category\/[^/]+(?:\/[^/]+)*\/?|catalog--[^/]+\/\d+\/?)$/;
 const ORGANIC='[data-auto="searchOrganic"]';
 const SNIPPET='[data-zone-name="productSnippet"]';
@@ -13,7 +13,22 @@ const SECONDARY='[data-auto="searchIncut"],[data-auto="scrollbox"],[data-zone-na
 const obj=(x:unknown):Record<string,unknown>=>x&&typeof x==='object'&&!Array.isArray(x)?x as Record<string,unknown>:{};
 const arr=(x:unknown):unknown[]=>Array.isArray(x)?x:x==null?[]:[x];
 const str=(x:unknown,max=12000):string|null=>typeof x==='string'&&x.trim()?x.replace(/\s+/g,' ').trim().slice(0,max):null;
-const id=(x:unknown):string|null=>/^\d{1,15}$/.test(String(x??''))?String(x):null;
+const id=(x:unknown):string|null=>{
+  if(typeof x!=='string'&&(typeof x!=='number'||!Number.isSafeInteger(x)))return null;
+  return /^\d{1,24}$/.test(String(x))?String(x):null;
+};
+// Preserve long integer identifiers before JS number rounding. Browsers
+// without JSON.parse source context reject unsafe numeric IDs instead.
+function parseIds(raw:string):unknown{
+  return JSON.parse(raw,(key,value,context?:{source?:string})=>{
+    if(['oskuId','marketSku','businessId','shopId','sku'].includes(key)&&typeof value==='number'&&context?.source&&/^\d{1,24}$/.test(context.source))return context.source;
+    return value;
+  });
+}
+function observedEvidence(p:UaeProduct):UaeProduct{
+  if(p.fieldEvidence)for(const key of Object.keys(p.fieldEvidence))if(!filled((p as unknown as Record<string,unknown>)[key]))delete p.fieldEvidence[key];
+  return p;
+}
 const amount=(x:unknown):number|null=>{
   if(typeof x==='number')return Number.isFinite(x)&&x>=0?x:null;
   if(typeof x!=='string')return null;
@@ -29,7 +44,7 @@ function url(raw:unknown,base:URL):URL|null{
   try{const u=new URL(raw,base);if(u.protocol!=='https:'||u.hostname!==HOST||u.username||u.password||u.port)return null;u.search='';u.hash='';return u;}catch{return null;}
 }
 export function yandexCardId(value:string|URL):string|null{
-  try{const u=new URL(String(value));return url(u.href,u)&&YANDEX_CARD_PATH.test(u.pathname)?u.pathname.match(/\/(\d{3,15})\/?$/)?.[1]??null:null;}catch{return null;}
+  try{const u=new URL(String(value));return url(u.href,u)&&YANDEX_CARD_PATH.test(u.pathname)?u.pathname.match(/\/(\d{3,24})\/?$/)?.[1]??null:null;}catch{return null;}
 }
 function plain(root:Element|null|undefined,max=12000):string|null{
   if(!root)return null;
@@ -40,7 +55,7 @@ function plain(root:Element|null|undefined,max=12000):string|null{
 const read=(root:ParentNode,selector:string,max=12000)=>plain(root.querySelector(selector),max);
 function data(el:Element|null|undefined):Record<string,unknown>{
   const raw=el?.getAttribute('data-zone-data');if(!raw||raw.length>65536)return {};
-  try{return obj(JSON.parse(raw));}catch{return {};}
+  try{return obj(parseIds(raw));}catch{return {};}
 }
 function productImage(raw:unknown,base:URL):string|null{
   if(typeof raw!=='string'||!raw)return null;
@@ -79,7 +94,8 @@ function selectedPrices(d:Record<string,unknown>,scope:Element|null,source:'list
   const basePrice=add('base',d.price,'widget:price');
   const additional=arr(d.additionalPrices).map(obj);
   const uniquePrice=(type:string)=>{const v=[...new Set(additional.filter(p=>p.priceType===type).map(p=>amount(p.priceValue)).filter((n):n is number=>n!=null))];return v.length===1?v[0]!:null;};
-  const payPrice=add('pay',uniquePrice('yaBank')??(payLabel?displayedPrice:null),'widget:yaBank or labelled DOM');
+  const pay=uniquePrice('yaBank');
+  const payPrice=add('pay',pay??(payLabel?displayedPrice:null),pay!=null?'widget:additionalPrices.yaBank':'dom:labelled-pay-price');
   const discountPrice=add('discount',uniquePrice('withDiscount'),'widget:withDiscount');
   const old=scope?amount(read(scope,'[data-auto="snippet-price-old"]',80)):null;
   const originalPrice=old!=null&&displayedPrice!=null&&old>displayedPrice?add('old',old,'dom:snippet-price-old'):null;
@@ -106,13 +122,13 @@ function productRecord(root:Element,base:URL,source:'listing'|'product',now:stri
   const images=gallery(root.querySelector('[data-zone-name="pictureGallery"]'),base);
   const coupons=[...root.querySelectorAll('[data-auto="text-badge"]')].map(t=>plain(t,100)).filter((t):t is string=>!!t&&/промокод|купон/i.test(t));
   const price=selectedPrices(d,priceRoot(root),source,now,obj(ld.offers));
-  return {sku,name,url:u.href,...price,availability:bool(d.isAvailable)===true?'in_stock':bool(d.isAvailable)===false?'out_of_stock':null,
+  return observedEvidence({sku,name,url:u.href,...price,availability:bool(d.isAvailable)===true?'in_stock':bool(d.isAvailable)===false?'out_of_stock':null,
     brand:null,description:null,image:images[0]??null,images,composition:null,rating:sourceRating,reviewCount:counter(rating.numReviews),
     ratingCount:counter(rating.gradesCount),ratingScope:'unknown',ratingScopeLabel:rating.ratingType==='product'?'product':null,
     purchasesCount:counter(rating.purchaseCount),marketSku,sellerId:id(d.businessId),shopId:id(d.shopId),sellerName:null,
     stockCount:counter(d.stockItemCount??obj(d.lastStock).stockItemCount),crossBorder:bool(d.isCrossBorder),sponsored:bool(d.sponsored),
     deliveries:dates(d),couponLabels:[...new Set(coupons)],specifications:{},source,observedAt:now,parserVersion:'yandex/1',
-    fieldEvidence:{sku:'url:card/oskuId',marketSku:'widget:marketSku',sellerId:'widget:businessId',ratingCount:'widget:rating.gradesCount',reviewCount:'widget:rating.numReviews',deliveries:'widget:availableDelivery'}};
+    fieldEvidence:{sku:'url:card/oskuId',marketSku:'widget:marketSku',sellerId:'widget:businessId',ratingCount:'widget:rating.gradesCount',reviewCount:'widget:rating.numReviews',deliveries:'widget:availableDelivery'}});
 }
 export function yandexListingProducts(doc:Document,base:URL,now=new Date().toISOString()):UaeProduct[]{
   const out:UaeProduct[]=[];
@@ -137,7 +153,7 @@ function structuredProduct(doc:Document,base:URL):Record<string,unknown>{
   };
   for(const script of doc.querySelectorAll('script[type="application/ld+json"]')){
     const raw=script.textContent??'';if(raw.length>262144)continue;
-    try{const found=visit(JSON.parse(raw));if(found)return found;}catch{/* Invalid structured data is not a product. */}
+    try{const found=visit(parseIds(raw));if(found)return found;}catch{/* Invalid structured data is not a product. */}
   }
   return {};
 }
@@ -201,6 +217,11 @@ export function yandexProductPage(doc:Document,base:URL,now=new Date().toISOStri
   }
   const questions=read(doc,'[data-zone-name="questionsLink"]',100)?.match(/([\d\s]+)\s+вопрос/i)?.[1];
   p.questionsCount=counter(questions);
+  const purchases=[...doc.querySelectorAll('[data-zone-name="spec"] [data-zone-name="rating"]')].map(el=>plain(el,100)??'').find(v=>/купили/i.test(v));
+  p.purchasesLabel=purchases&&/^[\d\s.,KМMкм]+\s+купили$/i.test(purchases)?purchases:null;
+  // Preserve only generic visible coupon labels, not account-specific terms.
+  const promo=read(doc,'[data-auto="universal-promo-badge"]',100);
+  if(promo&&/^\d{1,2}\s*%\s*(?:промокод|купон)$/i.test(promo))p.couponLabels=[...new Set([...(p.couponLabels??[]),promo])];
   // Delivery dates come from the selected offer's typed data. A separate
   // public cost observation is read from the explicit price node only.
   // Never retain delivery address, pickup-point text or account region.
@@ -213,6 +234,5 @@ export function yandexProductPage(doc:Document,base:URL,now=new Date().toISOStri
   p.detailsStatus='unconfirmed';
   p.fieldEvidence={...p.fieldEvidence,brand:'jsonld:brand',description:'dom:AboutDescriptionV2',specifications:'dom:SpecsListNewGrid',images:'jsonld:image + dom:MediaViewerManager',rating:'jsonld:aggregateRating or title widget',ratingCount:'jsonld:aggregateRating or title widget',reviewCount:'title widget:numReviews',sellerName:'dom:shop-info-title',deliveryCosts:'dom:deliveryVariant'};
   // Do not claim an extraction source for a missing value.
-  for(const key of Object.keys(p.fieldEvidence))if((p as unknown as Record<string,unknown>)[key]==null||Array.isArray((p as unknown as Record<string,unknown>)[key])&&((p as unknown as Record<string,unknown>)[key] as unknown[]).length===0)delete p.fieldEvidence[key];
-  return p;
+  return observedEvidence(p);
 }

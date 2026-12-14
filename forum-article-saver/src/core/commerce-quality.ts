@@ -46,7 +46,7 @@ export const RETAIL_FIELDS:FieldMap={
   characteristics:['specifications'],images:['images','image'],variants:[],deliveries:[],couponTerms:[],sellerId:[],
   purchasesCount:[],questionsCount:[],customsPayment:[]
 };
-export const YANDEX_FIELDS:FieldMap={...RETAIL_FIELDS,marketSku:['marketSku'],sellerId:['sellerId'],sellerName:['sellerName'],sellerRating:['sellerRating'],sellerTenure:['sellerTenureLabel'],sellerOrders:['sellerOrdersLabel'],sellerRatingCount:['sellerRatingCountLabel'],displayedPrice:['displayedPrice'],payPrice:['payPrice'],discountPrice:['discountPrice'],basePrice:['basePrice'],structuredOfferPrice:['structuredOfferPrice'],deliveries:['deliveries'],deliveryCosts:['deliveryCosts'],couponLabels:['couponLabels'],purchasesCount:['purchasesCount'],questionsCount:['questionsCount'],stockCount:['stockCount'],crossBorder:['crossBorder']};
+export const YANDEX_FIELDS:FieldMap={...RETAIL_FIELDS,marketSku:['marketSku'],sellerId:['sellerId'],sellerName:['sellerName'],sellerRating:['sellerRating'],sellerTenure:['sellerTenureLabel'],sellerOrders:['sellerOrdersLabel'],sellerRatingCount:['sellerRatingCountLabel'],displayedPrice:['displayedPrice'],payPrice:['payPrice'],discountPrice:['discountPrice'],basePrice:['basePrice'],structuredOfferPrice:['structuredOfferPrice'],deliveries:['deliveries'],deliveryCosts:['deliveryCosts'],couponLabels:['couponLabels'],purchasesCount:['purchasesCount'],purchasesLabel:['purchasesLabel'],questionsCount:['questionsCount'],stockCount:['stockCount'],crossBorder:['crossBorder']};
 export interface Measures{
   declaredVolumeMl:number|null;declaredNetMassG:number|null;unitsPerPack:number|null;
   totalVolumeMl:number|null;totalNetMassG:number|null;

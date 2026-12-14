@@ -1,7 +1,7 @@
 import {browser} from 'wxt/browser';
 import {createDrainScheduler} from './drain-scheduler';
 import {completeUaeTask,mergeUaeCandidates,retailDetailMatches,sameUaeGeneration,uaeSourceCompatible,type UaeSession} from './uae-session-model';
-import {UAE_MARKETS,uaeListingMarket,uaeProductKey,type UaeMarketId,type UaeProduct} from './uae-marketplaces';
+import {UAE_MARKETS,uaeListingMarket,type UaeMarketId,type UaeProduct} from './uae-marketplaces';
 import {fetchUaeTab,watchUaeListingTab} from './pipeline';
 import type {UaeFetchResult} from './uae-listing-content';
 

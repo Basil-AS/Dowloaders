@@ -27,7 +27,7 @@ export interface UaeProduct{
   sellerRating?:number|null; sellerRatingCountLabel?:string|null; sellerOrdersLabel?:string|null; sellerTenureLabel?:string|null; sellerSubscribersLabel?:string|null;
   displayedPrice?:number|null; displayedPriceBasis?:'ya_pay'|'unknown'; payPrice?:number|null; discountPrice?:number|null; basePrice?:number|null; structuredOfferPrice?:number|null;
   priceObservations?:RetailPriceObservation[]; listingPriceObservations?:RetailPriceObservation[];
-  ratingScope?:'unknown';ratingScopeLabel?:string|null;purchasesCount?:number|null;questionsCount?:number|null;stockCount?:number|null;crossBorder?:boolean|null;sponsored?:boolean|null;
+  ratingScope?:'unknown';ratingScopeLabel?:string|null;purchasesCount?:number|null;purchasesLabel?:string|null;questionsCount?:number|null;stockCount?:number|null;crossBorder?:boolean|null;sponsored?:boolean|null;
   deliveries?:RetailDeliveryEstimate[];deliveryCosts?:{type:string;amount:number;currency:string}[];couponLabels?:string[];
   observedAt?:string;parserVersion?:string;fieldEvidence?:Record<string,string>;detailsStatus?:'unconfirmed';
 }
