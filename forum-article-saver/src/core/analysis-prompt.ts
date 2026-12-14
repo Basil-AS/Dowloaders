@@ -16,8 +16,8 @@ export function analysisFormat(format:Format,marketplace=false):Format{
 }
 const input:Record<Format,Record<Lang,string>>={
   json:{
-    ru:'Разбери приложенный JSON целиком. Используй парсинг для точных подсчётов. Найди фактические JSON-пути к метаданным и массивам записей, включая вложенные. Проверь типы и длину массивов; не принимай счётчики метаданных за фактическое число записей.',
-    en:'Parse the entire attached JSON. Use parsing for exact counts. Locate actual JSON paths to metadata and record arrays, including nested arrays. Check types and array lengths; do not treat metadata counters as actual record counts.'
+    ru:'Разбери приложенный JSON целиком. Используй парсинг для точных подсчётов. Укажи фактические JSON-пути к метаданным и массивам записей, включая вложенные. Проверь типы и длину массивов; не принимай счётчики метаданных за фактическое число записей.',
+    en:'Parse the entire attached JSON. Use parsing for exact counts. Report actual JSON paths to metadata and record arrays, including nested arrays. Check types and array lengths; do not treat metadata counters as actual record counts.'
   },
   md:{
     ru:'Прочитай приложенный Markdown целиком. Найди разделы, метаданные, таблицы и повторяющиеся блоки записей; учитывай вложенные списки и ссылки.',
@@ -68,8 +68,8 @@ const task:Record<AnalysisKind,Record<Lang,string>>={
 };
 const endings:Record<AnalysisKind,Record<Lang,string>>={
   commerce:{
-    ru:'Ответ: 1. Итог сразу — лучший товар и почему, либо ответ на мой конкретный вопрос; если данных мало, скажи прямо. 2. Сравнение — таблица основных кандидатов с ценой, размером/ценой за единицу, ключевыми свойствами, рейтингом и отзывами; дай SKU и прямые ссылки. Укажи альтернативы и существенные недостатки. 3. Качество данных — путь к массиву, фактическое число записей/уникальных товаров/магазинов, дубли, незавершённый сбор, пропуски по полям N/M и конкретные противоречия. Не выводи длинные списки всех товаров, если не прошу; не пересказывай задание. Выводы из файла отделяй от внешних сведений.',
-    en:'Answer: 1. Lead with the best product and why, or answer my specific question; state insufficient evidence directly. 2. Comparison table of leading candidates with price, size/unit price, key features, rating and reviews; include SKU and direct links. Give alternatives and material drawbacks. 3. Data quality: array path, actual record/unique product/store counts, duplicates, unfinished capture, N/M missing fields and specific conflicts. Do not list every item unless requested or restate the task. Separate file-derived findings from external information.'
+    ru:'Ответ: 1. Итог сразу — лучший товар и почему, либо ответ на мой конкретный вопрос; если данных мало, скажи прямо. 2. Сравнение — таблица основных кандидатов с ценой, размером/ценой за единицу, ключевыми свойствами, рейтингом и отзывами; дай SKU и прямые ссылки. Укажи альтернативы и существенные недостатки. 3. Качество данных — структура, расположение записей, число записей/уникальных товаров/магазинов, дубли, незавершённый сбор, заполненность полей N/M и конкретные противоречия. Не выводи длинные списки всех товаров, если не прошу; не пересказывай задание. Выводы из файла отделяй от внешних сведений.',
+    en:'Answer: 1. Lead with the best product and why, or answer my specific question; state insufficient evidence directly. 2. Comparison table of leading candidates with price, size/unit price, key features, rating and reviews; include SKU and direct links. Give alternatives and material drawbacks. 3. Data quality: structure, record location, actual record/unique product/store counts, duplicates, unfinished capture, N/M field coverage and specific conflicts. Do not list every item unless requested or restate the task. Separate file-derived findings from external information.'
   },
   conversation:{
     ru:'Ответ: сначала итог и ключевые решения, затем нерешённые вопросы и следующие шаги; важные факты привяжи к сообщениям. В конце кратко укажи объём и обнаруженные пропуски.',

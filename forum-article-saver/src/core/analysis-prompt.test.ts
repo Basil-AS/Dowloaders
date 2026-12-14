@@ -40,7 +40,7 @@ describe('shared analysis prompt',()=>{
     for(const key of ['products[]','collection','qualityCoverage','sellers[]','products[].dataQuality.fieldStates','missingFields','N из M','SKU/URL','цену за единицу','Итог сразу','мой конкретный вопрос'])expect(ru).toContain(key);
     expect(ru).toContain('состава, описания, характеристик, изображений');
     expect(ru).toContain('отложенные поля');
-    expect(buildAnalysisPrompt('commerce','ru','md')).not.toContain('products[]');
+    expect(buildAnalysisPrompt('commerce','ru','md')).not.toMatch(/products\[\]|JSON-пути|путь к массиву/);
     expect(buildAnalysisPrompt('repository','ru','json')).not.toContain('products[]');
     expect(buildAnalysisPrompt('repository','ru','json')).toContain('обрезанные файлы');
   });
