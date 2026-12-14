@@ -38,7 +38,7 @@ export default defineConfig({
     optional_permissions: ['notifications','tabs'],
     permissions: ['alarms', 'activeTab', 'scripting', 'storage', 'contextMenus', 'clipboardWrite'],
     // Нужно только для режима «все вкладки» (запрашивается по кнопке).
-    optional_host_permissions: ['https://ozon.ru/*', 'https://*.ozon.ru/*', 'https://aliexpress.ru/*', 'https://www.aliexpress.ru/*', 'https://www.wildberries.ru/*', 'https://wildberries.ru/*', '<all_urls>'],
+    optional_host_permissions: ['https://ozon.ru/*', 'https://*.ozon.ru/*', 'https://aliexpress.ru/*', 'https://www.aliexpress.ru/*', 'https://www.wildberries.ru/*', 'https://wildberries.ru/*', 'https://market.yandex.ru/*', '<all_urls>'],
     commands: {
       'ozon-copy': {
         suggested_key: { default: 'Alt+Shift+C' },

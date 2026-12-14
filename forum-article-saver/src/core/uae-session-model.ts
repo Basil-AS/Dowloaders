@@ -5,9 +5,24 @@ export interface UaeSession {
   id:string;market:UaeMarketId;active:boolean;paused:boolean;startedAt:string;stoppedAt:string|null;sourceTabId:number;sourceUrl:string;
   products:UaeProduct[];tasks:UaeTask[];generation?:number;nextRequestAt:number;consecutiveFailures:number;lastError:string|null;
 }
+/** Yandex card IDs and marketplace SKU are distinct; a redirected or
+ * changed seller must not enrich a different observed offer. */
+export function retailDetailMatches(session:UaeSession,key:string,product:UaeProduct):boolean{
+  if(product.source!=='product'||uaeProductKey(product.url,session.market)!==key)return false;
+  if(session.market!=='yandexmarket')return true;
+  const listing=session.products.find(p=>uaeProductKey(p.url,session.market)===key);
+  return !!listing&&!!listing.sku&&listing.sku===product.sku&&!!listing.marketSku&&listing.marketSku===product.marketSku&&!!listing.sellerId&&listing.sellerId===product.sellerId;
+}
 export function mergeUaeProducts(current:readonly UaeProduct[],incoming:readonly UaeProduct[]):UaeProduct[]{
   const map=new Map(current.map(p=>[uaeProductKey(p.url)??p.url,p]));
-  for(const p of incoming){const key=uaeProductKey(p.url)??p.url,old=map.get(key);map.set(key,old?{
+  for(const p of incoming){const key=uaeProductKey(p.url)??p.url,old=map.get(key);
+    if(old&&p.parserVersion?.startsWith('yandex/')){
+      if(!p.sku||p.sku!==old.sku||!p.marketSku||p.marketSku!==old.marketSku||!p.sellerId||p.sellerId!==old.sellerId)continue;
+      if(old.source==='product'&&p.source==='listing')continue;
+      // Independent price observations; no null-to-stale-price fallback.
+      map.set(key,{...p,sourceUrl:old.sourceUrl??p.sourceUrl,listingPriceObservations:old.source==='listing'?old.priceObservations:old.listingPriceObservations});continue;
+    }
+    map.set(key,old?{
     ...old,...p,sku:p.sku??old.sku,price:p.price??old.price,currency:p.currency??old.currency,
     originalPrice:p.originalPrice??old.originalPrice,availability:p.availability??old.availability,
     brand:p.brand??old.brand,description:p.description??old.description,image:p.image??old.image,
@@ -37,7 +52,7 @@ export function mergeUaeCandidates(session:UaeSession,candidates:readonly UaePro
   return {session:{...session,products:mergeUaeProducts(session.products,added),tasks:[...map.values()]},accepted};
 }
 export function completeUaeTask(session:UaeSession,url:string,product:UaeProduct):UaeSession{
-  const key=uaeProductKey(url,session.market);if(!key||product.source!=='product'||uaeProductKey(product.url,session.market)!==key)return session;
+  const key=uaeProductKey(url,session.market);if(!key||!retailDetailMatches(session,key,product))return session;
   return {...session,products:mergeUaeProducts(session.products,[product]),tasks:session.tasks.map(t=>t.key===key?{...t,state:'done',error:undefined}:t),consecutiveFailures:0,lastError:null};
 }
 

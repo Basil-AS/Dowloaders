@@ -51,3 +51,15 @@ describe('retail queue recovery',()=>{
     }
   });
 });
+
+it('does not merge Yandex cards with a changed seller or market SKU; keeps listing observations separate',()=>{
+  const url='https://market.yandex.ru/card/example/100000001',source='https://market.yandex.ru/search';
+  const row:UaeProduct={...listing(url),sku:'100000001',marketSku:'200000001',sellerId:'300001',currency:'RUB',price:null,payPrice:100,parserVersion:'yandex/1',priceObservations:[{kind:'pay',amount:100,currency:'RUB',source:'listing',evidence:'fixture',observedAt:'2025-01-01'}]};
+  const initial=mergeUaeCandidates(base({market:'yandexmarket',sourceUrl:source}),[row],source).session;
+  const detail:UaeProduct={...row,source:'product',payPrice:null,priceObservations:[],description:'Details'};
+  expect(completeUaeTask(initial,url,{...detail,sellerId:'300002'})).toBe(initial);
+  expect(completeUaeTask(initial,url,{...detail,marketSku:'200000002'})).toBe(initial);
+  const done=completeUaeTask(initial,url,detail);
+  expect(done.tasks[0]?.state).toBe('done');
+  expect(done.products[0]).toMatchObject({payPrice:null,source:'product',listingPriceObservations:row.priceObservations});
+});
