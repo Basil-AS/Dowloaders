@@ -7,6 +7,8 @@ import type { DocKind, ExtractOptions, Format, Progress, Theme } from './types';
 export type Action = 'download' | 'copy';
 
 export type Msg =
+  | {type:'fas/fast-probe'|'fas/fast-flush'}
+  | {type:'fas/fast-watch';session:Pick<import('./fast-listing').FastSession,'id'|'market'|'scopeHash'|'generation'>}
   | { type:'fas/exchange-rates' }
   | { type:'fas/uae-read' }
   | { type:'fas/uae-listing-watch';market:import('./uae-marketplaces').UaeMarketId;sessionId:string }
@@ -68,7 +70,7 @@ export type TabPhase = { site?: string; runId?:string; adapter?:string; startedA
   | { kind: 'cancelled'; text:string }
   | { kind: 'failed'; text: string; reason?:ExportFailureCode; detail?:ExportFailureDetail });
 
-export interface RecordingSummary {active:boolean;count:number;paused:boolean;error:boolean;pending:number;failed:number}
+export interface RecordingSummary {active:boolean;count:number;paused:boolean;error:boolean;pending:number;failed:number;mode?:'listing_only'}
 export interface WorkOverview {
   marketplace: (import('./active-work').MarketplaceWork & {id:number})[];
   recordings: { ozon: number; ali: number; wb:number };

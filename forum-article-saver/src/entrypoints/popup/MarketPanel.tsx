@@ -1,3 +1,5 @@
+import {useEffect,useState} from 'preact/hooks';
+import {FastListingPanel,useFastSession} from './FastListingPanel';
 import type { Lang } from '../../core/types';
 import { marketplaces, type MarketId } from '../../core/marketplaces';
 import { OzonPanel } from './OzonPanel';
@@ -11,22 +13,23 @@ const panels = {ozon:OzonPanel, ali:AliPanel, wb:WbPanel};
 export function MarketPanel({id,lang,format,onFormat,tabId}: {
   id:MarketId; lang:Lang; format:Format; onFormat:(format:Format)=>void; tabId:number|null|undefined;
 }) {
-  if(id in UAE_MARKETS)return <section class="controls market-panel" aria-label={marketplaces[id].label}>
-    <header class="market-heading"><label for={id+'-format'}>{lang==='ru'?'Формат файла':'File format'}</label>
+  const ru=lang==='ru',fast=useFastSession(id);
+  const [mode,setMode]=useState<'full'|'fast'>('full');
+  useEffect(()=>{if(fast?.active)setMode('fast');},[fast?.active,id]);
+  const selected=fast?.active?'fast':mode;
+  const Panel=panels[id as keyof typeof panels];
+  return <section class="controls market-panel" aria-label={marketplaces[id].label}>
+    <header class="market-heading"><label for={id+'-format'}>{ru?'Формат файла':'File format'}</label>
       <select class="field" id={id+'-format'} value={format} onChange={e=>onFormat(e.currentTarget.value==='json'?'json':'md')}>
         <option value="md">Markdown</option><option value="json">JSON</option>
       </select>
-    </header><UaePanel market={id as UaeMarketId} tabId={tabId} lang={lang} format={format}/></section>;
-  const Panel = panels[id as keyof typeof panels];
-  const ru = lang==='ru';
-  return <section class="controls market-panel" aria-label={marketplaces[id].label}>
-    <header class="market-heading">
-      <label for={id+'-format'}>{ru?'Формат файла':'File format'}</label>
-      <select class="field" id={id+'-format'} value={format}
-        onChange={e=>onFormat(e.currentTarget.value==='json'?'json':'md')}>
-        <option value="md">Markdown</option><option value="json">JSON</option>
-      </select>
     </header>
-    <Panel tabId={tabId} lang={lang} format={format} onFormat={onFormat}/>
+    <div class="actions" aria-label={ru?'Режим сбора':'Capture mode'}>
+      <button class={'btn'+(selected==='full'?' primary':'')} aria-pressed={selected==='full'} disabled={!!fast?.active} onClick={()=>setMode('full')}>{ru?'Полный сбор':'Full capture'}</button>
+      <button class={'btn'+(selected==='fast'?' primary':'')} aria-pressed={selected==='fast'} onClick={()=>setMode('fast')}>{ru?'Только выдача':'Listing only'}</button>
+    </div>
+    {selected==='fast'?<FastListingPanel market={id} tabId={tabId} session={fast} ru={ru} format={format}/>:
+      fast===undefined?<p class="muted small">{ru?'Чтение записи…':'Reading recording…'}</p>:
+      id in UAE_MARKETS?<UaePanel market={id as UaeMarketId} tabId={tabId} lang={lang} format={format}/>:<Panel tabId={tabId} lang={lang} format={format} onFormat={onFormat}/>}
   </section>;
 }

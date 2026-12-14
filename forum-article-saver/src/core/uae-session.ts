@@ -1,7 +1,8 @@
+import {activateFullMode} from './commerce-mode';
 import {browser} from 'wxt/browser';
 import {createDrainScheduler} from './drain-scheduler';
-import {completeUaeTask,mergeUaeCandidates,sameUaeGeneration,uaeSourceCompatible,type UaeSession} from './uae-session-model';
-import {UAE_MARKETS,uaeListingMarket,uaeProductKey,type UaeMarketId,type UaeProduct} from './uae-marketplaces';
+import {completeUaeTask,mergeUaeCandidates,retailDetailMatches,sameUaeGeneration,uaeSourceCompatible,type UaeSession} from './uae-session-model';
+import {UAE_MARKETS,uaeListingMarket,type UaeMarketId,type UaeProduct} from './uae-marketplaces';
 import {fetchUaeTab,watchUaeListingTab} from './pipeline';
 import type {UaeFetchResult} from './uae-listing-content';
 
@@ -52,13 +53,13 @@ export function installUaeRecording(){
         result=await Promise.race([fetchUaeTab(permit.sourceTabId,market,task.url),new Promise<UaeFetchResult>(resolve=>{timeout=setTimeout(()=>resolve({error:'SOURCE_TAB_UNAVAILABLE'}),20000);})]);
       }catch{result={error:'SOURCE_TAB_UNAVAILABLE'};}
       finally{clearTimeout(timeout);}
-      const product=result?.product,valid=!!product&&product.source==='product'&&uaeProductKey(product.url,market)===task.key;
+      const product=result?.product,valid=!!product&&retailDetailMatches(permit,task.key,product);
       await serialize(async()=>{
         const current=await get(market);
         // A stopped, paused, replaced or moved recording must not be changed by an old reply.
         if(!sameUaeGeneration(current,permit)||current.tasks.find(t=>t.key===task.key)?.state!=='pending')return;
         if(valid){await write(completeUaeTask(current,task.url,product!));return;}
-        const error=result?.error??'DETAILS_MISSING',failures=current.consecutiveFailures+1,blocked=!!result?.blocked||result?.status===403||result?.status===429||error==='SOURCE_TAB_UNAVAILABLE'||error==='ORIGIN_MISMATCH';
+        const error=result?.error??(product?'IDENTITY_MISMATCH':'DETAILS_MISSING'),failures=current.consecutiveFailures+1,blocked=!!result?.blocked||result?.status===403||result?.status===429||error==='SOURCE_TAB_UNAVAILABLE'||error==='ORIGIN_MISMATCH';
         const paused=blocked||failures>=4;
         await write({...current,consecutiveFailures:failures,lastError:error,paused,generation:paused?nextGeneration(current):current.generation,
           tasks:current.tasks.map(t=>t.key===task.key?{...t,state:'failed' as const,error}:t)});
@@ -131,7 +132,7 @@ export function installUaeRecording(){
       if(change?.attach&&change.next)await attach(change.next);
       return {session:await get(market)};
     };
-    void run().then(reply,e=>reply({error:String((e as Error).message??e)}));return true;
+    void (m.market&&Object.hasOwn(UAE_MARKETS,m.market)&&["fas/uae-start","fas/uae-resume"].includes(m.type??'')?activateFullMode(m.market,run):run()).then(reply,e=>reply({error:String((e as Error).message??e)}));return true;
   });
   const visitSources=async(tabId?:number,closed=false)=>{
     for(const market of markets){

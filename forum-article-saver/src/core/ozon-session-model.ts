@@ -31,3 +31,16 @@ export function admittedProduct(s:RecordingScopeState,sku:string):boolean{
   return !!s.listingQueue?.some(t=>t.sessionId===s.id&&t.sku===sku)||!!s.mobileCandidates?.some(t=>t.sku===sku)||
     s.products.some(p=>p.sku===sku&&p.captureSource?.kind==='listing'&&(!p.captureSource.sessionId||p.captureSource.sessionId===s.id));
 }
+
+/** Group by original discovery source, not by the currently attached tab. */
+export function summarizeOzonSources(products:readonly OzonProduct[],queue:readonly {sku:string;listingUrl:string;renderDetails?:boolean}[],mobile:readonly {sku:string;listingUrl?:string}[]=[]){
+  const groups=new Map<string,{url:string;saved:number;pending:number}>();
+  const group=(url:string)=>{const entry=groups.get(url)??{url,saved:0,pending:0};groups.set(url,entry);return entry;};
+  for(const p of products)if(p.captureSource?.listingUrl)group(p.captureSource.listingUrl).saved++;
+  const pending=new Set<string>();
+  for(const item of [...queue,...mobile]){
+    if(!item.listingUrl||pending.has(item.sku))continue;
+    pending.add(item.sku);group(item.listingUrl).pending++;
+  }
+  return [...groups.values()];
+}

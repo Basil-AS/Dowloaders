@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { OzonProduct } from './ozon';
-import {upsertOzonProduct,authorizedListingTab,admittedProduct} from './ozon-session-model';
+import {upsertOzonProduct,authorizedListingTab,admittedProduct,summarizeOzonSources} from './ozon-session-model';
 
 const product = (sku: string, capturedAt = '2026-01-01', description: string | null = null): OzonProduct => ({
   sku, title: 'Product ' + sku, url: 'https://ozon.ru/product/item-' + sku + '/',
@@ -53,4 +53,10 @@ it('isolates attached listing tabs and keeps the recording scope when scanning i
   expect(admittedProduct(s,'103')).toBe(false);
   expect(admittedProduct({...s,listingEnabled:false},'101')).toBe(false);
   expect(admittedProduct({...s,recordingScope:'cards',listingEnabled:false},'103')).toBe(true);
+});
+
+it('reports pending jobs by original source instead of their current transport tab',()=>{
+  const a='https://www.ozon.ru/search/?text=sample',b='https://www.ozon.ru/category/sample-1234/';
+  const saved={...product('101'),captureSource:{kind:'listing' as const,listingType:'search' as const,listingUrl:a,position:1,observedAt:'2026-01-01'}};
+  expect(summarizeOzonSources([saved],[{sku:'102',listingUrl:a},{sku:'103',listingUrl:b}],[{sku:'102',listingUrl:a}])).toEqual([{url:a,saved:1,pending:1},{url:b,saved:0,pending:1}]);
 });

@@ -94,7 +94,7 @@ export interface OzonProduct {
   /** Observed lower sections are not a guarantee that every optional field exists. */
   detailsStatus?: 'observed' | 'deferred' | 'unconfirmed';
   detailSource?: 'html' | 'rendered';
-  enrichmentWarning?: 'LAZY_DETAILS_UNAVAILABLE' | 'ANDROID_OPEN_CARD_REQUIRED';
+  enrichmentWarning?: 'LAZY_DETAILS_UNAVAILABLE' | 'ANDROID_OPEN_CARD_REQUIRED' | 'DEFERRED_EXPLICIT_READ';
   characteristics: { name: string; values: string[] }[];
   variants?: OzonVariant[];
   /** Other sellers and faster offers; not the number of purchases. */

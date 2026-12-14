@@ -1,5 +1,10 @@
 import {labelledComposition} from './commerce-quality';
+import {GGSEL_PRODUCT_PATH,GGSEL_LISTING_PATH,PLATI_PRODUCT_PATH,PLATI_LISTING_PATH,digitalListingProducts,digitalProductPage} from './digital-market';
+import {YANDEX_CARD_PATH,YANDEX_LISTING_PATH,yandexListingProducts,yandexProductPage} from './yandex-market';
 export const UAE_MARKETS={
+  ggsel:{label:'GGsel',hosts:['ggsel.net'],cards:['[data-testid="product-content"] [class*="_productList"] [data-testid="card"]'],url:GGSEL_PRODUCT_PATH,productPath:GGSEL_PRODUCT_PATH,listingPath:GGSEL_LISTING_PATH,currency:'RUB'},
+  plati:{label:'Plati.market',hosts:['plati.market'],cards:['main #item_list > li.section-list__item > a.card[href]'],url:PLATI_PRODUCT_PATH,productPath:PLATI_PRODUCT_PATH,listingPath:PLATI_LISTING_PATH,currency:'RUB'},
+  yandexmarket:{label:'Яндекс Маркет',hosts:['market.yandex.ru'],cards:['[data-auto="searchOrganic"] [data-zone-name="productSnippet"]'],url:YANDEX_CARD_PATH,productPath:YANDEX_CARD_PATH,listingPath:YANDEX_LISTING_PATH,currency:'RUB'},
   jumbo:{label:'Jumbo UAE',hosts:['www.jumbo.ae','jumbo.ae'],cards:['[data-product-id]','.product-item','[class*="product-item"]'],url:/\/(?:[^/]*laptop|personal-computers|product)\b/i,productPath:/\/(?:p|product)\//i,listingPath:/personal-computers|laptops?|computers?/i},
   carrefour:{label:'Carrefour UAE',hosts:['www.carrefouruae.com','carrefouruae.com'],cards:['[data-testid*="product"]','[class*="product-card"]'],url:/\/(?:c\/|p\/|product)/i,productPath:/\/(?:p|product)\//i,listingPath:/\/c\/|\/search|laptops?/i},
   virgin:{label:'Virgin Megastore UAE',hosts:['www.virginmegastore.ae','virginmegastore.ae'],cards:['[data-product-id]','.product-item','[class*="product-item"]'],url:/\/(?:c\/|p\/|product)/i,productPath:/\/(?:p|product)\//i,listingPath:/\/c\/|\/category\/|\/search|laptops?/i},
@@ -12,6 +17,8 @@ export const UAE_MARKETS={
   vkusvill:{label:'ВкусВилл',hosts:['vkusvill.ru','www.vkusvill.ru'],cards:['main .ProductCards__list .ProductCard.js-datalayer-catalog-list-item'],url:/\/goods\/[^/]+-\d+\/$/i,productPath:/\/goods\/[^/]+-\d+\/$/i,listingPath:/\/goods(?:\/|$)|\/search\//i,currency:'RUB'},
 } as const;
 export type UaeMarketId=keyof typeof UAE_MARKETS;
+export interface RetailPriceObservation{kind:'displayed'|'base'|'pay'|'discount'|'old'|'structured_offer';amount:number;currency:string;source:'listing'|'product';evidence:string;observedAt:string}
+export interface RetailDeliveryEstimate{type:string;dateFrom:string|null;dateTo:string|null}
 export interface UaeProduct{
   sku:string|null; name:string; url:string; price:number|null; currency:string|null;
   originalPrice:number|null; availability:string|null; brand:string|null; description:string|null;
@@ -19,6 +26,14 @@ export interface UaeProduct{
   priceRange?:{low:number;high:number}|null;
   priceBasis?:'listed'|'range_minimum';
   specifications:Record<string,string>; source:'product'|'listing'; sourceUrl?:string;
+  marketSku?:string|null; sellerId?:string|null; shopId?:string|null; sellerName?:string|null; sellerUrl?:string|null;
+  sellerRating?:number|null; sellerRatingCountLabel?:string|null; sellerOrdersLabel?:string|null; sellerTenureLabel?:string|null; sellerSubscribersLabel?:string|null;
+  displayedPrice?:number|null; displayedPriceLabel?:string|null; displayedPriceBasis?:'ya_pay'|'unknown'|'minimum'|'selected_option'; payPrice?:number|null; discountPrice?:number|null; basePrice?:number|null; structuredOfferPrice?:number|null;
+  priceObservations?:RetailPriceObservation[]; listingPriceObservations?:RetailPriceObservation[];
+  ratingScope?:'unknown';ratingScopeLabel?:string|null;purchasesCount?:number|null;purchasesLabel?:string|null;questionsCount?:number|null;stockCount?:number|null;crossBorder?:boolean|null;sponsored?:boolean|null;
+  deliveries?:RetailDeliveryEstimate[];deliveryCosts?:{type:string;amount:number;currency:string}[];couponLabels?:string[];
+  observedAt?:string;parserVersion?:string;fieldEvidence?:Record<string,string>;detailsStatus?:'unconfirmed';
+  reviewCountLabel?:string|null;optionGroups?:{name:string|null;options:{label:string;selected:boolean}[]}[];
 }
 export interface UaePageCapture{
   market:UaeMarketId; shop:string; pageType:'product'|'listing'|'other'; sourceUrl:string;
@@ -143,6 +158,8 @@ function amazonProductPage(doc:Document,url:URL):UaeProduct|null{
   return {sku:asin,name,url:canonical,price,currency:clean(meta('meta[property="og:price:currency"]')??'AED',8),originalPrice:oldPrice!=null&&price!=null&&oldPrice>price?oldPrice:null,availability,brand,description,image:safeImage(image,url,market),rating,reviewCount,specifications:specs,source:'product'};
 }
 function listingProducts(doc:Document,url:URL,market:UaeMarketId):UaeProduct[]{
+  if(market==='yandexmarket')return yandexListingProducts(doc,url);
+  if(market==='ggsel'||market==='plati')return digitalListingProducts(doc,url,market);
   const config=UAE_MARKETS[market],main=doc.querySelector('main')??doc.body,out:UaeProduct[]=[];
   if(market==='amazon'){
     for(const card of main.querySelectorAll(config.cards.join(','))){
@@ -170,17 +187,17 @@ function listingProducts(doc:Document,url:URL,market:UaeMarketId):UaeProduct[]{
   return out;
 }
 /** Candidates only come from the provider's explicit card selectors inside its main result region. */
-export function scanUaeListing(doc:Document,value:string|URL,seen:ReadonlySet<string>=new Set()):UaeProduct[]{
+export function scanUaeListing(doc:Document,value:string|URL,seen:ReadonlySet<string>=new Set(),limit=200):UaeProduct[]{
   const url=new URL(String(value)),market=uaeListingMarket(url);if(!market)return [];
-  const found=new Set<string>();return listingProducts(doc,url,market).filter(p=>{const key=uaeProductKey(p.url,market)??p.url;if(seen.has(key)||found.has(key))return false;found.add(key);return true;}).slice(0,200);
+  const found=new Set<string>();return listingProducts(doc,url,market).filter(p=>{const key=uaeProductKey(p.url,market)??p.url;if(seen.has(key)||found.has(key))return false;found.add(key);return true;}).slice(0,Math.max(0,Math.min(10000,limit)));
 }
 export function readUaePage(doc:Document,value:string|URL):UaePageCapture|null{
   const url=new URL(String(value)),market=marketFromUrl(url);if(!market)return null;
   const isProduct=!!uaeProductKey(url,market),isListing=uaeListingMarket(url)===market;
-  const parsed=isProduct?(market==='amazon'?amazonProductPage(doc,url):productPage(doc,url,market)):null;
+  const parsed=isProduct?(market==='yandexmarket'?yandexProductPage(doc,url):market==='ggsel'||market==='plati'?digitalProductPage(doc,url,market):market==='amazon'?amazonProductPage(doc,url):productPage(doc,url,market)):null;
   const detail=parsed&&uaeProductKey(parsed.url,market)===uaeProductKey(url,market)?parsed:null;
-  const listing=isListing?[...jsonProducts(doc,url,market),...listingProducts(doc,url,market)]:[],seen=new Set<string>();
+  const listing=isListing?(market==='yandexmarket'||market==='ggsel'||market==='plati'?listingProducts(doc,url,market):[...jsonProducts(doc,url,market),...listingProducts(doc,url,market)]):[],seen=new Set<string>();
   const products=detail?[detail]:listing.filter(p=>{const key=uaeProductKey(p.url,market);if(!key||seen.has(key))return false;seen.add(key);return true;});
   const pageType:UaePageCapture['pageType']=detail?'product':isListing?'listing':'other';
-  return {market,shop:UAE_MARKETS[market].label,pageType,sourceUrl:url.origin+url.pathname,title:clean(doc.title,300)??UAE_MARKETS[market].label,observedAt:new Date().toISOString(),products,warnings:pageType==='listing'&&products.length===0?['No product cards were recognized in the currently rendered page.']:[]};
+  return {market,shop:UAE_MARKETS[market].label,pageType,sourceUrl:url.origin+url.pathname,title:clean(doc.title,300)??UAE_MARKETS[market].label,observedAt:new Date().toISOString(),products,warnings:pageType==='listing'&&products.length===0?['No product cards were recognized in the currently rendered page.']:(market==='yandexmarket'||market==='ggsel'||market==='plati')&&detail?['Полнота характеристик и состава не подтверждена; выгружаются только доступные данные выбранной карточки. / Detail coverage unconfirmed; only observed fields are exported.']:[]};
 }

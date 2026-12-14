@@ -139,7 +139,18 @@ try {
     const a=document.createElement('a');a.href=url;a.textContent='deferred detail';article.append(a);
     document.querySelector('[data-widget="searchResultsV2"]').append(article);
   },product('3104'));
-  s=await waitForProducts(4,45000);
+  s=await waitForProducts(4,15000);
+  const initial=s.products.find(p=>p.sku==='3104');
+  assert.equal(initial.detailsStatus,'deferred');
+  assert.equal(initial.enrichmentWarning,'DEFERRED_EXPLICIT_READ');
+  assert.equal(initial.detailSource,'html');
+  assert.equal(fetched.filter(id=>id==='3104').length,1,'no automatic second navigation');
+  assert.deepEqual(await pop.evaluate(async()=> (await chrome.tabs.query({})).map(t=>t.id).sort()),tabsBefore,'primary queue must not open helper tabs');
+  const sourceId=await pop.evaluate(async url=>(await chrome.tabs.query({})).find(t=>t.url===url)?.id,page.url());
+  const enrichment=await pop.evaluate(tabId=>chrome.runtime.sendMessage({type:'fas/ozon-listing-enrich',tabId}),sourceId);
+  assert.ok(!enrichment.error,enrichment.error);
+  await waitForValue(pop,async()=> (await chrome.storage.local.get('ozonSession')).ozonSession?.products?.find(p=>p.sku==='3104')?.detailsStatus==='observed',null,{timeout:45000});
+  s=await readSession();
   const hydrated=s.products.find(p=>p.sku==='3104');
   assert.equal(hydrated.detailsStatus,'observed','do not accept first HTML as full when lower sections are deferred');
   assert.equal(hydrated.detailSource,'rendered');
@@ -151,7 +162,7 @@ try {
   assert.equal(hydrated.deliveries[0].etaText,'завтра');
   assert.deepEqual(hydrated.couponTerms,['Купон 10% при заказе от 500 ₽']);
   assert.ok(!hydrated.enrichmentWarning);
-  assert.equal(fetched.filter(id=>id==='3104').length,2,'only one normal navigation after initial HTML');
+  assert.equal(fetched.filter(id=>id==='3104').length,2,'only the explicitly requested normal navigation after initial HTML');
   assert.deepEqual(await pop.evaluate(async()=> (await chrome.tabs.query({})).map(t=>t.id).sort()),tabsBefore,'helper tab must be closed');
 
   await pop.locator('#ozon-collect-listings').uncheck();

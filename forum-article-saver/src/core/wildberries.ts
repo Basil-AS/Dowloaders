@@ -72,7 +72,7 @@ export interface WbSeller {
 }
 export interface WbProduct {
   market:'Wildberries';id:string;url:string;title:string;brand:string|null;source:'listing'|'product';
-  price:number|null;listingPrice:number|null;walletPrice:number|null;originalPrice:number|null;currency:'RUB'|null;
+  price:number|null;listingPrice:number|null;listingPriceBasis?:'minimum'|'displayed';listingPriceLabel?:string|null;walletPrice:number|null;originalPrice:number|null;currency:'RUB'|null;
   discountPercent:number|null;customsPayment:number|null;customsApproximate:boolean|null;
   sellerId:string|null;sellerName:string|null;sellerRating:number|null;
   rating:number|null;ratingsCount:number|null;questionsCount:number|null;
@@ -245,10 +245,11 @@ export function parseWbListing(doc:Document,u:URL):WbProduct[]{
     const id=card.getAttribute('data-nm-id'),url=href(card.querySelector(test('product-card-link')),u),title=text(card,test('productName'));
     if(!id||wbProductId(url)!==id||!title||out.has(id))continue;
     const p=blank(id,title,'listing');
-    p.brand=text(card,test('productBrand'));p.listingPrice=money(text(card,test('product-card-current-price')));
+    p.brand=text(card,test('productBrand'));p.listingPriceLabel=text(card,test('product-card-current-price'));p.listingPrice=money(p.listingPriceLabel);
+    p.listingPriceBasis=p.listingPrice!=null?(/^от\s|^from\s/i.test(p.listingPriceLabel??'')?'minimum':'displayed'):undefined;
     p.originalPrice=money(text(card,test('product-card-price')+' del'));p.currency=p.listingPrice!=null?'RUB':null;
     // Listing prices can have a different payment basis from the detail card.
-    p.discountPercent=discount(p.listingPrice,p.originalPrice);
+    p.discountPercent=p.listingPriceBasis==='minimum'?null:discount(p.listingPrice,p.originalPrice);
     p.rating=rating(text(card,test('catalogCardRating')));p.ratingsCount=count(text(card,test('catalogCardCommentCount')));
     p.delivery=text(card,test('order-button'));p.sellerId=wbStoreId(u);p.categories=categories;
     p.brandUrl=catalog==='brand'?u.origin+u.pathname:null;

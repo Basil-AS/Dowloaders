@@ -1,3 +1,4 @@
+import {installFastListingRecording} from '../core/fast-listing-session';
 import { installExportInbox } from '../core/export-inbox-handler';
 import { installWbRecording } from '../core/wildberries-session';
 import { installUaeRecording } from '../core/uae-session';
@@ -126,6 +127,7 @@ export default defineBackground(() => {
   installAliRecording(id=>syncRecordingBadge(id,'ali'));
   installWbRecording(id=>syncRecordingBadge(id,'wb'));
   installUaeRecording();
+  installFastListingRecording();
   installBadge();
   installPageCache(async(scope,owner)=>{
     await ready;

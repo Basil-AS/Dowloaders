@@ -1,7 +1,10 @@
-import {ozonSku} from './ozon';
+import {ozonSku,type OzonProduct} from './ozon';
 import {safeOzonListingUrl,ozonListingType,validListingPass,type OzonListingCandidate,type OzonListingType} from './ozon-listing';
-export type OzonListingJob={sessionId:string;tabId:number;sku:string;url:string;listingType:OzonListingType;listingUrl:string;position:number;passId?:string};
+export type OzonListingJob={sessionId:string;tabId:number;sku:string;url:string;listingType:OzonListingType;listingUrl:string;position:number;passId?:string;renderDetails?:boolean};
 export const listingJobKey=(job:OzonListingJob)=>job.sessionId+':'+job.sku;
+/** The transport tab may change after a request has completed. Its result
+ * still belongs to the same admitted job, not to the current catalog. */
+export const sameOzonListingJob=(a:OzonListingJob,b:OzonListingJob)=>a.sessionId===b.sessionId&&a.sku===b.sku&&a.url===b.url&&a.listingUrl===b.listingUrl&&!!a.renderDetails===!!b.renderDetails;
 export function admitOzonCandidates(input:{
   queue:readonly OzonListingJob[];recorded:ReadonlySet<string>;failed:ReadonlySet<string>;
   candidates:readonly OzonListingCandidate[];sessionId:string;tabId:number;source:string;limit:number;batch:number;
@@ -13,12 +16,12 @@ export function admitOzonCandidates(input:{
   for(const candidate of input.candidates.slice(0,input.batch)){
     if(!candidate||typeof candidate.sku!=='string'||typeof candidate.url!=='string'||!Number.isSafeInteger(candidate.position)||candidate.position<1||candidate.position>10000)continue;
     let url:URL;try{url=new URL(candidate.url);}catch{continue;}
-    if(ozonSku(url)!==candidate.sku||url.origin!==new URL(safe).origin||url.username||url.password||url.port)continue;
+    if(candidate.url.length>2048||ozonSku(url)!==candidate.sku||url.origin!==new URL(safe).origin||url.username||url.password||url.port)continue;
     url.search='';url.hash='';
     if(recorded.has(candidate.sku)||failed.has(candidate.sku)){accepted.add(candidate.sku);continue;}
     const previous=jobs.get(candidate.sku);
     if(previous){
-      if(previous.tabId<0&&new URL(previous.listingUrl).origin===url.origin){jobs.set(candidate.sku,{...previous,tabId});changed=true;}
+      if(previous.tabId<0&&tabId>=0&&new URL(previous.listingUrl).origin===url.origin){jobs.set(candidate.sku,{...previous,tabId});changed=true;}
       accepted.add(candidate.sku);continue;
     }
     if(jobs.size>=input.limit)continue;
@@ -35,4 +38,23 @@ export function attachOzonSource(queue:readonly OzonListingJob[],source:string,t
 }
 export function detachOzonSource(queue:readonly OzonListingJob[],tabId:number):OzonListingJob[]{
   return queue.map(job=>job.tabId===tabId?{...job,tabId:-1}:job);
+}
+
+/** Explicit second pass only. Queue entries retain the original discovery
+ * provenance and never depend on finding the product again in today's DOM. */
+export function queueOzonEnrichment(queue:readonly OzonListingJob[],products:readonly OzonProduct[],sessionId:string,source:string,tabId:number,limit:number):OzonListingJob[]{
+  const safe=safeOzonListingUrl(source);if(!safe)return [...queue];
+  const origin=new URL(safe).origin,known=new Set(queue.map(job=>job.sku)),out=[...queue];
+  for(const product of products){
+    if(out.length>=limit)break;
+    const c=product.captureSource;
+    if(!c||product.detailsStatus!=='deferred'||known.has(product.sku)||c.sessionId&&c.sessionId!==sessionId)continue;
+    const listing=safeOzonListingUrl(c.listingUrl),kind=ozonListingType(listing??undefined);
+    if(!listing||!kind||ozonSku(product.url)!==product.sku)continue;
+    const url=new URL(product.url);if(url.origin!==origin||new URL(listing).origin!==origin||url.username||url.password||url.port)continue;
+    url.search='';url.hash='';
+    known.add(product.sku);
+    out.push({sessionId,tabId,sku:product.sku,url:url.href,listingType:kind,listingUrl:listing,position:c.position,passId:c.passId,renderDetails:true});
+  }
+  return out;
 }

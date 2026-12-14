@@ -5,6 +5,9 @@ import { UAE_MARKETS,uaeMarketFromUrl } from './uae-marketplaces';
 
 export const marketplaces = {
   ozon: {label:'Ozon', state:'ozon', matches:isOzonUrl},
+  ggsel:{label:UAE_MARKETS.ggsel.label,state:'ggsel',matches:(url?:string)=>urlMatches(url,'ggsel')},
+  plati:{label:UAE_MARKETS.plati.label,state:'plati',matches:(url?:string)=>urlMatches(url,'plati')},
+  yandexmarket:{label:UAE_MARKETS.yandexmarket.label,state:'yandexmarket',matches:(url?:string)=>urlMatches(url,'yandexmarket')},
   ali: {label:'AliExpress', state:'aliexpress', matches:aliKind},
   wb: {label:'Wildberries', state:'wildberries', matches:wbKind},
   jumbo:{label:UAE_MARKETS.jumbo.label,state:'jumbo',matches:(url?:string)=>urlMatches(url,'jumbo')},
