@@ -176,19 +176,52 @@ export const validListingPass=(value:unknown):value is string=>typeof value==='s
 export class OzonListingBuffer{
   private readonly passId=crypto.randomUUID();
   private readonly pending=new Map<string,OzonListingCandidate>();
-  private readonly acknowledged=new Set<string>();
-  get size(){return this.pending.size+this.acknowledged.size;}
+  private readonly observed=new Set<string>();
+  get size(){return this.observed.size;}
   get waiting(){return this.pending.size;}
-  known():ReadonlySet<string>{return new Set([...this.acknowledged,...this.pending.keys()]);}
+  known():ReadonlySet<string>{return this.observed;}
   observe(candidates:readonly OzonListingCandidate[]){
     for(const c of candidates){
       if(this.size>=10000)break;
-      if(this.acknowledged.has(c.sku)||this.pending.has(c.sku))continue;
+      if(this.observed.has(c.sku))continue;
       this.pending.set(c.sku,{...c,position:this.size+1,passId:this.passId});
+      this.observed.add(c.sku);
     }
   }
-  batch(limit:number){return [...this.pending.values()].slice(0,limit);}
+  batch(limit:number){
+    const rows:OzonListingCandidate[]=[];
+    for(const candidate of this.pending.values()){
+      if(rows.length>=limit)break;
+      rows.push(candidate);
+    }
+    return rows;
+  }
   acknowledge(skus:readonly string[]){
-    for(const sku of skus){if(this.pending.delete(sku))this.acknowledged.add(sku);}
+    for(const sku of skus)this.pending.delete(sku);
+  }
+}
+
+/** Deliver a snapshot in bounded waves. Discovery may keep appending rows
+ * while acknowledgements are pending. New observations stay in the buffer
+ * for the next delivery; an incomplete acknowledgement triggers backoff
+ * in the caller instead of flooding a full or unavailable durable queue. */
+export async function admitOzonListingBuffer(
+  buffer:OzonListingBuffer,batchSize:number,
+  send:(rows:OzonListingCandidate[])=>Promise<readonly string[]>,
+  current:()=>boolean,
+):Promise<void>{
+  const size=Math.max(1,Math.min(512,Math.floor(batchSize)||1));
+  const pending=buffer.batch(10000);
+  for(let offset=0;offset<pending.length;offset+=size*4){
+    if(!current())return;
+    const batches:OzonListingCandidate[][]=[];
+    for(let i=offset;i<Math.min(pending.length,offset+size*4);i+=size)batches.push(pending.slice(i,i+size));
+    const completed=await Promise.all(batches.map(async rows=>{
+      const submitted=new Set(rows.map(row=>row.sku));
+      const accepted=new Set((await send(rows).catch(()=>[])).filter(sku=>submitted.has(sku)));
+      buffer.acknowledge([...accepted]);
+      return accepted.size===rows.length;
+    }));
+    if(completed.some(ok=>!ok))return;
   }
 }
