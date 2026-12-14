@@ -33,7 +33,7 @@ export function admittedProduct(s:RecordingScopeState,sku:string):boolean{
 }
 
 /** Group by original discovery source, not by the currently attached tab. */
-export function summarizeOzonSources(products:readonly OzonProduct[],queue:readonly {sku:string;listingUrl:string;renderDetails?:boolean}[],mobile:readonly {sku:string;listingUrl:string}[]=[]){
+export function summarizeOzonSources(products:readonly OzonProduct[],queue:readonly {sku:string;listingUrl:string;renderDetails?:boolean}[],mobile:readonly {sku:string;listingUrl?:string}[]=[]){
   const groups=new Map<string,{url:string;saved:number;pending:number}>();
   const group=(url:string)=>{const entry=groups.get(url)??{url,saved:0,pending:0};groups.set(url,entry);return entry;};
   for(const p of products)if(p.captureSource?.listingUrl)group(p.captureSource.listingUrl).saved++;
