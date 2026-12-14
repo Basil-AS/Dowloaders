@@ -125,7 +125,7 @@ function productLink(link:Element,pageUrl:URL):{sku:string;url:string}|null{
 /** Scan loaded primary results only. Ads genuinely present as product tiles in
  * the main result list are results too; independent banners/carousels are not.
  * No title/keyword filtering: the marketplace itself defines the result set. */
-export function scanOzonListing(doc: Document, pageUrl: URL, max = 160, accepted?: ReadonlySet<string>): OzonListingScan {
+export function scanOzonListing(doc: Document, pageUrl: URL, max = 160, accepted?: ReadonlySet<string>, onCandidate?:(candidate:OzonListingCandidate,tile:Element|null)=>void): OzonListingScan {
   const type = ozonListingType(pageUrl);
   const limit = Math.max(0, Math.min(10000, Number.isFinite(max) ? Math.floor(max) : 0));
   if (!type) return { type: null, foundResults: false, candidates: [] };
@@ -162,7 +162,8 @@ export function scanOzonListing(doc: Document, pageUrl: URL, max = 160, accepted
       if(seen.size>=10000)return {type,foundResults:true,candidates};
       seen.add(candidate.sku);
       if(accepted?.has(candidate.sku))continue;
-      candidates.push({...candidate,position:seen.size});
+      const row={...candidate,position:seen.size};
+      candidates.push(row);onCandidate?.(row,tile);
       if(candidates.length>=limit)return {type,foundResults:true,candidates};
     }
   }

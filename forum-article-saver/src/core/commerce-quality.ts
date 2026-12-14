@@ -35,7 +35,7 @@ export const ALI_FIELDS:FieldMap={
   sellerId:['storeId'],purchasesCount:['ordersCount'],questionsCount:[],customsPayment:['customsPayment'],'pricing.total':['pricing.total']
 };
 export const WB_FIELDS:FieldMap={
-  id:['id'],url:['url'],title:['title'],price:['price'],listingPrice:['listingPrice'],currency:['currency'],available:['available'],walletPrice:['walletPrice'],
+  id:['id'],url:['url'],title:['title'],price:['price'],listingPrice:['listingPrice'],listingPriceBasis:['listingPriceBasis'],currency:['currency'],available:['available'],walletPrice:['walletPrice'],
   originalPrice:['originalPrice'],rating:['rating'],ratingCount:['ratingsCount'],reviewCount:[],brand:['brand'],description:['description'],
   composition:['composition'],characteristics:['characteristics'],images:['imageUrls'],variants:['variants'],deliveries:['delivery','deliveryCostLabel'],
   couponTerms:[],sellerId:['sellerId'],sellerName:['sellerName'],sellerRating:['sellerRating'],purchasesCount:[],questionsCount:['questionsCount'],customsPayment:['customsPayment'],'pricing.total':['pricing.total']

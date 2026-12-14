@@ -182,9 +182,9 @@ function listingProducts(doc:Document,url:URL,market:UaeMarketId):UaeProduct[]{
   return out;
 }
 /** Candidates only come from the provider's explicit card selectors inside its main result region. */
-export function scanUaeListing(doc:Document,value:string|URL,seen:ReadonlySet<string>=new Set()):UaeProduct[]{
+export function scanUaeListing(doc:Document,value:string|URL,seen:ReadonlySet<string>=new Set(),limit=200):UaeProduct[]{
   const url=new URL(String(value)),market=uaeListingMarket(url);if(!market)return [];
-  const found=new Set<string>();return listingProducts(doc,url,market).filter(p=>{const key=uaeProductKey(p.url,market)??p.url;if(seen.has(key)||found.has(key))return false;found.add(key);return true;}).slice(0,200);
+  const found=new Set<string>();return listingProducts(doc,url,market).filter(p=>{const key=uaeProductKey(p.url,market)??p.url;if(seen.has(key)||found.has(key))return false;found.add(key);return true;}).slice(0,Math.max(0,Math.min(10000,limit)));
 }
 export function readUaePage(doc:Document,value:string|URL):UaePageCapture|null{
   const url=new URL(String(value)),market=marketFromUrl(url);if(!market)return null;
