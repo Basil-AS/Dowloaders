@@ -1,5 +1,5 @@
 import {describe,expect,it} from 'vitest';
-import {admitOzonCandidates,attachOzonSource,detachOzonSource,queueOzonEnrichment,type OzonListingJob} from './ozon-queue-model';
+import {admitOzonCandidates,attachOzonSource,detachOzonSource,queueOzonEnrichment,sameOzonListingJob,type OzonListingJob} from './ozon-queue-model';
 const source='https://www.ozon.ru/search/?text=fixture';
 const candidate=(sku:string)=>({sku,url:'https://www.ozon.ru/product/item-'+sku+'/?tracking=remove',position:1});
 const admit=(queue:OzonListingJob[],candidates:ReturnType<typeof candidate>[],tabId=1)=>admitOzonCandidates({queue,candidates,tabId,source,sessionId:'fixture',recorded:new Set(['100']),failed:new Set(['101']),limit:2,batch:24});
@@ -34,4 +34,22 @@ it('queues explicit enrichment from the saved source without rescanning or losin
   expect(result).toHaveLength(1);
   expect(result[0]).toMatchObject({sku:'200',listingUrl:source,position:9,tabId:7,renderDetails:true});
   expect(queueOzonEnrichment(result,products,'fixture',source,7,100)).toEqual(result);
+});
+
+it('admits a large persistent backlog before catalog navigation and appends the next source',()=>{
+  let queue:OzonListingJob[]=[];
+  const first=Array.from({length:1200},(_,i)=>({...candidate(String(30000+i)),position:i+1}));
+  for(let i=0;i<first.length;i+=256){
+    const admitted=admitOzonCandidates({queue,candidates:first.slice(i,i+256),tabId:1,source,sessionId:'fixture',recorded:new Set(),failed:new Set(),limit:10000,batch:256});
+    expect(admitted.acceptedSkus).toHaveLength(first.slice(i,i+256).length);queue=admitted.queue;
+  }
+  expect(queue).toHaveLength(1200);
+  const old=queue[0]!;
+  queue=attachOzonSource(JSON.parse(JSON.stringify(detachOzonSource(queue,1))),'https://www.ozon.ru/category/sample-1234/',7);
+  expect(sameOzonListingJob(old,queue[0]!)).toBe(true);
+  const more=admitOzonCandidates({queue,candidates:[candidate('30000'),candidate('50000')],tabId:7,source:'https://www.ozon.ru/category/sample-1234/',sessionId:'fixture',recorded:new Set(),failed:new Set(),limit:10000,batch:256});
+  expect(more.queue).toHaveLength(1201);
+  expect(more.queue[0]?.listingUrl).toBe(source);
+  expect(more.queue.at(-1)?.listingUrl).toBe('https://www.ozon.ru/category/sample-1234/');
+  expect(more.queue.every(j=>j.tabId===7)).toBe(true);
 });

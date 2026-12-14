@@ -224,8 +224,8 @@ export function Options() {
           <p class="muted">{lang === 'ru'
             ? 'Сбор товаров из поиска, категорий и страниц продавцов. Параметры применяются к следующим запросам без перезапуска. Ozon использует ограниченный пул запросов; при ограничениях площадки сбор приостанавливается.'
             : 'Capture products from search, categories and seller listings. Changes apply to subsequent requests without restarting. Ozon uses a bounded request pool; site restrictions pause collection.'}</p>
-          {ozonNumber('queueLimit', 'Размер очереди товаров', 'Pending product queue', 48, 512)}
-          {ozonNumber('batchSize', 'Товаров в одной порции', 'Products per batch', 8, 48)}
+          {ozonNumber('queueLimit', 'Лимит сохранённой очереди товаров', 'Durable pending product limit', 48, 10000)}
+          {ozonNumber('batchSize', 'Товаров в одной порции', 'Products per batch', 8, 512)}
           {ozonNumber('listingConcurrency', 'Ozon: параллельных карточек', 'Ozon: concurrent product reads', 1, 4)}
           {ozonNumber('requestIntervalMs', 'Интервал запуска запросов (мс)', 'Request start interval (ms)', 1200, 10000)}
           {ozonNumber('failureLimit', 'Ошибок подряд до остановки', 'Consecutive errors before pause', 1, 5)}

@@ -2,6 +2,9 @@ import {ozonSku,type OzonProduct} from './ozon';
 import {safeOzonListingUrl,ozonListingType,validListingPass,type OzonListingCandidate,type OzonListingType} from './ozon-listing';
 export type OzonListingJob={sessionId:string;tabId:number;sku:string;url:string;listingType:OzonListingType;listingUrl:string;position:number;passId?:string;renderDetails?:boolean};
 export const listingJobKey=(job:OzonListingJob)=>job.sessionId+':'+job.sku;
+/** The transport tab may change after a request has completed. Its result
+ * still belongs to the same admitted job, not to the current catalog. */
+export const sameOzonListingJob=(a:OzonListingJob,b:OzonListingJob)=>a.sessionId===b.sessionId&&a.sku===b.sku&&a.url===b.url&&a.listingUrl===b.listingUrl&&!!a.renderDetails===!!b.renderDetails;
 export function admitOzonCandidates(input:{
   queue:readonly OzonListingJob[];recorded:ReadonlySet<string>;failed:ReadonlySet<string>;
   candidates:readonly OzonListingCandidate[];sessionId:string;tabId:number;source:string;limit:number;batch:number;
@@ -13,7 +16,7 @@ export function admitOzonCandidates(input:{
   for(const candidate of input.candidates.slice(0,input.batch)){
     if(!candidate||typeof candidate.sku!=='string'||typeof candidate.url!=='string'||!Number.isSafeInteger(candidate.position)||candidate.position<1||candidate.position>10000)continue;
     let url:URL;try{url=new URL(candidate.url);}catch{continue;}
-    if(ozonSku(url)!==candidate.sku||url.origin!==new URL(safe).origin||url.username||url.password||url.port)continue;
+    if(candidate.url.length>2048||ozonSku(url)!==candidate.sku||url.origin!==new URL(safe).origin||url.username||url.password||url.port)continue;
     url.search='';url.hash='';
     if(recorded.has(candidate.sku)||failed.has(candidate.sku)){accepted.add(candidate.sku);continue;}
     const previous=jobs.get(candidate.sku);
