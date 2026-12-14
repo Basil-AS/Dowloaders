@@ -1,9 +1,10 @@
 import {aliListingSource,aliPageKey,aliProductId,captureAli,type AliProduct} from './aliexpress';
 import {wbCatalog,wbPageKey,wbProductId,parseWbListing,type WbProduct} from './wildberries';
 import {ozonSku} from './ozon';
+import {digitalProductId} from './digital-market';
 import {safeOzonListingUrl,scanOzonListing} from './ozon-listing';
 import {uaeListingMarket,uaeProductKey,scanUaeListing,type UaeProduct} from './uae-marketplaces';
-import {OZON_FIELDS,ALI_FIELDS,WB_FIELDS,RETAIL_FIELDS,YANDEX_FIELDS,withCommerceQuality,qualityCoverage,type FieldMap} from './commerce-quality';
+import {OZON_FIELDS,ALI_FIELDS,WB_FIELDS,RETAIL_FIELDS,YANDEX_FIELDS,DIGITAL_FIELDS,withCommerceQuality,qualityCoverage,type FieldMap} from './commerce-quality';
 import type {MarketId} from './marketplaces';
 
 export const FAST_LIMIT=10000,FAST_BATCH=80,FAST_BYTES=6*1024*1024;
@@ -48,6 +49,7 @@ export function fastProductKey(p:FastProduct,market:MarketId):string|null{
   if(market==='ozon'){const id=ozonSku(p.url);return id&&'sku' in p&&p.sku===id?id:null;}
   if(market==='wb'){const id=wbProductId(p.url);return id&&'id' in p&&p.id===id?id:null;}
   if(market==='ali'){const id=aliProductId(p.url);return id&&'id' in p&&p.id===id?aliPageKey(p.url):null;}
+  if(market==='ggsel'||market==='plati'){const id=digitalProductId(p.url,market);return id&&'sku' in p&&p.sku===id?id:null;}
   return uaeProductKey(p.url,market);
 }
 const clean=(s:unknown,max=500):string|null=>typeof s==='string'&&s.trim()?s.replace(/[\u200b\u200e\u200f]/g,'').replace(/\s+/g,' ').trim().slice(0,max):null;
@@ -111,12 +113,12 @@ export function mergeFastRows(s:FastSession,rows:readonly FastRow[],sourceUrl:st
 }
 export function fastFields(market:MarketId):FieldMap{
   return market==='ozon'?{...OZON_FIELDS,listingPrice:['listingPrice'],listingPriceBasis:['listingPriceBasis'],listingPriceLabel:['listingPriceLabel']}:
-    market==='ali'?ALI_FIELDS:market==='wb'?WB_FIELDS:market==='yandexmarket'?YANDEX_FIELDS:RETAIL_FIELDS;
+    market==='ali'?ALI_FIELDS:market==='wb'?WB_FIELDS:market==='yandexmarket'?YANDEX_FIELDS:market==='ggsel'||market==='plati'?DIGITAL_FIELDS:RETAIL_FIELDS;
 }
 export function formatFastSession(s:FastSession,format:'json'|'md',ru:boolean,shop:string){
   const products=s.rows.map(row=>withCommerceQuality({...row.product,captureSource:row.captureSource},fastFields(s.market),true));
   const collection={mode:'listing_only',sessionId:s.id,startedAt:s.startedAt,stoppedAt:s.stoppedAt,active:s.active,paused:s.paused,collectedCount:products.length,
-    detailsRequested:0,coverage:'observed_primary_results_only',completeCatalog:false,lastError:s.lastError};
+    detailsRequested:0,coverage:'observed_primary_results_only',completeCatalog:false,priceSemantics:'provider-native listing observations; payment conditions may be unconfirmed',lastError:s.lastError};
   if(format==='json')return JSON.stringify({schemaVersion:1,market:s.market,shop,exportedAt:new Date().toISOString(),collection,products,qualityCoverage:qualityCoverage(products)},null,2)+'\n';
   const lines=['# '+shop,ru?'Режим: только выдача (без открытия карточек)':'Mode: listing only (no detail requests)',(ru?'Собрано: ':'Collected: ')+products.length,
     ru?'Охват: только наблюдавшиеся основные результаты; полнота каталога не подтверждена.':'Coverage: observed primary results only; catalog completeness unconfirmed.',...(s.lastError?[s.lastError]:[]),''];

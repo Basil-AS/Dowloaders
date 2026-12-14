@@ -47,6 +47,7 @@ export const RETAIL_FIELDS:FieldMap={
   purchasesCount:[],questionsCount:[],customsPayment:[]
 };
 export const YANDEX_FIELDS:FieldMap={...RETAIL_FIELDS,marketSku:['marketSku'],sellerId:['sellerId'],sellerName:['sellerName'],sellerRating:['sellerRating'],sellerTenure:['sellerTenureLabel'],sellerOrders:['sellerOrdersLabel'],sellerRatingCount:['sellerRatingCountLabel'],displayedPrice:['displayedPrice'],payPrice:['payPrice'],discountPrice:['discountPrice'],basePrice:['basePrice'],structuredOfferPrice:['structuredOfferPrice'],deliveries:['deliveries'],deliveryCosts:['deliveryCosts'],couponLabels:['couponLabels'],purchasesCount:['purchasesCount'],purchasesLabel:['purchasesLabel'],questionsCount:['questionsCount'],stockCount:['stockCount'],crossBorder:['crossBorder']};
+export const DIGITAL_FIELDS:FieldMap={...RETAIL_FIELDS,displayedPrice:['displayedPrice'],displayedPriceBasis:['displayedPriceBasis'],displayedPriceLabel:['displayedPriceLabel'],sellerId:['sellerId'],sellerName:['sellerName'],sellerRating:['sellerRating'],sellerOrders:['sellerOrdersLabel'],sellerRatingCount:['sellerRatingCountLabel'],purchasesCount:['purchasesCount'],purchasesLabel:['purchasesLabel'],reviewCountLabel:['reviewCountLabel'],optionGroups:['optionGroups']};
 export interface Measures{
   declaredVolumeMl:number|null;declaredNetMassG:number|null;unitsPerPack:number|null;
   totalVolumeMl:number|null;totalNetMassG:number|null;
@@ -156,7 +157,7 @@ export function inspectCommerce(record:unknown,fields:FieldMap,deferred=false){
   };
   const volume=normalized('volume',volumes),mass=normalized('mass',masses);
   const price=fieldValue(record,'price'),currency=fieldValue(record,'currency');
-  const money=fieldValue(record,'priceBasis')!=='range_minimum'&&typeof price==='number'&&Number.isFinite(price)&&price>=0&&typeof currency==='string'&&/^[A-Z]{3}$/.test(currency)?price:null;
+  const money=fieldValue(record,'source')!=='listing'&&fieldValue(record,'priceBasis')!=='range_minimum'&&typeof price==='number'&&Number.isFinite(price)&&price>=0&&typeof currency==='string'&&/^[A-Z]{3}$/.test(currency)?price:null;
   const per=(n:number|null,mult:number)=>money!=null&&n!=null&&n>0?Math.round(money*mult/n*100)/100:null;
   const measures:Measures={declaredVolumeMl:volume.declared,declaredNetMassG:mass.declared,unitsPerPack,totalVolumeMl:volume.total,totalNetMassG:mass.total,
     regularPricePer100Ml:per(volume.total,100),regularPricePer100G:per(mass.total,100),regularPricePerItem:per(unitsPerPack,1),currency:money!=null?currency as string:null};

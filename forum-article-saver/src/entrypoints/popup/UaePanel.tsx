@@ -9,13 +9,13 @@ import { deliverExport,deliveryLabel } from '../../core/export-delivery';
 import { collectionFilename } from '../../core/collection-filename';
 import { copyTextToClipboard } from '../../core/clipboard';
 import type { Lang } from '../../core/types';
-import {RETAIL_FIELDS,YANDEX_FIELDS,withCommerceQuality,qualityCoverage} from '../../core/commerce-quality';
+import {RETAIL_FIELDS,YANDEX_FIELDS,DIGITAL_FIELDS,withCommerceQuality,qualityCoverage} from '../../core/commerce-quality';
 import {foreignCurrencies,useExchangeRates,RubleEquivalent,ExchangeRateNote} from '../../ui/CurrencyPreview';
 
-function retailFields(market:UaeMarketId){return market==='yandexmarket'?YANDEX_FIELDS:RETAIL_FIELDS;}
+function retailFields(market:UaeMarketId){return market==='yandexmarket'?YANDEX_FIELDS:market==='ggsel'||market==='plati'?DIGITAL_FIELDS:RETAIL_FIELDS;}
 function priceLabel(p:UaeProduct,ru:boolean,currency:string){
   if(p.price!=null)return (p.priceBasis==='range_minimum'?(ru?'от ':'from '):'')+p.price.toLocaleString(ru?'ru-RU':'en-GB')+' '+currency;
-  if(p.displayedPrice!=null)return p.displayedPrice.toLocaleString(ru?'ru-RU':'en-GB')+' '+currency+(p.displayedPriceBasis==='ya_pay'?(ru?' с Пэй':' with Pay'):(ru?' (условия неизвестны)':' (basis unknown)'));
+  if(p.displayedPrice!=null)return (p.displayedPriceBasis==='minimum'?(ru?'от ':'from '):'')+p.displayedPrice.toLocaleString(ru?'ru-RU':'en-GB')+' '+currency+(p.displayedPriceBasis==='ya_pay'?(ru?' с Пэй':' with Pay'):p.displayedPriceBasis==='selected_option'?(ru?' (выбранный вариант)':' (selected option)'):p.displayedPriceBasis==='minimum'?'':(ru?' (условия неизвестны)':' (basis unknown)'));
   return '—';
 }
 function render(p:UaePageCapture,format:'md'|'json',ru:boolean){
@@ -25,7 +25,7 @@ function render(p:UaePageCapture,format:'md'|'json',ru:boolean){
     `## ${x.name}`,``,x.sku?`- SKU: ${x.sku}`:'',`- ${ru?'Цена':'Price'}: ${priceLabel(x,ru,x.currency??currency)}`,
     x.payPrice!=null?`- ${ru?'С Пэй':'With Pay'}: ${x.payPrice} RUB`:'',x.discountPrice!=null?`- ${ru?'Цена со скидкой (условия отдельно)':'Discounted price (separate conditions)'}: ${x.discountPrice} RUB`:'',x.basePrice!=null?`- ${ru?'Базовая цена виджета':'Widget base price'}: ${x.basePrice} RUB`:'',x.sellerName?`- ${ru?'Продавец':'Seller'}: ${x.sellerName}`:'',x.sellerRating!=null?`- ${ru?'Рейтинг продавца':'Seller rating'}: ${x.sellerRating}`:'',x.sellerTenureLabel?`- ${ru?'Срок работы продавца':'Seller tenure'}: ${x.sellerTenureLabel}`:'',x.sellerOrdersLabel?`- ${ru?'Заказы продавца':'Seller orders'}: ${x.sellerOrdersLabel}`:'',x.purchasesCount!=null?`- ${ru?'Покупок':'Purchases'}: ${x.purchasesCount}`:x.purchasesLabel?`- ${ru?'Покупки (как на сайте)':'Purchases (as displayed)'}: ${x.purchasesLabel}`:'',x.questionsCount!=null?`- ${ru?'Вопросов':'Questions'}: ${x.questionsCount}`:'',...(x.couponLabels??[]).map(v=>`- ${ru?'Метка акции (условия неизвестны)':'Promotion label (terms unknown)'}: ${v}`),...(x.deliveries??[]).map(d=>`- ${ru?'Доставка':'Delivery'} (${d.type}): ${d.dateFrom??'—'} – ${d.dateTo??'—'}`),x.originalPrice!=null?`- ${ru?'Старая цена':'Original price'}: ${x.originalPrice} ${x.currency??currency}`:'',x.brand?`- ${ru?'Бренд':'Brand'}: ${x.brand}`:'',
     x.availability?`- ${ru?'Наличие':'Availability'}: ${x.availability}`:'',x.rating!=null?`- ${ru?'Рейтинг':'Rating'}: ${x.rating}${x.reviewCount!=null?` (${x.reviewCount})`:''}${x.ratingScope==='unknown'?(ru?' (охват не подтверждён)':' (scope unconfirmed)'):''}`:'',
-    x.description?`- ${ru?'Описание':'Description'}: ${x.description}`:'',x.composition?`- ${ru?'Состав':'Ingredients'}: ${x.composition}`:'',...(x.images??(x.image?[x.image]:[])).map(url=>`- ${ru?'Фото':'Image'}: ${url}`),x.ratingCount!=null?`- ${ru?'Оценок':'Ratings'}: ${x.ratingCount}`:'',...Object.entries(x.specifications).map(([k,v])=>`- ${k}: ${v}`),x.sourceUrl?`- ${ru?'Источник выдачи':'Listing source'}: ${x.sourceUrl}`:'',`- URL: ${x.url}`
+    ...(x.optionGroups??[]).flatMap(g=>g.options.map(o=>`- ${g.name??(ru?'Вариант':'Option')}: ${o.label}${o.selected?(ru?' (выбран)':' (selected)'):''}`)),x.reviewCountLabel?`- ${ru?'Отзывы (как на сайте)':'Reviews (as displayed)'}: ${x.reviewCountLabel}`:'',x.description?`- ${ru?'Описание':'Description'}: ${x.description}`:'',x.composition?`- ${ru?'Состав':'Ingredients'}: ${x.composition}`:'',...(x.images??(x.image?[x.image]:[])).map(url=>`- ${ru?'Фото':'Image'}: ${url}`),x.ratingCount!=null?`- ${ru?'Оценок':'Ratings'}: ${x.ratingCount}`:'',...Object.entries(x.specifications).map(([k,v])=>`- ${k}: ${v}`),x.sourceUrl?`- ${ru?'Источник выдачи':'Listing source'}: ${x.sourceUrl}`:'',`- URL: ${x.url}`
   ].filter(Boolean).join('\n'));
   return [`# ${p.shop} · ${p.title}`,``,`${ru?'Тип страницы':'Page type'}: ${p.pageType}`,`${ru?'Собрано':'Collected'}: ${p.observedAt}`,`${ru?'Товаров на открытой странице':'Products on the open page'}: ${p.products.length}`,``,...rows].join('\n')+'\n';
 }

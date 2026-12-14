@@ -9,6 +9,10 @@ export interface UaeSession {
  * changed seller must not enrich a different observed offer. */
 export function retailDetailMatches(session:UaeSession,key:string,product:UaeProduct):boolean{
   if(product.source!=='product'||uaeProductKey(product.url,session.market)!==key)return false;
+  if(session.market==='ggsel'||session.market==='plati'){
+    const listing=session.products.find(p=>uaeProductKey(p.url,session.market)===key);
+    return !!listing&&!!listing.sku&&listing.sku===product.sku&&(!listing.sellerId||listing.sellerId===product.sellerId)&&(!listing.sellerName||listing.sellerName===product.sellerName);
+  }
   if(session.market!=='yandexmarket')return true;
   const listing=session.products.find(p=>uaeProductKey(p.url,session.market)===key);
   return !!listing&&!!listing.sku&&listing.sku===product.sku&&!!listing.marketSku&&listing.marketSku===product.marketSku&&!!listing.sellerId&&listing.sellerId===product.sellerId;
@@ -16,6 +20,11 @@ export function retailDetailMatches(session:UaeSession,key:string,product:UaePro
 export function mergeUaeProducts(current:readonly UaeProduct[],incoming:readonly UaeProduct[]):UaeProduct[]{
   const map=new Map(current.map(p=>[uaeProductKey(p.url)??p.url,p]));
   for(const p of incoming){const key=uaeProductKey(p.url)??p.url,old=map.get(key);
+    if(old&&p.parserVersion?.startsWith('digital/')){
+      if(!p.sku||p.sku!==old.sku||(old.sellerId&&p.sellerId!==old.sellerId)||(old.sellerName&&p.sellerName!==old.sellerName))continue;
+      if(old.source==='product'&&p.source==='listing')continue;
+      map.set(key,{...p,sourceUrl:old.sourceUrl??p.sourceUrl,listingPriceObservations:old.source==='listing'?old.priceObservations:old.listingPriceObservations});continue;
+    }
     if(old&&p.parserVersion?.startsWith('yandex/')){
       if(!p.sku||p.sku!==old.sku||!p.marketSku||p.marketSku!==old.marketSku||!p.sellerId||p.sellerId!==old.sellerId)continue;
       if(old.source==='product'&&p.source==='listing')continue;
