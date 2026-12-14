@@ -70,3 +70,10 @@ describe('Google Play', () => {
     expect(ctx.fetch).toHaveBeenCalledTimes(mode === 'wrong' ? 4 : 3);
   });
 });
+
+it('stops before Google if the anonymous login response exceeds its budget', async () => {
+  const ctx = await setup('single');
+  ctx.fetch.mockResolvedValueOnce(Response.json({ authToken:'test', gsfId:'1', extra:'x'.repeat(262144) }));
+  await expect(downloadPlay(id, ctx)).rejects.toThrow(/анонимного профиля/);
+  expect(ctx.fetch).toHaveBeenCalledTimes(1);
+});

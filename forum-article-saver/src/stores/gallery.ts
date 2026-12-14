@@ -1,3 +1,4 @@
+import { trackTransfer } from './transport';
 import { APP_ID_RE, PACKAGE_RE } from '../../vendor/appgallery-downloader/js/common.js';
 import { createClient, isTrustedApkUrl, REGION_PROFILES } from '../../vendor/appgallery-downloader/worker/appgallery.js';
 import { inspectApk, MAX_APKS_BYTES, readApkResponse } from '../../vendor/rustore-downloader/js/apks.js';
@@ -47,7 +48,7 @@ export async function downloadGallery(id: string, ctx: StoreContext): Promise<St
     if (!response.ok) throw new Error(`AppGallery APK HTTP ${response.status}`);
     throw new Error('Размер APK неизвестен или превышает 512 МиБ');
   }
-  const blob = await readApkResponse(response, size, signal);
+  const blob = await readApkResponse(trackTransfer(ctx.transfer)(response, size), size, signal);
   ctx.progress('Проверяем пакет и версию…');
   const manifest = await inspectApk(blob);
   signal.throwIfAborted();

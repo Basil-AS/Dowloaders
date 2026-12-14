@@ -1,3 +1,4 @@
+import { boundedResponse, trackTransfer } from './transport';
 import {
   buildApks, createRuStoreApi, FALLBACK_VERSION_CODE, inspectApk,
   MAX_APKS_BYTES, readApkResponse, trustedRuStoreCdn,
@@ -33,20 +34,9 @@ async function request(ctx: StoreContext, path: string, init: RequestInit) {
     await response.body?.cancel();
     throw Object.assign(new Error('RuStore HTTP ' + response.status), { status: response.status });
   }
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder();
-  let bytes = 0, text = '';
-  try {
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      bytes += value.length;
-      if (bytes > 2 * 1024 * 1024) throw new Error('Слишком большой ответ RuStore');
-      text += decoder.decode(value, { stream: true });
-    }
-  } finally { void reader.cancel().catch(() => {}); }
+  const text = await boundedResponse(response, 2 * 1024 * 1024).text();
   let result;
-  try { result = JSON.parse(text + decoder.decode()); }
+  try { result = JSON.parse(text); }
   catch { throw new Error('RuStore вернул некорректный JSON'); }
   if (result?.code !== 'OK' || !result.body || typeof result.body !== 'object')
     throw new Error('RuStore не подтвердил запрос');
@@ -99,6 +89,7 @@ export async function downloadRustore(id: string, ctx: StoreContext): Promise<St
     }
   }
 
+  const monitor = trackTransfer(ctx.transfer);
   const blobs: Blob[] = [];
   for (const row of rows) {
     signal.throwIfAborted();
@@ -114,7 +105,7 @@ export async function downloadRustore(id: string, ctx: StoreContext): Promise<St
       await response.body?.cancel();
       throw new Error('Не удалось подтвердить размер APK RuStore');
     }
-    blobs.push(await readApkResponse(response, size, deadline));
+    blobs.push(await readApkResponse(monitor(response, size, total || size), size, deadline));
   }
   signal.throwIfAborted();
   const name = `${id}-${versionCode}`;

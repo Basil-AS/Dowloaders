@@ -22,6 +22,7 @@ function StorePage() {
   const ru = useSettings().lang === 'ru';
   const [message, setMessage] = useState('');
   const [failed, setFailed] = useState(false);
+  const [percent, setPercent] = useState<number>();
   const [busy, setBusy] = useState(false);
   const [file, setFile] = useState<{href:string; name:string} | null>(null);
   const active = useRef<AbortController | null>(null);
@@ -35,6 +36,7 @@ function StorePage() {
     const controller = active.current = new AbortController();
     const timeout = AbortSignal.timeout(900000);
     const signal = AbortSignal.any([controller.signal, timeout]);
+    setPercent(undefined);
     setFailed(false);
     setBusy(true);
     setMessage(ru ? 'Запрашиваем доступ…' : 'Requesting access…');
@@ -47,6 +49,7 @@ function StorePage() {
       signal.throwIfAborted();
       const result = await download(id, {
         signal, fetch: storeFetch(origins, signal),
+        transfer: (bytes, total) => setPercent(Math.floor(100 * bytes / total)),
         progress: text => setMessage(ru ? text : 'Preparing ' + format + '…'),
       });
       signal.throwIfAborted();
@@ -87,8 +90,8 @@ function StorePage() {
           : <button class="btn primary" onClick={start}><IconDownload />{failed ? ru ? 'Повторить' : 'Retry' : ru ? 'Скачать' : 'Download'}</button>}
         {failed && <a target="_blank" rel="noopener noreferrer" href={fallbackLink(target)}>{ru ? 'Открыть веб-загрузчик ↗' : 'Open web downloader ↗'}</a>}
       </div>
-      {busy && <progress aria-label={format}/>}
-      <div role="status" class={failed ? 'error' : ''}>{message}</div>
+      {busy && <progress aria-label={format} value={percent} max={100}/>}
+      <div role="status" class={failed ? 'error' : ''}>{message}{busy && percent !== undefined && percent < 100 && ' · ' + percent + '%'}</div>
       {file && <div class="mono">{file.name}</div>}
     </section>
     <footer>{ru ? 'Оставьте вкладку открытой до завершения загрузки. Перед установкой проверьте подпись APK.' : 'Keep this tab open until the download finishes. Verify the APK signature before installing.'}</footer>

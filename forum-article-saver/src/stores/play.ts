@@ -1,3 +1,4 @@
+import { boundedResponse, trackTransfer } from './transport';
 import { createPlayClient } from '../../vendor/google-play-downloader/client.js';
 import { buildApks, inspectApk, MAX_APKS_BYTES, readApkResponse } from '../../vendor/rustore-downloader/js/apks.js';
 import type { StoreContext, StoreFile } from './types';
@@ -50,7 +51,7 @@ function directTransport(ctx: StoreContext) {
       void response.body?.cancel();
       throw Error();
     }
-    return response;
+    return boundedResponse(response, 8 * 1024 * 1024);
   };
 }
 
@@ -62,8 +63,8 @@ async function resolvePlay(id: string, ctx: StoreContext): Promise<Delivery> {
       ...isolated, method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(client.profileFor('arm64')), signal: AbortSignal.any([ctx.signal, AbortSignal.timeout(30000)]),
     });
-    if (!response.ok) throw Error();
-    const session = await response.json();
+    if (!response.ok) { void response.body?.cancel(); throw Error(); }
+    const session = await boundedResponse(response, 256 * 1024).json();
     if (!session?.authToken || !session.gsfId) throw Error();
     ctx.progress('Получение файлов Google Play');
     const { app, delivery } = await client.resolve(id, 'arm64', { signal: ctx.signal }, session);
@@ -90,9 +91,11 @@ export async function downloadPlay(id: string, ctx: StoreContext): Promise<Store
   if (parts.some(p => p.cookies.length)) throw Error('Google Play требует временные cookies. Используйте веб-версию.');
   if (delivery.additional.length) throw Error('Нужны дополнительные файлы приложения. Используйте веб-версию.');
   if (!parts.every(trustedPart)) throw Error('Не удалось подтвердить адрес или размер APK.');
-  if (parts.length > 32 || parts.reduce((n, p) => n + p.size, 0) > MAX_APKS_BYTES) {
+  const total = parts.reduce((n, p) => n + p.size, 0);
+  if (parts.length > 32 || total > MAX_APKS_BYTES) {
     throw Error('Превышен лимит в 32 APK или 512 МиБ.');
   }
+  const monitor = trackTransfer(ctx.transfer);
   const blobs: Blob[] = [];
   for (const part of parts) {
     ctx.signal.throwIfAborted();
@@ -100,7 +103,7 @@ export async function downloadPlay(id: string, ctx: StoreContext): Promise<Store
     try {
       const signal = AbortSignal.any([ctx.signal, AbortSignal.timeout(600000)]);
       const response = await ctx.fetch(part.url, { ...isolated, signal });
-      blobs.push(await readApkResponse(response, part.size, signal));
+      blobs.push(await readApkResponse(monitor(response, part.size, total), part.size, signal));
     } catch {
       ctx.signal.throwIfAborted();
       throw Error('Не удалось получить полный APK с сервера Google. Попробуйте веб-версию.');
