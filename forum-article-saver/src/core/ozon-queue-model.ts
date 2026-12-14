@@ -1,6 +1,6 @@
 import {ozonSku} from './ozon';
-import {safeOzonListingUrl,ozonListingType,type OzonListingCandidate,type OzonListingType} from './ozon-listing';
-export type OzonListingJob={sessionId:string;tabId:number;sku:string;url:string;listingType:OzonListingType;listingUrl:string;position:number};
+import {safeOzonListingUrl,ozonListingType,validListingPass,type OzonListingCandidate,type OzonListingType} from './ozon-listing';
+export type OzonListingJob={sessionId:string;tabId:number;sku:string;url:string;listingType:OzonListingType;listingUrl:string;position:number;passId?:string};
 export const listingJobKey=(job:OzonListingJob)=>job.sessionId+':'+job.sku;
 export function admitOzonCandidates(input:{
   queue:readonly OzonListingJob[];recorded:ReadonlySet<string>;failed:ReadonlySet<string>;
@@ -22,7 +22,7 @@ export function admitOzonCandidates(input:{
       accepted.add(candidate.sku);continue;
     }
     if(jobs.size>=input.limit)continue;
-    jobs.set(candidate.sku,{sessionId,tabId,sku:candidate.sku,url:url.href,listingType:kind,listingUrl:safe,position:candidate.position});accepted.add(candidate.sku);changed=true;
+    jobs.set(candidate.sku,{sessionId,tabId,sku:candidate.sku,url:url.href,listingType:kind,listingUrl:safe,position:candidate.position,...(validListingPass(candidate.passId)?{passId:candidate.passId}:{})});accepted.add(candidate.sku);changed=true;
   }
   return {queue:[...jobs.values()],acceptedSkus:[...accepted],changed};
 }

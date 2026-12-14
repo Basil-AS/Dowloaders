@@ -13,7 +13,10 @@ interface HabrComment {
   isSuspended?: boolean;
 }
 
-const ID_RE = /\/(?:articles|news|post|blog|companies\/[^/]+\/articles)\/(\d+)/;
+const isHabr = (url:URL) => /^(?:[a-z0-9-]+\.)*habr\.com$/i.test(url.hostname);
+/** Match an article permalink, not arbitrary numeric path segments. */
+const ID_RE = /^\/(?:[a-z]{2}\/)?(?:articles|news|post|blog|compan(?:y|ies)\/[^/]+\/(?:articles|news|blog))\/([1-9]\d*)(?:\/comments)?\/?$/i;
+export const habrArticleId = (url:URL):string|null => isHabr(url) ? url.pathname.match(ID_RE)?.[1]??null : null;
 
 export const habr: SiteAdapter = {
   id: 'habr',
@@ -21,10 +24,11 @@ export const habr: SiteAdapter = {
   kind: 'article',
   paged: false,
   hasComments: true,
-  detect: ({ url }) => /(^|\.)habr\.com$/.test(url.hostname) && (ID_RE.test(url.pathname) || /\/\d+\/?$/.test(url.pathname)),
+  owns: ({url}) => isHabr(url),
+  detect: ({url}) => habrArticleId(url)!==null,
 
   async extract({ url, fetch: f }, o, progress): Promise<ParsedDoc> {
-    const id = (url.pathname.match(ID_RE) ?? url.pathname.match(/\/(\d+)\/?$/))?.[1];
+    const id = habrArticleId(url);
     const L = tFor(o.lang);
     if (!id) throw new Error(L('e_no_id'));
     const lang = url.pathname.split('/')[1] === 'en' ? 'en' : 'ru';

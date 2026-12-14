@@ -161,6 +161,9 @@ export interface SiteAdapter {
   pageTitle?(ctx: Ctx): string | null;
   /** Запасной адаптер: используется, только если ни один конкретный не подошёл и это разрешено настройками. */
   fallback?: boolean;
+  /** Opt-in ownership of a site/page family. If no specific adapter accepts
+   * an owned page, do not misclassify it as a generic article. */
+  owns?(ctx: Ctx): boolean;
   detect(ctx: Ctx): boolean;
   extract(ctx: Ctx, o: ExtractOptions, progress: ProgressFn): Promise<ParsedDoc>;
 }

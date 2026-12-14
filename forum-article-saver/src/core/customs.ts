@@ -71,68 +71,26 @@ export interface CustomsRate {
   /** Official CBR rate redistributed by a third-party JSON mirror. */
   provider?: 'cbr-xml-daily';
 }
-export const CBR_HOST = 'https://www.cbr.ru/*';
-export const CBR_DAILY = 'https://www.cbr.ru/scripts/XML_daily.asp';
-export const CBR_MIRROR = 'https://www.cbr-xml-daily.ru/daily_json.js';
-
-export function moscowDate(at = Date.now()): string {
-  const parts = new Intl.DateTimeFormat('en-GB', {
-    timeZone:'Europe/Moscow', year:'numeric', month:'2-digit', day:'2-digit',
-  }).formatToParts(new Date(at));
-  const get = (kind: string) => parts.find(p => p.type === kind)?.value;
-  return get('year') + '-' + get('month') + '-' + get('day');
-}
-function validDate(value: string) {
-  const at = Date.parse(value + 'T00:00:00Z');
-  return /^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(at) &&
-    new Date(at).toISOString().slice(0,10) === value;
-}
+export {CBR_HOST,CBR_DAILY,CBR_MIRROR,moscowDate} from './exchange-rates';
+import {parseExchangeXml,parseExchangeMirror,validRateDate,type ExchangeRates,moscowDate} from './exchange-rates';
 export function validRate(rate: CustomsRate | null | undefined, date: string): rate is CustomsRate {
-  return !!rate && rate.source === 'cbr' && (rate.provider===undefined||rate.provider==='cbr-xml-daily') && rate.requestDate === date && validDate(date) &&
-    validDate(rate.effectiveDate) && rate.effectiveDate <= date &&
+  return !!rate && rate.source === 'cbr' && (rate.provider===undefined||rate.provider==='cbr-xml-daily') && rate.requestDate === date && validRateDate(date) &&
+    validRateDate(rate.effectiveDate) && rate.effectiveDate <= date &&
     Date.parse(date) - Date.parse(rate.effectiveDate) <= 16 * 86400000 &&
     Number.isFinite(rate.rubPerEur) && rate.rubPerEur > 0 && rate.rubPerEur <= 10000 &&
     Number.isFinite(rate.fetchedAt);
 }
-
-/** CBR XML is small and may be Windows-1251. Only ASCII EUR fields are read;
- * no remote markup is inserted into a document, including in an MV3 worker. */
-export function parseCbrRate(xml: string, requestDate: string, fetchedAt = Date.now()): CustomsRate | null {
-  if (xml.length > 256000 || /<!DOCTYPE|<!ENTITY/i.test(xml)) return null;
-  const date = xml.match(/<ValCurs\b[^>]*\bDate=["'](\d{2})\.(\d{2})\.(\d{4})["']/i);
-  if (!date) return null;
-  const effectiveDate = date[3] + '-' + date[2] + '-' + date[1];
-  const values = Array.from(xml.matchAll(/<Valute\b[^>]*>([\s\S]*?)<\/Valute>/gi))
-    .map(m => m[1]!).filter(s => /<CharCode>\s*EUR\s*<\/CharCode>/i.test(s));
-  if (values.length !== 1) return null;
-  const nominal = values[0]!.match(/<Nominal>\s*(\d+)\s*<\/Nominal>/i)?.[1];
-  const value = values[0]!.match(/<Value>\s*(\d+(?:[,.]\d+)?)\s*<\/Value>/i)?.[1];
-  if (!nominal || !value || Number(nominal) <= 0) return null;
-  const rate: CustomsRate = {rubPerEur:Number(value.replace(',','.')) / Number(nominal),
-    effectiveDate,requestDate,fetchedAt,source:'cbr'};
-  return validRate(rate,requestDate) ? rate : null;
+/** Keep the historic customs snapshot schema; the full FX table is UI/cache only. */
+export function customsRateFromTable(table:ExchangeRates|null):CustomsRate|null{
+  if(!table)return null;
+  const rate:CustomsRate={rubPerEur:table.rates.EUR??0,effectiveDate:table.effectiveDate,requestDate:table.requestDate,fetchedAt:table.fetchedAt,source:'cbr',...(table.provider?{provider:table.provider}:{})};
+  return validRate(rate,table.requestDate)?rate:null;
 }
-
-/** The mirror publishes the next day's rate in advance. Use Previous only
- * when today's rate precedes that future effective date. Never execute JS. */
-export function parseCbrMirrorRate(raw:string,requestDate:string,fetchedAt=Date.now()):CustomsRate|null {
-  if(raw.length>256000||!validDate(requestDate))return null;
-  try {
-    const data=JSON.parse(raw);
-    const dateOf=(v:unknown)=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}T/.test(v)&&Number.isFinite(Date.parse(v))&&validDate(v.slice(0,10))?v.slice(0,10):null;
-    const date=dateOf(data?.Date), previous=dateOf(data?.PreviousDate), stamp=Date.parse(data?.Timestamp??'');
-    const eur=data?.Valute?.EUR;
-    // Refuse stale mirror snapshots or implausible timestamps. Cache is refreshed daily.
-    if(!date||!Number.isFinite(stamp)||stamp>fetchedAt+3600000||fetchedAt-stamp>48*3600000||
-      eur?.CharCode!=='EUR'||!Number.isSafeInteger(eur.Nominal)||eur.Nominal<1)return null;
-    const future=date>requestDate;
-    if(future&&(Date.parse(date)-Date.parse(requestDate)>86400000||!previous||previous>requestDate||eur.Nominal!==1))return null;
-    const effectiveDate=future?previous!:date;
-    const value=future?eur.Previous:eur.Value;
-    if(typeof value!=='number'||!Number.isFinite(value))return null;
-    const rate:CustomsRate={rubPerEur:value/eur.Nominal,effectiveDate,requestDate,fetchedAt,source:'cbr',provider:'cbr-xml-daily'};
-    return validRate(rate,requestDate)?rate:null;
-  }catch{return null;}
+export function parseCbrRate(xml:string,requestDate:string,fetchedAt=Date.now()):CustomsRate|null{
+  return customsRateFromTable(parseExchangeXml(xml,requestDate,fetchedAt));
+}
+export function parseCbrMirrorRate(raw:string,requestDate:string,fetchedAt=Date.now()):CustomsRate|null{
+  return customsRateFromTable(parseExchangeMirror(raw,requestDate,fetchedAt));
 }
 
 type Characteristic = {name:string; values?:string[]; value?:string};

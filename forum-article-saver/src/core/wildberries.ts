@@ -1,5 +1,6 @@
 import { productPricing,type CustomsRate } from './customs';
 import { pricingText } from './price-total';
+import {WB_FIELDS,withCommerceQuality,qualityCoverage,compositionFromRecord} from './commerce-quality';
 /** Wildberries public page adapter. Never read header geography, account,
  * checkout, customer names, tokens or opaque catalog payloads. */
 export const WB_ORIGINS=['https://www.wildberries.ru/*','https://wildberries.ru/*'];
@@ -32,7 +33,7 @@ const money=(s:string|null|undefined)=>{
 function safeUrl(input:string|URL|undefined|null):URL|null{
   try{const u=new URL(String(input));return u.protocol==='https:'&&['www.wildberries.ru','wildberries.ru'].includes(u.hostname)&&!u.username&&!u.password&&!u.port?u:null;}catch{return null;}
 }
-export function wbProductId(input:string|URL|undefined|null){return safeUrl(input)?.pathname.match(/^\/catalog\/(\d{3,15})\/detail\.aspx\/?$/)?.[1]??null;}
+export function wbProductId(input:string|URL|undefined|null){return safeUrl(input)?.pathname.match(/^\/(?:eapteka\/)?catalog\/(\d{3,15})\/detail\.aspx\/?$/)?.[1]??null;}
 export function wbStoreId(input:string|URL|undefined|null){return safeUrl(input)?.pathname.match(/^\/seller\/(\d{3,15})\/?$/)?.[1]??null;}
 export function wbCatalog(input:string|URL|undefined|null):WbCatalog|null{
   const u=safeUrl(input);if(!u)return null;
@@ -238,6 +239,9 @@ export function parseWbListing(doc:Document,u:URL):WbProduct[]{
   const bread=doc.querySelector('.catalog-page__breadcrumbs');
   const categories=bread?categoryLinks(bread,u):[];
   for(const card of cards){
+    // Secondary carousels may be nested inside the primary result grid.
+    // Reject the widget boundary, not the item's title or category.
+    if(card.closest('.commonCarousel, .j-home-sale-carousel'))continue;
     const id=card.getAttribute('data-nm-id'),url=href(card.querySelector(test('product-card-link')),u),title=text(card,test('productName'));
     if(!id||wbProductId(url)!==id||!title||out.has(id))continue;
     const p=blank(id,title,'listing');
@@ -292,7 +296,7 @@ export function mergeWbSellers(before:WbSeller[],next:WbSeller[]):WbSeller[]{
   return [...map.values()];
 }
 export function formatWb(products:WbProduct[],sellers:WbSeller[],format:'md'|'json',collection?:unknown,rate:CustomsRate|null=null){
-  if(format==='json')return JSON.stringify({schemaVersion:1,site:'Wildberries',exportedAt:new Date().toISOString(),products:products.map(p=>({pricing:productPricing(p,rate),...p})),sellers,...(collection?{collection}:{})},null,2);
+  if(format==='json'){const audited=products.map(p=>withCommerceQuality({...p,...compositionFromRecord(p),pricing:productPricing(p,rate)},WB_FIELDS));return JSON.stringify({schemaVersion:1,site:'Wildberries',exportedAt:new Date().toISOString(),qualityCoverage:qualityCoverage(audited),products:audited,sellers,...(collection?{collection}:{})},null,2);}
   const esc=(v:unknown)=>String(v).replace(/[\\|<>]/g,c=>'\\'+c).replace(/\r?\n/g,' ');
   const row=(key:string,value:unknown)=>value!=null&&value!==''?'- '+key+': '+esc(value):null;
   const fields=(p:WbProduct)=>[

@@ -22,6 +22,8 @@ import { fmtWhen, useHistory, useSettings } from '../../ui/hooks';
 import { resolveActiveWebTabId, uniqueWebTabId, webTabId, type TabCandidate } from '../../core/tab-target';
 import { isFirefoxAndroid } from '../../core/platform';
 import { copyTextToClipboard } from '../../core/clipboard';
+import { analysisKind } from '../../core/analysis-prompt';
+import { AnalysisPromptButton } from '../../ui/AnalysisPromptButton';
 
 type Status = { kind: 'idle' | 'run' | 'ok' | 'err' | 'paused' | 'ready'; text: string };
 
@@ -298,6 +300,7 @@ export function App() {
             )}
           </div>
           <div class="head-actions">
+            {(market||site)&&<AnalysisPromptButton kind={analysisKind({marketplace:!!market,siteId:site?.id,kind:site?.kind,mode})} lang={lang}/>}
             <button class="icon-btn" title={lang==='ru'?'Тема: '+(s.theme==='system'?'авто':s.theme==='light'?'светлая':'тёмная'):'Theme: '+s.theme}
               aria-label={lang==='ru'?'Переключить тему':'Change theme'}
               onClick={() => patch({ theme: s.theme === 'system' ? 'light' : s.theme === 'light' ? 'dark' : 'system' })}>

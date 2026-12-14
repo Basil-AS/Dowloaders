@@ -8,6 +8,8 @@ import { renderWbDocument,isWbHelperTab,WB_BLOCK } from './wildberries-rendered'
 import { controlDiagnostic, logDiagnostic } from './diagnostics';
 import { withWork } from './active-work';
 import { createDrainScheduler } from './drain-scheduler';
+import {summarizeWb} from './wildberries-session-model';
+export {summarizeWb} from './wildberries-session-model';
 
 export interface WbTask {url:string;kind:'product'|'store';state:'pending'|'done'|'failed';tabId:number;error?:string}
 export interface WbSession {
@@ -17,12 +19,6 @@ export interface WbSession {
 const KEY='wbSession',ALARM='wb-recording-wake';
 export async function getWbSession():Promise<WbSession|null>{
   return ((await browser.storage.local.get(KEY))[KEY] as WbSession|undefined)??null;
-}
-export function summarizeWb(s:WbSession){
-  return {discovered:s.products.length,productsRead:s.products.filter(p=>p.source==='product').length,
-    expanded:s.products.filter(p=>p.detailsLevel==='expanded').length,storesRead:s.sellers.filter(p=>p.source==='store').length,
-    pending:s.tasks.filter(t=>t.state==='pending').length,failed:s.tasks.filter(t=>t.state==='failed').length,
-    phase:!s.active?'stopped':s.paused?'paused':s.tasks.some(t=>t.state==='pending')?'collecting':'waiting',lastError:s.lastError};
 }
 export function applyWbCapture(s:WbSession,c:WbCapture,tabId:number):WbSession{
   const products=mergeWbProducts(s.products,c.products),sellers=mergeWbSellers(s.sellers,c.sellers);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { OzonProduct } from './ozon';
-import { upsertOzonProduct } from './ozon-session-model';
+import {upsertOzonProduct,authorizedListingTab,admittedProduct} from './ozon-session-model';
 
 const product = (sku: string, capturedAt = '2026-01-01', description: string | null = null): OzonProduct => ({
   sku, title: 'Product ' + sku, url: 'https://ozon.ru/product/item-' + sku + '/',
@@ -33,4 +33,24 @@ describe('Ozon session structural sharing', () => {
     expect(records).toBe(same);
     expect(records).toHaveLength(100);
   });
+});
+
+it('retains structural sharing when only evidence and variant timestamps change',()=>{
+  const observation=(at:string):OzonProduct=>({...product('101',at),fieldEvidence:{price:{source:'state:webPrice',observedAt:at}},
+    variants:[{aspect:'Size',value:'Example',sku:'102',price:120,available:true,selected:false,observedAt:at,priceBasis:'unknown'}]});
+  const first=[observation('2025-01-01')];
+  expect(upsertOzonProduct(first,observation('2025-01-02'))).toBe(first);
+  const updated=observation('2025-01-03');updated.price=121;
+  expect(upsertOzonProduct(first,updated)[0]?.price).toBe(121);
+});
+
+it('isolates attached listing tabs and keeps the recording scope when scanning is disabled',()=>{
+  const s={id:'fixture',recordingScope:'listing' as const,listingEnabled:true,listingSourceTabIds:[7],products:[],listingQueue:[{sku:'101',sessionId:'fixture'},{sku:'102',sessionId:'other'}]};
+  expect(authorizedListingTab(s,7)).toBe(true);
+  expect(authorizedListingTab(s,8)).toBe(false);
+  expect(admittedProduct(s,'101')).toBe(true);
+  expect(admittedProduct(s,'102')).toBe(false);
+  expect(admittedProduct(s,'103')).toBe(false);
+  expect(admittedProduct({...s,listingEnabled:false},'101')).toBe(false);
+  expect(admittedProduct({...s,recordingScope:'cards',listingEnabled:false},'103')).toBe(true);
 });

@@ -10,7 +10,7 @@ import { withWork } from './active-work';
 import { browser } from 'wxt/browser';
 import { ozonSku, type OzonProduct, type OzonSeller } from './ozon';
 import { ozonListingType, safeOzonListingUrl, type OzonListingCandidate } from './ozon-listing';
-import { upsertOzonProduct } from './ozon-session-model';
+import {upsertOzonProduct,recordingScope,authorizedListingTab,admittedProduct,type RecordingScope} from './ozon-session-model';
 import { DEFAULT_SETTINGS, loadSettings } from './settings';
 import type { OzonOptions } from './types';
 export { upsertOzonProduct } from './ozon-session-model';
@@ -27,6 +27,9 @@ export interface OzonSession {
   lastError: string | null;
   /** Backward compatible: earlier recordings have no listingEnabled property. */
   listingEnabled?: boolean;
+  recordingScope?:RecordingScope;
+  /** Runtime tab IDs are local control state, never exported. */
+  listingSourceTabIds?:number[];
   mobileMode?:QueueMode;
   mobileCandidates?:OzonMobileCandidate[];
   paused?:boolean;
@@ -80,14 +83,15 @@ export function installOzonRecording(refreshBadge: (tabId?: number) => Promise<v
     if (!s?.active || s.paused || s.id !== id || (expectedGeneration!==undefined&&generation(s)!==expectedGeneration) || (product.captureSource?.kind === 'listing' && !s.listingEnabled)) return false;
     // In listing mode an opened unrelated product must never enter the export.
     // Enrich only SKUs actually admitted from primary result widgets.
-    if(s.listingEnabled){
+    if(recordingScope(s)==='listing'){
+      if(!admittedProduct(s,product.sku))return false;
       const old=s.products.find(p=>p.sku===product.sku);
       const queued=outstanding(s).find(t=>t.sku===product.sku);
       const mobile=s.mobileCandidates?.find(t=>t.sku===product.sku);
       const source=queued?.listingUrl??mobile?.listingUrl;
       const type=ozonListingType(source);
-      if(!queued&&!mobile&&!old?.captureSource)return false;
-      product={...product,captureSource:old?.captureSource??(source&&type?{kind:'listing',listingType:type,listingUrl:source,position:queued?.position??mobile?.position??1,observedAt:new Date().toISOString()}:undefined)};
+      if(!queued&&!mobile&&old?.captureSource?.kind!=='listing')return false;
+      product={...product,captureSource:old?.captureSource??(source&&type?{kind:'listing',listingType:type,listingUrl:source,position:queued?.position??mobile?.position??1,observedAt:new Date().toISOString(),sessionId:s.id,page:Number(new URL(source).searchParams.get('page'))||null,passId:queued?.passId??mobile?.passId}:undefined)};
     }
     const products = upsertOzonProduct(s.products, product);
     const mobileCandidates=s.mobileCandidates?.filter(c=>c.sku!==product.sku);
@@ -202,7 +206,7 @@ export function installOzonRecording(refreshBadge: (tabId?: number) => Promise<v
                 const attempted=(s.listingStats?.attempted??0)+1;
                 if(valid){
                   consecutiveFailures=0;if(++successfulReads>=5){successfulReads=0;adaptiveLimit=Math.min(4,adaptiveLimit+1);}
-                  const product:OzonProduct={...result!.product!,captureSource:{kind:'listing',listingType:job.listingType,listingUrl:job.listingUrl,position:job.position,observedAt:new Date().toISOString()}};
+                  const product:OzonProduct={...result!.product!,captureSource:{kind:'listing',listingType:job.listingType,listingUrl:job.listingUrl,position:job.position,observedAt:new Date().toISOString(),sessionId:id,page:Number(new URL(job.listingUrl).searchParams.get('page'))||null,passId:job.passId}};
                   const products=upsertOzonProduct(s.products,product),queue=outstanding(s).filter(t=>t.sku!==job.sku);
                   const mobileCandidates=s.mobileCandidates?.filter(t=>t.sku!==job.sku);
                   await write({...s,products,mobileCandidates,listingQueue:queue,listingRetrySkus:(s.listingRetrySkus??[]).filter(sku=>sku!==job.sku),lastError:null,
@@ -258,6 +262,7 @@ export function installOzonRecording(refreshBadge: (tabId?: number) => Promise<v
     if (!tab?.url || (!force && tab.status === 'loading')) return;
     const listingUrl = safeOzonListingUrl(tab.url);
     if (listingUrl) {
+      if(recordingScope(s)==='listing'&&!authorizedListingTab(s,tabId))return;
       // A store overview has unique public reputation facts that do not
       // appear in individual product documents. Capture it even when
       // automatic listing-product collection is turned off.
@@ -286,7 +291,7 @@ export function installOzonRecording(refreshBadge: (tabId?: number) => Promise<v
     }
     const sku = ozonSku(tab.url);
     if (!sku) return;
-    if(s.listingEnabled&&!outstanding(s).some(t=>t.sku===sku)&&!s.mobileCandidates?.some(t=>t.sku===sku)&&!s.products.some(p=>p.sku===sku&&p.captureSource?.kind==='listing'))return;
+    if(!admittedProduct(s,sku))return;
     const key = s.id + ':' + tabId + ':' + sku;
     const pending = jobs.get(key);
     if (pending) return pending;
@@ -303,8 +308,9 @@ export function installOzonRecording(refreshBadge: (tabId?: number) => Promise<v
     try { await job; } finally { jobs.delete(key); }
   };
   const scanOpenListings = async () => {
+    const s=await getOzonSession();if(!s?.active||s.paused||!s.listingEnabled)return;
     const tabs = await browser.tabs.query({});
-    for (const tab of tabs) if (tab.id != null && ozonListingType(tab.url)) {
+    for (const tab of tabs) if (tab.id != null && authorizedListingTab(s,tab.id) && ozonListingType(tab.url)) {
       void capture(tab.id, true).catch(() => {});
     }
   };
@@ -320,7 +326,8 @@ export function installOzonRecording(refreshBadge: (tabId?: number) => Promise<v
     void serialize(async()=>{
       const s=await getOzonSession();if(!s?.active)return;
       const old=outstanding(s),queue=detachOzonSource(old,id);
-      if(queue.some((item,i)=>item!==old[i]))await write({...s,listingQueue:queue,listingStats:stats(s,{queued:queue.length})});
+      const ids=s.listingSourceTabIds?.filter(x=>x!==id);
+      if(queue.some((item,i)=>item!==old[i])||ids?.length!==s.listingSourceTabIds?.length)await write({...s,listingSourceTabIds:ids,listingQueue:queue,listingStats:stats(s,{queued:queue.length})});
     }).then(()=>scanOpenListings(),()=>{}).catch(()=>{});
   });
   void scanOpenListings().then(startDrain).catch(()=>{});
@@ -351,7 +358,7 @@ export function installOzonRecording(refreshBadge: (tabId?: number) => Promise<v
       if (!source || source !== safeOzonListingUrl(m.sourceUrl ?? '') || sender.frameId !== 0 || sender.tab?.id==null || isPriceHelperTab(sender.tab.id)) { reply({ ok: false }); return; }
       void (async () => {
         const s = await getOzonSession();
-        if (!s?.active || s.paused || !s.listingEnabled || s.id !== m.sessionId) return { ok: false };
+        if (!s?.active || s.paused || !s.listingEnabled || s.id !== m.sessionId || !authorizedListingTab(s,sender.tab!.id!)) return { ok: false };
         const discovered = Math.max(s.listingStats?.discovered ?? 0, Math.min(10000, Math.max(0, Math.trunc(m.candidateCount ?? 0))));
         const guided = s.mobileMode==='guided' && await androidRuntime();
         const active = !guided && outstanding(s).some(t=>t.tabId>=0);
@@ -379,7 +386,7 @@ export function installOzonRecording(refreshBadge: (tabId?: number) => Promise<v
       const kind = ozonListingType(source)!;
       void (async () => {
         const s = await getOzonSession();
-        if (!s?.active || s.paused || !s.listingEnabled || s.id !== m.sessionId) return { ok: false };
+        if (!s?.active || s.paused || !s.listingEnabled || s.id !== m.sessionId || !authorizedListingTab(s,sender.tab!.id!)) return { ok: false };
         const tab = await browser.tabs.get(tabId).catch(() => undefined);
         if (!tab?.url || safeOzonListingUrl(tab.url) !== source) return { ok: false };
         if(await androidRuntime()){
@@ -387,7 +394,7 @@ export function installOzonRecording(refreshBadge: (tabId?: number) => Promise<v
           // content observer. Switching modes or process death cannot lose them.
           const guided=collectionMode(true,s.mobileMode)==='guided';
           const durable=await serialize(async()=>{
-            const current=await getOzonSession();if(!current?.active||current.paused||!current.listingEnabled||current.id!==s.id)return {ok:false,acceptedSkus:[] as string[]};
+            const current=await getOzonSession();if(!current?.active||current.paused||!current.listingEnabled||current.id!==s.id||!authorizedListingTab(current,tabId))return {ok:false,acceptedSkus:[] as string[]};
             const clean=m.candidates!.filter(c=>{try{return new URL(c.url).origin===new URL(source).origin;}catch{return false;}});
             const merged=mergeMobileOzon(current.mobileCandidates??[],clean.map(c=>({...c,listingUrl:source})),current.products.filter(p=>p.captureSource?.kind==='listing').map(p=>p.sku));
             await write({...current,mobileCandidates:merged.candidates,listingStats:{attempted:0,added:0,failed:0,...current.listingStats,queued:merged.candidates.length,discovered:Math.max(current.listingStats?.discovered??0,merged.candidates.length+current.products.length),phase:'waiting'}});
@@ -398,7 +405,7 @@ export function installOzonRecording(refreshBadge: (tabId?: number) => Promise<v
         const options=await ozonOptions();
         const accepted=await serialize(async()=>{
           const current=await getOzonSession();
-          if(stopping||!current?.active||current.paused||!current.listingEnabled||current.id!==s.id)return {ok:false,acceptedSkus:[] as string[]};
+          if(stopping||!current?.active||current.paused||!current.listingEnabled||current.id!==s.id||!authorizedListingTab(current,tabId))return {ok:false,acceptedSkus:[] as string[]};
           const retry=new Set(current.listingRetrySkus??[]);
           const result=admitOzonCandidates({queue:outstanding(current),recorded:new Set(current.products.filter(p=>p.captureSource?.kind==='listing'&&!retry.has(p.sku)).map(p=>p.sku)),failed:new Set(current.listingFailedSkus??[]),
             candidates:m.candidates!,sessionId:current.id,tabId,source,limit:options.queueLimit,batch:options.batchSize});
@@ -423,7 +430,7 @@ export function installOzonRecording(refreshBadge: (tabId?: number) => Promise<v
           clearTransient();resetPacing();
           await write({
             id: crypto.randomUUID(), active: true, startedAt: new Date().toISOString(), stoppedAt: null,
-            products: [], sellers: [], lastError: null, paused:false,listingQueue:[],listingFailedSkus:[],listingGeneration:0,listingEnabled: !!m.enabled,mobileMode:m.mobileMode==='auto'?'auto':'guided',
+            products: [], sellers: [], lastError: null, recordingScope:m.enabled?'listing':'cards',listingSourceTabIds:m.enabled&&typeof m.tabId==='number'?[m.tabId]:[],paused:false,listingQueue:[],listingFailedSkus:[],listingGeneration:0,listingEnabled: !!m.enabled,mobileMode:m.mobileMode==='auto'?'auto':'guided',
             listingStats: { attempted: 0, added: 0, failed: 0, discovered: 0, queued: 0, phase: m.enabled ? 'scanning' : 'paused' }, 
           });
         });
@@ -446,7 +453,8 @@ export function installOzonRecording(refreshBadge: (tabId?: number) => Promise<v
         if(m.enabled&&await blockedUntil()>Date.now())throw Error('MARKETPLACE_COOLDOWN');
         await serialize(async () => {
           const s=await getOzonSession();if(!s?.active)throw Error('Start recording first');
-          await write({...s,listingEnabled:!!m.enabled,listingGeneration:generation(s)+1,listingFailedSkus:m.enabled?[]:s.listingFailedSkus,
+          if(m.enabled&&recordingScope(s)==='cards')throw Error('Stop the card recording before starting a listing recording');
+          await write({...s,recordingScope:recordingScope(s),listingEnabled:!!m.enabled,listingGeneration:generation(s)+1,listingFailedSkus:m.enabled?[]:s.listingFailedSkus,
             listingStats:stats(s,{phase:m.enabled&&!s.paused?'scanning':'paused',queued:s.mobileCandidates?.length??outstanding(s).length})});
         });
         clearTransient();
@@ -460,7 +468,11 @@ export function installOzonRecording(refreshBadge: (tabId?: number) => Promise<v
         if(!s?.active||s.paused||!s.listingEnabled)throw Error('Enable listing collection first');
         if(await blockedUntil()>Date.now())throw Error('MARKETPLACE_COOLDOWN');
         clearTransient();resetPacing();
-        await serialize(async()=>{const latest=await getOzonSession();if(latest?.active&&!latest.paused&&latest.id===s.id&&latest.listingEnabled)await write({...latest,listingFailedSkus:[],listingRetrySkus:latest.products.filter(p=>!p.detailSource||p.detailsStatus==='deferred'||!!p.enrichmentWarning).map(p=>p.sku),listingStats:stats(latest,{phase:'scanning'})});});
+        const selected=typeof m.tabId==='number'?await browser.tabs.get(m.tabId).catch(()=>undefined):undefined;
+        await serialize(async()=>{const latest=await getOzonSession();if(latest?.active&&!latest.paused&&latest.id===s.id&&latest.listingEnabled){
+          const ids=latest.listingSourceTabIds;
+          const attached=ids!==undefined&&typeof m.tabId==='number'&&safeOzonListingUrl(selected?.url??'')?[...new Set([...ids,m.tabId])]:ids;
+          await write({...latest,listingSourceTabIds:attached,listingFailedSkus:[],listingRetrySkus:latest.products.filter(p=>!p.detailSource||p.detailsStatus==='deferred'||!!p.enrichmentWarning).map(p=>p.sku),listingStats:stats(latest,{phase:'scanning'})});}});
         await capture(m.tabId,true);await scanOpenListings();startDrain();
       } else if (m.type === 'fas/ozon-clear') {
         await serialize(async () => {

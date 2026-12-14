@@ -63,7 +63,7 @@ function FileRow({ meta, lang, remove }: { meta: ExportMeta; lang: Lang; remove:
 }
 
 function App() {
-  const { lang } = useSettings();
+  const { s, lang } = useSettings();
   const ru = lang === 'ru';
   const title = ru ? 'Готовые файлы' : 'Prepared files';
   const ask = useConfirmDialog();
@@ -84,6 +84,7 @@ function App() {
   }, []);
   useEffect(() => { document.title = title + ' · Forum & Article Saver'; }, [title]);
 
+  if(!s)return null;
   return <main class="prepared-files">
     <header><h1>{title}</h1><button class="btn" onClick={refresh}>{ru ? 'Обновить' : 'Refresh'}</button></header>
     <p class="muted">{ru ? 'Файлы хранятся локально до удаления.' : 'Files stay on this device until deleted.'}</p>

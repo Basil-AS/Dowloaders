@@ -3,6 +3,7 @@ import { browser } from 'wxt/browser';
 import { customsInput,productPricing,type CustomsSnapshot } from '../core/customs';
 import { pricingText } from '../core/price-total';
 import type { Product } from '../core/price-watch';
+import { CurrencyPreview } from './CurrencyPreview';
 
 /** Shared headline in all three marketplace panels. */
 export function CustomsPreview({product,ru}:{product:Product;ru:boolean}){
@@ -20,6 +21,7 @@ export function CustomsPreview({product,ru}:{product:Product;ru:boolean}){
   const money=(n:number|null)=>n==null?'—':n.toLocaleString(ru?'ru-RU':'en-GB')+(product.currency==='RUB'?' ₽':product.currency?' '+product.currency:'');
   return <div class="product-total">
     <strong class="product-total-amount num">{label.amount}</strong>
+    <CurrencyPreview price={t.displayAmount} currency={product.currency} ru={ru}/>
     <p class="muted small">{label.label} · {label.payment}</p>
     <p class="muted small">{label.duty}</p>
     {product.price!=null&&t.paymentBasis!=='regular'&&<p class="muted small">{ru?'Обычная цена: ':'Regular price: '}{money(product.price)}</p>}

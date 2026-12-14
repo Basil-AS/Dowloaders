@@ -1,12 +1,44 @@
+/* Desktop popup is the only painted surface. An opaque document behind
+   the rounded main element otherwise fills its corners with the same color.
+   Keep the width-bearing BODY rule from ui.css for Firefox intrinsic sizing.
+   Android and settings/files pages retain their full-page backgrounds. */
+html:has(> body.popup-page):not([data-mobile="true"]),
+html:not([data-mobile="true"]) > body.popup-page,
+html:not([data-mobile="true"]) > body.popup-page > #app {
+  background: transparent;
+}
+
+html:not([data-mobile="true"]) > body.popup-page .popup {
+  overflow-x: hidden;
+  clip-path: inset(0 round var(--radius-card));
+}
+
 .popup {
-  gap: 7px;
-  padding: 9px 11px;
+  gap: 8px;
+  padding: 10px 11px;
+  border-radius: var(--radius-card);
+  background: var(--bg);
+}
+
+/* Scroll the popup as one column. Flex items must not shrink or paint
+   over each other when a long title or an active recording fills it. */
+.popup > * {
+  flex: 0 0 auto;
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* One compact surface treatment for article, marketplace and task panels. */
+.popup > :is(.head, .article-export, .market-panel, .active-work, .recent) {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  min-width: 0;
 }
 
 .popup .head {
-  gap: 3px;
-  padding-bottom: 7px;
-  border-bottom: 1px solid var(--line);
+  gap: 5px;
+  padding: 7px 8px;
 }
 
 .popup .head-top {
@@ -16,6 +48,13 @@
 .popup .head-actions .icon-btn {
   min-width: 32px;
   min-height: 32px;
+  flex: none;
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+.popup .head-actions .icon-btn:hover:not(:disabled) {
+  border-color: var(--line-strong);
+  background: var(--accent-soft);
 }
 
 .popup .page-title {
@@ -28,6 +67,7 @@
   display: grid;
   min-width: 0;
   gap: 9px;
+  padding: 9px;
 }
 
 .article-export .controls {
@@ -38,11 +78,15 @@
 }
 
 .article-export .controls .seg {
-  border-radius: 6px;
+  border-radius: var(--radius-control);
+  grid-auto-columns: minmax(0, 1fr);
 }
 
 .article-export .seg label {
   min-height: 34px;
+  min-width: 0;
+  text-align: center;
+  overflow-wrap: anywhere;
 }
 
 .article-export .row {
@@ -64,6 +108,7 @@
 }
 
 .article-export .actions .btn {
+  min-width: 0;
   min-height: 40px;
   padding: 7px 12px;
   white-space: normal;
@@ -76,9 +121,9 @@
   line-height: 1.5;
 }
 
-.popup .recent {
-  border-top: 1px solid var(--line);
-  padding-top: 8px;
+.popup .recent,
+.popup > .active-work {
+  padding: 8px 9px;
 }
 
 .popup .recent h2 {
@@ -150,6 +195,6 @@ html[data-mobile="true"] .market-panel .link { min-height: 36px; }
 
 .popup .market-panel h3{font-size:14px;line-height:1.35;font-weight:600;margin:2px 0}
 .popup .market-panel .small{line-height:1.35}
-.popup .market-panel .market-stats{padding:5px 7px;gap:4px 6px;font-size:12px;background:var(--surface)}
+.popup .market-panel .market-stats{padding:5px 7px;gap:4px 6px;font-size:12px;background:var(--bg);border:1px solid var(--line);border-radius:var(--radius-control)}
 .popup .market-panel .market-downloads{gap:5px}
 html[data-mobile="true"] .popup .page-title{font-size:19px}

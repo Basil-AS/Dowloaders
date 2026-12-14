@@ -165,3 +165,13 @@ describe('Ozon primary listing boundaries and virtual rows',()=>{
     expect(buffer.size).toBe(1000);
   });
 });
+
+it('retains the observation pass across batches and distinguishes new passes',()=>{
+  const first=new OzonListingBuffer(),second=new OzonListingBuffer();
+  const c={sku:'101',url:'https://www.ozon.ru/product/item-101/',position:1};
+  first.observe([c]);second.observe([c]);
+  expect(first.batch(1)[0]?.passId).toBeTruthy();
+  expect(first.batch(1)[0]?.passId).not.toBe(second.batch(1)[0]?.passId);
+  first.acknowledge(['101']);first.observe([{...c,sku:'102',url:'https://www.ozon.ru/product/item-102/'}]);
+  expect(first.batch(1)[0]?.position).toBe(2);
+});

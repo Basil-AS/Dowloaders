@@ -7,6 +7,7 @@ import type { DocKind, ExtractOptions, Format, Progress, Theme } from './types';
 export type Action = 'download' | 'copy';
 
 export type Msg =
+  | { type:'fas/exchange-rates' }
   | { type:'fas/uae-read' }
   | { type:'fas/uae-listing-watch';market:import('./uae-marketplaces').UaeMarketId;sessionId:string }
   | { type:'fas/uae-listing-stop' }

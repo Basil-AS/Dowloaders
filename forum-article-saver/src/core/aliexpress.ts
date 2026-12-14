@@ -1,6 +1,7 @@
 import { DOMParser as TextParser } from 'linkedom/worker';
 import { productPricing,type CustomsRate } from './customs';
 import { pricingText } from './price-total';
+import {ALI_FIELDS,withCommerceQuality,qualityCoverage,compositionFromRecord} from './commerce-quality';
 /** AliExpress.ru public marketplace snapshots. No account data or raw site state. */
 export const ALI_ORIGINS = ['https://aliexpress.ru/*', 'https://www.aliexpress.ru/*'];
 export type AliFormat = 'md' | 'json';
@@ -533,13 +534,13 @@ export function inspectAliDocument(doc:Document,url:URL):AliFetchResult{
   return {capture:capture!,diagnostic};
 }
 export function formatAli(products:AliProduct[],sellers:AliSeller[],format:AliFormat,collection?:AliCollectionSummary,rate:CustomsRate|null=null):string{
-  if(format==='json')return JSON.stringify({schemaVersion:1,marketplace:'aliexpress.ru',exportedAt:new Date().toISOString(),...(collection?{collection}:{}),sellers,
+  if(format==='json'){const audited=products.map(p=>withCommerceQuality({...p,...compositionFromRecord(p),pricing:productPricing(p,rate)},ALI_FIELDS));return JSON.stringify({schemaVersion:1,marketplace:'aliexpress.ru',exportedAt:new Date().toISOString(),qualityCoverage:qualityCoverage(audited),...(collection?{collection}:{}),sellers,
     sellerMissingFields:sellers.map(s=>({storeId:s.storeId,missingFields:[!s.joinedAt?'joinedAt':null,s.sellerRatingPercent===null?'sellerRatingPercent':null,s.productRating===null?'productRating':null,s.deliveredOrders===null?'deliveredOrders':null,s.reviewsCount===null?'reviewsCount':null,s.subscribers===null?'subscribers':null,s.averageShippingDays===null?'averageShippingDays':null].filter(Boolean)})),
-    products:products.map(p=>({pricing:productPricing(p,rate),...p,detailsStatus:p.source==='listing'?'listing':completeAliProduct(p)?'complete':'partial',priceWithCustoms:p.price!==null&&p.customsPayment!==null?p.price+p.customsPayment:null,
+    products:audited.map(p=>({...p,detailsStatus:p.source==='listing'?'listing':completeAliProduct(p)?'complete':'partial',priceWithCustoms:p.price!==null&&p.customsPayment!==null?p.price+p.customsPayment:null,
       couponPriceWithCustoms:p.couponPrice!==null&&p.customsPayment!==null?p.couponPrice+p.customsPayment:null,
       missingFields:[p.price===null?'price':null,p.rating===null?'rating':null,p.ordersCount===null?'ordersCount':null,
         p.reviewCount===null?'reviewCount':null,!p.description?'description':null,!p.characteristics.length?'characteristics':null,
-        !p.deliveries.length?'deliveries':null,!p.storeId?'storeId':null,p.customsPayment===null?'customsPayment':null,p.couponPrice===null?'couponPrice':null].filter(Boolean)}))},null,2);
+        !p.deliveries.length?'deliveries':null,!p.storeId?'storeId':null,p.customsPayment===null?'customsPayment':null,p.couponPrice===null?'couponPrice':null,...Object.entries(p.dataQuality.fieldStates).filter(([,s])=>s!=='present').map(([key])=>key)].filter(Boolean)}))},null,2);}
   const esc=(v:unknown)=>String(v??'—').replace(/[\\*_<>|\u0060\[\]]/g,'\\$&').replace(/[\r\n]+/g,' ');
   const rub=(v:number|null)=>v===null?'—':v.toLocaleString('ru-RU')+' ₽';
   const count=(v:number|null,a=false)=>v===null?'—':(a?'≈ ':'')+v.toLocaleString('ru-RU');

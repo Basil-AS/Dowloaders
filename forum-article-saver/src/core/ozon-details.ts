@@ -19,9 +19,9 @@ function state(doc: Document, name: string): Dict {
 }
 export function metricCount(v: string | null): number | null {
   if (!v) return null;
-  const match = v.replace(/[\u00a0\u202f\u2009]/g, ' ').trim().match(/^(\d+(?:[.,]\d+)?)\s*(тыс\.?|млн\.?|k|к|m)?(?:\s|$)/i);
+  const match = v.replace(/[\u00a0\u202f\u2009]/g, ' ').trim().match(/^(\d+(?: \d{3})*(?:[.,]\d+)?)\s*(тыс\.?|млн\.?|k|к|m)?(?:\s|$)/i);
   if (!match) return null;
-  const n = Number(match[1]!.replace(',', '.'));
+  const n = Number(match[1]!.replace(/ /g,'').replace(',', '.'));
   const suffix = (match[2] ?? '').toLowerCase();
   const mult = /^(тыс|k|к)/.test(suffix) ? 1000 : /^(млн|m)/.test(suffix) ? 1_000_000 : 1;
   const count = Math.round(n * mult);
@@ -177,7 +177,8 @@ export function extractDelivery(doc: Document): OzonDelivery[] {
 export function extractProductCounts(doc: Document): { purchasesCount: number | null; questionsCount: number | null } {
   const roots = doc.querySelectorAll('[data-widget="webSingleProductScore"], [data-widget="webReviewProductScore"], [data-widget="webProductStats"], [id^="state-webProductStats-"]');
   const body = Array.from(roots).map(x => x.textContent ?? '').join(' ').replace(/\s+/g, ' ');
-  const purchases = visible(body, /(?:Купили|Покупок|Покупатели купили)\s+(\d[\d\s.,\u202f]*\s*(?:K|к|тыс\.?|млн\.?)?)(?=\s|$)/i);
+  const stats=state(doc,'webProductStats');
+  const purchases = text(stats.purchasesCount)??(typeof stats.purchasesCount==='number'?String(stats.purchasesCount):null)??visible(body, /(?:Купили|Покупок|Покупатели купили)\s+(\d[\d\s.,\u202f]*\s*(?:K|к|тыс\.?|млн\.?)?)(?=\s|$)/i)??visible(body, /(\d[\d\s.,\u202f]*\s*(?:K|к|тыс\.?|млн\.?)?)\s+(?:купили|покупок)(?=\s|$|[.,])/i);
   const questionText = text(state(doc, 'webQuestionCount').text)
     ?? Array.from(doc.querySelectorAll('[data-widget="webQuestionCount"]')).map(x => x.textContent ?? '').join(' ');
   const questions = visible(body + ' ' + questionText, /(?:Вопросов|Вопросы|\d+\s+вопросов?)(?:\s*[:–—]?\s*(\d[\d\s.,\u202f]*\s*(?:K|к|тыс\.?|млн\.?)?))?/i)
