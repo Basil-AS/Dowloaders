@@ -42,7 +42,8 @@ export function createFastListingWatcher(){
         for(const key of result?.accepted??[])if(submitted.has(key)&&pending.delete(key))seen.add(key);
         if(result?.limit){stop();return false;}
         if(!result?.accepted?.length)return false;
-        if(!closing)break; // normal operation: bounded batches per scan
+        // Continue draining the already observed batch buffer. Each batch
+        // is independently acknowledged; avoid rescanning large grids per batch.
       }
       return pending.size===0;
     }

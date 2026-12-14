@@ -36,9 +36,10 @@ export function ActiveWorkPanel({ru,currentMarket}:{ru:boolean;currentMarket?:st
     finally{setBusy(false);}
   };
   const marketCommand=async(market:Market,action:'stop'|'clear'|'pause'|'resume')=>{
-    const msg=Object.hasOwn(UAE_MARKETS,market.key)?{type:'fas/uae-'+action,market:market.key}:{type:'fas/'+market.key+'-'+action};
+    const fast=work?.sessions?.[market.key]?.mode==='listing_only';
+    const msg=fast?{type:'fas/fast-'+action,market:market.key}:Object.hasOwn(UAE_MARKETS,market.key)?{type:'fas/uae-'+action,market:market.key}:{type:'fas/'+market.key+'-'+action};
     // No tab ID: stopping from another site must not capture a new card.
-    const r=market.key==='ozon'?await sendOzonControl({sendMessage:m=>browser.runtime.sendMessage(m)},msg):
+    const r=market.key==='ozon'&&!fast?await sendOzonControl({sendMessage:m=>browser.runtime.sendMessage(m)},msg):
       await browser.runtime.sendMessage(msg) as {error?:string;session?:unknown}|undefined;
     if(!r||r.error)throw Error(r?.error??l('Фоновый обработчик недоступен','Background unavailable'));
   };
@@ -62,7 +63,7 @@ export function ActiveWorkPanel({ru,currentMarket}:{ru:boolean;currentMarket?:st
       if(failures.length)throw Error(failures.join('; '));
     })}>{l('Остановить все записи','Stop all recordings')}</button>}
     {[...visible,...(showArchived?archived:[])].map(({market,session,items})=><div key={market.key} class="small work-row">
-      <div class="work-top"><span><b>{market.site}</b>{session?' · '+l('собрано ','saved ')+session.count:''}
+      <div class="work-top"><span><b>{market.site}</b>{session?.mode==='listing_only'?' · '+l('только выдача','listing only'):''}{session?' · '+l('собрано ','saved ')+session.count:''}
       {session&&<span class={session.paused?'warn':session.active&&session.error?'err':'muted'}> · {
         !session.active?l('остановлено','stopped'):session.paused?l('пауза','paused'):session.error?l('ошибка','error'):
         items.length||session.pending?l('сбор','collecting'):l('ожидание карточек','waiting for cards')}</span>}</span>
