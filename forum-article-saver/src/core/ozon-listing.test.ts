@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Window } from 'happy-dom';
 import { formatOzonProducts, mergeOzonProduct, parseOzonBreadcrumbs, type OzonProduct } from './ozon';
-import { ozonListingType, safeOzonListingUrl, scanOzonListing, OzonListingBuffer } from './ozon-listing';
+import { ozonListingType, safeOzonListingUrl, scanOzonListing, OzonListingBuffer, admitOzonListingBuffer } from './ozon-listing';
 
 const url = new URL('https://www.ozon.ru/product/iron-2607837688/');
 const html = `<main><div data-widget="breadCrumbs"><ol>
@@ -174,4 +174,42 @@ it('retains the observation pass across batches and distinguishes new passes',()
   expect(first.batch(1)[0]?.passId).not.toBe(second.batch(1)[0]?.passId);
   first.acknowledge(['101']);first.observe([{...c,sku:'102',url:'https://www.ozon.ru/product/item-102/'}]);
   expect(first.batch(1)[0]?.position).toBe(2);
+});
+
+describe('Ozon durable admission backpressure',()=>{
+  const row=(n:number)=>({sku:String(n),url:'https://www.ozon.ru/product/item-'+n+'/',position:n});
+  it('retains virtualized rows discovered while previous writes are pending',async()=>{
+    const b=new OzonListingBuffer();
+    b.observe([row(101),row(102)]);
+    let release!:()=>void;
+    const gate=new Promise<void>(resolve=>{release=resolve;});
+    const sending=admitOzonListingBuffer(b,1,async rows=>{await gate;return rows.map(r=>r.sku);},()=>true);
+    b.observe([row(103),row(104),row(101)]);
+    expect(b.size).toBe(4);
+    release();await sending;
+    expect(b.batch(10).map(r=>[r.sku,r.position])).toEqual([['103',3],['104',4]]);
+    await admitOzonListingBuffer(b,1,async rows=>rows.map(r=>r.sku),()=>true);
+    expect(b.waiting).toBe(0);
+    expect(b.known().size).toBe(4);
+  });
+  it('bounds outstanding writes and stops on incomplete acknowledgement',async()=>{
+    const b=new OzonListingBuffer();b.observe(Array.from({length:100},(_,i)=>row(1000+i)));
+    let active=0,peak=0,calls=0;
+    await admitOzonListingBuffer(b,2,async rows=>{
+      calls++;peak=Math.max(peak,++active);
+      await Promise.resolve();active--;
+      return rows[0]!.sku==='1000'?[rows[0]!.sku,'99999']:rows.map(r=>r.sku);
+    },()=>true);
+    expect(peak).toBe(4);expect(calls).toBe(4);
+    expect(b.waiting).toBe(93);
+    expect(b.batch(1)[0]?.sku).toBe('1001');
+    await admitOzonListingBuffer(b,10,async rows=>rows.map(r=>r.sku),()=>true);
+    expect(b.waiting).toBe(0);
+  });
+  it('does not send later batches after the source changes',async()=>{
+    const b=new OzonListingBuffer();b.observe(Array.from({length:20},(_,i)=>row(2000+i)));
+    let current=true,calls=0;
+    await admitOzonListingBuffer(b,2,async rows=>{calls++;current=false;return rows.map(r=>r.sku);},()=>current);
+    expect(calls).toBe(4);expect(b.waiting).toBe(12);
+  });
 });

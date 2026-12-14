@@ -1,7 +1,7 @@
 import { browser } from 'wxt/browser';
 import {RateLimitError,parseRetryAfter} from './http';
 import { ozonSku, parseOzonProduct, type OzonProduct } from './ozon';
-import { safeOzonListingUrl, ozonListingType, scanOzonListing, OzonListingBuffer } from './ozon-listing';
+import { safeOzonListingUrl, ozonListingType, scanOzonListing, OzonListingBuffer, admitOzonListingBuffer } from './ozon-listing';
 import { DEFAULT_SETTINGS, loadSettings, watchSettings } from './settings';
 
 /**
@@ -51,7 +51,7 @@ export function createOzonListingWatcher() {
       // A catalog URL change in the same document is not a new recording.
       if(currentSession===sessionId){refresh();return;}
       stop();currentSession=sessionId;
-      let stopped=false,scanning=false;
+      let stopped=false,sending=false,foundResults=false,lastScanAt=0;
       let timer:ReturnType<typeof setTimeout>|undefined;
       let previousSource=safeOzonListingUrl(location.href),buffer=new OzonListingBuffer();
       let batchSize=DEFAULT_SETTINGS.ozon.batchSize,settingsChanged=false;
@@ -59,38 +59,43 @@ export function createOzonListingWatcher() {
       void loadSettings().then(s=>{if(!settingsChanged)batchSize=s.ozon.batchSize;},()=>{});
       const schedule=()=>{
         if(stopped||timer)return;
-        timer=setTimeout(()=>{timer=undefined;void scan();},100);
+        timer=setTimeout(()=>{timer=undefined;collect();},100);
       };
-      const scan=async()=>{
-        if(stopped||scanning)return;
+      // DOM observation must not wait for storage acknowledgements. In a
+      // virtualized list, rows can disappear while a previous batch is sent.
+      const collect=()=>{
+        if(stopped)return;
         const source=safeOzonListingUrl(location.href);
         if(!source){stop();return;}
-        if(previousSource!==source){buffer=new OzonListingBuffer();previousSource=source;}
-        const observed=buffer;
-        scanning=true;
+        if(previousSource!==source){buffer=new OzonListingBuffer();previousSource=source;foundResults=false;}
+        lastScanAt=Date.now();
         try{
-          const result=scanOzonListing(document,new URL(source),10000,observed.known());
-          observed.observe(result.candidates);
-          const pending=observed.batch(10000);
-          // Submit every already-observed batch immediately. The background
-          // serializes durable admission and only then acknowledges it.
-          // No wait for the detail workers or a timer between batches.
-          const sends:Promise<void>[]=[];
-          for(let offset=0;offset<pending.length;offset+=batchSize){
-            const candidates=pending.slice(offset,offset+batchSize);
-            const submitted=new Set(candidates.map(c=>c.sku));
-            sends.push(browser.runtime.sendMessage({type:'fas/ozon-listing-candidates',sessionId,sourceUrl:source,candidates})
-              .then(value=>{
-                const accepted=value as {ok?:boolean;acceptedSkus?:string[]}|undefined;
-                if(accepted?.ok)observed.acknowledge((accepted.acceptedSkus??[]).filter(sku=>submitted.has(sku)));
-              },()=>{}));
+          const remaining=10000-buffer.size;
+          if(remaining>0||!foundResults){
+            const result=scanOzonListing(document,new URL(source),remaining,buffer.known());
+            buffer.observe(result.candidates);foundResults=result.foundResults;
           }
-          await Promise.all(sends);
-          if(stopped||safeOzonListingUrl(location.href)!==source)return;
-          await browser.runtime.sendMessage({type:'fas/ozon-listing-scan-status',sessionId,sourceUrl:source,
-            foundResults:result.foundResults,candidateCount:observed.size,hasCandidates:observed.waiting>0}).catch(()=>{});
-        }catch{/* Retry after suspension or temporary storage failure. */}
-        finally{scanning=false;if(!stopped&&safeOzonListingUrl(location.href)!==source)schedule();}
+        }catch{/* Retry on the next observation or fallback sweep. */}
+        void flush();
+      };
+      const flush=async()=>{
+        if(stopped||sending||!previousSource)return;
+        const source=previousSource,observed=buffer,initialSize=observed.size;
+        const current=()=>!stopped&&buffer===observed&&safeOzonListingUrl(location.href)===source;
+        if(!current())return;
+        sending=true;
+        try{
+          await admitOzonListingBuffer(observed,batchSize,async candidates=>{
+            const value=await browser.runtime.sendMessage({type:'fas/ozon-listing-candidates',sessionId,sourceUrl:source,candidates}) as {ok?:boolean;acceptedSkus?:string[]}|undefined;
+            return value?.ok&&Array.isArray(value.acceptedSkus)?value.acceptedSkus:[];
+          },current);
+          if(current())await browser.runtime.sendMessage({type:'fas/ozon-listing-scan-status',sessionId,sourceUrl:source,
+            foundResults,candidateCount:observed.size,hasCandidates:observed.waiting>0}).catch(()=>{});
+        }catch{/* Retry buffered rows after suspension or temporary storage failure. */}
+        finally{
+          sending=false;
+          if(!stopped&&(buffer!==observed||observed.size>initialSize))void flush();
+        }
       };
       const observer=new MutationObserver(schedule);
       observer.observe(document.documentElement,{subtree:true,childList:true,attributes:true,attributeFilter:['href','data-widget','data-index']});
@@ -102,9 +107,14 @@ export function createOzonListingWatcher() {
       browser.storage.onChanged.addListener(changed);
       document.addEventListener('visibilitychange',schedule);
       window.addEventListener('scroll',schedule,{passive:true});
-      const pageHide=()=>{void scan();};
+      const pageHide=()=>{collect();};
       window.addEventListener('pagehide',pageHide);
-      const retryTimer=setInterval(schedule,2000);
+      // Mutations/scrolls discover rows immediately; retry admission without
+      // rebuilding the whole DOM index every two seconds on an idle catalog.
+      const retryTimer=setInterval(()=>{
+        if(safeOzonListingUrl(location.href)!==previousSource||Date.now()-lastScanAt>=10000)schedule();
+        else if(buffer.waiting)void flush();
+      },2000);
       stop=()=>{
         stopped=true;currentSession=null;refresh=()=>{};
         clearTimeout(timer);clearInterval(retryTimer);observer.disconnect();unwatch();
@@ -114,7 +124,7 @@ export function createOzonListingWatcher() {
         window.removeEventListener('pagehide',pageHide);
       };
       refresh=schedule;
-      void scan();
+      collect();
     },
   };
 }
