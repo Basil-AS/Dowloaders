@@ -1,3 +1,4 @@
+import {activateFullMode} from './commerce-mode';
 import { isPriceHelperTab } from './price-helper-tabs';
 import { androidRuntime } from './platform-runtime';
 import { collectionMode,type QueueMode } from './mobile-queue';
@@ -353,7 +354,7 @@ export function installAliRecording(refreshBadge:(tabId?:number)=>Promise<void>)
       return {session:await getAliSession()};
     };
     void controlDiagnostic('AliExpress',m.type,null,m.tabId);
-    void run().then(r=>{void controlDiagnostic('AliExpress',m.type,true,m.tabId,r.session?.id);reply(r);},e=>{void controlDiagnostic('AliExpress',m.type,false,m.tabId);reply({error:String((e as Error).message??e)});});
+    void (["fas/ali-start","fas/ali-resume","fas/ali-retry-partial"].includes(m.type??'')?activateFullMode('ali',run):run()).then(r=>{void controlDiagnostic('AliExpress',m.type,true,m.tabId,r.session?.id);reply(r);},e=>{void controlDiagnostic('AliExpress',m.type,false,m.tabId);reply({error:String((e as Error).message??e)});});
     return true;
   });
   // Resume persisted work on service-worker startup, not only popup opens.

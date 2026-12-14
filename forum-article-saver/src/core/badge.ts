@@ -1,3 +1,4 @@
+import {fastKey,type FastSession} from './fast-listing';
 import { getWbSession } from './wildberries-session';
 import { wbKind } from './wildberries';
 import { getAliSession } from './aliexpress-session';
@@ -65,7 +66,7 @@ async function forget(tabId:number) {
 }
 export function syncRecordingBadge(sourceTabId?:number,sourceMarket?:Market):Promise<void> {
   return enqueue(async()=>{
-    const [s,a,w,extra]=await Promise.all([getOzonSession(),getAliSession(),getWbSession(),browser.storage.local.get(extraMarkets.map(m=>'uaeSession:'+m))]);
+    const [s,a,w,extra]=await Promise.all([getOzonSession(),getAliSession(),getWbSession(),browser.storage.local.get([...extraMarkets.map(m=>'uaeSession:'+m),...(['ozon','ali','wb',...extraMarkets] as Market[]).map(fastKey)])]);
     const oc=s?.products.length??0,ac=a?.products.filter(p=>p.source==='product').length??0,wc=w?.products.filter(p=>p.source==='product').length??0;
     const o=s?.active?oc:-1;
     const al=a?.active?ac:-1;
@@ -81,6 +82,10 @@ export function syncRecordingBadge(sourceTabId?:number,sourceMarket?:Market):Pro
     for(const market of extraMarkets){
       const value=extra['uaeSession:'+market] as UaeSession|undefined;
       sessions[market]=value?summary(value,value.products.filter(p=>p.source==='product').length,!!value.paused,value.tasks.filter(t=>t.state==='pending').length,value.tasks.filter(t=>t.state==='failed').length):null;
+    }
+    for(const market of ['ozon','ali','wb',...extraMarkets] as Market[]){
+      const fast=extra[fastKey(market)] as FastSession|undefined;
+      if(fast&&(fast.active||!sessions[market]))sessions[market]={active:fast.active,count:fast.rows.length,paused:fast.paused,error:!!fast.lastError,pending:0,failed:0,mode:'listing_only'};
     }
     if(!first&&before===badgeSignature()&&sourceTabId==null)return;
     initialized=true;
@@ -113,7 +118,7 @@ export function syncRecordingBadge(sourceTabId?:number,sourceMarket?:Market):Pro
 }
 export function installBadge() {
   browser.storage.onChanged.addListener((changes,area)=>{
-    if(area==='local'&&(changes.ozonSession||changes.aliSession||changes.wbSession||Object.keys(changes).some(k=>k.startsWith('uaeSession:'))))void syncRecordingBadge().catch(()=>{});
+    if(area==='local'&&(changes.ozonSession||changes.aliSession||changes.wbSession||Object.keys(changes).some(k=>k.startsWith('uaeSession:')||k.startsWith('fastListing:'))))void syncRecordingBadge().catch(()=>{});
   });
   browser.tabs.onRemoved.addListener(id=>{revisions.delete(id);recordingTabs.delete(id);exportTabs.delete(id);});
   browser.tabs.onUpdated.addListener((id,change,tab)=>{

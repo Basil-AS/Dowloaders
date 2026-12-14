@@ -1,3 +1,4 @@
+import {createFastListingWatcher,probeFastListing} from '../core/fast-listing-content';
 import { detectMarketplace } from '../core/marketplaces';
 import { readUaePage,uaeListingMarket } from '../core/uae-marketplaces';
 import { createUaeListingWatcher,fetchUaeProduct } from '../core/uae-listing-content';
@@ -116,6 +117,8 @@ export default defineContentScript({
     g.__fasUaeStop?.();
     const uaeWatcher=createUaeListingWatcher();
     g.__fasUaeStop=uaeWatcher.stop;
+    g.__fasFastStop?.();
+    const fastWatcher=createFastListingWatcher();g.__fasFastStop=fastWatcher.stop;
     let busy = false;
     let running:{id:string;adapter:string;controller:AbortController;cancellable:boolean}|undefined;
     const ctx = (clear = false): Ctx => ({ url: new URL(location.href), doc: document, fetch: makeGated(clear), bgFetch, cache, pageCache });
@@ -141,6 +144,9 @@ export default defineContentScript({
         try{sendResponse(readWatchDocument(document,msg.url,location.href,nav?.responseStatus));}catch{sendResponse({error:'NO_PRICE'});}
         return;
       }
+      if(msg.type==='fas/fast-probe'){void probeFastListing().then(sendResponse,()=>sendResponse(null));return true;}
+      if(msg.type==='fas/fast-watch'){void fastWatcher.watch(msg.session).then(sendResponse,()=>sendResponse(false));return true;}
+      if(msg.type==='fas/fast-flush'){void fastWatcher.flush().then(sendResponse,()=>sendResponse(false));return true;}
       if(msg.type==='fas/uae-read'){sendResponse(readUaePage(document,location.href));return;}
       if(msg.type==='fas/uae-listing-watch'){
         if(uaeListingMarket(location.href)!==msg.market){sendResponse(false);return;}

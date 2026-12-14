@@ -107,7 +107,7 @@ export function mergeFastRows(s:FastSession,rows:readonly FastRow[],sourceUrl:st
     if(map.size>=FAST_LIMIT){limit=true;continue;}
     map.set(row.key,row);accepted.push(row.key);changed=true;
   }
-  return {session:changed?{...s,rows:[...map.values()]}:s,accepted,limit};
+  return {session:changed?{...s,rows:[...map.values()]}:s,accepted,limit:limit||map.size>=FAST_LIMIT};
 }
 export function fastFields(market:MarketId):FieldMap{
   return market==='ozon'?{...OZON_FIELDS,listingPrice:['listingPrice'],listingPriceBasis:['listingPriceBasis'],listingPriceLabel:['listingPriceLabel']}:

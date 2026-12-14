@@ -1,3 +1,4 @@
+import {activateFullMode} from './commerce-mode';
 import {browser} from 'wxt/browser';
 import {createDrainScheduler} from './drain-scheduler';
 import {completeUaeTask,mergeUaeCandidates,retailDetailMatches,sameUaeGeneration,uaeSourceCompatible,type UaeSession} from './uae-session-model';
@@ -131,7 +132,7 @@ export function installUaeRecording(){
       if(change?.attach&&change.next)await attach(change.next);
       return {session:await get(market)};
     };
-    void run().then(reply,e=>reply({error:String((e as Error).message??e)}));return true;
+    void (m.market&&Object.hasOwn(UAE_MARKETS,m.market)&&["fas/uae-start","fas/uae-resume"].includes(m.type??'')?activateFullMode(m.market,run):run()).then(reply,e=>reply({error:String((e as Error).message??e)}));return true;
   });
   const visitSources=async(tabId?:number,closed=false)=>{
     for(const market of markets){
