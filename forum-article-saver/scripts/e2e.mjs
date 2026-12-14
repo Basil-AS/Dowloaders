@@ -159,7 +159,9 @@ for (const [name, s] of Object.entries(SITES)) {
   if (name === 'unsupported') {
     await check('unsupported: пояснение и список сайтов', async () => {
       assert.match(await pop.textContent('.popup'), /нельзя/);
-      assert.equal(await pop.locator('.sites li').count(), 6);
+      const supported = pop.locator('.sites li');
+      assert.equal(await supported.count(), 7);
+      assert.equal(await supported.filter({ hasText: /Google Play, RuStore, AppGallery.*APK \/ APKS/ }).count(), 1);
     });
     continue;
   }

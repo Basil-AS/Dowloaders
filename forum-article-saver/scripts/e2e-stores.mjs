@@ -21,6 +21,17 @@ try {
       : { downloadUrls: urls, versionCode: 123 };
     return route.fulfill({ json: { code: 'OK', body } });
   });
+  const apk = 'https://cdn.dbankcdn.com/files/app.apk';
+  const detail = { appid: 'C123', packageName: id, versionName: '1.0', versionCode: 123, url: apk, size: base.length };
+  let huaweiCalls = 0;
+  await ctx.route('https://*.dbankcloud.com/**', route => {
+    huaweiCalls++;
+    const method = new URLSearchParams(route.request().postData()).get('method');
+    if (method === 'client.front2') return route.fulfill({ json: { sign: 'test', serviceZone: 'DE' } });
+    if (method === 'client.appDetailById') return route.fulfill({ json: { rtnCode: 0, detailInfo: [detail] } });
+    return route.abort();
+  });
+  await ctx.route(apk, route => route.fulfill({ body: base }));
   for (const [store, url, key] of [
     ['gallery', 'https://appgallery.huawei.com/app/C123', 'C123'],
     ['play', 'https://play.google.com/store/apps/details?id=' + id, id],
@@ -40,6 +51,14 @@ try {
     await pop.close();
     await page.close();
     assert.equal(calls.length, 0);
+    if (store === 'gallery') {
+      assert.equal(huaweiCalls, 0);
+      const saved = tab.waitForEvent('download');
+      await tab.locator('button.primary').click();
+      const file = await saved;
+      assert.equal(file.suggestedFilename(), id + '-123.apk');
+      assert.deepEqual(await readFile(await file.path()), base);
+    }
     if (store === 'rustore') {
       const saved = tab.waitForEvent('download');
       await tab.locator('button.primary').click();
