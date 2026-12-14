@@ -43,14 +43,28 @@ const bg = page => page.evaluate(() => getComputedStyle(document.querySelector('
     const { pop: p2 } = await openPopup(dark, SITES.habr.url);
     assert.equal(await bg(p2), 'rgb(244, 246, 246)');
   });
-  await check('compact AI prompt button copies article-specific instructions', async () => {
+  await check('compact AI prompt button follows article export format', async () => {
     await pop.evaluate(()=>{Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async text=>{window.__analysisPrompt=text;}}});});
     const button=pop.getByRole('button',{name:'Copy AI analysis prompt'});
-    await button.click();
-    assert.match(await pop.evaluate(()=>window.__analysisPrompt),/Read the entire attached file/);
-    assert.match(await pop.evaluate(()=>window.__analysisPrompt),/For an article/);
-    await waitForValue(pop,()=>document.querySelector('.analysis-prompt')?.getAttribute('data-state')==='copied');
-    assert.equal(await button.getAttribute('data-state'),'copied');
+    for(const [label,prefix] of [
+      ['TXT','Read the entire attached TXT.'],
+      ['JSON','Parse the entire attached JSON.'],
+      ['Markdown','Read the entire attached Markdown.'],
+      ['HTML','Parse the entire attached HTML as a document.']
+    ]){
+      await pop.getByLabel(label,{exact:true}).check({force:true});
+      await pop.evaluate(()=>{window.__analysisPrompt=null;});
+      await button.click();
+      await waitForValue(pop,()=>typeof window.__analysisPrompt==='string');
+      const prompt=await pop.evaluate(()=>window.__analysisPrompt);
+      assert.ok(prompt.startsWith(prefix),label+' must match the selected export format');
+      assert.match(prompt,/For an article/);
+      assert.match(prompt,/Process every record/);
+      assert.doesNotMatch(prompt,/archive|products\[\]/i);
+      await waitForValue(pop,()=>document.querySelector('.analysis-prompt')?.getAttribute('data-state')==='copied');
+      assert.equal(await button.getAttribute('data-state'),'copied');
+    }
+    await pop.getByLabel('TXT',{exact:true}).check({force:true});
   });
   await check('settings radio groups expose their visible names', async () => {
     for (const name of ['Theme', 'Default format', 'Images']) {
