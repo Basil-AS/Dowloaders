@@ -1,7 +1,7 @@
 import { render } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { browser } from 'wxt/browser';
-import { fallbackLink, parseTarget,storeFormat } from '../../sites/stores';
+import { fallbackLink, parseTarget,storeFormat,detectStore } from '../../sites/stores';
 import {isBrowserStore} from '../../sites/browser-stores';
 import {chromeOrigins,firefoxOrigins,edgeOrigins,downloadChrome,downloadFirefox,downloadEdge,browserPackageFetch} from '../../stores/browser-packages';
 import { downloadPlay, playOrigins } from '../../stores/play';
@@ -26,6 +26,7 @@ const target = parseTarget(location.search);
 function StorePage() {
   const ru = useSettings().lang === 'ru';
   const [message, setMessage] = useState('');
+  const [listing,setListing]=useState('');
   const [failed, setFailed] = useState(false);
   const [percent, setPercent] = useState<number>();
   const [busy, setBusy] = useState(false);
@@ -42,7 +43,22 @@ function StorePage() {
     browser.permissions.onRemoved.addListener(check);
     return () => browser.permissions.onRemoved.removeListener(check);
   }, []);
-  if (!target) return <p role="alert">{ru ? 'Откройте расширение на странице приложения.' : 'Open the extension on an app page.'}</p>;
+  if(!target)return <>
+    <header><img src="/icons/32.png" width="18" height="18" alt=""/>Dowloaders<span class="muted">{ru?'Загрузки':'Downloads'}</span></header>
+    <section><h1>{ru?'Скачать пакет':'Download package'}</h1>
+      <p class="muted">{ru?'Вставьте ссылку на приложение или расширение из поддерживаемого магазина.':'Paste an app or extension listing from a supported store.'}</p>
+      <form class="listing-form" onSubmit={event=>{
+        event.preventDefault();
+        const value=detectStore(listing.trim());
+        if(!value){setMessage(ru?'Этот адрес не поддерживается.':'Unsupported listing URL.');return;}
+        location.search=new URLSearchParams({store:value.store,id:value.id}).toString();
+      }}>
+        <label for="listing-url">{ru?'Ссылка магазина':'Store URL'}</label>
+        <input id="listing-url" type="url" required class="field" value={listing} onInput={event=>{setListing(event.currentTarget.value);setMessage('');}}/>
+        <button class="btn primary" type="submit">{ru?'Продолжить':'Continue'}</button>
+      </form><p role="status">{message}</p>
+    </section><footer>Chrome Web Store · Firefox Add-ons · Edge Add-ons · Google Play · RuStore · AppGallery</footer>
+  </>;
   const {store, id, name} = target;
   const {origins, download} = clients[store];
   const format=storeFormat(store),extension=isBrowserStore(store);

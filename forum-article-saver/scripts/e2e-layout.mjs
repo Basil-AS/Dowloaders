@@ -103,14 +103,17 @@ async function run(theme, locale) {
         if (mobile) document.documentElement.dataset.mobile = 'true';
         else delete document.documentElement.dataset.mobile;
       }, width === 320);
-      await checkControls(options, '.workspace-tabs a, #appearance .seg label, #o-lang, #content .seg label', `Settings ${locale} ${width}px`);
+      await checkControls(options, '.workspace-tabs a, #appearance .seg label, #o-lang', `Settings ${locale} ${width}px`);
       await checkControls(pop, '.head button, .article-export .seg label, .save .actions button:visible', `Popup ${locale} ${width}px`);
       await assertPopupSurface(pop,'.article-export');
       await checkControls(files, 'header button, .prepared-item .actions .btn, footer a', `Files ${locale} ${width}px`);
       const overflow = await files.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1);
       assert.equal(overflow, false, `Prepared file name overflows at ${width}px`);
-      for (const section of ['files', 'network', 'ozon', 'github', 'data', 'cache', 'about']) {
+      for (const section of ['content', 'files', 'network', 'ozon', 'github', 'data', 'cache', 'about']) {
+        await options.goto(optionsUrl + '#' + section);
         const root = options.locator('#' + section);
+        await root.waitFor();
+        assert.equal(await options.locator('.settings-body > section[id]').count(),1,'Only the selected settings section should be mounted');
         await root.scrollIntoViewIfNeeded();
         await checkControls(options, `#${section} input.field, #${section} textarea.field, #${section} select.field, #${section} button, #${section} a[href], #${section} label.btn`, `Settings ${section} ${locale} ${width}px`);
         if (process.env.FAS_LAYOUT_SHOTS) {
@@ -119,7 +122,8 @@ async function run(theme, locale) {
         }
       }
 
-      await options.evaluate(() => window.scrollTo(0, 0));
+      await options.goto(optionsUrl);
+      await options.locator('#o-lang').waitFor();
       if (process.env.FAS_LAYOUT_SHOTS) {
         fs.mkdirSync(process.env.FAS_LAYOUT_SHOTS, { recursive: true });
         for (const [name, page] of [['settings', options], ['popup', pop], ['files', files]]) {

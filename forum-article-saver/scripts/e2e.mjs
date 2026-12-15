@@ -71,10 +71,13 @@ const bg = page => page.evaluate(() => getComputedStyle(document.querySelector('
     await pop.getByLabel('TXT',{exact:true}).check({force:true});
   });
   await check('settings radio groups expose their visible names', async () => {
-    for (const name of ['Theme', 'Default format', 'Images']) {
+    for (const name of ['Theme', 'Default format']) {
       assert.ok(await opt.getByRole('radiogroup', { name, exact: true }).isVisible());
     }
   });
+  await opt.goto(optionsUrl+'#content');
+  await check('content radio group has its visible name',async()=>assert.ok(await opt.getByRole('radiogroup',{name:'Images',exact:true}).isVisible()));
+  await opt.goto(optionsUrl);
   await check('prepared files follow extension preferences and remain usable at narrow widths', async () => {
     await opt.locator('#o-lang').selectOption('ru');
     await opt.getByRole('heading', { name: /Настройки/ }).first().waitFor();
@@ -146,10 +149,12 @@ await check('браузер ru-RU → настройки на русском, с
 });
 await opt.getByLabel('Markdown').check({ force: true });
 await opt.waitForTimeout(300);
+await opt.goto(optionsUrl+'#files');
 await check('настройки: превью имени получило .md', async () => assert.ok((await opt.textContent('.preview .mono')).endsWith('.md')));
-await opt.reload();
+await opt.goto(optionsUrl);
 await opt.waitForSelector('.opt');
 await check('настройки: значение пережило перезагрузку', async () => assert.equal(await opt.getByLabel('Markdown').isChecked(), true));
+await opt.goto(optionsUrl+'#files');
 await check('настройки: шаблон имени — вставка поля кликом', async () => {
   await opt.getByRole('button', { name: '{id}' }).click();
   await opt.waitForTimeout(200);
@@ -236,6 +241,7 @@ await check('habr: readable article feed is not exported as a single article', a
 const { pop: hp } = await openPopup(ctx, SITES.habr.url);
 await check('история: записи видны в popup', async () => assert.ok((await hp.locator('.recent li').count()) >= 3));
 await check('история: очистка', async () => {
+  await hp.locator('.recent summary').click();
   await hp.getByRole('button', { name: 'Очистить', exact: true }).click();
   await hp.waitForTimeout(300);
   assert.equal(await hp.locator('.recent li').count(), 0);

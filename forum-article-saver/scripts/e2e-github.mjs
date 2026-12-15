@@ -32,7 +32,7 @@ const resetCounters = () => { st.rawCalls.length = 0; st.apiCalls.length = 0; st
 
 // ───── 1. настройки: формат txt, без токена ─────
 const opt = await ctx.newPage();
-await opt.goto(optionsUrl);
+await opt.goto(optionsUrl+'#files');
 await opt.waitForSelector('.opt');
 await opt.locator('#o-tpl').fill('{title}');
 await opt.locator('#o-tpl').blur();
@@ -67,6 +67,7 @@ await opt.locator('#o-tpl').blur();
 
 // ───── 3. токен: уходит только на api.github.com и raw, только из фона ─────
 await check('токен в настройках: Authorization на api.github.com (Bearer) и raw (token)', async () => {
+  await opt.goto(optionsUrl+'#github');
   await opt.reload();
   await opt.waitForSelector('#o-ghtoken');
   await opt.locator('#o-ghtoken').fill('ghp_test123');
@@ -107,6 +108,7 @@ await check('токен в настройках: Authorization на api.github.c
 
 // ───── 5. без токена ─────
 await check('без токена: все обсуждения недоступны (подсказка, кнопка выключена)', async () => {
+  await opt.goto(optionsUrl+'#github');
   await opt.reload();
   await opt.waitForSelector('#o-ghtoken', {state:'attached'});
   await opt.waitForFunction(() => !document.querySelector('#o-ghtoken').disabled && document.querySelector('#o-ghtoken').value === 'ghp_test123');

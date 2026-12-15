@@ -49,7 +49,7 @@ try{
  await waitForValue(b.pop,async id=>(await chrome.runtime.sendMessage({type:'fas/state',tabId:id}))?.kind==='cancelled',slowId,{timeout:10000});
  hold=false;release();
  await slow.pop.close();await slow.page.close();await duplicate.pop.close();await duplicate.page.close();
- const opt=await ctx.newPage();await opt.goto(optionsUrl);
+ const opt=await ctx.newPage();await opt.goto(optionsUrl+'#cache');
  await opt.locator('#cache').getByText('Cache test topic',{exact:true}).waitFor();
  assert.match(await opt.locator('#cache').innerText(),/Страниц: 4/);
  await opt.getByRole('button',{name:'Удалить кэш темы'}).click();

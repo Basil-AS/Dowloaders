@@ -185,3 +185,23 @@
 /* Touch targets remain larger than desktop rows. */
 html[data-mobile="true"] .options-workspace .sidebar .workspace-tabs a { min-height:44px; }
 html[data-mobile="true"] .options-workspace .field:not(textarea) { min-height:44px; }
+
+/* Routed desktop workspace. Only the current section is mounted. */
+.opt.options-workspace {max-width:1220px;padding-top:16px}
+.options-workspace .workspace-title h1 {font-size:15px;letter-spacing:0}
+.options-workspace .sidebar .workspace-tabs {display:flex;flex-direction:column;gap:11px}
+.workspace-group {display:grid;gap:2px}
+.workspace-group-label {font-size:11px;color:var(--fg-2);font-weight:500;padding:3px 8px 4px;border-bottom:1px solid var(--line);margin-bottom:2px}
+.options-workspace .sidebar .workspace-tabs a {min-height:29px;padding:5px 8px;font-size:12px;gap:7px}
+.options-workspace .sidebar .workspace-tabs a[aria-current] {background:var(--muted-surface);color:var(--fg);border-inline-start:2px solid var(--accent);padding-inline-start:6px}
+.options-workspace .settings-body > section {border:0;padding:4px 0;margin:0}
+.options-workspace .settings-body > section > h2 {font-size:17px;font-weight:600;letter-spacing:0;margin:0 0 14px}
+.options-workspace .integration {grid-template-columns:minmax(0,1fr) 16px;gap:8px;padding:7px 4px}
+.options-workspace .integration strong {font-weight:550;font-size:13px}
+.options-workspace .integration small {font-size:11px}
+.options-workspace .btn-row > a.btn {text-decoration:none}
+@media(max-width:900px){
+ .options-workspace .sidebar .workspace-tabs {display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:10px}
+ .options-workspace .sidebar .workspace-tabs a {min-height:34px}
+}
+html[data-mobile="true"] .options-workspace .sidebar .workspace-tabs a {min-height:44px}

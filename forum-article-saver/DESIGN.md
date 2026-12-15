@@ -134,3 +134,7 @@ components:
 ### Общий каркас
 
 `src/ui/AppHeader.tsx` используется в Essential/Compact Pro и рабочей области: один знак, единый переключатель темы, отдельное доступное действие настроек в popup. Рабочая область сохраняет уведомление о сохранении. Для Sidebar используются плоские секции с разделителями, 184 px навигации и строки высотой 34 px на desktop. Сенсорные цели остаются крупнее. Визуальная приёмка по обеим темам, языкам и реальным браузерам остаётся обязательной.
+
+## Desktop workspace revision
+
+The previous rounded-card appearance is superseded by a compact utility layout: 380px popup, flat surfaces, restrained borders, 5px control radius, 8px outer radius, 13px desktop body text, text-labelled analysis actions and grouped navigation. Keep touch controls at least 44px on mobile. Workspace hash routes mount only the active settings section; the old links remain valid. Keep theme and accent preferences, keyboard focus, readable contrast and actual browser screenshots as release gates. Store packages use a separate download workspace, with a URL input fallback and a user-initiated file link rather than installation navigation. Visual acceptance is based on the built extension, not on design mockups.

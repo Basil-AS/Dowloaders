@@ -1,5 +1,5 @@
 import {subscribeRecording} from '../../ui/recording-subscription';
-import {useEffect,useState} from 'preact/hooks';
+import {useEffect,useState,useRef} from 'preact/hooks';
 import {browser} from 'wxt/browser';
 import {fastKey,formatFastSession,type FastSession,type FastSessionHeader,type FastRow} from '../../core/fast-listing';
 import {readRecording,readRecordingSummary,openRecordingCollection} from '../../core/recording-repository';
@@ -9,6 +9,7 @@ import {probeFastTab} from '../../core/pipeline';
 import type {FastProbe} from '../../core/fast-listing-content';
 import {marketplaces,type MarketId} from '../../core/marketplaces';
 import {deliverExport,deliveryLabel} from '../../core/export-delivery';
+import {androidRuntime} from '../../core/platform-runtime';
 import {copyTextToClipboard} from '../../core/clipboard';
 import {useConfirmDialog} from '../../ui/ConfirmDialog';
 
@@ -19,6 +20,10 @@ export function useFastSession(market:MarketId){
 }
 export function FastListingPanel({market,tabId,session,ru,format}:{market:MarketId;tabId:number|null|undefined;session:RecordingState|null|undefined;ru:boolean;format:'json'|'md'}){
   const [probe,setProbe]=useState<FastProbe|null|undefined>(undefined),[busy,setBusy]=useState(false),[note,setNote]=useState('');
+  const [prepared,setPrepared]=useState<{url:string;name:string}|null>(null);
+  const preparedUrl=useRef<string|null>(null),alive=useRef(true);
+  const clearPrepared=()=>{if(preparedUrl.current)URL.revokeObjectURL(preparedUrl.current);preparedUrl.current=null;setPrepared(null);};
+  useEffect(()=>{alive.current=true;return()=>{alive.current=false;if(preparedUrl.current)URL.revokeObjectURL(preparedUrl.current);};},[]);
   const ask=useConfirmDialog(),l=(r:string,e:string)=>ru?r:e,shop=marketplaces[market].label;
   useEffect(()=>{
     let alive=true;setProbe(undefined);
@@ -36,7 +41,7 @@ export function FastListingPanel({market,tabId,session,ru,format}:{market:Market
     LISTING_ITEM_LIMIT:l('Достигнут лимит записи. Скачайте данные и начните новую.','Capture limit reached. Export and start a new capture.'),
     LISTING_STORAGE_LIMIT:l('Достигнут лимит хранилища записи.','Capture storage limit reached.'),
     RECORDING_STORAGE_EXPORT_CHANGED:l('Запись изменилась во время экспорта. Приостановите сбор и повторите скачивание.','Recording changed during export. Pause capture and retry.')};
-  const exportRows=async(id:string,copy=false)=>{
+  const exportRows=async(id:string,copy=false,manual=false)=>{
     if(copy){
       const value=await readRecording<FastSession>(fastKey(market));
       if(!value||value.id!==id)throw Error('RECORDING_STORAGE_EXPORT_CHANGED');
@@ -47,10 +52,18 @@ export function FastListingPanel({market,tabId,session,ru,format}:{market:Market
     if(!view)throw Error('RECORDING_STORAGE_EXPORT_CHANGED');
     if(!view.count)return;
     const {data,name}=await exportFastCollection(view,format,ru,shop);
+    if(manual&&!await androidRuntime()){
+      if(!alive.current)return;
+      const blob=data instanceof Blob?data:new Blob([data],{type:format==='json'?'application/json':'text/markdown'});
+      const url=URL.createObjectURL(blob);
+      if(preparedUrl.current)URL.revokeObjectURL(preparedUrl.current);
+      preparedUrl.current=url;setPrepared({url,name});
+      setNote(l('Файл готов','File ready'));return;
+    }
     setNote(deliveryLabel(await deliverExport(data,name,format),ru));
   };
   const command=async(action:string,replace=false,download=false)=>{
-    setBusy(true);setNote('');
+    clearPrepared();setBusy(true);setNote('');
     try{
       const response=await browser.runtime.sendMessage({type:'fas/fast-'+action,market,tabId:action==='start'||action==='resume'||action==='append'?tabId:undefined,replace}) as {summary?:RecordingState|null;error?:string}|undefined;
       if(response?.error==='CONFIRM_REPLACE'){ask(l('Заменить предыдущую запись только выдачи?','Replace the previous listing-only capture?'),()=>void command(action,true));return;}
@@ -61,7 +74,7 @@ export function FastListingPanel({market,tabId,session,ru,format}:{market:Market
   };
   const save=(copy=false)=>{
     if(!session)return;setBusy(true);
-    setNote('');void exportRows(session.id,copy).catch(e=>{const code=String((e as Error).message??e);setNote(errors[code]??code);}).finally(()=>setBusy(false));
+    clearPrepared();setNote('');void exportRows(session.id,copy,true).catch(e=>{const code=String((e as Error).message??e);setNote(errors[code]??code);}).finally(()=>setBusy(false));
   };
   return <section class="fast-listing-panel">
     <p class="muted small">{l('Только основные товары при прокрутке. Без запросов отдельных карточек.','Primary results while scrolling. No product-detail requests.')}</p>
@@ -76,6 +89,7 @@ export function FastListingPanel({market,tabId,session,ru,format}:{market:Market
     {session?.lastError&&<p class="warn small" role="status">{errors[session.lastError]??session.lastError}</p>}
     {!!session?.rowCount&&<div class="actions"><button class="btn" disabled={busy} onClick={()=>save()}>{l('Скачать собранное','Download collected')}</button><button class="btn" disabled={busy} onClick={()=>save(true)}>{l('Копировать','Copy')}</button>
       {!session.active&&<button class="link" disabled={busy} onClick={()=>ask(l('Удалить запись выдачи?','Delete listing-only capture?'),()=>void command('clear'))}>{l('Очистить запись','Clear recording')}</button>}</div>}
+    {prepared&&<a class="btn primary" download={prepared.name} href={prepared.url}>{l('Сохранить файл','Save file')} · {prepared.name.split('.').pop()?.toUpperCase()}</a>}
     {note&&<p role="status" class="muted small">{note}</p>}
   </section>;
 }

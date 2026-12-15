@@ -63,8 +63,12 @@ try{
   assert.deepEqual(data.products.map(p=>p.sku),['123456789','123456791','123456792']);
   assert.ok(data.products.every(p=>p.price===null&&p.source==='listing'));
   await format.selectOption('md');
-  const markdownDownload=pop.waitForEvent('download',{timeout:15000});markdownDownload.catch(()=>{});
   await pop.getByRole('button',{name:'Скачать собранное'}).click();
+  const link=pop.locator('.fast-listing-panel a[download]');
+  await link.waitFor({timeout:15000});
+  assert.match(await link.getAttribute('download'),/\.md$/);
+  const markdownDownload=pop.waitForEvent('download',{timeout:15000});markdownDownload.catch(()=>{});
+  await link.click();
   const markdown=fs.readFileSync(await (await markdownDownload).path(),'utf8');
   assert.match(markdown,/Собрано: 3/);
   const items=[...markdown.matchAll(/~~~json\n([\s\S]*?)\n~~~/g)].map(m=>JSON.parse(m[1]));

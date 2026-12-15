@@ -4,7 +4,7 @@ import { buildAnalysisPrompt, type AnalysisKind } from '../core/analysis-prompt'
 import type { Format, Lang } from '../core/types';
 import { IconSparkles } from './icons';
 
-type Props = { kind: AnalysisKind; lang: Lang; format: Format };
+type Props = { kind: AnalysisKind; lang: Lang; format: Format; labelled?: boolean };
 
 export function PromptPreview({ kind, lang, format }: Props) {
   const prompt = buildAnalysisPrompt(kind, lang, format);
@@ -45,9 +45,9 @@ export function AnalysisPromptButton(props: Props) {
     }
   }
   return <div class="analysis-prompt-control">
-    <button type="button" class="icon-btn analysis-prompt" data-state={status}
+    <button type="button" class={props.labelled?"btn sm analysis-prompt labelled":"icon-btn analysis-prompt"} data-state={status}
       aria-label={label} title={notice || label} onClick={copy}>
-      {status === 'copied' ? '✓' : status === 'error' ? '!' : <IconSparkles />}
+      {status === 'copied' ? '✓' : status === 'error' ? '!' : props.labelled?(ru?'Промпт для ИИ':'AI prompt'):<IconSparkles />}
     </button>
     <span class="analysis-prompt-notice" role="status">{notice}</span>
     <button type="button" class="icon-btn" aria-haspopup="dialog" aria-label={preview}

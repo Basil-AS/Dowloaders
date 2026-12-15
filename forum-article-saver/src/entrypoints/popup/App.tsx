@@ -324,7 +324,7 @@ export function App() {
               <span>{site === null ? tr('p_unsupported') : lang==='ru'?'Определяю страницу…':'Detecting page…'}</span>
             )}
           </div>
-        {site && <h1 class="page-title" title={site.title || site.label}>{site.title || site.label}</h1>}
+        {site && <h1 class={site.title&&site.title.trim()!==site.label.trim()?'page-title':'sr-only'} title={site.title || site.label}>{site.title || site.label}</h1>}
       </AppHeader>
 
       {mobile&&<nav class="mobile-workspace" aria-label={lang==='ru'?'Разделы':'Workspace'}>
@@ -468,8 +468,8 @@ export function App() {
                 <IconCopy />
                 {tr('p_copy')}
               </button>
-              {(market||site)&&<AnalysisPromptButton kind={analysisKind({marketplace:!!market,siteId:site?.id,kind:site?.kind,mode})} lang={lang} format={analysisFormat(s.format,!!market)}/>}
             </div>
+            <div class="secondary-actions"><AnalysisPromptButton labelled kind={analysisKind({marketplace:!!market,siteId:site?.id,kind:site?.kind,mode})} lang={lang} format={analysisFormat(s.format,!!market)}/></div>
 
           </section>
         </div>
@@ -518,9 +518,9 @@ export function App() {
         )}
       </div>
 
-      <section class="recent" hidden={!hist.length}>
+      <details class="recent" hidden={!hist.length}>
+        <summary>{tr('p_recent')} · {hist.length}</summary>
         <header>
-          <h2>{tr('p_recent')}</h2>
           {hist.length > 0 && (
             <button class="link small" onClick={() => historyStore.clear()}>{tr('p_clear')}</button>
           )}
@@ -537,12 +537,13 @@ export function App() {
         ) : (
           <p class="faint empty">{tr('p_none')}</p>
         )}
-      </section>
+      </details>
 
       <footer class="foot">
         <a class="link" href={browser.runtime.getURL('/options.html')+'#tasks'} target="_blank" rel="noopener">{lang==='ru'?'Задачи':'Tasks'}</a>
         <a class="link" href={browser.runtime.getURL('/options.html')+'#history'} target="_blank" rel="noopener">{lang==='ru'?'История':'History'}</a>
-        <button class="link" disabled={running} onClick={allTabs} title={tr('p_allTabsHint')}>{tr('p_allTabs')}</button>
+        <a class="link" href={browser.runtime.getURL('/store.html')} target="_blank" rel="noopener">{lang==='ru'?'Загрузки':'Downloads'}</a>
+        <button class="link" disabled={running} onClick={allTabs} title={tr('p_allTabsHint')} aria-label={tr('p_allTabs')}>{lang==='ru'?'Все вкладки':'All tabs'}</button>
       </footer>
       <DiagnosticsPanel ru={lang==='ru'}/>
     </main>

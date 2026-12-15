@@ -72,8 +72,8 @@ export function parseCrxUpdate(store:'chrome'|'edge',id:string,xml:string):Packa
   if(/<!DOCTYPE|<!ENTITY/i.test(xml))throw Error('Некорректный ответ магазина');
   const doc=new DOMParser().parseFromString(xml,'application/xml');
   if(doc.querySelector('parsererror'))throw Error('Некорректный ответ магазина');
-  const app=Array.from(doc.getElementsByTagNameNS('*','app')).find(item=>item.getAttribute('appid')===id);
-  const update=app?.getElementsByTagNameNS('*','updatecheck')[0];
+  const app=Array.from(doc.querySelectorAll('app')).find(item=>item.getAttribute('appid')===id);
+  const update=app?.querySelector('updatecheck');
   const url=update?.getAttribute('codebase');
   if(!url||!update||update.getAttribute('status')&&update.getAttribute('status')!=='ok')throw Error('Версия недоступна в магазине');
   const hash=update.getAttribute('hash_sha256');
