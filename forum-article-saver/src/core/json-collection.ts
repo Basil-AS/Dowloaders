@@ -38,18 +38,41 @@ export class BlobWriter{
 export function buildJsonCollectionBlob<T,R extends QualityRow>(spec:JsonCollectionSpec<T,R>,budget=createWorkBudget()):Promise<Blob>{
   return buildJsonCollectionPages({...spec,pages:[spec.rows],count:spec.rows.length},budget);
 }
-export interface JsonCollectionPages<T,R extends QualityRow>{header:Record<string,unknown>;pages:Iterable<readonly T[]>|AsyncIterable<readonly T[]>;count:number;project:(row:T,index:number)=>R}
+export interface JsonHeaderArray{
+  key:string;count:number;pages:Iterable<readonly unknown[]>|AsyncIterable<readonly unknown[]>;
+}
+export interface JsonCollectionPages<T,R extends QualityRow>{header:Record<string,unknown>;headerArrays?:readonly JsonHeaderArray[];pages:Iterable<readonly T[]>|AsyncIterable<readonly T[]>;count:number;project:(row:T,index:number)=>R}
 /** The iterable may perform short, revision-fenced IndexedDB reads. No
  * file is returned if iteration, validation or projection fails. */
 export async function buildJsonCollectionPages<T,R extends QualityRow>(spec:JsonCollectionPages<T,R>,budget=createWorkBudget()):Promise<Blob>{
   validate(spec.header);
   if(!Number.isSafeInteger(spec.count)||spec.count<0)throw Error('JSON_COLLECTION_COUNT');
+  const keys=new Set(Object.keys(spec.header));
+  for(const array of spec.headerArrays??[]){
+    if(!array.key||keys.has(array.key)||array.key==='products'||array.key==='qualityCoverage')throw Error('JSON_COLLECTION_RESERVED_KEY');
+    if(!Number.isSafeInteger(array.count)||array.count<0)throw Error('JSON_COLLECTION_COUNT');
+    keys.add(array.key);
+  }
   const writer=new BlobWriter(),coverage=createQualityCoverage();
   writer.append('{\n');
   for(const [key,value] of Object.entries(spec.header)){
     const json=JSON.stringify(value,null,2);if(json===undefined)continue;
     writer.append('  '+JSON.stringify(key)+': '+indent(json,2)+',\n');
     const pause=budget.checkpoint();if(pause)await pause;
+  }
+  // Provider-owned arrays (e.g. sellers) are serialized page by page.
+  // Never place a partially iterated array in a completed output.
+  for(const array of spec.headerArrays??[]){
+    writer.append('  '+JSON.stringify(array.key)+': [');
+    let seen=0;
+    for await(const page of array.pages)for(const item of page){
+      if(seen>=array.count)throw Error('JSON_COLLECTION_COUNT');
+      writer.append((seen?',\n':'\n')+'    '+indent(JSON.stringify(item,null,2)??'null',4));
+      seen++;
+      const pause=budget.checkpoint();if(pause)await pause;
+    }
+    if(seen!==array.count)throw Error('JSON_COLLECTION_COUNT');
+    writer.append((seen?'\n  ':'')+'],\n');
   }
   writer.append('  "products": [');
   let count=0;

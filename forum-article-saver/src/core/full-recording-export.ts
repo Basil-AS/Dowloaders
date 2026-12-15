@@ -1,6 +1,5 @@
 import type {MarketId} from './marketplaces';
 import type {AliSession} from './aliexpress-session';
-import type {WbSession} from './wildberries-session';
 import type {RecordingValue} from './recording-store';
 
 /** Only the selected, atomically read recording is exported. A replacement
@@ -21,8 +20,8 @@ export async function prepareFullRecording(market:MarketId,id:string,format:'jso
     return prepareAliExport(requireRecording(await readRecording<AliSession>('aliSession'),id),format,ru);
   }
   if(market==='wb'){
-    const {prepareWbExport}=await import('./wb-export');
-    return prepareWbExport(requireRecording(await readRecording<WbSession>('wbSession'),id),format,ru);
+    const {preparePagedWbRecording}=await import('./wb-recording-export');
+    return preparePagedWbRecording(id,format,ru);
   }
   const {preparePagedRetailRecording}=await import('./retail-recording-export');
   return preparePagedRetailRecording(market,id,format,ru);

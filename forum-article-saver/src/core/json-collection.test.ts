@@ -1,6 +1,6 @@
 // @vitest-environment node
 import {describe,it,expect,vi} from 'vitest';
-import {buildJsonCollectionBlob,formatJsonCollection} from './json-collection';
+import {buildJsonCollectionBlob,buildJsonCollectionPages,formatJsonCollection} from './json-collection';
 import {withCommerceQuality,RETAIL_FIELDS} from './commerce-quality';
 const product=(i:number,description:string|null=null)=>({sku:String(9007199254740991n+BigInt(i)),name:'Пример 🛒 "+\n\\ '+i,url:'https://example.test/product/'+i,currency:'RUB',price:i,available:false,description,specifications:{},source:'product'});
 const project=(row:ReturnType<typeof product>)=>withCommerceQuality(row,RETAIL_FIELDS);
@@ -30,4 +30,17 @@ describe('incremental JSON collection export',()=>{
     expect(JSON.parse(await (await buildJsonCollectionBlob(spec)).text()).products[0].description).toBe(row.description);
     await expect(buildJsonCollectionBlob({...spec,header:{products:[]}})).rejects.toThrow('RESERVED_KEY');
   });
+});
+
+it('writes paged auxiliary arrays without changing product coverage and rejects incomplete or duplicate arrays',async()=>{
+  const sellers=[{id:'one',name:'Пример'},null,{id:'two',name:'Другой'}];
+  const base={header:{site:'Fixture'},count:1,pages:[[product(0)]],project};
+  const spec={...base,headerArrays:[{key:'sellers',count:sellers.length,pages:[sellers.slice(0,1),sellers.slice(1)]}]};
+  const value=JSON.parse(await (await buildJsonCollectionPages(spec)).text());
+  expect(value).toEqual(JSON.parse(formatJsonCollection({header:{site:'Fixture',sellers},rows:[product(0)],project})));
+  await expect(buildJsonCollectionPages({...base,headerArrays:[{key:'sellers',count:4,pages:[sellers]}]})).rejects.toThrow('COUNT');
+  await expect(buildJsonCollectionPages({...base,headerArrays:[{key:'sellers',count:2,pages:[sellers]}]})).rejects.toThrow('COUNT');
+  await expect(buildJsonCollectionPages({...base,headerArrays:[{key:'products',count:0,pages:[]}]})).rejects.toThrow('RESERVED_KEY');
+  await expect(buildJsonCollectionPages({...base,headerArrays:[{key:'site',count:0,pages:[]}]})).rejects.toThrow('RESERVED_KEY');
+  await expect(buildJsonCollectionPages({...base,headerArrays:[{key:'sellers',count:0,pages:[]},{key:'sellers',count:0,pages:[]}]})).rejects.toThrow('RESERVED_KEY');
 });
