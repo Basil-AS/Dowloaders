@@ -1,6 +1,6 @@
 import { browser } from 'wxt/browser';
 import { readWatchProductTab } from '../core/pipeline';
-import { markPriceHelper,forgetPriceHelper,isPriceHelperTab,runHelperTask,boundedRead } from '../core/price-helper-tabs';
+import { markPriceHelper,forgetPriceHelper,isPriceHelperTab,runHelperTask,boundedRead,waitForBlankHelper } from '../core/price-helper-tabs';
 import { watchTarget,watchOrigins } from '../core/price-watch';
 import { watchRouteMatches,watchProductMatches,hasWatchPrice,restricted,watchPriceFingerprint,type WatchRead } from '../core/price-watch-reader';
 const wait=(ms:number)=>new Promise<void>(r=>setTimeout(r,ms));
@@ -45,18 +45,9 @@ async function read(url:string,allowed:()=>Promise<boolean>,mobile:boolean):Prom
     id=tab.id;if(id==null)return {error:'TAB_UNAVAILABLE'};
     markPriceHelper(id);
     if(tab.incognito)return {error:'TAB_UNAVAILABLE'};
-    // Finish the initial blank navigation before starting the product navigation.
-    // Otherwise Chromium can abort the new navigation while the tab is loading.
-    const blankDeadline=Date.now()+5000;
-    let blankReady=false;
-    while(Date.now()<blankDeadline){
-      if(!await allowed())return {error:'CANCELLED'};
-      const blank=await boundedRead(browser.tabs.get(id),blankDeadline-Date.now());
-      if(blank.active||blank.discarded||blank.url&&blank.url!=='about:blank')return {error:'TAB_UNAVAILABLE'};
-      if(blank.status==='complete'){blankReady=true;break;}
-      await wait(100);
-    }
-    if(!blankReady)return {error:'TIMEOUT'};
+    const helperId=id;
+    const blankError=await waitForBlankHelper(()=>browser.tabs.get(helperId),allowed);
+    if(blankError)return {error:blankError};
     if(!await allowed())return {error:'CANCELLED'};
     await browser.tabs.update(id,{url:destination});
     const deadline=Date.now()+35000;
