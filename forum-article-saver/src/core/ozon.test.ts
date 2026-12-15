@@ -128,6 +128,8 @@ describe('Ozon product extraction', () => {
     const a=fixture(examples[0]), b=fixture(examples[0]);
     const one=parseOzonProduct(a.doc,a.url)!;
     const two={...parseOzonProduct(b.doc,b.url)!, sku:'another',title:'Second',url:'https://www.ozon.ru/product/second-123/'};
+    one.seller={...one.seller!,sellerId:'100001'};
+    two.seller={...two.seller!,sellerId:'100001'};
     const json=JSON.parse(formatOzonProducts([one,two],'json'));
     expect(json.sellers).toHaveLength(1);
     expect(json.products[0].sellerId).toBe(json.products[1].sellerId);
@@ -295,6 +297,27 @@ describe('Ozon source and quality diagnostics',()=>{
     expect(product.seller).toBeNull();
     expect(product.sellerIdentityIssue).toBe('NON_SELLER_LINK');
     expect(product.description).toBeNull();
+  });
+  it('recognizes Ozon Express only in the current seller widget without inventing a numeric ID',()=>{
+    const {doc,url,state}=fixture();
+    doc.querySelector('[id^="state-webCurrentSeller-"]')?.remove();
+    state('webCurrentSeller',{sellerCell:{centerBlock:{title:{text:'Ozon Express'}},common:{action:{link:'/highlight/express/?tracking=private'}}}}); 
+    const p=parseOzonProduct(doc,url)!;
+    expect(p.sellerIdentityIssue).toBeUndefined();
+    expect(p.seller).toMatchObject({name:'Ozon Express',url:null,sellerId:null,sellerType:'platform_storefront',storefrontUrl:'https://www.ozon.ru/highlight/express/',identityEvidence:'current-seller-express'});
+    const json=JSON.parse(formatOzonProducts([p,{...p,sku:'100002',seller:{...p.seller!}}],'json'));
+    expect(json.sellers).toHaveLength(1);
+    expect(json.sellers[0].identityBasis).toBe('platform_storefront');
+    expect(json.products[0].sellerId).toBe(json.products[1].sellerId);
+  });
+  it('does not deduplicate unknown sellers by display name',()=>{
+    const {doc,url}=fixture();
+    const p=parseOzonProduct(doc,url)!;
+    const next={...p,sku:'100002',seller:{...p.seller!}};
+    const json=JSON.parse(formatOzonProducts([p,next],'json'));
+    expect(json.sellers).toHaveLength(2);
+    expect(json.products[0].sellerId).not.toBe(json.products[1].sellerId);
+    expect(json.sellers.every((s:{identityBasis:string})=>s.identityBasis==='name_unverified')).toBe(true);
   });
   it('records uncertainty and potential conflicts without overwriting original product fields',()=>{
     const {doc,url}=fixture();const p=parseOzonProduct(doc,url)!;

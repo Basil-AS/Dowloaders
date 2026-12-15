@@ -13,6 +13,7 @@ import { CustomsPreview } from '../../ui/CustomsPreview';
 import { useConfirmDialog } from '../../ui/ConfirmDialog';
 import { deliveryLabel } from '../../core/export-delivery';
 import { copyTextToClipboard } from '../../core/clipboard';
+import { formatCompactProduct, formatCompactProductForAi } from '../../core/compact-product';
 import type { Lang } from '../../core/types';
 interface Props{tabId:number|null|undefined;lang:Lang;format:'md'|'json';onFormat:(f:'md'|'json')=>void}
 export function WbPanel({tabId,lang,format,onFormat}:Props){
@@ -47,6 +48,15 @@ export function WbPanel({tabId,lang,format,onFormat}:Props){
   const download=(value:WbCapture|WbSession)=>{
     void exportMarket('Wildberries',value,format,ru,item=>({title:item.title,id:item.id,categories:item.categories?.map(c=>c.name)}),
       rate=>formatWb(value.products,value.sellers,format,'active' in value?summarizeWb(value):undefined,rate)).then(result=>setStatus(deliveryLabel(result,ru)),e=>setStatus(String(e)));
+  };
+  const copyCurrent=async(forAi=false)=>{
+    if(!page)return;
+    setBusy(true);setPrepared(null);
+    try{
+      const value=p?(forAi?formatCompactProductForAi:formatCompactProduct)(p,{ru,provider:'wb'}):formatWb(page.products,page.sellers,format,undefined,await exportRate(page.products));
+      try{await copyTextToClipboard(value);setStatus(l('Скопировано','Copied'));}
+      catch{setPrepared(value);setStatus(l('Текст готов. Нажмите «Копировать готовый текст».','Text prepared. Tap Copy prepared text.'));}
+    }catch(e){setStatus(String(e));}finally{setBusy(false);}
   };
   const command=async(type:string,extra:Record<string,unknown>={})=>{
     setBusy(true);setStatus('');
@@ -87,7 +97,8 @@ export function WbPanel({tabId,lang,format,onFormat}:Props){
     {page&&page.kind!=='product'&&<p class="muted small">{page.catalog==='store'?l('Каталог продавца','Seller catalog'):page.catalog==='brand'?l('Бренд','Brand'):page.catalog==='category'?l('Категория','Category'):l('Поиск','Search')} · {l('товаров: ','items: ')}{page.products.length}</p>}
     <div class="actions">
       <button class="btn" disabled={!page||busy} onClick={()=>{if(page)download(page);}}>{l('Скачать','Download')}</button>
-      <button class="btn" disabled={!page||busy} onClick={()=>{if(page){void exportRate(page.products).then(async rate=>{const value=formatWb(page.products,page.sellers,format,undefined,rate);await copyTextToClipboard(value).then(()=>{setPrepared(null);setStatus(l('Скопировано','Copied'));},()=>{setPrepared(value);setStatus(l('Текст готов. Нажмите «Копировать готовый текст».','Text prepared. Tap Copy prepared text.'));});});}}}>{l('Копировать','Copy')}</button>
+      <button class="btn" disabled={!page||busy} onClick={()=>void copyCurrent()}>{l('Копировать','Copy')}</button>
+      {p&&<button class="btn" disabled={busy} onClick={()=>void copyCurrent(true)}>{l('Для ИИ','For AI')}</button>}
     </div>
     {!session?.active&&<label class="small"><input type="checkbox" checked={listing} onChange={e=>setListing(e.currentTarget.checked)}/> {l('Собирать карточки из каталогов','Collect catalog product details')}</label>}
     {mobile&&<MobileQueue market="Wildberries" mode={collectionMode(true,session?.active?session.mobileMode:mobileMode)} changeMode={mode=>{setMobileMode(mode);if(session?.active)void command('fas/wb-mode',{mobileMode:mode});}} tasks={session?.active?session.tasks.map(t=>({...t,title:session.products.find(p=>p.url===t.url)?.title})):[]} tabId={tabId} current={page?.pageKey} paused={session?.paused} ru={ru} busy={busy}/>}

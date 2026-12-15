@@ -1,5 +1,4 @@
 import { exportMarket } from '../../core/market-export';
-import { exportRate } from '../../core/customs-export-rate';
 import { MobileQueue } from './MobileQueue';
 import { androidRuntime } from '../../core/platform-runtime';
 import { collectionMode,type QueueMode } from '../../core/mobile-queue';
@@ -13,6 +12,7 @@ import { getAliSession, summarizeAli, type AliSession } from '../../core/aliexpr
 import { readAliTab, revealAliDetails } from '../../core/pipeline';
 import { deliveryLabel } from '../../core/export-delivery';
 import { copyTextToClipboard } from '../../core/clipboard';
+import { formatCompactProduct, formatCompactProductForAi } from '../../core/compact-product';
 import type { Lang } from '../../core/types';
 interface Props {tabId:number|null|undefined;lang:Lang;format:AliFormat;onFormat:(f:AliFormat)=>void}
 export function AliPanel({tabId,lang,format,onFormat}:Props){
@@ -68,17 +68,20 @@ export function AliPanel({tabId,lang,format,onFormat}:Props){
     if(replace)ask(l('Предыдущая запись будет удалена. Начать новую?','The previous recording will be deleted. Start a new one?'),()=>void begin(true),l('Заменить','Replace'));
     else void begin(false);
   };
-  const current=async(action:'copy'|'download'|'refresh'|'details')=>{
+  const current=async(action:'copy'|'ai'|'download'|'refresh'|'details')=>{
     setBusy(true);setStatus('');setPrepared(null);
     try{
       if(action==='details'&&typeof tabId==='number'){
         await revealAliDetails(tabId);
         await new Promise(resolve=>setTimeout(resolve,1200));
       }
-      const c=await read(action==='details'&&!session?.active);setPage(c);
+      const c=(action==='copy'||action==='ai')&&page?.kind==='product'?page:await read(action==='details'&&!session?.active);setPage(c);
       if(!c||(!c.products.length&&!c.sellers.length))throw Error(l('Данные ещё не загружены','No loaded public data'));
-      if(action==='copy'){
-        const v=formatAli(c.products,c.sellers,format,undefined,await exportRate(c.products));
+      if(action==='copy'||action==='ai'){
+        const product=c.kind==='product'?c.products[0]:undefined;
+        if(!product)throw Error(l('Карточка товара не распознана','Product not detected'));
+        const seller=c.sellers.find(s=>s.storeId===product.storeId);
+        const v=(action==='ai'?formatCompactProductForAi:formatCompactProduct)(product,{ru,provider:'ali',sellerName:seller?.name});
         try{await copyTextToClipboard(v);setStatus(l('Скопировано','Copied'));}catch{setPrepared(v);}
       }else if(action==='download')download(c);
       else {
@@ -122,6 +125,7 @@ export function AliPanel({tabId,lang,format,onFormat}:Props){
     {p&&<div class="actions">
       <button class="btn primary" disabled={busy} onClick={()=>void current('copy')}>{l('Копировать','Copy')}</button>
       <button class="btn" disabled={busy} onClick={()=>void current('download')}>{l('Скачать','Download')}</button>
+      <button class="btn" disabled={busy} onClick={()=>void current('ai')}>{l('Для ИИ','For AI')}</button>
     </div>}
     <button class="btn" disabled={busy} onClick={()=>void current(p?'details':'refresh')}>{p?l('Подгрузить подробности','Load details'):l('Обновить данные','Refresh data')}</button>
     <div class="row"><label for="ali-listing">{l('Собирать карточки из каталогов','Collect catalog product details')}</label>

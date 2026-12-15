@@ -23,7 +23,7 @@ export function filled(value:unknown):boolean{
 }
 export const OZON_FIELDS:FieldMap=Object.fromEntries([
   'sku','url','title','price','cardPrice','currency','available','rating','reviewCount','brand','description','composition',
-  'characteristics','images','originalPrice','variants','deliveries','couponTerms','seller.name','seller.url','seller.sellerId',
+  'characteristics','images','originalPrice','variants','deliveries','couponTerms','seller.name','seller.url','seller.sellerId','seller.sellerType','seller.storefrontUrl','seller.identityEvidence',
   'seller.rating','seller.tenure','seller.orders','seller.ordersCount','seller.premium','seller.premiumDescription',
   'seller.reviewCount','seller.productAverageRating','seller.verifiedBrands','seller.subscribersCount',
   'breadcrumbs','customsPayment','purchasesCount','questionsCount','globalDelivery','alternativeOffersCount','pricing.total'

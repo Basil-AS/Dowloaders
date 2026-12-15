@@ -10,6 +10,10 @@ export type OzonFormat = 'md' | 'json';
 export interface OzonSeller {
   name: string | null;
   url: string | null;
+  /** Public platform storefront is distinct from a merchant profile and numeric ID. */
+  sellerType?:'platform_storefront';
+  storefrontUrl?:string|null;
+  identityEvidence?:'current-seller-express';
   /** Public store identity, when exposed by Ozon. */
   sellerId?: string | null;
   subscribersCount?: number | null;
@@ -210,7 +214,7 @@ function headingSection(doc: Document, labels: RegExp): string | null {
   return null;
 }
 
-export const OZON_PARSER_VERSION='ozon/3';
+export const OZON_PARSER_VERSION='ozon/4';
 export function parseOzonProduct(doc: Document, url: URL, now = new Date()): OzonProduct | null {
   const sku = ozonSku(url);
   if (!sku) return null;
@@ -301,9 +305,13 @@ export function parseOzonProduct(doc: Document, url: URL, now = new Date()): Ozo
   const rawSellerLink=str(obj(obj(cell.common).action).link);
   const profileLink=(raw:unknown)=>{const u=cleanUrl(raw,url);return u&&/^\/(?:seller|shop)\/[a-z0-9][a-z0-9-]*\/?$/i.test(new URL(u).pathname)?u:null;};
   const sellerUrl=profileLink(rawSellerLink)??profileLink(sellerAnchor?.getAttribute('href'));
-  const invalidSellerLink=!!rawSellerLink&&!sellerUrl;
   const nameLabel=text(obj(cell.centerBlock).title)??str(sellerAnchor?.textContent);
   const fullName=/(?:…|\.{3})$/.test(nameLabel??'')?str(sellerAnchor?.getAttribute('title')):null;
+  const expressLink=cleanUrl(rawSellerLink,url);
+  // Recognize only the known storefront route AND the explicit seller widget label.
+  // A generic promotion, shipping logo or link outside webCurrentSeller is not a seller.
+  const express=!!expressLink&&!sellerUrl&&/^\/highlight\/express\/?$/i.test(new URL(expressLink).pathname)&&/^ozon express$/i.test((fullName??nameLabel??'').trim());
+  const invalidSellerLink=!!rawSellerLink&&!sellerUrl&&!express;
   const sellerName=invalidSellerLink?null:fullName??nameLabel;
   const sellerDetails = extractSellerDetails(doc, seller);
   const badge = obj(obj(seller.header).badge);
@@ -371,6 +379,7 @@ export function parseOzonProduct(doc: Document, url: URL, now = new Date()): Ozo
     breadcrumbs, categoryPath: breadcrumbs.map(crumb => crumb.name),
     seller: sellerName ? {
       name: sellerName, url: sellerUrl,
+      ...(express?{sellerType:'platform_storefront' as const,storefrontUrl:expressLink,identityEvidence:'current-seller-express' as const}:{}),
       sellerId: sellerId == null ? null : /^\d+$/.test(String(sellerId)) ? String(sellerId) : null,
       subscribersCount: sellerDetails.subscribersCount ?? null,
       subscribersText: sellerDetails.subscribersText ?? subscriberLabel,
@@ -463,9 +472,9 @@ export function ozonSnapshotFingerprint(p:OzonProduct):string{
 /** A merchant is referenced once in exports, not duplicated in every product. */
 function sellerKey(s: OzonSeller): string {
   if(s.sellerId)return 'seller-id:'+s.sellerId;
-  const name = (s.name ?? '').trim().toLocaleLowerCase('ru-RU');
-  // Same display name does not prove a shared merchant identity.
-  return s.url ? 'url:' + s.url : 'name:' + name;
+  if(s.sellerType==='platform_storefront'&&s.storefrontUrl&&s.identityEvidence==='current-seller-express')return 'platform:'+s.storefrontUrl;
+  // Only an actual public profile URL proves the identity of a URL-only observation.
+  return s.url ? 'url:' + s.url : 'unverified';
 }
 function sellerIndex(products: readonly OzonProduct[], profiles: readonly OzonSeller[] = []): { idFor: (s: OzonSeller) => string; sellers: Map<string,OzonSeller> } {
   const all = [...products.map(p => p.seller).filter((s): s is OzonSeller => !!s), ...profiles];
@@ -473,16 +482,19 @@ function sellerIndex(products: readonly OzonProduct[], profiles: readonly OzonSe
   for(const s of all)if(s.url&&s.sellerId){const ids=idsByUrl.get(s.url)??new Set<string>();ids.add(s.sellerId);idsByUrl.set(s.url,ids);}
   // Join a verified public profile to a URL-only observation only when the
   // exact same profile URL maps to one ID. Never join by display name.
+  const unknown=new Map<OzonSeller,string>();
+  products.forEach((p,index)=>{if(p.seller&&sellerKey(p.seller)==='unverified'&&!unknown.has(p.seller))unknown.set(p.seller,'observation:product:'+p.sku+':'+index);});
+  profiles.forEach((s,index)=>{if(sellerKey(s)==='unverified'&&!unknown.has(s))unknown.set(s,'observation:profile:'+index);});
   const idFor = (s: OzonSeller) => {
     if(s.sellerId)return sellerKey(s);
     const ids=s.url?idsByUrl.get(s.url):undefined;
-    return ids?.size===1?'seller-id:'+[...ids][0]!:sellerKey(s);
+    return ids?.size===1?'seller-id:'+[...ids][0]!:unknown.get(s)??sellerKey(s);
   };
   const sellers = new Map<string, OzonSeller>();
   for (const seller of all) {
     const id = idFor(seller);
     const previous = sellers.get(id);
-    sellers.set(id, previous && !id.startsWith('name:') ? {
+    sellers.set(id, previous && !id.startsWith('observation:') ? {
       ...previous,
       ...Object.fromEntries(Object.entries(seller).filter(([,v]) => v !== null && v !== undefined && v !== '')),
     } as OzonSeller : previous??seller);
@@ -531,7 +543,7 @@ export function formatOzonProducts(products: OzonProduct[], format: OzonFormat, 
       qualityCoverage:qualityCoverage(audited),
       consistency:{...variantAndReviewAudit(products),availabilityDistribution:{available:products.filter(p=>p.available===true).length,unavailable:products.filter(p=>p.available===false).length,unknown:products.filter(p=>p.available==null).length}},
       ...(collection?{collection:{...collection,expectedCount:null,collectedCount:products.length,failedCount:collection.failedSkus?new Set(collection.failedSkus).size:null,skippedCount:null,finishedAt:collection.stoppedAt??null,status:collection.paused?'paused':collection.active?'collecting':collection.pending>0||(collection.failed??0)>0?'stopped_incomplete':'stopped',sources:[...new Set(products.flatMap(p=>p.captureSource?[p.captureSource.listingUrl]:[]))],productsWithoutListingSource:products.filter(p=>!p.captureSource).length,observedQueueState:collection.paused?'paused':collection.active?'active':collection.pending>0||(collection.failed??0)>0?'incomplete':collection.failed==null?'unknown':'drained',fullCatalogCoverage:'unknown'}}:{}),
-      sellers: [...registry.sellers].map(([id,seller]) => ({ id, ...seller,identityBasis:id.startsWith('seller-id:')?'id':id.startsWith('url:')?'url':'name_unverified' })),
+      sellers: [...registry.sellers].map(([id,seller]) => ({ id, ...seller,identityBasis:id.startsWith('seller-id:')?'id':id.startsWith('url:')?'url':id.startsWith('platform:')?'platform_storefront':'name_unverified' })),
       products: audited.map(p => {
         const { seller, ...data } = p;
         return {...data, reviewCountScope:p.reviewCountScope??'unknown',collectionOrigin:p.captureSource?.kind==='listing'?'listing':p.detailSource==='rendered'?'product':'unknown', sellerId: seller ? registry.idFor(seller) : null, missingFields:[...new Set([...missingFields(p),...Object.entries(p.dataQuality.fieldStates).filter(([,s])=>s!=='present').map(([key])=>key),...(collection?.recordingScope==='listing'&&!p.captureSource?['captureSource']:[])])] };
@@ -546,6 +558,7 @@ export function formatOzonProducts(products: OzonProduct[], format: OzonFormat, 
     '### ' + esc(s.name ?? 'Неизвестный магазин'), '',
     '- ID продавца: ' + esc(id),
     '- URL: ' + esc(s.url ?? '—'),
+    ...(s.storefrontUrl?['- Витрина платформы: '+esc(s.storefrontUrl)]:[]),
     '- Premium: ' + (s.premium === null || s.premium === undefined ? '—' : s.premium ? 'да' : 'нет'),
     '- Статус магазина: ' + esc(s.premiumDescription ?? '—'),
     '- Рейтинг продавца: ' + value(s.rating),

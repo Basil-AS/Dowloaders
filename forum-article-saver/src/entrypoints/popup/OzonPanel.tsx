@@ -1,6 +1,5 @@
 import {summarizeOzonSources} from '../../core/ozon-session-model';
 import { exportMarket } from '../../core/market-export';
-import { exportRate } from '../../core/customs-export-rate';
 import { MobileQueue } from './MobileQueue';
 import { androidRuntime } from '../../core/platform-runtime';
 import { collectionMode,type QueueMode } from '../../core/mobile-queue';
@@ -15,6 +14,7 @@ import { ozonListingType, type OzonListingType } from '../../core/ozon-listing';
 import { readPageContext,readOzonSellerTab, readOzonTab, revealOzonDetails } from '../../core/pipeline';
 import { deliveryLabel } from '../../core/export-delivery';
 import { copyTextToClipboard } from '../../core/clipboard';
+import { formatCompactProduct, formatCompactProductForAi } from '../../core/compact-product';
 import { isFirefoxAndroid } from '../../core/platform';
 import { loadSettings, watchSettings } from '../../core/settings';
 import { CustomsPreview } from '../../ui/CustomsPreview';
@@ -148,7 +148,7 @@ export function OzonPanel({ tabId, lang, format, onFormat }: Props) {
     if(replace)ask(l('Предыдущая запись будет удалена. Начать новую?','The previous recording will be deleted. Start a new one?'),()=>void begin(true),l('Заменить','Replace'));
     else void begin(false);
   };
-  const current = async (action: 'copy' | 'download' | 'details') => {
+  const current = async (action: 'copy' | 'ai' | 'download' | 'details') => {
     if (typeof tabId !== 'number') return;
     setBusy(true); setStatus(''); setRetryCopy(null);
     try {
@@ -156,14 +156,14 @@ export function OzonPanel({ tabId, lang, format, onFormat }: Props) {
         if (!(await revealOzonDetails(tabId))) throw new Error(l('Блок подробностей не найден', 'Details section not found'));
         await new Promise(r => setTimeout(r, 1600));
       }
-      const p = await readOzonTab(tabId,undefined,true);
+      const p = (action==='copy'||action==='ai')&&product?product:await readOzonTab(tabId,undefined,true);
       setProduct(p);
       if (!p) throw new Error(l('Карточка товара не распознана', 'Product not detected'));
       if (action === 'details') {
         if (session?.active) await run('fas/ozon-add');
         setStatus(l('Подробности перечитаны. При необходимости прокрутите страницу ниже.', 'Details re-read. Scroll further on the page if needed.'));
-      } else if (action === 'copy') {
-        const value = formatOzonProducts([p],format,[],await exportRate([p]));
+      } else if (action === 'copy'||action==='ai') {
+        const value = (action==='ai'?formatCompactProductForAi:formatCompactProduct)(p,{ru,provider:'ozon'});
         try {
           await copyTextToClipboard(value);
           setStatus(l('Скопировано', 'Copied'));
@@ -203,6 +203,7 @@ export function OzonPanel({ tabId, lang, format, onFormat }: Props) {
       <div class="actions">
         <button class="btn primary" disabled={busy} onClick={() => void current('copy')}>{l('Копировать', 'Copy')}</button>
         <button class="btn" disabled={busy} onClick={() => void current('download')}>{l('Скачать', 'Download')}</button>
+        <button class="btn" disabled={busy} onClick={() => void current('ai')}>{l('Для ИИ','For AI')}</button>
       </div>
       <button class="btn" disabled={busy} onClick={() => void current('details')}>{l('Подгрузить подробности', 'Load details')}</button>
     </>}
