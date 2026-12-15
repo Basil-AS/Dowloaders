@@ -35,5 +35,14 @@ try{
   await page.locator('.workspace-tabs a[href="#tasks"]').click();
   await page.getByText('Нет задач',{exact:true}).waitFor();
   assert.equal(await page.locator('.settings-body > section[id]').count(),1);
-  console.log('Workspace: history filtering, complete export, confirmed clear and task empty state');
+  await page.locator('.workspace-tabs a[href="#downloads"]').click();
+  const urlInput=page.getByRole('textbox',{name:'Ссылка магазина'});
+  await urlInput.fill('https://example.test/unsupported');
+  await page.getByRole('button',{name:'Продолжить',exact:true}).click();
+  await page.getByRole('status').filter({hasText:'Этот адрес не поддерживается.'}).waitFor();
+  await urlInput.fill('https://addons.mozilla.org/en-US/firefox/addon/example-addon/');
+  await Promise.all([page.waitForURL(url=>url.pathname.endsWith('/store.html')&&url.searchParams.get('store')==='firefox'&&url.searchParams.get('id')==='example-addon'),page.getByRole('button',{name:'Продолжить',exact:true}).click()]);
+  await page.getByRole('heading',{name:'example-addon',exact:true}).waitFor();
+  assert.equal(await page.locator('.utility-head').count(),1);
+  console.log('Workspace: history filtering, complete export, confirmed clear, task empty state and shared download route');
 }finally{await ctx.close();cleanup();}

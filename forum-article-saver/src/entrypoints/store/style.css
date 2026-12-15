@@ -20,3 +20,11 @@
 @media(max-width:360px){.store-page .file-details{grid-template-columns:minmax(0,1fr);gap:4px}.store-page .file-details dd{margin-bottom:8px}}
 
 .listing-form {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:end;margin-top:14px}.listing-form label{grid-column:1/-1;font-size:12px}.listing-form input{min-width:0;width:100%}.listing-form button{white-space:nowrap}
+
+.store-page #app{width:min(720px,calc(100% - 32px));margin:clamp(16px,4vh,36px) auto}
+.store-page .utility-head{margin-bottom:16px;padding-bottom:10px}
+.store-page .utility-head .utility-nav{margin-inline-start:auto}
+.store-page .utility-head .utility-section{font-weight:400}
+.store-page .btn{min-height:32px}
+html[data-mobile="true"] .store-page .btn{min-height:44px}
+@media(max-width:420px){.store-page .utility-head .utility-nav{margin-inline-start:0}}

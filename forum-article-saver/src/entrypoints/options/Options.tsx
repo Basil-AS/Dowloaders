@@ -6,6 +6,7 @@ import { PromptPreview, AnalysisPromptButton } from '../../ui/AnalysisPromptButt
 import type { AnalysisKind } from '../../core/analysis-prompt';
 import { marketplaces } from '../../core/marketplaces';
 const WatchPanel=lazy(()=>import('./WatchPanel').then(m=>({default:m.WatchPanel})));
+const StoreUrlForm=lazy(()=>import('../../ui/StoreUrlForm').then(m=>({default:m.StoreUrlForm})));
 import { CachePanel } from './CachePanel';
 import { DiagnosticsPanel } from '../popup/DiagnosticsPanel';
 import { ActiveWorkPanel } from '../popup/ActiveWorkPanel';
@@ -41,7 +42,7 @@ function Setting(props: { label: string; hint?: string; stack?: boolean; labelId
 }
 
 const settingsSections = ['appearance','content','files','network','ozon','github','data','cache','about'];
-const workspaceSections = ['overview','integrations','tasks','collections','prompts','history','monitor','diagnostics'];
+const workspaceSections = ['overview','integrations','tasks','collections','prompts','history','monitor','diagnostics','downloads'];
 const readSection = () => {
   const id = location.hash.slice(1);
   return [...settingsSections,...workspaceSections].includes(id) ? id : 'appearance';
@@ -57,7 +58,7 @@ export function Options() {
   const diagnostics = section === 'diagnostics';
   const [filter,setFilter]=useState('');
   const [kind,setKind]=useState<AnalysisKind>('article');
-  const extra=['overview','integrations','tasks','collections','prompts','history'].includes(section);
+  const extra=['overview','integrations','tasks','collections','prompts','history','downloads'].includes(section);
 
   useEffect(() => {
     const change = () => setSection(readSection());
@@ -151,6 +152,7 @@ export function Options() {
     ['prompts','ИИ и промпты','AI prompts','M10 4l2 7 7 2-7 2-2 7-2-7-6-2 6-2zM19 2v6m-3-3h6'],
     ['history','История','History','M3 12a9 9 0 1 0 3-7L3 8M3 3v5h5m4-1v6l4 2'],
     ['files','Файлы','Files','M5 2h9l5 5v15H5zM14 2v6h5M9 13h6m-6 4h6'],
+    ['downloads','Загрузки','Downloads','M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4'],
     ['appearance','Оформление','Appearance','M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20v20'],
     ['content','Настройки','Settings','M3 7h6m4 0h8M3 17h10m4 0h4M9 5h4v4H9zM13 15h4v4h-4z'],
     ['diagnostics','Диагностика','Diagnostics','M2 12h5l3-9 4 18 3-9h5']
@@ -158,7 +160,7 @@ export function Options() {
   const current=section;
   const groups = [
     {label:ru?'Рабочая область':'Workspace', ids:['overview','collections','tasks','monitor','history']},
-    {label:ru?'Инструменты':'Tools', ids:['integrations','prompts','files','diagnostics']},
+    {label:ru?'Инструменты':'Tools', ids:['integrations','prompts','files','downloads','diagnostics']},
     {label:ru?'Настройки':'Settings', ids:['appearance','content','network','ozon','github','data','cache','about']},
   ];
   const navPages: [string,string,string,string][] = [
@@ -216,6 +218,16 @@ export function Options() {
             </div>
             <PromptPreview kind={kind} lang={lang} format={s.format}/>
           </>}
+          {section==='downloads'&&<>
+            <p class="muted small">{ru?'Скачивание APK, APKS, CRX и XPI по ссылке магазина без установки пакета.':'Download APK, APKS, CRX and XPI from a store listing without installing the package.'}</p>
+            <Suspense fallback={<AsyncState kind="loading">{ru?'Загрузка…':'Loading…'}</AsyncState>}>
+              <StoreUrlForm lang={lang} onTarget={target=>{location.href=browser.runtime.getURL('/store.html')+'?'+new URLSearchParams({store:target.store,id:target.id}).toString();}}/>
+            </Suspense>
+            <div class="catalog-row"><span>Google Play · RuStore · AppGallery</span><span class="muted">APK / APKS</span></div>
+            <div class="catalog-row"><span>Chrome Web Store · Edge Add-ons</span><span class="muted">CRX</span></div>
+            <div class="catalog-row"><span>Firefox Add-ons</span><span class="muted">XPI</span></div>
+            <p class="muted small">{ru?'Подготовленные экспорты находятся отдельно.':'Prepared exports are stored separately.'} <a class="link" href={browser.runtime.getURL('/files.html')}>{ru?'Готовые файлы':'Prepared files'}</a></p>
+          </>}
           {section==='history'&&<>
             {history.status==='loading'?<AsyncState kind="loading">{ru?'Загрузка истории…':'Loading history…'}</AsyncState>:
               history.status==='error'?<AsyncState kind="error" action={history.retry} actionLabel={ru?'Повторить':'Retry'}>{ru?'Не удалось загрузить историю.':'Could not load history.'}</AsyncState>:
@@ -267,7 +279,7 @@ export function Options() {
 
         {section==='files'&&<section id="files">
           <h2>{tr('o_files')}</h2>
-          <div class="btn-row"><button class="btn" onClick={()=>void openPreparedFiles()}>{ru?'Готовые файлы':'Prepared files'}</button><a class="btn" href={browser.runtime.getURL('/store.html')}>{ru?'Скачать пакет по ссылке':'Download package by URL'}</a></div>
+          <div class="btn-row"><button class="btn" onClick={()=>void openPreparedFiles()}>{ru?'Готовые файлы':'Prepared files'}</button><a class="btn" href="#downloads">{ru?'Скачать пакет по ссылке':'Download package by URL'}</a></div>
           <Setting label={tr('o_template')} hint={tr('o_templateHint')} stack for="o-tpl">
             <input id="o-tpl" ref={tpl} class="field mono wide" type="text" value={s.filenameTemplate} onChange={e => set({ filenameTemplate: e.currentTarget.value })} />
             <div class="chips">

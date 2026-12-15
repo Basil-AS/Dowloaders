@@ -26,3 +26,14 @@ describe('shared application header',()=>{
     }finally{render(null,root);}
   });
 });
+
+it('shares identity, navigation and theme controls in independent tools without adding a page heading',()=>{
+  const root=document.createElement('div'),onTheme=vi.fn();
+  render(h(AppHeader,{variant:'utility',lang:'en',theme:'light',onTheme,sectionLabel:'Downloads',links:[{label:'Workspace',href:'options.html#downloads'}]}),root);
+  try{
+    expect(root.querySelector('.utility-section')?.textContent).toBe('Downloads');
+    expect(root.querySelector('nav a')?.getAttribute('href')).toBe('options.html#downloads');
+    expect(root.querySelector('h1')).toBeNull();
+    expect(root.querySelector('[aria-label="Change theme"]')).not.toBeNull();
+  }finally{render(null,root);}
+});

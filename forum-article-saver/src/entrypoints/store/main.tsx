@@ -1,7 +1,10 @@
 import { render } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { browser } from 'wxt/browser';
-import { fallbackLink, parseTarget,storeFormat,detectStore } from '../../sites/stores';
+import { fallbackLink, parseTarget,storeFormat } from '../../sites/stores';
+import { AppHeader } from '../../ui/AppHeader';
+import { StoreUrlForm } from '../../ui/StoreUrlForm';
+import { androidRuntime } from '../../core/platform-runtime';
 import {isBrowserStore} from '../../sites/browser-stores';
 import {chromeOrigins,firefoxOrigins,edgeOrigins,downloadChrome,downloadFirefox,downloadEdge,browserPackageFetch} from '../../stores/browser-packages';
 import { downloadPlay, playOrigins } from '../../stores/play';
@@ -24,9 +27,9 @@ const clients = {
 const target = parseTarget(location.search);
 
 function StorePage() {
-  const ru = useSettings().lang === 'ru';
+  const {s,lang,patch}=useSettings();
+  const ru = lang === 'ru';
   const [message, setMessage] = useState('');
-  const [listing,setListing]=useState('');
   const [failed, setFailed] = useState(false);
   const [percent, setPercent] = useState<number>();
   const [busy, setBusy] = useState(false);
@@ -38,25 +41,28 @@ function StorePage() {
   useEffect(() => {
     if (!target) return;
     const { origins } = clients[target.store];
-    const check = () => void browser.permissions.contains({ origins }).then(setAccess, () => setAccess(false));
+    let live=true,revision=0;
+    const check=()=>{
+      const ticket=++revision;
+      void browser.permissions.contains({origins}).then(value=>{if(live&&ticket===revision)setAccess(value);},()=>{if(live&&ticket===revision)setAccess(false);});
+    };
     check();
+    browser.permissions.onAdded.addListener(check);
     browser.permissions.onRemoved.addListener(check);
-    return () => browser.permissions.onRemoved.removeListener(check);
+    return()=>{live=false;++revision;browser.permissions.onAdded.removeListener(check);browser.permissions.onRemoved.removeListener(check);};
   }, []);
+  useEffect(()=>{document.title=(ru?'Загрузки':'Downloads')+' · Dowloaders';},[ru]);
+  if(!s)return null;
+  const header=<AppHeader variant="utility" lang={lang} theme={s.theme} onTheme={theme=>patch({theme})}
+    sectionLabel={ru?'Загрузки':'Downloads'}
+    links={[{label:ru?'Рабочая область':'Workspace',href:browser.runtime.getURL('/options.html')+'#downloads'},
+      {label:ru?'Готовые файлы':'Prepared files',href:browser.runtime.getURL('/files.html')},
+      ...(target?[{label:ru?'Новая ссылка':'New link',href:browser.runtime.getURL('/store.html')}]:[])]}/>;
   if(!target)return <>
-    <header><img src="/icons/32.png" width="18" height="18" alt=""/>Dowloaders<span class="muted">{ru?'Загрузки':'Downloads'}</span></header>
+    {header}
     <section><h1>{ru?'Скачать пакет':'Download package'}</h1>
       <p class="muted">{ru?'Вставьте ссылку на приложение или расширение из поддерживаемого магазина.':'Paste an app or extension listing from a supported store.'}</p>
-      <form class="listing-form" onSubmit={event=>{
-        event.preventDefault();
-        const value=detectStore(listing.trim());
-        if(!value){setMessage(ru?'Этот адрес не поддерживается.':'Unsupported listing URL.');return;}
-        location.search=new URLSearchParams({store:value.store,id:value.id}).toString();
-      }}>
-        <label for="listing-url">{ru?'Ссылка магазина':'Store URL'}</label>
-        <input id="listing-url" type="url" required class="field" value={listing} onInput={event=>{setListing(event.currentTarget.value);setMessage('');}}/>
-        <button class="btn primary" type="submit">{ru?'Продолжить':'Continue'}</button>
-      </form><p role="status">{message}</p>
+      <StoreUrlForm lang={lang} onTarget={value=>{location.search=new URLSearchParams({store:value.store,id:value.id}).toString();}}/>
     </section><footer>Chrome Web Store · Firefox Add-ons · Edge Add-ons · Google Play · RuStore · AppGallery</footer>
   </>;
   const {store, id, name} = target;
@@ -82,7 +88,7 @@ function StorePage() {
       signal.throwIfAborted();
       const result = await download(id, {
         signal, fetch: isBrowserStore(store)?browserPackageFetch(store,signal):storeFetch(origins, signal),
-        transfer: (bytes, total) => setPercent(Math.floor(100 * bytes / total)),
+        transfer: (bytes,total)=>setPercent(Number.isFinite(bytes)&&Number.isFinite(total)&&total>0?Math.max(0,Math.min(100,Math.floor(100*bytes/total))):undefined),
         progress: text => setMessage(ru ? text : 'Preparing ' + format + '…'),
       });
       signal.throwIfAborted();
@@ -112,7 +118,7 @@ function StorePage() {
   }
 
   return <>
-    <header><img src="/icons/32.png" width="18" height="18" alt="" />Dowloaders<span class="muted">{ru?'Загрузки':'Downloads'}</span></header>
+    {header}
     <section>
       <div class="source">{name} <span>{format}</span></div>
       <h1 dir="ltr">{id}</h1>
@@ -133,4 +139,5 @@ function StorePage() {
     <footer>{extension?(ru?'Проверена структура файла; криптографическая подпись издателя отдельно не проверяется.':'Package framing checked; publisher signature is not independently verified.'):ru ? 'Оставьте вкладку открытой до завершения загрузки. Перед установкой проверьте подпись APK.' : 'Keep this tab open until the download finishes. Verify the APK signature before installing.'}</footer>
   </>;
 }
+void androidRuntime().then(mobile=>{if(mobile)document.documentElement.dataset.mobile='true';});
 render(<StorePage/>, document.getElementById('app')!);

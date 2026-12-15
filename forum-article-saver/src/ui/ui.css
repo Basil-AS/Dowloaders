@@ -592,3 +592,32 @@ html:not([data-mobile="true"]) .btn:not(.sm) {min-height:32px;padding-inline:11p
 
 /* Shared compact feedback and task overview. Status is always conveyed by text. */
 .async-state{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:7px;padding:8px 0;color:var(--fg-2);font-size:12px;overflow-wrap:anywhere}.async-state.error{color:var(--danger)}.async-state .btn{min-height:28px;flex-shrink:0}.work-summary{display:flex;flex-wrap:wrap;gap:6px 16px;padding:5px 0;border-block:1px solid var(--line);font-size:12px;color:var(--fg-2)}.work-summary b{margin-inline-start:3px;color:var(--fg);font-variant-numeric:tabular-nums}.active-work .work-controls .btn:disabled{opacity:.6}html[data-mobile="true"] .async-state .btn,html[data-mobile="true"] .active-work .work-controls .btn{min-height:44px}
+
+/* Standalone tools use the same compact identity, palette and controls. */
+.utility-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding-bottom:10px;min-width:0}
+.utility-head .wordmark{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;white-space:nowrap}
+.utility-head .utility-section{font-size:12px}
+.utility-nav{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-inline-start:auto;min-width:0}
+.prepared-files{gap:8px;max-width:760px;padding:clamp(12px,3vw,24px)}
+.prepared-files .utility-head{justify-content:flex-start;gap:8px;margin-bottom:4px}
+.prepared-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.prepared-heading h1{font-size:19px;font-weight:600;margin:0}
+.prepared-capacity{display:flex;align-items:center;gap:5px 12px;flex-wrap:wrap;color:var(--fg-2);font-size:12px;font-variant-numeric:tabular-nums;padding-block:6px}
+.prepared-capacity progress{width:100%;height:5px;accent-color:var(--accent)}
+.prepared-filters,.prepared-pagination,.prepared-pager{display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0}
+.prepared-filters input{flex:1 1 180px;min-width:0}.prepared-filters select{max-width:100%}
+.prepared-pagination{justify-content:space-between;font-variant-numeric:tabular-nums}
+.prepared-list{gap:0}
+.prepared-item{padding:10px 0;border:0;border-bottom:1px solid var(--line);border-radius:0;background:transparent;gap:4px}
+.prepared-item h2{font-size:13px;font-weight:600;margin:0}
+.prepared-item p{margin:0}.prepared-item .actions{gap:6px;margin-top:3px}
+.prepared-item .btn{min-height:32px}
+.prepared-delete{margin-inline-start:auto;color:var(--danger)}
+.utility-nav .link{min-height:28px;display:inline-flex;align-items:center}
+.store-url-form{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 8px;align-items:end;margin-block:12px}
+.store-url-form label,.store-url-form [role="status"]{grid-column:1/-1;font-size:12px}
+.store-url-form input{width:100%;min-width:0}
+.store-url-form [role="status"]{margin:0;color:var(--danger)}
+.store-url-form [role="status"]:empty{display:none}
+@media(max-width:480px){.utility-nav{margin-inline-start:0}.prepared-filters input{flex-basis:100%}.store-url-form{grid-template-columns:minmax(0,1fr)}.store-url-form button{justify-self:start}}
+html[data-mobile="true"] .utility-nav .link,html[data-mobile="true"] .prepared-item .btn,html[data-mobile="true"] .prepared-delete,html[data-mobile="true"] .prepared-heading .btn,html[data-mobile="true"] .prepared-pager .btn,html[data-mobile="true"] .store-url-form .btn{min-height:44px}
