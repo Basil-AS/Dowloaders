@@ -19,7 +19,10 @@ import { deliverExport,openPreparedFiles } from '../../core/export-delivery';
 import { count, type Key } from '../../core/i18n';
 import type { ImageMode, OzonOptions, Settings, Theme } from '../../core/types';
 import { Radios } from '../../ui/Radios';
-import { fmtWhen, useConfirm, useHistory, useSettings } from '../../ui/hooks';
+import { fmtWhen, useConfirm, useHistoryState, useSettings } from '../../ui/hooks';
+import {HistoryList} from '../../ui/HistoryList';
+import {AsyncState} from '../../ui/AsyncState';
+import {useConfirmDialog} from '../../ui/ConfirmDialog';
 
 type BoolKey = 'comments' | 'attachments' | 'links' | 'code' | 'quotes' | 'metaHeader' | 'generic' | 'history';
 const TOKENS = ['{date}', '{time}', '{site}', '{title}', '{id}', '{count}'];
@@ -46,8 +49,10 @@ const readSection = () => {
 
 export function Options() {
   const { s, lang, patch, tr, replace } = useSettings();
-  const hist = useHistory();
   const [section, setSection] = useState(readSection);
+  const history=useHistoryState(Infinity,['overview','history','data'].includes(section)),hist=history.entries;
+  const [historyNote,setHistoryNote]=useState('');
+  const ask=useConfirmDialog();
   const monitor = section === 'monitor';
   const diagnostics = section === 'diagnostics';
   const [filter,setFilter]=useState('');
@@ -187,7 +192,7 @@ export function Options() {
           {section==='overview'&&<>
             <p>{ru?'Откройте страницу и нажмите значок расширения. Доступные действия зависят от сайта.':'Open a page and click the extension icon. Available actions depend on the site.'}</p>
             <div class="btn-row spaced"><button class="btn" onClick={()=>void openPreparedFiles()}>{ru?'Готовые файлы':'Prepared files'}</button>
-              <a class="link" href="#history">{tr('o_historyCount',{n:hist.length})}</a></div>
+              <a class="link" href="#history">{history.status==='ready'?tr('o_historyCount',{n:hist.length}):ru?'История':'History'}</a></div>
           </>}
           {section==='integrations'&&<>
             <input class="field" type="search" aria-label={ru?'Поиск интеграций':'Search integrations'} placeholder={ru?'Сайт или категория':'Site or category'} value={filter} onInput={e=>setFilter(e.currentTarget.value)}/>
@@ -212,12 +217,15 @@ export function Options() {
             <PromptPreview kind={kind} lang={lang} format={s.format}/>
           </>}
           {section==='history'&&<>
-            <button class="btn sm" disabled={!hist.length} onClick={()=>download('history.json',hist)}>{tr('o_exportHistory')}</button>
-            {hist.length?hist.map(h=><div class="catalog-row"><a href={h.url} target="_blank" rel="noreferrer">{h.title||h.url}</a><span>{fmtWhen(h.ts,lang)}</span></div>):<p>{tr('p_none')}</p>}
+            {history.status==='loading'?<AsyncState kind="loading">{ru?'Загрузка истории…':'Loading history…'}</AsyncState>:
+              history.status==='error'?<AsyncState kind="error" action={history.retry} actionLabel={ru?'Повторить':'Retry'}>{ru?'Не удалось загрузить историю.':'Could not load history.'}</AsyncState>:
+              <HistoryList entries={hist} lang={lang} onExport={()=>download('history.json',hist)}
+                onClear={()=>ask(ru?'Очистить всю историю сохранений?':'Clear all saved history?',()=>{void historyStore.clear().then(()=>setHistoryNote(''),()=>setHistoryNote(ru?'Не удалось очистить историю':'Could not clear history'));},ru?'Очистить':'Clear')}/>}
+            {historyNote&&<p class="err small" role="status">{historyNote}</p>}
           </>}
           {(section==='collections'||section==='tasks'||section==='overview')&&<ActiveWorkPanel key={section} view={section} ru={ru}/>}
         </section>}
-        {monitor && <Suspense fallback={<p>…</p>}><WatchPanel ru={ru}/></Suspense>}
+        {monitor && <Suspense fallback={<AsyncState kind="loading">{ru?'Загрузка мониторинга…':'Loading price watch…'}</AsyncState>}><WatchPanel ru={ru}/></Suspense>}
         {diagnostics&&<section id="diagnostics"><h2>{lang==='ru'?'Задачи и журнал':'Tasks and log'}</h2><ActiveWorkPanel ru={lang==='ru'}/><DiagnosticsPanel ru={lang==='ru'} standalone/></section>}
         {section==='appearance'&&<section id="appearance">
           <h2>{tr('o_appearance')}</h2>
@@ -340,9 +348,10 @@ export function Options() {
         {section==='data'&&<section id="data">
           <h2>{tr('o_data')}</h2>
           {toggle('history', 'o_history')}
+          {history.status==='error'&&<AsyncState kind="error" action={history.retry} actionLabel={ru?'Повторить':'Retry'}>{ru?'Не удалось загрузить историю.':'Could not load history.'}</AsyncState>}
           <div class="btn-row">
             <button class="btn sm" disabled={!hist.length} onClick={() => download('forum-article-saver-history.json', hist)}>{tr('o_exportHistory')}</button>
-            <button class="btn sm" disabled={!hist.length} onClick={() => historyStore.clear()}>{tr('o_clearHistory')}</button>
+            <button class="btn sm" disabled={!hist.length||history.status!=='ready'} onClick={()=>ask(ru?'Очистить всю историю сохранений?':'Clear all saved history?',()=>{void historyStore.clear().then(()=>setNote(''),()=>setNote(ru?'Не удалось очистить историю':'Could not clear history'));},ru?'Очистить':'Clear')}>{tr('o_clearHistory')}</button>
           </div>
           {hist.length > 0 && (
             <>

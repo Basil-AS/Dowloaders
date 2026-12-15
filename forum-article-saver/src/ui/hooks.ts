@@ -34,13 +34,22 @@ export function useSettings() {
 }
 
 /** История сохранений: живая, обновляется при любой записи (в том числе из другой вкладки). */
-export function useHistory(limit = Infinity): HistoryEntry[] {
-  const [list, setList] = useState<HistoryEntry[]>([]);
-  useEffect(() => {
-    void historyStore.list().then(setList);
-    return historyStore.watch(setList);
-  }, []);
-  return limit === Infinity ? list : list.slice(0, limit);
+export function useHistoryState(limit=Infinity,enabled=true){
+  const [state,setState]=useState<{entries:HistoryEntry[];status:'loading'|'ready'|'error'}>({entries:[],status:'loading'});
+  const [revision,setRevision]=useState(0);
+  useEffect(()=>{
+    if(!enabled)return;
+    let live=true,changed=false;
+    setState(previous=>({...previous,status:'loading'}));
+    const accept=(entries:HistoryEntry[])=>{if(live)setState({entries,status:'ready'});};
+    const stop=historyStore.watch(value=>{changed=true;accept(value);});
+    void historyStore.list().then(value=>{if(live&&!changed)accept(value);},()=>{if(live&&!changed)setState(previous=>({...previous,status:'error'}));});
+    return()=>{live=false;stop();};
+  },[enabled,revision]);
+  return {entries:!enabled?[]:limit===Infinity?state.entries:state.entries.slice(0,limit),status:state.status,retry:()=>setRevision(v=>v+1)};
+}
+export function useHistory(limit=Infinity,enabled=true):HistoryEntry[]{
+  return useHistoryState(limit,enabled).entries;
 }
 
 /** Кнопка с подтверждением: первое нажатие «взводит» её на 3 секунды. */
@@ -61,12 +70,4 @@ export function useConfirm(ms = 3000): [boolean, () => boolean] {
   }];
 }
 
-/** «14:05», «Вчера, 14:05», «3 окт.» — коротко и по-человечески. */
-export function fmtWhen(ts: number, lang: Lang, now = Date.now()): string {
-  const d = new Date(ts);
-  const days = Math.round((new Date(now).setHours(0, 0, 0, 0) - new Date(ts).setHours(0, 0, 0, 0)) / 86_400_000);
-  const time = d.toLocaleTimeString(lang, { hour: '2-digit', minute: '2-digit' });
-  if (days === 0) return time;
-  if (days === 1) return `${new Intl.RelativeTimeFormat(lang, { numeric: 'auto' }).format(-1, 'day')}, ${time}`;
-  return d.toLocaleDateString(lang, { day: 'numeric', month: 'short' });
-}
+export {fmtWhen} from './format-time';

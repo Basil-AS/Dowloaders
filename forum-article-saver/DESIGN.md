@@ -138,3 +138,9 @@ components:
 ## Desktop workspace revision
 
 The previous rounded-card appearance is superseded by a compact utility layout: 380px popup, flat surfaces, restrained borders, 5px control radius, 8px outer radius, 13px desktop body text, text-labelled analysis actions and grouped navigation. Keep touch controls at least 44px on mobile. Workspace hash routes mount only the active settings section; the old links remain valid. Keep theme and accent preferences, keyboard focus, readable contrast and actual browser screenshots as release gates. Store packages use a separate download workspace, with a URL input fallback and a user-initiated file link rather than installation navigation. Visual acceptance is based on the built extension, not on design mockups.
+
+### Рабочие списки
+
+`AsyncState` задаёт компактные текстовые loading/empty/error состояния и независимое действие повторной попытки. Задачи и коллекции показывают сводку активных, приостановленных и сохранённых записей; ошибка обновления не маскируется пустым списком. При устаревшем снимке управляющие команды недоступны до успешного обновления. История имеет локальный поиск и фильтр площадки, полный JSON и отдельное подтверждаемое удаление всей истории. Не добавлять декоративные карточки или обязательную передачу данных.
+
+История при чтении использует явный loading/error/ready и не выдаёт ошибку хранилища за пустую историю. Удаление подтверждается, фильтр применяется только к отображению, экспорт сохраняет все записи.
