@@ -1,8 +1,10 @@
 import type { Settings } from '../core/types';
 
-const presets = {
-  sage: '#508573', graphite: '#73767e', slate: '#5679a0', lavender: '#8c73ae', sand: '#ac8047',
-};
+// Reference soft fills for light and graphite surfaces.
+export const presets = {
+  sage: ['#34483E','#414A45'], graphite: ['#414344','#484C4F'], slate: ['#405B76','#414C59'],
+  lavender: ['#605481','#4C4758'], sand: ['#755F4D','#514B43'],
+} as const;
 type ThemeAPI = {
   getCurrent?(): Promise<{colors?: Record<string, unknown>}>;
   onUpdated?: {addListener(fn: () => void): void; removeListener(fn: () => void): void};
@@ -27,33 +29,36 @@ function systemColor() {
 }
 
 // Keep the hue, soften saturation and bound luminance for foreground and CTA use.
-export function tones(hex: string, dark: boolean): [string, string, string] {
+export function tones(hex: string, dark: boolean): [string, string, string, string] {
   const rgb = [1,3,5].map(i => parseInt(hex.slice(i,i+2),16));
   const mean = (Math.max(...rgb) + Math.min(...rgb)) / 2;
-  const tone = (center: number) => '#' + rgb.map(v =>
-    Math.round(center + Math.min(30, Math.max(-30, (v - mean) * .78))).toString(16).padStart(2,'0')
+  const tone = (center: number, span=18) => '#' + rgb.map(v =>
+    Math.round(center + Math.min(span, Math.max(-span, (v - mean) * .78))).toString(16).padStart(2,'0')
   ).join('');
-  return dark ? [tone(183), tone(199), tone(168)] : [tone(73), tone(62), tone(83)];
+  return dark ? [tone(195), tone(205), tone(72,10), tone(86,10)] : [tone(73), tone(62), tone(75), tone(88)];
 }
 
-export function watchAccent({accent = 'sage', customAccent, theme}: Pick<Settings,'accent'|'customAccent'|'theme'>) {
+export function watchAccent({accent = 'preset', preset = 'sage', customAccent, theme}: Pick<Settings,'preset'|'accent'|'customAccent'|'theme'>) {
   const root = document.documentElement;
   const media = matchMedia('(prefers-color-scheme: dark)');
   const api = (globalThis as unknown as {browser?: {theme?: ThemeAPI}}).browser?.theme;
   const useBrowser = accent === 'browser' || accent === 'auto';
   let generation = 0;
-  function paint(hex: string) {
+  function paint(hex?: string) {
     const night = theme === 'dark' || (theme === 'system' && media.matches);
-    const [normal, hover, primary] = tones(hex, night);
+    const fill = presets[preset][night?1:0];
+    const [normal, hover, primary, pressed] = tones(hex ?? fill, night);
     root.style.setProperty('--accent', normal);
     root.style.setProperty('--accent-hover', hover);
-    root.style.setProperty('--primary', primary);
+    root.style.setProperty('--primary', hex ? primary : fill);
+    root.style.setProperty('--primary-hover', !hex && preset==='sage' ? (night?'#505C54':'#40564A') : pressed);
+    root.style.setProperty('--primary-border', night?'#77837C':hex ? primary : fill);
   }
   function update() {
     const id = ++generation;
     const fallback = accent === 'custom' ? color(customAccent)
-      : accent === 'system' || useBrowser ? systemColor() : presets[accent as keyof typeof presets];
-    paint(fallback || presets.sage);
+      : accent === 'system' || accent === 'auto' ? systemColor() : undefined;
+    paint(fallback);
     if (!useBrowser || !api?.getCurrent) return;
     void api.getCurrent().then(({colors}) => {
       if (id !== generation || !colors) return;

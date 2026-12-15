@@ -6,7 +6,7 @@ import { aliKind } from './aliexpress';
 import { browser } from 'wxt/browser';
 import {UAE_MARKETS,uaeMarketFromUrl,type UaeMarketId} from './uae-marketplaces';
 import type {UaeSession} from './uae-session-model';
-import { getOzonSession } from './ozon-session';
+import { getOzonSummary } from './ozon-session';
 import { badgeCount, isOzonPage } from './badge-format';
 import type { RecordingSummary, WorkOverview } from './messages';
 export { badgeCount, badgeProgress, isOzonPage } from './badge-format';
@@ -66,8 +66,8 @@ async function forget(tabId:number) {
 }
 export function syncRecordingBadge(sourceTabId?:number,sourceMarket?:Market):Promise<void> {
   return enqueue(async()=>{
-    const [s,a,w,extra]=await Promise.all([getOzonSession(),getAliSession(),getWbSession(),browser.storage.local.get([...extraMarkets.map(m=>'uaeSession:'+m),...(['ozon','ali','wb',...extraMarkets] as Market[]).map(fastKey)])]);
-    const oc=s?.products.length??0,ac=a?.products.filter(p=>p.source==='product').length??0,wc=w?.products.filter(p=>p.source==='product').length??0;
+    const [s,a,w,extra]=await Promise.all([getOzonSummary().catch(()=>null),getAliSession(),getWbSession(),browser.storage.local.get([...extraMarkets.map(m=>'uaeSession:'+m),...(['ozon','ali','wb',...extraMarkets] as Market[]).map(fastKey)])]);
+    const oc=s?.productCount??0,ac=a?.products.filter(p=>p.source==='product').length??0,wc=w?.products.filter(p=>p.source==='product').length??0;
     const o=s?.active?oc:-1;
     const al=a?.active?ac:-1;
     const wb=w?.active?wc:-1;
@@ -118,7 +118,7 @@ export function syncRecordingBadge(sourceTabId?:number,sourceMarket?:Market):Pro
 }
 export function installBadge() {
   browser.storage.onChanged.addListener((changes,area)=>{
-    if(area==='local'&&(changes.ozonSession||changes.aliSession||changes.wbSession||Object.keys(changes).some(k=>k.startsWith('uaeSession:')||k.startsWith('fastListing:'))))void syncRecordingBadge().catch(()=>{});
+    if(area==='local'&&(changes.ozonStateV4||changes.aliSession||changes.wbSession||Object.keys(changes).some(k=>k.startsWith('uaeSession:')||k.startsWith('fastListing:'))))void syncRecordingBadge().catch(()=>{});
   });
   browser.tabs.onRemoved.addListener(id=>{revisions.delete(id);recordingTabs.delete(id);exportTabs.delete(id);});
   browser.tabs.onUpdated.addListener((id,change,tab)=>{

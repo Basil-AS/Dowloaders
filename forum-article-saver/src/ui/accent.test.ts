@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { tones } from './accent';
+import { describe, expect, it, vi } from 'vitest';
+import { presets, tones, watchAccent } from './accent';
 import { sanitizeSettings } from '../core/settings-model';
 
 function luminance(hex: string) {
@@ -16,16 +16,48 @@ function ratio(a: string, b: string) {
 describe('appearance preferences', () => {
   it('uses safe defaults when upgrading settings and importing malformed colors', () => {
     expect(sanitizeSettings({theme:'dark', customAccent:'invalid'})).toMatchObject({
-      theme:'dark', accent:'sage', customAccent:'#426d61'
+      theme:'dark', accent:'preset', preset:'sage', customAccent:'#426d61'
     });
+  });
+  it('keeps the preset when switching to an external accent', () => {
+    expect(sanitizeSettings({accent:'auto',preset:'slate'})).toMatchObject({accent:'auto',preset:'slate'});
+    expect(sanitizeSettings({accent:'lavender' as never})).toMatchObject({accent:'preset',preset:'lavender'});
+  });
+  it('keeps the preset fills and control borders legible', () => {
+    for(const [light,dark] of Object.values(presets)) {
+      expect(ratio(light,'#F6F8F6')).toBeGreaterThanOrEqual(4.5);
+      expect(ratio(dark,'#E5E8E5')).toBeGreaterThanOrEqual(4.5);
+    }
+    expect(ratio('#77837C','#303234')).toBeGreaterThanOrEqual(3);
+    expect(ratio('#858B85','#F8F8F7')).toBeGreaterThanOrEqual(3);
   });
   for (const hex of ['#ffffff','#000000','#ff0000','#00ff00','#0000ff','#ffff00','#00ffff','#ff00ff','#508573','#73767e','#5679a0','#8c73ae','#ac8047']) {
     it('keeps links and button labels legible for ' + hex, () => {
       for (const dark of [true,false]) {
-        const [link,hover,action] = tones(hex,dark);
-        for (const fg of [link,hover]) expect(ratio(fg,dark?'#2b2e31':'#f6f7f5')).toBeGreaterThanOrEqual(4.5);
-        for (const bg of [action,hover]) expect(ratio(bg,dark?'#1c2320':'#ffffff')).toBeGreaterThanOrEqual(4.5);
+        const [link,hover,action,pressed] = tones(hex,dark);
+        for (const fg of [link,hover]) expect(ratio(fg,dark?'#414548':'#e0e0e0')).toBeGreaterThanOrEqual(4.5);
+        for (const bg of [action,pressed]) expect(ratio(bg,dark?'#E5E8E5':'#F6F8F6')).toBeGreaterThanOrEqual(4.5);
       }
     });
+  }
+});
+
+it('retains the chosen palette without a browser accent and ignores late replies', async () => {
+  let reply!: (value: {colors: {tab_line: string}}) => void;
+  const delayed = new Promise<{colors: {tab_line: string}}>(resolve => { reply = resolve; });
+  vi.stubGlobal('browser', {theme: {getCurrent: () => delayed}});
+  const root = document.documentElement;
+  const previous = root.style.cssText;
+  const stop = watchAccent({theme:'dark', preset:'sand', accent:'browser'});
+  try {
+    expect(root.style.getPropertyValue('--primary')).toBe('#514B43');
+    stop();
+    reply({colors:{tab_line:'#FF0000'}});
+    await delayed;
+    expect(root.style.getPropertyValue('--primary')).toBe('#514B43');
+  } finally {
+    stop();
+    root.style.cssText = previous;
+    vi.unstubAllGlobals();
   }
 });

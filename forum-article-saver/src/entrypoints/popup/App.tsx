@@ -460,6 +460,12 @@ export function App() {
             {needsToken && <p class="warn small">{tr('p_tokenNeeded')}</p>}
           </section>
 
+          <details class="export-details">
+            <summary>{lang==='ru'?'Дополнительно':'More options'}</summary>
+            {site.kind!=='conversation'&&<label class="row">{tr('o_links')}<input type="checkbox" checked={s.links} onChange={event=>patch({links:event.currentTarget.checked})}/></label>}
+            <label class="row">{tr('o_meta')}<input type="checkbox" checked={s.metaHeader} onChange={event=>patch({metaHeader:event.currentTarget.checked})}/></label>
+            <p class="fname mono" title={fileHint}>{fileHint}</p>
+          </details>
           <section class="save">
             <div class="actions">
               <button class={store ? 'btn' : 'btn primary'} disabled={running || needsToken} onClick={() => go('download')}>
@@ -472,7 +478,7 @@ export function App() {
               </button>
               {(market||site)&&<AnalysisPromptButton kind={analysisKind({marketplace:!!market,siteId:site?.id,kind:site?.kind,mode})} lang={lang} format={analysisFormat(s.format,!!market)}/>}
             </div>
-            <p class="fname mono" title={fileHint}>{fileHint}</p>
+
           </section>
         </div>
       )}

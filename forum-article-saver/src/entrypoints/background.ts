@@ -106,7 +106,7 @@ async function reconcilePhase(id:number):Promise<void>{
   if(!live||phases.get(id)!==p||live.busy!==false&&(!live.runId||live.runId===p.runId))return;
   const interrupted:TabPhase={...p,kind:'failed',reason:'INTERRUPTED',text:'Previous task interrupted / Предыдущая задача прервана',updatedAt:Date.now()};
   phases.set(id,interrupted);persist();void paintPhase(id,interrupted);
-  void logDiagnostic({site:diagnosticSite(p.adapter),stage:'lifecycle',code:'INTERRUPTED',tabId:id,taskId:p.runId,adapter:p.adapter,done:p.done,total:p.total});
+  void logDiagnostic({site:diagnosticSite(p.adapter),stage:'lifecycle',code:'INTERRUPTED',interruption:live.busy===false?'receiver-idle':'receiver-changed',tabId:id,taskId:p.runId,adapter:p.adapter,done:p.done,total:p.total});
 }
 
 async function saveTab(tabId: number | undefined) {
@@ -175,19 +175,19 @@ export default defineBackground(() => {
     void saveTab(tabId);
   });
 
-  const drop = (id: number,interrupted=false) => {
+  const drop = (id: number,interruption:'closed'|'discarded'|'loading') => {
     const phase=phases.get(id);
     const hadPhase = phases.delete(id);
     diagnosticProgress.delete(id);lastProbe.delete(id);
-    if(interrupted&&phase?.kind==='run')void logDiagnostic({site:diagnosticSite(phase.adapter),stage:'lifecycle',code:'INTERRUPTED',adapter:phase.adapter,tabId:id,taskId:phase.runId,done:phase.done,total:phase.total});
+    if(phase?.kind==='run')void logDiagnostic({site:diagnosticSite(phase.adapter),stage:'lifecycle',code:'INTERRUPTED',interruption,adapter:phase.adapter,tabId:id,taskId:phase.runId,done:phase.done,total:phase.total});
     if(phase?.runId)void clearExportBadge(id,phase.runId).catch(()=>{});
     const wasRecent = recentWebTab?.id === id;
     if (wasRecent) recentWebTab = null;
     if (hadPhase || wasRecent) persist();
   };
-  browser.tabs.onRemoved.addListener(id=>void ready.then(()=>drop(id,true)));
+  browser.tabs.onRemoved.addListener(id=>void ready.then(()=>drop(id,'closed')));
   browser.tabs.onUpdated.addListener((id, info) => {
-    if (info.status === 'loading' || info.discarded) void ready.then(()=>drop(id,true));
+    if (info.status === 'loading' || info.discarded) void ready.then(()=>drop(id,info.discarded?'discarded':'loading'));
     if (recentWebTab?.id === id && info.url && !/^https?:\/\//i.test(info.url)) {
       recentWebTab = null; persist();
     }
@@ -256,7 +256,7 @@ export default defineBackground(() => {
         }
         const phase={...msg.phase,site:msg.phase.site??previous?.site,topicKey,startedAt:msg.phase.kind==='run'?now:previous?.startedAt??now,updatedAt:now};
         if(phase.kind!=='run'&&(!previous||previous.runId!==phase.runId)){sendResponse(false);return;}
-        if(phase.kind==='run'&&previous?.kind==='run'&&previous.runId!==phase.runId)void logDiagnostic({site:diagnosticSite(previous.adapter),stage:'lifecycle',code:'INTERRUPTED',tabId:id,adapter:previous.adapter,taskId:previous.runId,done:previous.done,total:previous.total});
+        if(phase.kind==='run'&&previous?.kind==='run'&&previous.runId!==phase.runId)void logDiagnostic({site:diagnosticSite(previous.adapter),stage:'lifecycle',code:'INTERRUPTED',interruption:'replaced',tabId:id,adapter:previous.adapter,taskId:previous.runId,done:previous.done,total:previous.total});
         if(phase.kind==='run'){diagnosticProgress.delete(id);lastProbe.delete(id);}
         void logDiagnostic({site:diagnosticSite(phase.adapter),stage:'phase',tabId:id,adapter:phase.adapter,taskId:phase.runId,platform:phase.platform,command:phase.command,
           ...(phase.kind!=='run'&&phase.startedAt?{durationMs:now-phase.startedAt}:{}),

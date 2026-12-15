@@ -38,3 +38,10 @@ State the observable problem, files changed, migration/rollback consequences and
 
 ## Live QA and shared capture modes
 Use [LIVE-QA.md](LIVE-QA.md) to verify actual installed extension behavior and independently compare all visible source fields and primary listing IDs. Keep source captures and personal QA results outside git. Fast/full/selective enrichment and shared durable storage are planned in ARCHITECTURE.md; implement provider-specific capabilities on shared infrastructure, do not silently relabel snapshots as full captures. Add synthetic regression evidence and distinguish real-browser proof from fixture tests.
+
+## Modernization gates
+- Follow [ROADMAP.md](ROADMAP.md) for sequencing and [DESIGN.md](DESIGN.md) for UI. Reuse an existing issue before creating another. Describe acceptance criteria, risk and rollback before code.
+- Desktop first. Preserve existing settings, history and recordings. Missing optional settings must have legacy-safe defaults. Never delete original storage until a migration is independently verified.
+- Keep provider IDs as strings. Separate catalog observations, selected offers, list prices, payable prices and voucher face values. Clearing pending work must invalidate old replies and retain completed items.
+- Use only local prompt templates and explicit user actions. Do not copy credentials, cookies, account data, private URLs, device details, logs or personal screenshots to source, fixtures, commits, issues or reviews. Use synthetic data for previews.
+- Report browser version coverage, fixture vs live results and any unverified behavior separately. Compare the same workload before and after performance changes. Keep signing settings and author identity intact. Add a single appropriate co-author trailer for AI-assisted commits.

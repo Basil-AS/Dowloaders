@@ -23,7 +23,7 @@ export function useSettings() {
   }, [s?.theme,lang]);
   useLayoutEffect(() => {
     if (s) return watchAccent(s);
-  }, [s?.theme,s?.accent,s?.customAccent]);
+  }, [s?.theme,s?.accent,s?.preset,s?.customAccent]);
   const replace = (next: Settings) => {
     setS(next);
     void saveSettings(next);

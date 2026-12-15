@@ -24,6 +24,7 @@
   "devDependencies": {
     "@preact/preset-vite": "^2.10.6",
     "appgallery-downloader": "https://codeload.github.com/Basil-AS/appgallery-downloader/tar.gz/8523c9db8d1135d271efc5db8bdb626110341d41",
+    "fake-indexeddb": "^6.2.9",
     "google-play-downloader": "https://codeload.github.com/Basil-AS/google-play-downloader/tar.gz/b8f6ed8b22aeb5eac1a2187d2ca753742e03ac5a",
     "happy-dom": "^21.0.4",
     "playwright-core": "^1.65.2",

@@ -34,6 +34,7 @@ export function OzonPanel({ tabId, lang, format, onFormat }: Props) {
   const [product, setProduct] = useState<OzonProduct | null | undefined>(undefined);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('');
+  const [storageError,setStorageError]=useState(false);
   const [backgroundUnavailable, setBackgroundUnavailable] = useState(false);
   const [retryCopy, setRetryCopy] = useState<string | null>(null);
   const [mobile,setMobile]=useState(isFirefoxAndroid(navigator.userAgent)),[mobileMode,setMobileMode]=useState<QueueMode>('guided');
@@ -52,25 +53,21 @@ export function OzonPanel({ tabId, lang, format, onFormat }: Props) {
   }, []);
   useEffect(() => {
     let alive = true;
-    void getOzonSession().then(s => {
-      if (alive) { setSession(s); if (s?.active) setWantListing(!!s.listingEnabled); }
-    }, () => {});
-    let queued: OzonSession | null = null;
+    let revision=0;
     let timer: ReturnType<typeof setTimeout> | null = null;
-    const apply = (value: OzonSession | null) => {
-      if (!alive) return;
+    const read=async()=>{
+      const current=++revision;
+      const value=await getOzonSession().catch(()=>undefined);
+      if(!alive||current!==revision)return;
+      setStorageError(value===undefined);
+      if(value===undefined)return;
       setSession(value);
-      if (value?.active) setWantListing(!!value.listingEnabled);
+      if(value?.active)setWantListing(!!value.listingEnabled);
     };
+    void read().catch(()=>{});
     const changed = (changes: Record<string, { newValue?: unknown }>, area: string) => {
-      if (area !== 'local' || !changes.ozonSession) return;
-      const updated = (changes.ozonSession.newValue as OzonSession | undefined) ?? null;
-      if (!mobile) { apply(updated); return; }
-      // Large Ozon sessions may change repeatedly while the mobile popup is
-      // visible. Coalesce UI renders; the recording and badge remain in sync.
-      queued = updated;
-      if (timer) return;
-      timer = setTimeout(() => { timer = null; apply(queued); }, 400);
+      if (area!=='local'||!changes.ozonStateV4||timer)return;
+      timer=setTimeout(()=>{timer=null;void read().catch(()=>{});},mobile?400:80);
     };
     browser.storage.onChanged.addListener(changed);
     return () => { alive = false; if (timer) clearTimeout(timer); browser.storage.onChanged.removeListener(changed); };
@@ -291,6 +288,7 @@ export function OzonPanel({ tabId, lang, format, onFormat }: Props) {
       },e=>setStatus(String((e as Error).message ?? e)));
     }}>{l('Копировать готовый текст','Copy prepared text')}</button>}
     {session?.active && session.lastError && <p class="warn small">{session.lastError==='MARKETPLACE_COOLDOWN'?l('Ограничение площадки · очередь сохранена','Marketplace cooldown · queue retained'):session.lastError==='ANDROID_FOREGROUND_REQUIRED'?l('Очередь сохранена. Открывайте карточки в браузере.','Queue retained. Open cards in the browser.'):session.lastError}</p>}
+    {storageError && <p class="err small" role="alert">{l('Не удалось прочитать запись Ozon. Проверьте свободное место и доступ к хранилищу. Повторно откройте панель.', 'Could not load the Ozon recording. Check storage access and available space, then reopen the panel.')}</p>}
     {status && <p class="muted small" role="status" aria-live="polite">{status}</p>}
     {backgroundUnavailable && <button class="btn" type="button" disabled={busy}
       onClick={() => browser.runtime.reload()}>

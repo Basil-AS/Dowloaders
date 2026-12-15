@@ -62,15 +62,18 @@ export function UaePanel({market,tabId,lang,format}:{market:UaeMarketId;tabId:nu
   const stats=session?{discovered:session.products.length,details:session.products.filter(p=>p.source==='product').length,pending:session.tasks.filter(t=>t.state==='pending').length,failed:session.tasks.filter(t=>t.state==='failed').length}:null;
   return <>
     {page===undefined&&<p class="muted small">{l('Чтение открытой страницы…','Reading the open page…')}</p>}
-    {page&&<><h3>{page.title}</h3><p class="muted small">{page.pageType==='product'?l('Карточка товара','Product page'):page.pageType==='listing'?l('Каталог / поиск','Catalog / search'):l('Другой раздел сайта','Other page')} · {l('товаров на странице: ','products on page: ')}{page.products.length}</p>
-      {visibleProducts.map(p=><p class="small" key={p.url}>{p.name} · {priceLabel(p,ru,p.currency??'')}<RubleEquivalent price={p.price} currency={p.currency} table={exchangeRates} ru={ru}/></p>)}
+    {page&&<><h3>{page.title||visibleProducts[0]?.name}</h3><p class="muted small">{page.pageType==='product'?l('Карточка товара','Product page'):page.pageType==='listing'?l('Каталог / поиск','Catalog / search'):l('Другой раздел сайта','Other page')} · {l('товаров на странице: ','products on page: ')}{page.products.length}</p>
+      {page.pageType==='product'&&visibleProducts.length===1 ? visibleProducts.map(p=>
+        <div class="product-price"><strong>{priceLabel(p,ru,p.currency??'')}</strong>
+          <RubleEquivalent price={p.price} currency={p.currency} table={exchangeRates} ru={ru}/></div>
+      ):visibleProducts.map(p=><p class="small" key={p.url}>{p.name} · {priceLabel(p,ru,p.currency??'')}<RubleEquivalent price={p.price} currency={p.currency} table={exchangeRates} ru={ru}/></p>)}
       <ExchangeRateNote currencies={currencies} table={exchangeRates} ru={ru}/>
       {page.products.length>8&&<p class="muted small">+{page.products.length-8}</p>}
       {page.warnings.map(x=><p class="muted small">{x}</p>)}
       {page.pageType==='listing'&&<p class="muted small">{l('Снимок охватывает только карточки, уже показанные в DOM этой страницы.','This snapshot includes only product cards currently rendered in this page DOM.')}</p>}
     </>}
     {page===null&&<p class="muted small">{l('Страница пока не содержит распознанных товаров.','No recognizable products on this page yet.')}</p>}
-    <div class="actions"><button class="btn primary" disabled={!page?.products.length||busy} onClick={download}>{l('Скачать страницу','Download page')}</button><button class="btn" disabled={!page?.products.length||busy} onClick={copy}>{l('Копировать','Copy')}</button><button class="btn" disabled={busy||typeof tabId!=='number'} onClick={()=>{setBusy(true);void read().then(setPage,e=>setStatus(String(e))).finally(()=>setBusy(false));}}>{l('Обновить','Refresh')}</button></div>
+    <div class="actions retail-actions"><button class="btn primary" disabled={!page?.products.length||busy} onClick={download}>{l('Скачать страницу','Download page')}</button><button class="btn" disabled={!page?.products.length||busy} onClick={copy}>{l('Копировать','Copy')}</button><button class="btn" disabled={busy||typeof tabId!=='number'} onClick={()=>{setBusy(true);void read().then(setPage,e=>setStatus(String(e))).finally(()=>setBusy(false));}}>{l('Обновить','Refresh')}</button></div>
     {session?.active&&<div class="row">
       <label for="retail-collect-listings">{l('Собирать из выдачи','Collect listing results')}</label>
       <span class="switch"><input id="retail-collect-listings" type="checkbox" role="switch" checked={session.listingEnabled!==false}

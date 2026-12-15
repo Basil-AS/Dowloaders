@@ -34,20 +34,20 @@ try {
   assert.match(await pop.locator('section[aria-label="Ozon"]').innerText(), /104\s*245/);
   await pop.locator('#ozon-format').selectOption('json');
   await pop.getByRole('button',{name:'Начать запись'}).click();
-  const waitCount = n => waitForValue(pop,async n => (await chrome.storage.local.get('ozonSession')).ozonSession?.products?.length === n,n,{timeout:15000});
+  const waitCount = n => waitForValue(pop,async n => (await chrome.runtime.sendMessage({type:'fas/ozon-snapshot'}))?.products?.length === n,n,{timeout:15000});
   const waitBadge = (n, url) => waitForValue(pop,async ({n,url}) => {
     const tab = (await chrome.tabs.query({})).find(t => t.url === url);
     return !!tab && await chrome.action.getBadgeText({}) === n && await chrome.action.getBadgeText({tabId:tab.id}) === n;
   }, {n:String(n),url}, {timeout:15000});
   await waitCount(1);
   await waitBadge(1,first);
-  const initialId = await pop.evaluate(async () => (await chrome.storage.local.get('ozonSession')).ozonSession.id);
+  const initialId = await pop.evaluate(async () => (await chrome.runtime.sendMessage({type:'fas/ozon-snapshot'})).id);
   const toggle = pop.locator('#ozon-collect-listings');
   await toggle.check();
-  await waitForValue(pop, async () => (await chrome.storage.local.get('ozonSession')).ozonSession?.listingEnabled === true);
+  await waitForValue(pop, async () => (await chrome.runtime.sendMessage({type:'fas/ozon-snapshot'}))?.listingEnabled === true);
   await toggle.uncheck();
-  await waitForValue(pop, async () => (await chrome.storage.local.get('ozonSession')).ozonSession?.listingEnabled === false);
-  assert.equal(await pop.evaluate(async () => (await chrome.storage.local.get('ozonSession')).ozonSession.id), initialId);
+  await waitForValue(pop, async () => (await chrome.runtime.sendMessage({type:'fas/ozon-snapshot'}))?.listingEnabled === false);
+  assert.equal(await pop.evaluate(async () => (await chrome.runtime.sendMessage({type:'fas/ozon-snapshot'})).id), initialId);
   await waitCount(1);
   const next = ctx.waitForEvent('page');
   await page.getByText('Second card').click();
@@ -60,7 +60,7 @@ try {
     const el = document.createElement('div'); el.id = 'state-webDescription-2-default-1';
     el.setAttribute('data-state',JSON.stringify({composition:'Aqua, glycerin'})); document.body.append(el);
   });
-  await waitForValue(pop,async () => (await chrome.storage.local.get('ozonSession')).ozonSession?.products?.find(p=>p.sku==='1870455768')?.composition === 'Aqua, glycerin');
+  await waitForValue(pop,async () => (await chrome.runtime.sendMessage({type:'fas/ozon-snapshot'}))?.products?.find(p=>p.sku==='1870455768')?.composition === 'Aqua, glycerin');
   const searchTab = ctx.waitForEvent('page');
   await page.getByText('Search').click();
   const p3 = await searchTab;
@@ -89,7 +89,7 @@ try {
   assert.equal(data.products.length,2);
   assert.deepEqual(data.products.map(p=>p.sku).sort(), ['1870455768','5987907020']);
   assert.equal(data.products.find(p=>p.sku==='1870455768').composition,'Aqua, glycerin');
-  const saved = await pop.evaluate(async () => (await chrome.storage.local.get('ozonSession')).ozonSession);
+  const saved = await pop.evaluate(async () => (await chrome.runtime.sendMessage({type:'fas/ozon-snapshot'})));
   assert.equal(saved.active,false);
   await waitBadge('',first);
   assert.equal(saved.products.length,2);
@@ -108,12 +108,12 @@ try {
   const confirm=pop.getByRole('dialog');
   await confirm.waitFor();
   await confirm.getByRole('button',{name:'Отмена'}).click();
-  assert.ok((await pop.evaluate(async()=>(await chrome.storage.local.get('ozonSession')).ozonSession))?.products.length);
+  assert.ok((await pop.evaluate(async()=>(await chrome.runtime.sendMessage({type:'fas/ozon-snapshot'}))))?.products.length);
   await pop.getByRole('button',{name:'Очистить запись'}).click();
   await pop.keyboard.press('Escape');
   await confirm.waitFor({state:'hidden'});
   await pop.getByRole('button',{name:'Очистить запись'}).click();
   await confirm.getByRole('button',{name:'Удалить',exact:true}).click();
-  await waitForValue(pop,async()=>!(await chrome.storage.local.get('ozonSession')).ozonSession);
+  await waitForValue(pop,async()=>!(await chrome.runtime.sendMessage({type:'fas/ozon-snapshot'})));
   console.log('✓ contextual Ozon panel, Ozon preview, multi-tab capture, lazy enrichment, SKU dedup, non-product skip, stop/export, live action badge and persistence');
 } finally { await ctx.close(); cleanup(); }

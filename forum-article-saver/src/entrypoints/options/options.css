@@ -166,3 +166,17 @@
   .options-workspace .sidebar .workspace-tabs a {white-space:normal;overflow-wrap:anywhere}
   .options-workspace .sidebar .section-nav {display:none}
 }
+.options-workspace .workspace-title h1 { font-size:17px; }
+.options-workspace .opt-head .icon-btn { margin-inline-start:auto; }
+.options-workspace #integrations { background:var(--bg); border:0; padding:6px; }
+#integrations input { width:100%; margin:0 0 12px; }
+.integration { display:grid; grid-template-columns:34px minmax(0,1fr) 16px; align-items:center; gap:12px; text-decoration:none; color:var(--fg); padding:10px 6px; }
+.integration:hover { background:var(--muted-surface); }
+.integration small { display:block; font-size:12px; color:var(--fg-2); }
+.monogram { display:grid; place-items:center; background:var(--muted-surface); border:1px solid var(--line); font-weight:650; border-radius:8px; height:34px; }
+.monogram.shop { background:var(--accent-soft); color:var(--accent); }
+.options-workspace .sidebar { border-inline-end:1px solid var(--line); padding-inline-end:10px; }
+@media(max-width:900px){.options-workspace .sidebar {border:0;padding:0;}}
+@media(min-width:1180px){
+  .opt.options-workspace.diagnostics-mode:has(.sidebar){max-width:1420px;padding-inline:20px}
+}

@@ -32,7 +32,7 @@ try{
  await original[2].pop.close();await original[2].page.close();
  const rec=await openPopup(ctx,record);
  await rec.pop.getByRole('button',{name:'Начать запись'}).click();
- await waitForValue(rec.pop,async()=> (await chrome.storage.local.get('ozonSession')).ozonSession?.products.some(p=>p.sku==='123457'));
+ await waitForValue(rec.pop,async()=> (await chrome.runtime.sendMessage({type:'fas/ozon-snapshot'}))?.products.some(p=>p.sku==='123457'));
  const opt=await ctx.newPage();await opt.goto(optionsUrl+'#monitor');
  const due=()=>opt.evaluate(async keys=>{
    const all=await chrome.storage.local.get(keys);
@@ -50,7 +50,7 @@ try{
    return keys.every((k,i)=>d[k]?.points.some(p=>p.source==='browser'&&p.price===prices[i])&&!d[k].checkingAt);
  },{keys,prices},{timeout:85000});
  await ready(values);
- const state=await opt.evaluate(async keys=>chrome.storage.local.get([...keys,'ozonSession']),keys);
+ const state=await opt.evaluate(async keys=>({...await chrome.storage.local.get(keys),ozonSession:await chrome.runtime.sendMessage({type:'fas/ozon-snapshot'})}),keys);
  assert.deepEqual(state.ozonSession.products.map(p=>p.sku),['123457'],'Hidden monitoring card must never enter recording');
  assert.equal(state[keys[1]].points.length,3,'Manual and automatic snapshots both saved');
  assert.ok(!state[keys[2]].points.some(p=>p.source==='browser'&&p.price===3900),'WB must not persist intermediate hydrated price');

@@ -25,21 +25,33 @@ export function ThemeToggle({lang, theme, onChange}: {lang: Lang; theme: Theme; 
 
 const accents = [
   ['auto', 'Авто', 'Auto'], ['browser', 'Браузер', 'Browser'], ['system', 'Система', 'System'],
+  ['preset','Палитра','Palette'], ['custom', 'Свой цвет', 'Custom']
+] as const;
+const palettes = [
   ['sage', 'Шалфей', 'Sage'], ['graphite', 'Графит', 'Graphite'], ['slate', 'Сланец', 'Slate'],
-  ['lavender', 'Лаванда', 'Lavender'], ['sand', 'Песок', 'Sand'], ['custom', 'Свой цвет', 'Custom']
+  ['lavender', 'Лаванда', 'Lavender'], ['sand', 'Песок', 'Sand']
 ] as const;
 
 export function AccentSelect({lang, settings, onChange}: {
   lang: Lang; settings: Settings; onChange: (change: Partial<Settings>) => void;
 }) {
   const ru = lang === 'ru';
-  return <div class="accent-select">
-    <label for="o-accent">{ru ? 'Акцент' : 'Accent'}</label>
-    <select class="field" id="o-accent" value={settings.accent}
-      onChange={e => onChange({accent: e.currentTarget.value as Settings['accent']})}>
-      {accents.map(([value, name, en]) => <option value={value} key={value}>{ru ? name : en}</option>)}
-    </select>
-    {settings.accent === 'custom' && <input type="color" aria-label={ru ? 'Свой цвет' : 'Custom color'}
-      value={settings.customAccent} onChange={e => onChange({customAccent: e.currentTarget.value})}/>}
-  </div>;
+  return <>
+    <div class="accent-select">
+      <label for="o-preset">{ru ? 'Палитра' : 'Palette'}</label>
+      <select class="field" id="o-preset" value={settings.preset}
+        onChange={e => onChange({preset:e.currentTarget.value as Settings['preset']})}>
+        {palettes.map(([value,name,en])=><option key={value} value={value}>{ru?name:en}</option>)}
+      </select>
+    </div>
+    <div class="accent-select">
+      <label for="o-accent">{ru ? 'Акцент' : 'Accent'}</label>
+      <select class="field" id="o-accent" value={settings.accent}
+        onChange={e => onChange({accent: e.currentTarget.value as Settings['accent']})}>
+        {accents.map(([value, name, en]) => <option value={value} key={value}>{ru ? name : en}</option>)}
+      </select>
+      {settings.accent === 'custom' && <input type="color" aria-label={ru ? 'Свой цвет' : 'Custom color'}
+        value={settings.customAccent} onChange={e => onChange({customAccent: e.currentTarget.value})}/>}
+    </div>
+  </>;
 }

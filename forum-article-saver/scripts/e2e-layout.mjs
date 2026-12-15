@@ -125,10 +125,6 @@ async function run(theme, locale) {
           const shotPath=path.join(process.env.FAS_LAYOUT_SHOTS, `${name}-${theme}-${locale}-${width}.png`);
           if(name==='popup'&&width!==320)await page.locator('.popup').screenshot({path:shotPath,omitBackground:true,scale:'css'});
           else await page.screenshot({path:shotPath});
-          if(locale==='ru-RU' && width===1024 && name!=='files'){
-            const data=await (name==='popup'?page.locator('.popup'):page).screenshot({type:'jpeg',quality:88,scale:'css'});
-            for(const chunk of data.toString('base64').match(/.{1,3000}/g))console.log('PREVIEW-'+name+'-'+theme+' '+chunk);
-          }
         }
       }
       for (const section of ['monitor', 'diagnostics']) {

@@ -146,7 +146,7 @@ export function Options() {
     ['integrations','Интеграции','Integrations','M9 15l6-6M10 7l2-2a5 5 0 0 1 7 7l-2 2M14 17l-2 2a5 5 0 0 1-7-7l2-2'],
     ['collections','Коллекции','Collections','M2 6h7l2 2h11v12H2z'],
     ['tasks','Задачи','Tasks','M3 6l2 2 4-5M12 6h9M3 16l2 2 4-5M12 16h9'],
-    ['monitor','Цены','Prices','M3 3v18h18M6 15l5-6 4 3 6-8'],
+    ['monitor','Мониторинг цен','Price watch','M3 3v18h18M6 15l5-6 4 3 6-8'],
     ['prompts','ИИ и промпты','AI prompts','M10 4l2 7 7 2-7 2-2 7-2-7-6-2 6-2zM19 2v6m-3-3h6'],
     ['history','История','History','M3 12a9 9 0 1 0 3-7L3 8M3 3v5h5m4-1v6l4 2'],
     ['files','Файлы','Files','M5 2h9l5 5v15H5zM14 2v6h5M9 13h6m-6 4h6'],
@@ -157,17 +157,17 @@ export function Options() {
   const current=monitor||diagnostics||extra?section:['files','appearance'].includes(visibleSection)?visibleSection:'content';
   const catalog=[
     ...Object.values(marketplaces).map(m=>[m.label,ru?'Товары':'Products']),
-    ...['RuStore','AppGallery','Google Play'].map(n=>[n,'APK / APKS']),
-    ...['ChatGPT','Google AI Studio','Gemini'].map(n=>[n,ru?'Диалоги':'Chats']),
-    ...SITE_ROWS, ['GitHub','github.com']
+    ...['RuStore','AppGallery','Google Play'].map(n=>[n,ru?'Приложения':'Apps']),
+    ...['ChatGPT','Claude','Google AI Studio','Gemini'].map(n=>[n,ru?'Диалоги':'Chats']),
+    ...SITE_ROWS, ['GitHub','github.com'], ['XenForo','xdaforums.com']
   ].filter(row=>row.join(' ').toLowerCase().includes(filter.trim().toLowerCase()));
   const sectionLabel = lang === 'ru' ? 'Раздел настроек' : 'Settings section';
   return (
     <main class={`opt options-workspace${monitor ? ' monitoring' : diagnostics?' diagnostics-mode':''}`}>
       <header class="opt-head">
         <div class="workspace-title">
-          <img src={browser.runtime.getURL('/icons/48.png')} width="36" height="36" alt="" />
-          <h1>{monitor || diagnostics ? 'Forum & Article Saver' : tr('o_title')}</h1>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M2 7 12 2l10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg>
+          <h1>Dowloaders{!extra&&!monitor&&!diagnostics&&<span class="sr"> · {tr('o_title')}</span>}</h1>
         </div>
         <span class={`saved${saved ? ' on' : ''}`} role="status">{saved ? tr('o_saved') : ''}</span>
         <ThemeToggle lang={lang} theme={s.theme} onChange={theme=>set({theme})}/>
@@ -198,7 +198,17 @@ export function Options() {
           </>}
           {section==='integrations'&&<>
             <input class="field" type="search" aria-label={ru?'Поиск интеграций':'Search integrations'} placeholder={ru?'Сайт или категория':'Site or category'} value={filter} onInput={e=>setFilter(e.currentTarget.value)}/>
-            {catalog.length?catalog.map(([name,group])=><div class="catalog-row" key={name}><strong>{name}</strong><span class="muted">{group}</span></div>):<p>{ru?'Ничего не найдено':'No matches'}</p>}
+            {catalog.length?catalog.map(([name,group])=>{
+              const shop=group===(ru?'Товары':'Products');
+              const chat=group===(ru?'Диалоги':'Chats');
+              const store=group===(ru?'Приложения':'Apps');
+              const href=shop?'#ozon':store?'#files':name==='GitHub'?'#github':name==='4PDA'?'#cache':'#content';
+              return <a class="catalog-row integration" href={href} key={name}>
+                <span aria-hidden="true" class={'monogram '+(shop?'shop':chat?'chat':'')}>{name?.[0]}</span>
+                <span><strong>{name}</strong><small>{group} · {shop?'MD / JSON':store?(name==='AppGallery'?'APK':name==='Google Play'?'APK / APKS · ARM64':'APK / APKS'):'TXT / MD / JSON / HTML'}</small></span>
+                <span aria-hidden="true">›</span>
+              </a>;
+            }):<p>{ru?'Ничего не найдено':'No matches'}</p>}
           </>}
           {section==='prompts'&&<>
             <div class="btn-row">

@@ -8,8 +8,10 @@ const SITES=['AliExpress','Ozon','Wildberries','Export','4PDA','ChatGPT','Claude
 const STAGES=['html','render-start','render-result','queue-result','phase','request','discover','price-check','cache','download','parse','control','messaging','gate','capture','storage','lifecycle','delivery','progress'] as const;
 const EXTRA_CODES=['OK','FAILED','PAUSED','DONE','RUN','READY','BLOCKED','CANCELLED','MESSAGING','WAIT','RATE_LIMIT','INTERRUPTED','STORAGE_ERROR','CONTROL_FAILED','CACHE_UNAVAILABLE','BUFFER_LIMIT','TIMEOUT','WARNING','BUSY','HELPER_ACTIVATED'] as const;
 export type DiagnosticCode=AliReadDiagnostic['code']|typeof EXTRA_CODES[number]|ExportFailureCode|WatchErrorCode;
+const causes=['closed','discarded','loading','replaced','receiver-idle','receiver-changed'] as const;
 export interface DiagnosticInput {
   site:typeof SITES[number];stage:typeof STAGES[number];code:DiagnosticCode;
+  interruption?:typeof causes[number];
   done?:number;total?:number;failed?:number;page?:number;httpStatus?:number;waitMs?:number;
   taskId?:string;command?:'start'|'stop'|'clear'|'add'|'resume'|'pause'|'mode'|'listing-mode'|'listing-rescan'|'retry-partial'|'cancel'|'copy'|'download';
   item?:string;tabId?:number;durationMs?:number;detail?:AliReadDiagnostic;catalog?:AliListingSource|'brand';discovered?:number;adapter?:string;platform?:'android'|'desktop';layout?:ExportFailureDetail['layout'];
@@ -21,6 +23,7 @@ export function sanitizeDiagnostic(input:DiagnosticInput,at=Date.now()):Diagnost
   if(!input||typeof input!=='object')return null;
   if(!SITES.includes(input.site)||!STAGES.includes(input.stage)||![...ALI_READ_CODES,...EXTRA_CODES,...EXPORT_FAILURE_CODES,...WATCH_ERRORS].includes(input.code))return null;
   const e:DiagnosticEvent={at,site:input.site,stage:input.stage,code:input.code};
+  if(input.code==='INTERRUPTED'&&input.interruption&&causes.includes(input.interruption))e.interruption=input.interruption;
   if(typeof input.taskId==='string'&&(/^[a-z0-9]{6,16}-\d{1,10}-\d{1,10}$/.test(input.taskId)||/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(input.taskId)))e.taskId=input.taskId;
   if(['start','stop','clear','add','resume','pause','mode','listing-mode','listing-rescan','retry-partial','cancel','copy','download'].includes(input.command??''))e.command=input.command;
   if(int(input.httpStatus,599)&&input.httpStatus>=100)e.httpStatus=input.httpStatus;

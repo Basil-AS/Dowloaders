@@ -38,7 +38,7 @@ export function ActiveWorkPanel({ru,currentMarket,view='export'}:{ru:boolean;vie
     };
     const wake=()=>schedule();
     const changed=(changes:Record<string,unknown>)=>{
-      if(Object.keys(changes).some(key=>/session|phase|record|work|listing/i.test(key)))wake();
+      if(Object.keys(changes).some(key=>/session|phase|record|work|listing|ozonStateV4/i.test(key)))wake();
     };
     const message=(m:unknown)=>{ if((m as {type?:string})?.type==='fas/phase')wake(); };
     document.addEventListener('visibilitychange',wake);

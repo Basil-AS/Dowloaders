@@ -26,7 +26,7 @@ const bg = page => page.evaluate(() => getComputedStyle(document.querySelector('
   const dark = await launch({ colorScheme: 'dark', locale: 'en-US' });
   const { pop } = await openPopup(dark, SITES.habr.url);
   await check('браузер dark + en-US → popup тёмный и на английском', async () => {
-    assert.equal(await bg(pop), 'rgb(19, 24, 25)');
+    assert.equal(await bg(pop), 'rgb(41, 43, 45)');
     assert.match(await pop.textContent('.where'), /article/);
     assert.ok(await saveBtn(pop).isVisible());
   });
@@ -37,11 +37,11 @@ const bg = page => page.evaluate(() => getComputedStyle(document.querySelector('
     await opt.getByLabel('Light').check({ force: true });
     await waitForValue(opt,async()=>document.documentElement.dataset.theme==='light'&&(await chrome.storage.sync.get('settings')).settings?.theme==='light');
     assert.equal(await opt.evaluate(() => document.documentElement.dataset.theme), 'light');
-    assert.equal(await bg(opt), 'rgb(244, 246, 246)');
+    assert.equal(await bg(opt), 'rgb(248, 248, 247)');
   });
   await check('popup подхватывает явную тему из настроек', async () => {
     const { pop: p2 } = await openPopup(dark, SITES.habr.url);
-    assert.equal(await bg(p2), 'rgb(244, 246, 246)');
+    assert.equal(await bg(p2), 'rgb(248, 248, 247)');
   });
   await check('compact AI prompt button follows article export format', async () => {
     await pop.evaluate(()=>{Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async text=>{window.__analysisPrompt=text;}}});});
@@ -84,7 +84,7 @@ const bg = page => page.evaluate(() => getComputedStyle(document.querySelector('
     await files.getByText('Нет готовых файлов',{exact:true}).waitFor();
     await files.locator('html[lang="ru"][data-theme="light"]').waitFor({state:'attached'});
     assert.equal(await files.locator('html').getAttribute('lang'), 'ru');
-    assert.equal(await bg(files), 'rgb(244, 246, 246)');
+    assert.equal(await bg(files), 'rgb(248, 248, 247)');
     const name = 'article-fixture.md';
     await files.evaluate(filename => new Promise((resolve, reject) => {
       const open = indexedDB.open('fas-export-inbox');
@@ -142,7 +142,7 @@ await opt.goto(optionsUrl);
 await opt.waitForSelector('.opt');
 await check('браузер ru-RU → настройки на русском, светлая тема', async () => {
   assert.match(await opt.textContent('h1'), /Настройки/);
-  assert.equal(await bg(opt), 'rgb(244, 246, 246)');
+  assert.equal(await bg(opt), 'rgb(248, 248, 247)');
 });
 await opt.getByLabel('Markdown').check({ force: true });
 await opt.waitForTimeout(300);

@@ -26,7 +26,7 @@ vi.mock('wxt/browser', () => ({
   },
 }));
 vi.mock('./ozon-session', () => ({
-  getOzonSession: async () => ({ ...mocks.session, id: 'test' }),
+  getOzonSummary: async () => ({ ...mocks.session, productCount:mocks.session.products.length,id: 'test' }),
 }));
 vi.mock('./aliexpress-session',()=>({getAliSession:async()=>({...mocks.aliSession,id:'ali-test'})}));
 vi.mock('./wildberries-session',()=>({getWbSession:async()=>({...mocks.wbSession,id:'wb-test'})}));
