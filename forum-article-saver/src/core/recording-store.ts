@@ -366,7 +366,8 @@ export class RecordingStore {
       const items=group.items.slice();items[oldRow.order]=updated;
       const rows=new Map(group.rows);rows.set(oldRow.key,nextRow);
       const groups=new Map(previous.groups);groups.set('tasks',{...group,items,rows});
-      this.cache.set(namespace,{header,value:{...session,...metadata,tasks:items} as RecordingValue,groups});
+      const value={...session,...metadata,tasks:items};
+      this.cache.set(namespace,{header,value,groups});
     }
     return {revision,writes:1,visitedRows:1};
   }

@@ -29,7 +29,8 @@ describe('addressed task lease persistence',()=>{
       const final=(await store.read<Fixture>(namespace))!;
       expect(final.tasks.at(-1)?.lease).toBeUndefined();expect(final.nextRequestAt).toBe(500);
       // A regular terminal update must see the addressed change in the cache.
-      await store.commit(namespace,{...final,tasks:final.tasks.map(t=>t===final.tasks.at(-1)?{...t,state:'done' as const}:t)});
+      const completed:Fixture={...final,tasks:final.tasks.map(t=>t===final.tasks.at(-1)?{...t,state:'done'}:t)};
+      await store.commit(namespace,completed);
       expect(await store.summary(namespace)).toMatchObject({pending:n-1,revision:3});
     }finally{await store.close();}
   },30000);
@@ -48,7 +49,8 @@ describe('addressed task lease persistence',()=>{
     try{
       const old=(await a.read<Fixture>(namespace))!,other=(await b.read<Fixture>(namespace))!;
       const item=old.tasks[0]!,claim=claimPending(item,0,'worker',100,500);
-      await b.commit(namespace,{...other,paused:true});
+      const paused:Fixture={...other,paused:true};
+      await b.commit(namespace,paused);
       await expect(a.patchTaskLease(namespace,old,item,claim.lease)).rejects.toThrow('STALE');
       const fresh=(await a.read<Fixture>(namespace))!;
       const original=IDBObjectStore.prototype.put;
