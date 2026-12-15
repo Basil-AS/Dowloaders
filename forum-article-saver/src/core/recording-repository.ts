@@ -32,3 +32,10 @@ export async function patchFastRecording(key:string,expected:FastAppendFence,pat
   await browser.storage.local.set({[recordingSignal(key)]:saved.summary}).catch(()=>{});
   return saved.summary;
 }
+
+export async function resetFastRecording(key:string,expected:FastAppendFence|null,value:RecordingValue|null){
+  const saved=await store.resetFast(key,expected,value);
+  await browser.storage.local.set({[recordingSignal(key)]:saved.summary??{revision:saved.revision,active:false}}).catch(()=>{});
+  if(value===null)await browser.storage.local.remove(key);
+  return saved.summary;
+}

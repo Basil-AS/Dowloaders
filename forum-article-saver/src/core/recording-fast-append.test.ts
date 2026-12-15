@@ -12,18 +12,28 @@ describe('addressed listing admission',()=>{
     const initial=fixture(n),store=new RecordingStore(async()=>initial,crypto.randomUUID());
     try{
       const expected=await fence(store);
-      const fullReads=vi.spyOn(IDBIndex.prototype,'getAll');
+      const fullReads=vi.spyOn(IDBIndex.prototype,'getAll'),payloadReads=vi.spyOn(IDBObjectStore.prototype,'get'),keyReads=vi.spyOn(IDBObjectStore.prototype,'getKey');
       try{
         const result=await store.appendFast(namespace,expected,[{...row(0),product:{name:'changed',price:999}},row(n),row(n)],limits);
         expect(result).toMatchObject({accepted:['0',String(n),String(n)],writes:1,pointReads:2,limit:false,changed:true,summary:{rowCount:n+1,scopeHash:'hash'}});
         expect(fullReads).not.toHaveBeenCalled();
-      }finally{fullReads.mockRestore();}
+        expect(payloadReads).toHaveBeenCalledTimes(1); // header only
+        expect(keyReads).toHaveBeenCalledTimes(2);
+      }finally{fullReads.mockRestore();payloadReads.mockRestore();keyReads.mockRestore();}
       const saved=(await store.read<typeof initial>(namespace))!;
       expect(saved.rows[0]).toEqual(initial.rows[0]);
       expect(saved.rows.at(-1)).toEqual(row(n));
       expect(saved.rows.length).toBe(n+1);
     }finally{await store.close();}
   },30000);
+  it('checks one key per identity in a batch and preserves acknowledgement order',async()=>{
+    const source=fixture(2),store=new RecordingStore(async()=>source,crypto.randomUUID());
+    try{
+      const result=await store.appendFast(namespace,await fence(store),[row(1),row(2),row(1),row(3),row(2),row(3)],{count:3,bytes:100000});
+      expect(result).toMatchObject({accepted:['1','2','1','2'],pointReads:3,writes:1,limit:true,summary:{rowCount:3,paused:true}});
+      expect((await store.read<typeof source>(namespace))?.rows).toEqual([...source.rows,row(2)]);
+    }finally{await store.close();}
+  });
   it('rejects stale generations and revisions and preserves first observations',async()=>{
     const store=new RecordingStore(async()=>fixture(1),crypto.randomUUID());
     try{

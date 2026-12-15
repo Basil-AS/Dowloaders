@@ -65,6 +65,41 @@ describe('bounded ordered recording reads',()=>{
       expect((await store.read<Fixture>(namespace))?.rows).toEqual(source.rows);
     }finally{await store.close();}
   });
+  it('replaces and clears inactive collections by range without reading their rows',async()=>{
+    const source={...fixture(1000),active:false},other={...fixture(2),id:'other'};
+    const name=crypto.randomUUID(),legacy=async(key:string)=>key===namespace?source:other;
+    const store=new RecordingStore(legacy,name);
+    try{
+      const expected=await fence(store);await store.summary('fastListing:wb');
+      const getAll=vi.spyOn(IDBIndex.prototype,'getAll'),del=vi.spyOn(IDBObjectStore.prototype,'delete');
+      try{
+        await store.resetFast(namespace,expected,{...fixture(0),id:'replacement'});
+        expect(getAll).not.toHaveBeenCalled();
+        expect(del).toHaveBeenCalledTimes(1);expect(del.mock.calls[0]?.[0]).toBeInstanceOf(IDBKeyRange);
+      }finally{getAll.mockRestore();del.mockRestore();}
+      expect(await store.read<Fixture>(namespace)).toMatchObject({id:'replacement',rows:[]});
+      expect(await store.read('fastListing:wb')).toEqual(other);
+      await expect(store.resetFast(namespace,await fence(store),null)).rejects.toThrow('ACTIVE');
+      await store.patchFast(namespace,await fence(store),{active:false,generation:2});
+      await expect(store.resetFast(namespace,expected,null)).rejects.toThrow('STALE');
+      await store.resetFast(namespace,await fence(store),null);
+      expect(await store.read(namespace)).toBeNull();
+      await store.close();
+      const reopened=new RecordingStore(legacy,name);
+      expect(await reopened.read(namespace)).toBeNull();expect(await reopened.read('fastListing:wb')).toEqual(other);
+      await reopened.close();
+    }finally{await store.close();}
+  });
+  it('rolls back range deletion if the header update fails',async()=>{
+    const source={...fixture(5),active:false},store=new RecordingStore(async()=>source,crypto.randomUUID());
+    try{
+      const expected=await fence(store),put=vi.spyOn(IDBObjectStore.prototype,'put').mockImplementationOnce(()=>{throw new DOMException('Full','QuotaExceededError');});
+      try{await expect(store.resetFast(namespace,expected,null)).rejects.toMatchObject({name:'QuotaExceededError'});}
+      finally{put.mockRestore();}
+      expect(await store.summary(namespace)).toMatchObject({revision:expected.revision,rowCount:5});
+      expect(await store.read(namespace)).toEqual(source);
+    }finally{await store.close();}
+  });
   it('upgrades the prior physical V1 database in place without reimporting, losing duplicate keys or reordering',async()=>{
     const name=crypto.randomUUID(),source={...fixture(3),rows:[row(4),row(1),{...row(4),product:{name:'Different observation',price:99}}]};
     const {rows,...meta}=source;

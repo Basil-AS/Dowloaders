@@ -20,8 +20,8 @@ const error=(code:string)=>Error('RECORDING_STORAGE_'+code);
 const request=<T>(r:IDBRequest<T>)=>new Promise<T>((resolve,reject)=>{
   r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error??error('REQUEST'));
 });
-async function transaction<T>(db:IDBDatabase,mode:IDBTransactionMode,run:(tx:IDBTransaction)=>Promise<T>):Promise<T>{
-  const tx=db.transaction(['headers','rows'],mode);
+async function transaction<T>(db:IDBDatabase,mode:IDBTransactionMode,run:(tx:IDBTransaction)=>Promise<T>,stores=['headers','rows']):Promise<T>{
+  const tx=db.transaction(stores,mode);
   const completed=new Promise<void>((resolve,reject)=>{tx.oncomplete=()=>resolve();tx.onabort=()=>reject(tx.error??error('ABORT'));});
   try{const result=await run(tx);await completed;return result;}
   catch(e){try{tx.abort();}catch{}await completed.catch(()=>{});throw e;}
@@ -147,7 +147,7 @@ export class RecordingStore {
   }
   async close(){(await this.connection)?.close();this.connection=undefined;this.cache.clear();this.prepared.clear();}
   private head(db:IDBDatabase,namespace:string){
-    return transaction(db,'readonly',tx=>request<Header|undefined>(tx.objectStore('headers').get(namespace)));
+    return transaction(db,'readonly',tx=>request<Header|undefined>(tx.objectStore('headers').get(namespace)),['headers']);
   }
   private async migrate(db:IDBDatabase,namespace:string){
     if(await this.head(db,namespace))return;
@@ -233,7 +233,7 @@ export class RecordingStore {
         yield page;
       }
       // Also validate an empty collection and changes during the last page.
-      await transaction(db,'readonly',verify);
+      await transaction(db,'readonly',verify,['headers']);
     }};
   }
   /** Control-only mutation: do not reconstruct listing rows or their maps.
@@ -249,6 +249,27 @@ export class RecordingStore {
       summary.rowCount=current.counts.rows??0;
       headers.put({...current,meta,summary,revision},namespace);
       return {summary,revision};
+    },['headers']);
+    if((this.cache.get(namespace)?.header.revision??-1)<=saved.revision)this.cache.delete(namespace);
+    return saved;
+  }
+  /** Replace or clear only an inactive listing namespace. Range deletion
+   * and the new header (including a clear tombstone) commit together.
+   * Neither the old row payloads nor the row cache are needed. */
+  async resetFast(namespace:string,expected:FastAppendFence|null,value:RecordingValue|null){
+    if(!namespace.startsWith('fastListing:')||value&&(!Array.isArray(object(value).rows)||(object(value).rows as unknown[]).length!==0||object(value).active!==true))throw error('RESET_ARGUMENT');
+    const saved=await transaction(await this.ready(namespace),'readwrite',async tx=>{
+      const headers=tx.objectStore('headers'),current=await request<Header|undefined>(headers.get(namespace));
+      if(!current)throw error('MISSING_HEADER');
+      if(current.summary?.active)throw error('ACTIVE');
+      if(expected){
+        if(!current.meta||current.summary?.id!==expected.id||current.summary.generation!==expected.generation||current.revision!==expected.revision)throw error('STALE');
+      }else if(current.meta)throw error('STALE');
+      const next=split(namespace,value,current.revision+1);
+      const range=IDBKeyRange.bound([namespace],[namespace,[]],false,true);
+      tx.objectStore('rows').delete(range);
+      headers.put(next.header,namespace);
+      return {summary:next.header.summary,revision:next.header.revision};
     });
     if((this.cache.get(namespace)?.header.revision??-1)<=saved.revision)this.cache.delete(namespace);
     return saved;
@@ -277,14 +298,18 @@ export class RecordingStore {
       }
       let count=initialCount,bytes=initialBytes,pointReads=0;
       const accepted:string[]=[],pending=new Map<string,Row>(),known=new Set<string>();
-      for(const value of incoming){
-        if(!value||typeof value.key!=='string'||!value.key)continue;
+      const valid=incoming.filter(value=>value&&typeof value.key==='string'&&value.key);
+      const keys=[...new Set(valid.map(value=>JSON.stringify([value.key,0])))];
+      // Request only primary keys (not product payloads). Schedule a bounded
+      // batch of independent lookups together in the same transaction.
+      for(let offset=0;offset<keys.length;offset+=128){
+        const batch=keys.slice(offset,offset+128);pointReads+=batch.length;
+        const found=await Promise.all(batch.map(key=>request(rows.getKey([namespace,'rows',key]))));
+        batch.forEach((key,i)=>{if(found[i]!==undefined)known.add(key);});
+      }
+      for(const value of valid){
         const key=JSON.stringify([value.key,0]);
         if(known.has(key)){accepted.push(value.key);continue;}
-        pointReads++;
-        if(await request<Row|undefined>(rows.get([namespace,'rows',key]))){
-          known.add(key);accepted.push(value.key);continue;
-        }
         if(count>=limits.count)continue;
         pending.set(key,{namespace,collection:'rows',key,order:count++,value});
         known.add(key);accepted.push(value.key);bytes+=jsonBytes(value);

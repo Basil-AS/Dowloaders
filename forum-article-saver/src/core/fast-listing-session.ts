@@ -1,4 +1,4 @@
-import {readRecording,readRecordingSummary,writeRecording,appendFastRecordingRows,patchFastRecording} from './recording-repository';
+import {readRecording,readRecordingSummary,appendFastRecordingRows,patchFastRecording,resetFastRecording} from './recording-repository';
 import type {RecordingState,FastMetadataPatch} from './recording-store';
 import {createSerialExecutor} from './serial-executor';
 import {browser} from 'wxt/browser';
@@ -18,9 +18,9 @@ async function getFastState(market:MarketId):Promise<FastState|null>{
   if(typeof s.scopeHash!=='string'||typeof s.sourceTabId!=='number'||typeof s.generation!=='number')throw Error('RECORDING_STORAGE_INVALID_HEADER');
   return {...s,market,scopeHash:s.scopeHash,sourceTabId:s.sourceTabId,generation:s.generation};
 }
-const write=(s:FastSession)=>writeRecording(fastKey(s.market),s);
 const next=(s:Pick<FastSession,'generation'>)=>s.generation+1;
-const patch=(s:FastState,value:FastMetadataPatch)=>patchFastRecording(fastKey(s.market),{id:s.id,generation:s.generation,revision:s.revision},value);
+const fence=(s:FastState)=>({id:s.id,generation:s.generation,revision:s.revision});
+const patch=(s:FastState,value:FastMetadataPatch)=>patchFastRecording(fastKey(s.market),fence(s),value);
 function isMarket(value:unknown):value is MarketId{return typeof value==='string'&&Object.hasOwn(marketplaces,value);}
 export function installFastListingRecording(){
   const serialize=createSerialExecutor(),command=createSerialExecutor();
@@ -84,10 +84,8 @@ export function installFastListingRecording(){
             if(m.type==='fas/fast-start'){
               if(previous?.active)throw Error('RECORDING_ALREADY_ACTIVE');
               if(previous?.rowCount&&!m.replace)throw Error('CONFIRM_REPLACE');
-              // Replacing a recording is uncommon and still uses the full clear/write path.
-              await getFastSession(market);
               const value:FastSession={id:crypto.randomUUID(),market,active:true,paused:false,generation:0,startedAt:new Date().toISOString(),stoppedAt:null,sourceTabId:tabId,scopeHash:probe.scopeHash,sourceUrl:probe.sourceUrl,rows:[],lastError:null};
-              await write(value);return value;
+              await resetFastRecording(fastKey(market),previous?fence(previous):null,value);return value;
             }
             if(!previous)throw Error('NO_RECORDING');
             if(m.type!=='fas/fast-append'&&previous.scopeHash!==probe.scopeHash)throw Error('OPEN_ORIGINAL_LISTING_OR_START_NEW');
@@ -111,7 +109,7 @@ export function installFastListingRecording(){
         });
       }else await serialize(async()=>{
         const now=await getFastState(market);if(!now)return;
-        if(m.type==='fas/fast-clear'){if(now.active)throw Error('STOP_RECORDING_FIRST');await getFastSession(market);await writeRecording(fastKey(market),null);}
+        if(m.type==='fas/fast-clear'){if(now.active)throw Error('STOP_RECORDING_FIRST');await resetFastRecording(fastKey(market),fence(now),null);}
         else if(m.type==='fas/fast-stop'&&now.active)await patch(now,{active:false,paused:false,generation:next(now),stoppedAt:new Date().toISOString()});
       });
       // Do not clone the full collection through runtime messaging on stop.
