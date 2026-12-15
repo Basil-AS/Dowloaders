@@ -14,9 +14,11 @@ export function MarketPanel({id,lang,format,onFormat,tabId}: {
   id:MarketId; lang:Lang; format:Format; onFormat:(format:Format)=>void; tabId:number|null|undefined;
 }) {
   const ru=lang==='ru',fast=useFastSession(id);
-  const [mode,setMode]=useState<'full'|'fast'>('full');
-  useEffect(()=>{if(fast?.active)setMode('fast');},[fast?.active,id]);
-  const selected=fast?.active?'fast':mode;
+  const [mode,setMode]=useState<'full'|'fast'|null>(null);
+  useEffect(()=>{setMode(null);},[id]);
+  // Reopening a saved listing should expose its export controls immediately.
+  // The explicit full/fast selection is retained when a live recording stops.
+  const selected=fast?.active?'fast':mode??(fast?'fast':'full');
   const Panel=panels[id as keyof typeof panels];
   return <section class="controls market-panel" aria-label={marketplaces[id].label}>
     <header class="market-heading"><label for={id+'-format'}>{ru?'Формат файла':'File format'}</label>

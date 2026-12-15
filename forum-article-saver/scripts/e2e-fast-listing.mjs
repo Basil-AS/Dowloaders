@@ -62,10 +62,20 @@ try{
   assert.equal(data.collection.detailsRequested,0);
   assert.deepEqual(data.products.map(p=>p.sku),['123456789','123456791','123456792']);
   assert.ok(data.products.every(p=>p.price===null&&p.source==='listing'));
+  // Confirm the authoritative stop and wait for the real stopped controls.
+  // Reopening the popup must retain the saved listing as its default mode.
+  await waitForValue(pop,async key=>{const value=await globalThis.__fasReadRecording(key);return value?.active===false&&value.rows?.length===3;},key);
+  await pop.getByText('Сохранено товаров:',{exact:false}).waitFor();
+  await pop.reload();
+  await pop.getByText('Сохранено товаров:',{exact:false}).waitFor();
   await format.selectOption('md');
+  await waitForValue(pop,async()=> (await chrome.storage.sync.get('settings')).settings?.format==='md');
   await pop.getByRole('button',{name:'Скачать собранное'}).click();
   const link=pop.locator('.fast-listing-panel a[download]');
-  await link.waitFor({timeout:15000});
+  try{await link.waitFor({timeout:15000});}catch(error){
+    console.error('Listing export fixture state:',await pop.locator('.fast-listing-panel').count()?await pop.locator('.fast-listing-panel').innerText():'PANEL_UNMOUNTED');
+    throw error;
+  }
   assert.match(await link.getAttribute('download'),/\.md$/);
   const markdownDownload=pop.waitForEvent('download',{timeout:15000});markdownDownload.catch(()=>{});
   await link.click();

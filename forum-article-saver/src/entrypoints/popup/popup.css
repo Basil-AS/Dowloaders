@@ -295,3 +295,5 @@ html:not([data-mobile="true"]) .popup {padding:10px 12px;gap:8px;font-size:13px}
 html:not([data-mobile="true"]) .popup .store-panel .btn.primary {min-height:32px}
 html[data-mobile="true"] .popup .article-export .actions .btn {min-height:44px}
 @media(max-width:340px){html[data-mobile="true"] .popup .article-export .actions {grid-template-columns:1fr}}
+
+.popup .prepared-listing-file{display:flex;width:100%;margin-top:5px;text-decoration:none;overflow-wrap:anywhere}

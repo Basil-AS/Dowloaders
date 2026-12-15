@@ -29,6 +29,24 @@ describe('paged listing file exports',()=>{
       }
     }finally{await store.close();}
   });
+  it('can export a stopped capture twice using a new bounded view after reopening',async()=>{
+    const active={...fixture(5),active:true,stoppedAt:null},name=crypto.randomUUID();
+    const store=new RecordingStore(async()=>active,name);
+    try{
+      const before=(await store.summary(fastKey('ozon')))!;
+      await store.patchFast(fastKey('ozon'),{id:before.id,generation:before.generation!,revision:before.revision},{active:false,paused:false,generation:before.generation!+1,stoppedAt:at});
+      const json=await exportFastCollection((await store.openCollection<FastSessionHeader,FastRow>(fastKey('ozon'),'rows',active.id))!,'json',true,'Ozon');
+      await store.close();
+      const reopened=new RecordingStore(async()=>active,name);
+      try{
+        const view=(await reopened.openCollection<FastSessionHeader,FastRow>(fastKey('ozon'),'rows',active.id))!;
+        expect(view.meta.active).toBe(false);expect(view.count).toBe(5);
+        const md=await exportFastCollection(view,'md',true,'Ozon');
+        const items=[...(await md.data.text()).matchAll(/~~~json\n([\s\S]*?)\n~~~/g)].map(m=>JSON.parse(m[1]!));
+        expect(items).toEqual(JSON.parse(await json.data.text()).products);
+      }finally{await reopened.close();}
+    }finally{await store.close();}
+  });
   it('rejects an interrupted export rather than returning a partial file',async()=>{
     const {rows,...meta}=fixture(4);
     for(const format of ['md','json'] as const){

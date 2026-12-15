@@ -21,7 +21,7 @@ export function useFastSession(market:MarketId){
 export function FastListingPanel({market,tabId,session,ru,format}:{market:MarketId;tabId:number|null|undefined;session:RecordingState|null|undefined;ru:boolean;format:'json'|'md'}){
   const [probe,setProbe]=useState<FastProbe|null|undefined>(undefined),[busy,setBusy]=useState(false),[note,setNote]=useState('');
   const [prepared,setPrepared]=useState<{url:string;name:string}|null>(null);
-  const preparedUrl=useRef<string|null>(null),alive=useRef(true);
+  const preparedUrl=useRef<string|null>(null),alive=useRef(true),inFlight=useRef(false);
   const clearPrepared=()=>{if(preparedUrl.current)URL.revokeObjectURL(preparedUrl.current);preparedUrl.current=null;setPrepared(null);};
   useEffect(()=>{alive.current=true;return()=>{alive.current=false;if(preparedUrl.current)URL.revokeObjectURL(preparedUrl.current);};},[]);
   const ask=useConfirmDialog(),l=(r:string,e:string)=>ru?r:e,shop=marketplaces[market].label;
@@ -40,29 +40,38 @@ export function FastListingPanel({market,tabId,session,ru,format}:{market:Market
     FINAL_SCAN_UNCONFIRMED:l('Последний проход не подтверждён; сохранена принятая часть.','Final scan unconfirmed; accepted results are retained.'),
     LISTING_ITEM_LIMIT:l('Достигнут лимит записи. Скачайте данные и начните новую.','Capture limit reached. Export and start a new capture.'),
     LISTING_STORAGE_LIMIT:l('Достигнут лимит хранилища записи.','Capture storage limit reached.'),
+    EMPTY_RECORDING:l('В записи пока нет товаров.','No products in the recording.'),
+    BACKGROUND_UNAVAILABLE:l('Не удалось связаться с фоновым обработчиком. Повторите действие.','Could not reach the background handler. Retry.'),
     RECORDING_STORAGE_EXPORT_CHANGED:l('Запись изменилась во время экспорта. Приостановите сбор и повторите скачивание.','Recording changed during export. Pause capture and retry.')};
   const exportRows=async(id:string,copy=false,manual=false)=>{
     if(copy){
       const value=await readRecording<FastSession>(fastKey(market));
       if(!value||value.id!==id)throw Error('RECORDING_STORAGE_EXPORT_CHANGED');
-      if(!value.rows.length)return;
+      if(!value.rows.length)throw Error('EMPTY_RECORDING');
       await copyTextToClipboard(formatFastSession(value,format,ru,shop));setNote(l('Скопировано','Copied'));return;
     }
     const view=await openRecordingCollection<FastSessionHeader,FastRow>(fastKey(market),'rows',id);
     if(!view)throw Error('RECORDING_STORAGE_EXPORT_CHANGED');
-    if(!view.count)return;
+    if(!view.count)throw Error('EMPTY_RECORDING');
+    setNote(l('Подготовка файла…','Preparing file…'));
     const {data,name}=await exportFastCollection(view,format,ru,shop);
-    if(manual&&!await androidRuntime()){
+    const mobile=await androidRuntime();
+    if(!mobile){
       if(!alive.current)return;
       const blob=data instanceof Blob?data:new Blob([data],{type:format==='json'?'application/json':'text/markdown'});
       const url=URL.createObjectURL(blob);
       if(preparedUrl.current)URL.revokeObjectURL(preparedUrl.current);
       preparedUrl.current=url;setPrepared({url,name});
-      setNote(l('Файл готов','File ready'));return;
+      // Keep a real save link for both a stopped recording and repeated export.
+      // A direct browser download may be suppressed after async serialization.
+      if(!manual)setNote(deliveryLabel(await deliverExport(blob,name,format,false),ru));
+      else setNote(l('Файл готов','File ready'));
+      return;
     }
-    setNote(deliveryLabel(await deliverExport(data,name,format),ru));
+    setNote(deliveryLabel(await deliverExport(data,name,format,true),ru));
   };
   const command=async(action:string,replace=false,download=false)=>{
+    if(inFlight.current)return;inFlight.current=true;
     clearPrepared();setBusy(true);setNote('');
     try{
       const response=await browser.runtime.sendMessage({type:'fas/fast-'+action,market,tabId:action==='start'||action==='resume'||action==='append'?tabId:undefined,replace}) as {summary?:RecordingState|null;error?:string}|undefined;
@@ -70,11 +79,11 @@ export function FastListingPanel({market,tabId,session,ru,format}:{market:Market
       if(!response||response.error)throw Error(response?.error??'BACKGROUND_UNAVAILABLE');
       if(download&&response.summary)await exportRows(response.summary.id);
     }catch(e){const code=String((e as Error).message??e);setNote(errors[code]??code);}
-    finally{setBusy(false);}
+    finally{inFlight.current=false;if(alive.current)setBusy(false);}
   };
   const save=(copy=false)=>{
-    if(!session)return;setBusy(true);
-    clearPrepared();setNote('');void exportRows(session.id,copy,true).catch(e=>{const code=String((e as Error).message??e);setNote(errors[code]??code);}).finally(()=>setBusy(false));
+    if(!session||inFlight.current)return;inFlight.current=true;setBusy(true);
+    clearPrepared();setNote(l('Подготовка файла…','Preparing file…'));void exportRows(session.id,copy,true).catch(e=>{const code=String((e as Error).message??e);if(alive.current)setNote(errors[code]??code);}).finally(()=>{inFlight.current=false;if(alive.current)setBusy(false);});
   };
   return <section class="fast-listing-panel">
     <p class="muted small">{l('Только основные товары при прокрутке. Без запросов отдельных карточек.','Primary results while scrolling. No product-detail requests.')}</p>
@@ -89,7 +98,7 @@ export function FastListingPanel({market,tabId,session,ru,format}:{market:Market
     {session?.lastError&&<p class="warn small" role="status">{errors[session.lastError]??session.lastError}</p>}
     {!!session?.rowCount&&<div class="actions"><button class="btn" disabled={busy} onClick={()=>save()}>{l('Скачать собранное','Download collected')}</button><button class="btn" disabled={busy} onClick={()=>save(true)}>{l('Копировать','Copy')}</button>
       {!session.active&&<button class="link" disabled={busy} onClick={()=>ask(l('Удалить запись выдачи?','Delete listing-only capture?'),()=>void command('clear'))}>{l('Очистить запись','Clear recording')}</button>}</div>}
-    {prepared&&<a class="btn primary" download={prepared.name} href={prepared.url}>{l('Сохранить файл','Save file')} · {prepared.name.split('.').pop()?.toUpperCase()}</a>}
+    {prepared&&<a class="btn primary prepared-listing-file" download={prepared.name} href={prepared.url}>{l('Сохранить файл','Save file')} · {prepared.name.split('.').pop()?.toUpperCase()}</a>}
     {note&&<p role="status" class="muted small">{note}</p>}
   </section>;
 }
