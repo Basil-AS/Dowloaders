@@ -87,3 +87,7 @@ GGsel/Plati.market: отдельно проверить основные спи�
 Desktop P0 — Chrome/Chromium, Edge, Firefox и Zen на Windows/macOS/Linux. Safari macOS и Orion — P1; Firefox Android — best effort. Linux Chromium/Firefox CI покрывает контролируемые fixtures, не автоматически live pages или другие ОС. Для каждого сочетания указывать actual browser/version, operation, status, evidence, limitations. Не заполнять непроверенные клетки PASS. Живые профили и персональные результаты не публиковать.
 
 | Browser stores (new) | Chrome Web Store / AMO / Edge Add-ons | CRX/XPI, original bytes | Fixed official service + scoped optional host access | Fixture E2E; live downloads, actual signed packages, denied permissions, restricted storefront tab metadata, CDN redirects and hash verification remain acceptance gates |
+
+### Browser store acceptance boundary
+
+The installed Chromium package fixture uses the URL-entry download screen with deterministic official-endpoint responses. This avoids intercepted navigation to Chromium's privileged Web Store origin, which can close the test browser. Store URL detection and explicit popup action remain covered by unit tests. Verify the actual toolbar action on live Chrome Web Store, AMO and Edge Add-ons separately; test URL redaction, optional permissions, original package bytes, signature/identity, redirects, refusal, cancellation and repeated saves. A passing fixture is not a live storefront result.
