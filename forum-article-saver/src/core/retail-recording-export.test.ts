@@ -60,19 +60,22 @@ describe('paged full retail exports',()=>{
     try{
       const old=await open(store,source);
       const current=(await store.read<UaeSession>(key))!;
-      await store.commit(key,{...current,paused:true});
+      const paused:UaeSession={...current,paused:true};
+      await store.commit(key,paused);
       const next=await open(store,source);
       await expect(exportRetailRecordingPages(old.products,next.tasks,'json',true)).rejects.toThrow('EXPORT_CHANGED');
       const changing={...next.products,pages:async function*(){
         for await(const page of next.products.pages()){
           yield page;
           const saved=(await store.read<UaeSession>(key))!;
-          await store.commit(key,{...saved,paused:!saved.paused});
+          const changed:UaeSession={...saved,paused:!saved.paused};
+          await store.commit(key,changed);
         }
       }};
       await expect(exportRetailRecordingPages(changing,next.tasks,'md',true)).rejects.toThrow('EXPORT_CHANGED');
       const latest=(await store.read<UaeSession>(key))!;
-      await store.commit(key,{...latest,products:[],tasks:[]});
+      const cleared:UaeSession={...latest,products:[],tasks:[]};
+      await store.commit(key,cleared);
       const empty=await open(store,source);
       await expect(exportRetailRecordingPages(empty.products,empty.tasks,'json',true)).rejects.toThrow('EMPTY_RECORDING');
     }finally{await store.close();}

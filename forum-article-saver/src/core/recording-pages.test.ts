@@ -164,7 +164,8 @@ describe('shared multi-collection revision view',()=>{
       const view=(await store.openCollections<FullMeta>(key,[{name:'products'},{name:'sellers'},{name:'tasks',optional:true}],source.id))!;
       expect(await readPages(view.collection('sellers').pages())).toEqual(source.sellers);
       const current=(await store.read<typeof source>(key))!;
-      await store.commit(key,{...current,products:[...current.products,{id:'p3',source:'product'}]});
+      const changed:typeof source={...current,products:[...current.products,{id:'p3',source:'product'}]};
+      await store.commit(key,changed);
       await expect(readPages(view.collection('products').pages())).rejects.toThrow('EXPORT_CHANGED');
       await expect(readPages(view.collection('tasks').pages())).rejects.toThrow('EXPORT_CHANGED');
       const updated=(await store.openCollections<FullMeta>(key,[{name:'products'},{name:'tasks',optional:true}],source.id))!;
