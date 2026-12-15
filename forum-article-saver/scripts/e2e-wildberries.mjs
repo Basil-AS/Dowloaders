@@ -99,17 +99,17 @@ try{
   const opt=await ctx.newPage();await opt.goto(optionsUrl+'#monitor');
   const item=opt.locator('.watch-item');await item.getByText('Fixture '+ids[0],{exact:true}).waitFor();
   const key='priceWatch:wb:'+ids[0];
-  const check=()=>opt.evaluate(async key=>{const w=(await chrome.storage.local.get(key))[key];await chrome.storage.local.set({[key]:{...w,next:0}});await chrome.alarms.create('price-watch',{when:Date.now()+100});},key);
+  const check=()=>opt.evaluate(async key=>{await globalThis.__fasPatchWatch(key,{next:0});await chrome.alarms.create('price-watch',{when:Date.now()+100});},key);
   price=47000;await check();
   await waitForValue(opt,async key=>{
-    const w=(await chrome.storage.local.get(key))[key];return w?.points.some(p=>p.source==='browser'&&p.price===47000&&p.wallet===46000&&p.dutyRub===5486);
+    const w=(await globalThis.__fasWatchState(key))[key];return w?.points.some(p=>p.source==='browser'&&p.price===47000&&p.wallet===46000&&p.dutyRub===5486);
   },key,{timeout:70000});
   status=429;await check();
   await waitForValue(opt,async key=>{
-    const d=await chrome.storage.local.get([key,'priceBlock:Wildberries']);
+    const d=await globalThis.__fasWatchState([key,'priceBlock:Wildberries']);
     return d['priceBlock:Wildberries']>Date.now()&&!!d[key].error;
   },key,{timeout:70000});
-  const w=await opt.evaluate(async k=>(await chrome.storage.local.get(k))[k],key);
+  const w=await opt.evaluate(async k=>(await globalThis.__fasWatchState(k))[k],key);
   assert.equal(w.points.at(-1).price,47000);
   const before=requests.length;await check();await opt.waitForTimeout(3000);assert.equal(requests.length,before);
   console.log('OK: WB categories, SPA/lazy capture, seller/brand/search, expanded products, export, browser price history, restriction cooldown');

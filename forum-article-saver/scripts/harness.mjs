@@ -32,11 +32,56 @@ const SITES = {
   unsupported: { url: 'https://example.com/', html: '<html><body>x</body></html>' },
 };
 
+// Test-only access to the installed extension's authoritative price store.
+// Do not use production debug endpoints or retained legacy snapshots.
+async function installPriceHistoryHarness(ctx){
+  await ctx.addInitScript(()=>{
+    if(location.protocol!=='chrome-extension:')return;
+    const run=(stores,mode,work)=>new Promise((resolve,reject)=>{
+      const opened=indexedDB.open('fas-price-history-v4',1);
+      opened.onupgradeneeded=()=>opened.transaction.abort();
+      opened.onerror=()=>reject(opened.error);
+      opened.onsuccess=()=>{
+        const db=opened.result,tx=db.transaction(stores,mode);
+        let result;
+        tx.oncomplete=()=>{db.close();resolve(result);};
+        tx.onabort=()=>{db.close();reject(tx.error??Error('Price harness transaction aborted'));};
+        try{work(tx,value=>{result=value;});}catch(e){try{tx.abort();}catch{}reject(e);}
+      };
+    });
+    const read=key=>run(['heads','orders','points'],'readonly',(tx,done)=>{
+      const id=key.slice('priceWatch:'.length);
+      const head=tx.objectStore('heads').get(id),order=tx.objectStore('orders').get(id);
+      const rows=tx.objectStore('points').getAll(IDBKeyRange.bound([id,0],[id,Number.MAX_SAFE_INTEGER]));
+      rows.onsuccess=()=>{
+        if(!head.result){done(undefined);return;}
+        const bySeq=new Map(rows.result.map(row=>[row.seq,row.point]));
+        done({...head.result.meta,points:order.result.refs.map(ref=>bySeq.get(ref.seq))});
+      };
+    });
+    globalThis.__fasWatchState=async keys=>{
+      const list=typeof keys==='string'?[keys]:keys;
+      return Object.fromEntries(await Promise.all(list.map(async key=>[
+        key,key.startsWith('priceWatch:')?await read(key):key==='priceWatchIntervalMinutes'?
+          await run(['config'],'readonly',(tx,done)=>{const r=tx.objectStore('config').get('current');r.onsuccess=()=>done(r.result.minutes);}):
+          (await chrome.storage.local.get(key))[key],
+      ])));
+    };
+    globalThis.__fasPatchWatch=(key,patch)=>run(['heads'],'readwrite',(tx,done)=>{
+      const store=tx.objectStore('heads'),r=store.get(key.slice('priceWatch:'.length));
+      r.onsuccess=()=>{
+        if(!r.result){tx.abort();return;}
+        store.put({...r.result,meta:{...r.result.meta,...patch}});done(true);
+      };
+    });
+  });
+}
 export async function launch({ colorScheme = 'light', locale = 'ru-RU' } = {}) {
 const ctx = await chromium.launchPersistentContext(path.join(tmp, 'profile-' + colorScheme + locale), {
   executablePath: process.env.CHROMIUM ?? (fs.existsSync('/opt/pw-browsers/chromium')?'/opt/pw-browsers/chromium':chromium.executablePath()), headless: false, acceptDownloads: true, colorScheme, locale,
   args: [...(process.env.FAS_HEADED==='1'?[]:['--headless=new']), '--no-sandbox', `--disable-extensions-except=${extPath}`, `--load-extension=${extPath}`],
 });
+await installPriceHistoryHarness(ctx);
 await ctx.route('**/*', r => {
   const u = new URL(r.request().url());
   const j = o => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(o) });
@@ -112,6 +157,7 @@ export async function launchLocal({ colorScheme = 'light', locale = 'ru-RU', ext
     executablePath: process.env.CHROMIUM ?? (fs.existsSync('/opt/pw-browsers/chromium')?'/opt/pw-browsers/chromium':chromium.executablePath()), headless: false, acceptDownloads: true, colorScheme, locale, timezoneId,
     args: [...(process.env.FAS_HEADED==='1'?[]:['--headless=new']), '--no-sandbox', '--no-proxy-server', '--ignore-certificate-errors', `--host-resolver-rules=${mock.resolverRules}`, `--disable-extensions-except=${extPath}`, `--load-extension=${extPath}`],
   });
+  await installPriceHistoryHarness(ctx);
   return { ctx, mock, close: async () => { await ctx.close(); mock.close(); } };
 }
 

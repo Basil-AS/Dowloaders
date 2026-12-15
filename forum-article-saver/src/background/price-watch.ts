@@ -8,15 +8,13 @@ import { renderWbDocument } from '../core/wildberries-rendered';
 import { customsInput, customsSnapshot } from '../core/customs';
 import { getCbrRate } from './customs-rate';
 import { browser } from 'wxt/browser';
-import { listWatches } from '../core/watch-storage';
-import { fell, INTERVAL, pricePoint, WATCH_PREFIX, WATCH_INTERVAL_KEY, defaultWatchMinutes, isWatchMinutes, watchMinutes, nextWatchCheck, retryWatchCheck, recoverWatchSchedule, appendObservation, watchTarget, watchOrigins, priceVariantKey, type Watch, type Product, type ObservationSource, type PricePoint } from '../core/price-watch';
+import {watchRepository,type WatchRepository} from '../core/watch-storage';
+import type {WatchMetadata} from '../core/price-history-store';
+import {createSerialExecutor} from '../core/serial-executor';
+import { fell, INTERVAL, pricePoint, WATCH_PREFIX, isWatchMinutes, watchMinutes, nextWatchCheck, retryWatchCheck, recoverWatchSchedule, appendObservation, watchTarget, watchOrigins, priceVariantKey, type Watch, type Product, type ObservationSource, type PricePoint } from '../core/price-watch';
 
 const alarm='price-watch';
 const key=(id:string)=>WATCH_PREFIX+id;
-const readDefaultMinutes=async()=>defaultWatchMinutes((await browser.storage.local.get(WATCH_INTERVAL_KEY))[WATCH_INTERVAL_KEY]);
-async function getWatch(id:string):Promise<Watch|undefined>{
-  return (await browser.storage.local.get(key(id)))[key(id)] as Watch|undefined;
-}
 async function observedPoint(p:Product,at=Date.now(),source:ObservationSource='page'){
   const input=customsInput(p);
   const rate=input.automatic&&input.priceRub!=null?await getCbrRate():null;
@@ -27,13 +25,11 @@ const isGranted=async(url:string)=>{
   return false;
 };
 const safeError=(e:unknown)=>e instanceof Error&&WATCH_ERRORS.includes(e.message as WatchErrorCode)?e.message as WatchErrorCode:'UNAVAILABLE';
-const sameWatch=(a:Watch|undefined,b:Watch)=>!!a&&a.id===b.id&&a.url===b.url&&a.instanceId===b.instanceId;
-export function installPriceWatch(){
+const sameWatch=(a:WatchMetadata|undefined,b:WatchMetadata)=>!!a&&a.id===b.id&&a.url===b.url&&a.instanceId===b.instanceId;
+export function installPriceWatch(repo:WatchRepository=watchRepository){
   // Storage mutations only. Never hold this lock during navigation, DOM reads or CBR requests.
-  let pending:Promise<unknown>=Promise.resolve();
-  function serial<T>(work:()=>Promise<T>){
-    const job=pending.then(work);pending=job.catch(()=>{});return job;
-  }
+  const serial=createSerialExecutor();
+  const getWatch=repo.metadata,readDefaultMinutes=repo.minutes;
   const networkTails=new Map<string,Promise<unknown>>();
   const jobs=new Map<string,Promise<void>>();
   const runCheck=(id:string,force=false)=>{
@@ -58,7 +54,7 @@ export function installPriceWatch(){
       const blocked=Number((await browser.storage.local.get(blockedKey))[blockedKey])||0;
       if(blocked>Date.now()){if(force)throw Error('MARKETPLACE_COOLDOWN');return null;}
       const at=Date.now(),taskId=crypto.randomUUID();
-      await browser.storage.local.set({[key(id)]:{...w,checkingAt:at}});
+      await repo.update([{...w,checkingAt:at}]);
       return {w,at,taskId,blockedKey};
     });
     if(!start)return;
@@ -99,17 +95,20 @@ export function installPriceWatch(){
       const minutes=watchMinutes(current,await readDefaultMinutes());
       const failures=error?(current.failures??0)+1:0;
       let previous:PricePoint|undefined;
-      const updated:Watch={...current,checked:at,checkingAt:undefined,error,failures,
+      const updated:WatchMetadata={...current,checked:at,checkingAt:undefined,error,failures,
         next:error?retryWatchCheck(at,minutes,failures):nextWatchCheck(at,minutes)};
+      let count:number|undefined;
       if(point&&product){
-        previous=current.points.filter(x=>x.source===point!.source&&priceVariantKey(x)===priceVariantKey(point!)&&x.at<=point!.at).sort((a,b)=>b.at-a.at)[0];
-        updated.points=appendObservation(current.points,point);
-        if(updated.points.at(-1)===point)updated.title=product.title;
-      }
-      await browser.storage.local.set({[key(id)]:updated});
-      return {updated,previous};
+        const history=await repo.read(id);
+        if(!history||!sameWatch(history,w))return null;
+        const variant=priceVariantKey(point);
+        for(const candidate of history.points)if(candidate.source===point.source&&priceVariantKey(candidate)===variant&&candidate.at<=point.at&&(!previous||candidate.at>previous.at))previous=candidate;
+        if(appendObservation(history.points,point).at(-1)===point)updated.title=product.title;
+        count=(await repo.append(updated,point)).count;
+      }else await repo.update([updated]);
+      return {updated,previous,count};
     }).catch(e=>{void logDiagnostic({...diagnostic,code:'STORAGE_ERROR'});throw e;});
-    void logDiagnostic({...diagnostic,code:saved?error?error as WatchErrorCode:'OK':'CANCELLED',durationMs:Date.now()-at,done:saved?.updated.points.length});
+    void logDiagnostic({...diagnostic,code:saved?error?error as WatchErrorCode:'OK':'CANCELLED',durationMs:Date.now()-at,done:saved?.count});
     if(saved&&point&&saved.updated.notify&&fell(saved.previous,point)){
       try{if(await browser.permissions.contains({permissions:['notifications']})){
         await browser.notifications.create(key(id),{type:'basic',iconUrl:browser.runtime.getURL('/icons/96.png'),title:saved.updated.title,
@@ -123,12 +122,10 @@ export function installPriceWatch(){
     if(running)return;
     running=true;
     try{
-      const watches=await listWatches();
-      const blocks=await browser.storage.local.get(['priceBlock:AliExpress','priceBlock:Ozon','priceBlock:Wildberries',WATCH_INTERVAL_KEY]);
-      const fallback=defaultWatchMinutes(blocks[WATCH_INTERVAL_KEY]);
-      const due=watches.filter(w=>watchMinutes(w,fallback)!==0&&w.next<=Date.now()&&!(Number(blocks['priceBlock:'+w.market])>Date.now()))
-        .sort((a,b)=>a.next-b.next).slice(0,8);
-      const groups=new Map<string,Watch[]>();
+      const [blocks,fallback]=await Promise.all([browser.storage.local.get(['priceBlock:AliExpress','priceBlock:Ozon','priceBlock:Wildberries']),readDefaultMinutes()]);
+      const at=Date.now();
+      const due=await repo.due(at,8,w=>watchMinutes(w,fallback)!==0&&!(Number(blocks['priceBlock:'+w.market])>at));
+      const groups=new Map<string,WatchMetadata[]>();
       for(const w of due){const group=groups.get(w.market)??[];group.push(w);groups.set(w.market,group);}
       await Promise.all([...groups.values()].map(async group=>{
         for(const [i,w] of group.entries()){
@@ -142,20 +139,23 @@ export function installPriceWatch(){
   async function schedule(){
     if(!await browser.alarms.get(alarm))await browser.alarms.create(alarm,{periodInMinutes:5});
     await serial(async()=>{
-      const fallback=await readDefaultMinutes(),updates:Record<string,Watch>={};
-      for(const w of await listWatches()){
+      const fallback=await readDefaultMinutes(),updates:WatchMetadata[]=[];
+      for(const w of await repo.listMetadata()){
         if(jobs.has(w.id))continue;
         const recovered=recoverWatchSchedule(w,fallback);
-        if(recovered!==w)updates[key(w.id)]=recovered;
+        // A worker can be terminated mid-navigation. Clear the stale progress
+        // marker; the due index still contains the original scheduled check.
+        const next=recovered.checkingAt===undefined?recovered:{...recovered,checkingAt:undefined};
+        if(next!==w)updates.push(next);
       }
-      if(Object.keys(updates).length)await browser.storage.local.set(updates);
+      await repo.update(updates);
     });
     await sweep();
   }
   browser.alarms.onAlarm.addListener(a=>{if(a.name===alarm)return sweep();});
   browser.runtime.onStartup.addListener(schedule);
   browser.runtime.onInstalled.addListener(schedule);
-  void schedule().catch(()=>{void logDiagnostic({site:'Extension',stage:'price-check',code:'STORAGE_ERROR'});});
+  const initialized=schedule().catch(()=>{void logDiagnostic({site:'Extension',stage:'price-check',code:'STORAGE_ERROR'});});
   browser.runtime.onMessage.addListener((msg,sender,reply)=>{
     if(msg?.type!=='price-watch'||!sender.url?.startsWith(browser.runtime.getURL('/')))return;
     if(msg.action==='customs-rate'||msg.action==='customs-preview'){
@@ -184,12 +184,14 @@ export function installPriceWatch(){
           const existing=await getWatch(t.id);
           if(msg.action==='snapshot'){
             if(!existing||!before||!sameWatch(existing,before))throw Error('NO_WATCH');
-            const points=appendObservation(existing.points,point);
+            const history=await repo.read(t.id);
+            if(!history||!sameWatch(history,existing))throw Error('NO_WATCH');
+            const points=appendObservation(history.points,point);
             // Manual readings do not clear a marketplace cooldown or postpone automatic checks.
-            await browser.storage.local.set({[key(t.id)]:{...existing,points,title:points.at(-1)===point?p.title:existing.title}});
+            await repo.append({...existing,title:points.at(-1)===point?p.title:existing.title},point);
           }else if(!existing){
             const w:Watch={...t,title:p.title,points:[point],next:0,checked:point.at,error:'',notify:false,instanceId:crypto.randomUUID()};
-            await browser.storage.local.set({[key(t.id)]:w});
+            await repo.add(w);
           }
         });
         void logDiagnostic({site:t.market as 'Ozon'|'AliExpress'|'Wildberries',stage:'capture',code:'OK',item:t.id.split(':')[1]});
@@ -201,30 +203,35 @@ export function installPriceWatch(){
           if(!isWatchMinutes(minutes))throw Error('INVALID_INTERVAL');
           const previous=await readDefaultMinutes();
           if(minutes===previous)return;
-          const values:Record<string,unknown>={[WATCH_INTERVAL_KEY]:minutes};
-          for(const w of await listWatches()){
+          const updates:WatchMetadata[]=[];
+          for(const w of await repo.listMetadata()){
             const next=watchMinutes(w,minutes);
-            if(next!==watchMinutes(w,previous))values[key(w.id)]={...w,next:nextWatchCheck(w.checked,next)};
+            if(next!==watchMinutes(w,previous))updates.push({...w,next:nextWatchCheck(w.checked,next)});
           }
-          await browser.storage.local.set(values);
+          // The setting and inherited schedules commit together, without
+          // touching any price observations.
+          await repo.update(updates,minutes);
         }else if(msg.action==='item-interval'){
           const minutes=msg.minutes;
           if(minutes!==null&&!isWatchMinutes(minutes))throw Error('INVALID_INTERVAL');
           if(typeof msg.id!=='string')throw Error('NO_WATCH');
           const w=await getWatch(msg.id);
           if(!w)throw Error('NO_WATCH');
-          const fallback=await readDefaultMinutes(),updated:Watch={...w,intervalMinutes:minutes};
+          const fallback=await readDefaultMinutes(),updated:WatchMetadata={...w,intervalMinutes:minutes};
           const next=watchMinutes(updated,fallback);
           if(next!==watchMinutes(w,fallback))updated.next=nextWatchCheck(w.checked,next);
-          await browser.storage.local.set({[key(w.id)]:updated});
+          await repo.update([updated]);
         }else{
+          if(typeof msg.id!=='string')throw Error('NO_WATCH');
+          if(msg.action==='remove'){await repo.remove(msg.id);return;}
+          if(msg.action!=='notify')throw Error('UNKNOWN_ACTION');
           const w=await getWatch(msg.id);
           if(!w)return;
-          if(msg.action==='remove')await browser.storage.local.remove(key(w.id));
-          if(msg.action==='notify')await browser.storage.local.set({[key(w.id)]:{...w,notify:msg.enabled===true}});
+          await repo.update([{...w,notify:msg.enabled===true}]);
         }
       });
     };
     void run().then(()=>reply({ok:true}),e=>reply({error:String(e)}));return true;
   });
+  return initialized;
 }

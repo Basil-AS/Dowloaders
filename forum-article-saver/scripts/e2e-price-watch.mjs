@@ -42,8 +42,7 @@ try {
   await item.getByText('Watch fixture').waitFor();
   async function check() {
     await options.evaluate(async key=>{
-      const w=(await chrome.storage.local.get(key))[key];
-      await chrome.storage.local.set({[key]:{...w,next:0}});
+      await globalThis.__fasPatchWatch(key,{next:0});
       await chrome.alarms.create('price-watch',{when:Date.now()+100});
     },key);
   }
@@ -55,7 +54,7 @@ try {
   price=1050;
   await check();
   await snapshotCount(3);
-  const stored = await options.evaluate(async key=>(await chrome.storage.local.get(key))[key].points.at(-1), key);
+  const stored = await options.evaluate(async key=>(await globalThis.__fasWatchState(key))[key].points.at(-1), key);
   assert.equal(stored.price,1050,JSON.stringify(served));
   assert.equal(stored.source,'browser');
   assert.ok(served.every(r=>r.dest==='document'),JSON.stringify(served));
@@ -86,12 +85,12 @@ try {
   const itemInterval=item.locator('select');
   await interval.selectOption('30');
   await waitForValue(options,async key=>{
-    const d=await chrome.storage.local.get([key,'priceWatchIntervalMinutes']);
+    const d=await globalThis.__fasWatchState([key,'priceWatchIntervalMinutes']);
     return d.priceWatchIntervalMinutes===30&&d[key].next-d[key].checked===30*60000;
   },key);
   await itemInterval.selectOption('60');
   await waitForValue(options,async key=>{
-    const w=(await chrome.storage.local.get(key))[key];return w.intervalMinutes===60&&w.next-w.checked===60*60000;
+    const w=(await globalThis.__fasWatchState(key))[key];return w.intervalMinutes===60&&w.next-w.checked===60*60000;
   },key);
   await options.reload();
   await trackTabEvents();
@@ -99,7 +98,7 @@ try {
   await waitForValue(options,()=>document.querySelector('#watch-default-interval')?.value==='30'&&document.querySelector('.watch-item select')?.value==='60');
   await itemInterval.selectOption('default');
   await waitForValue(options,async key=>{
-    const w=(await chrome.storage.local.get(key))[key];return w.intervalMinutes===null&&w.next-w.checked===30*60000;
+    const w=(await globalThis.__fasWatchState(key))[key];return w.intervalMinutes===null&&w.next-w.checked===30*60000;
   },key);
   const save=async button=>{
     const pending=options.waitForEvent('download');
@@ -128,14 +127,14 @@ try {
   // Verify a manual monitor check uses the current session, not a stored
   // popup observation; choose manual-only mode to prevent scheduled overlap.
   await itemInterval.selectOption('0');
-  await waitForValue(options,async key=>(await chrome.storage.local.get(key))[key].intervalMinutes===0,key);
-  await options.evaluate(async key=>{const w=(await chrome.storage.local.get(key))[key];await chrome.storage.local.set({[key]:{...w,checked:Date.now()-20000}});},key);
+  await waitForValue(options,async key=>(await globalThis.__fasWatchState(key))[key].intervalMinutes===0,key);
+  await options.evaluate(async key=>{await globalThis.__fasPatchWatch(key,{checked:Date.now()-20000});},key);
   price=950;
   await item.getByRole('button',{name:'Проверить сейчас'}).click();
   await snapshotCount(4);
-  assert.equal(await options.evaluate(async key=>(await chrome.storage.local.get(key))[key].points.at(-1).price,key),950);
+  assert.equal(await options.evaluate(async key=>(await globalThis.__fasWatchState(key))[key].points.at(-1).price,key),950);
   await itemInterval.selectOption('default');
-  await waitForValue(options,async key=>(await chrome.storage.local.get(key))[key].intervalMinutes===null,key);
+  await waitForValue(options,async key=>(await globalThis.__fasWatchState(key))[key].intervalMinutes===null,key);
   status=429;
   await check();
   await item.getByText(/HTTP 429/).waitFor();
@@ -154,7 +153,7 @@ try {
   if (options && !options.isClosed()) {
     try {
       const diagnostics = await options.evaluate(async key => ({
-        watch: (await chrome.storage.local.get(key))[key],
+        watch: (await globalThis.__fasWatchState(key))[key],
         tabs: (await chrome.tabs.query({})).map(({id, active, status, discarded, url}) => ({id, active, status, discarded, url})),
         events: await chrome.runtime.sendMessage({type:'fas/debug-read'}),
         tabEvents: window.fasTestTabEvents,
