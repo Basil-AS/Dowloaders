@@ -1,7 +1,7 @@
 // Installed extension: fast capture must never make product-detail requests.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import {launch,openPopup,cleanup,waitForValue} from './harness.mjs';
+import {launch,openPopup,cleanup,waitForValue,optionsUrl} from './harness.mjs';
 const ctx=await launch();
 try{
   const origin='https://www.ozon.ru',listing=origin+'/search/?text=sample';
@@ -84,5 +84,22 @@ try{
   const items=[...markdown.matchAll(/~~~json\n([\s\S]*?)\n~~~/g)].map(m=>JSON.parse(m[1]));
   assert.deepEqual(items,data.products);
   assert.equal(detailRequests,0);
-  console.log('Fast listing: primary scope, scroll, pause/resume, mode lock, no detail requests and paged JSON/Markdown exports');
+  // A stopped collection must be exportable without any source tab.
+  await pop.close();await page.close();
+  const workspace=await ctx.newPage();await workspace.goto(optionsUrl+'#collections');
+  const panel=workspace.locator('.fast-collections');
+  await panel.getByRole('button',{name:'Подготовить JSON',exact:true}).click();
+  const workspaceLink=panel.locator('a[download]');
+  await workspaceLink.waitFor({timeout:15000});
+  const saving=workspace.waitForEvent('download',{timeout:15000});saving.catch(()=>{});
+  await workspaceLink.click();
+  const again=JSON.parse(fs.readFileSync(await (await saving).path(),'utf8'));
+  assert.deepEqual(again.products,data.products);
+  assert.equal(again.collection.mode,'listing_only');
+  assert.equal(detailRequests,0);
+  await panel.getByRole('button',{name:'Подготовить MD',exact:true}).click();
+  await workspaceLink.waitFor({timeout:15000});
+  assert.match(await workspaceLink.getAttribute('download'),/\.md$/);
+  await workspace.close();
+  console.log('Fast listing: primary scope, scroll, pause/resume, mode lock, no detail requests, paged JSON/Markdown and source-independent workspace export');
 }finally{await ctx.close();cleanup();}

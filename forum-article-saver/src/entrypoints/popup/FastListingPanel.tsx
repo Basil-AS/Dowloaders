@@ -1,9 +1,9 @@
 import {subscribeRecording} from '../../ui/recording-subscription';
 import {useEffect,useState,useRef} from 'preact/hooks';
 import {browser} from 'wxt/browser';
-import {fastKey,formatFastSession,type FastSession,type FastSessionHeader,type FastRow} from '../../core/fast-listing';
-import {readRecording,readRecordingSummary,openRecordingCollection} from '../../core/recording-repository';
-import {exportFastCollection} from '../../core/fast-listing-export';
+import {fastKey,formatFastSession,type FastSession} from '../../core/fast-listing';
+import {readRecording,readRecordingSummary} from '../../core/recording-repository';
+import {prepareFastRecording} from '../../core/fast-recording-export';
 import type {RecordingState} from '../../core/recording-store';
 import {probeFastTab} from '../../core/pipeline';
 import type {FastProbe} from '../../core/fast-listing-content';
@@ -50,11 +50,8 @@ export function FastListingPanel({market,tabId,session,ru,format}:{market:Market
       if(!value.rows.length)throw Error('EMPTY_RECORDING');
       await copyTextToClipboard(formatFastSession(value,format,ru,shop));setNote(l('Скопировано','Copied'));return;
     }
-    const view=await openRecordingCollection<FastSessionHeader,FastRow>(fastKey(market),'rows',id);
-    if(!view)throw Error('RECORDING_STORAGE_EXPORT_CHANGED');
-    if(!view.count)throw Error('EMPTY_RECORDING');
     setNote(l('Подготовка файла…','Preparing file…'));
-    const {data,name}=await exportFastCollection(view,format,ru,shop);
+    const {data,name}=await prepareFastRecording(market,id,format,ru);
     const mobile=await androidRuntime();
     if(!mobile){
       if(!alive.current)return;

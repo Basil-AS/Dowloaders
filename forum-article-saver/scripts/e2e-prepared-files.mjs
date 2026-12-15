@@ -36,10 +36,7 @@ try{
   await page.getByRole('dialog').getByRole('button',{name:'Отмена',exact:true}).click();
   assert.equal(await rows.count(),1);
   await page.getByRole('button',{name:'Удалить',exact:true}).click();
-  await page.getByRole('dialog').getByRole('button',{name:'Подтвердить',exact:true}).count().then(async n=>{
-    if(n)await page.getByRole('dialog').getByRole('button',{name:'Подтвердить',exact:true}).click();
-    else await page.locator('dialog .primary, dialog .danger').first().click();
-  });
+  await page.getByRole('dialog').getByRole('button',{name:'Удалить',exact:true}).click();
   await page.getByText('Ничего не найдено',{exact:true}).waitFor();
   await page.getByRole('button',{name:'Сбросить фильтры'}).click();
   await waitForValue(page,()=>document.querySelectorAll('.prepared-item').length===4&&document.querySelector('.prepared-capacity')?.textContent.includes('5 / 12'));

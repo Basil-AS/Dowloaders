@@ -35,7 +35,7 @@ vi.mock('./recording-repository',async()=>{
     return value?summarizeRecording({id:'test',...value as object},0):null;
   }};
 });
-import { syncRecordingBadge, setBadge, setExportBadge, clearExportBadge } from './badge';
+import { syncRecordingBadge, setBadge, setExportBadge, clearExportBadge, recordingFastCollections, recordingSessions } from './badge';
 
 describe('Firefox toolbar badge inheritance', () => {
   beforeEach(async () => {
@@ -134,4 +134,16 @@ it('counts additional stores in the same badge without counting listing-only can
   expect(mocks.setBadgeText).toHaveBeenCalledWith({tabId:11,text:'2'});
   mocks.extra={};await syncRecordingBadge();
   expect(mocks.setBadgeText).toHaveBeenCalledWith({tabId:11,text:null});
+});
+
+it('exposes an inactive fast collection independently of the full recording selected for the badge',async()=>{
+  mocks.session.active=true;mocks.session.products=[{sku:'1'}];
+  mocks.extra={'fastListing:ozon':{id:'fast-example',active:false,paused:false,rows:[{key:'one'},{key:'two'}]}};
+  await syncRecordingBadge();
+  expect(recordingSessions().ozon?.active).toBe(true);
+  expect(recordingSessions().ozon?.mode).toBeUndefined();
+  expect(recordingFastCollections().ozon).toMatchObject({id:'fast-example',mode:'listing_only',count:2,active:false});
+  mocks.extra={};await syncRecordingBadge();
+  expect(recordingFastCollections().ozon).toBeUndefined();
+  mocks.session.active=false;await syncRecordingBadge();
 });

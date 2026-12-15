@@ -1,4 +1,5 @@
 import {useEffect,useMemo,useRef,useState} from 'preact/hooks';
+import {lazy,Suspense} from 'preact/compat';
 import { browser } from 'wxt/browser';
 import { useConfirmDialog } from '../../ui/ConfirmDialog';
 import type { Msg,WorkOverview } from '../../core/messages';
@@ -6,6 +7,7 @@ import { sendOzonControl } from '../../core/ozon-background';
 import {UAE_MARKETS} from '../../core/retail-routes';
 import {needsWorkPolling,selectWorkOverview,type WorkMarket as Market} from '../../ui/work-overview';
 import {AsyncState} from '../../ui/AsyncState';
+const FastCollectionsPanel=lazy(()=>import('../../ui/FastCollectionsPanel').then(m=>({default:m.FastCollectionsPanel})));
 export function ActiveWorkPanel({ru,currentMarket,view='export'}:{ru:boolean;view?:string;currentMarket?:string|null}) {
   const ask=useConfirmDialog();
   const [work,setWork]=useState<WorkOverview|null>(null);
@@ -92,8 +94,10 @@ export function ActiveWorkPanel({ru,currentMarket,view='export'}:{ru:boolean;vie
   if(!work||!model)return view==='export'?null:loadError?unavailable:<AsyncState kind="loading">{l('Загрузка задач…','Loading tasks…')}</AsyncState>;
   const {tabs,active,archived,visible,running,paused,saved}=model;
   const disabled=busy||loadError;
+  const fastCollections=view==='collections'?work.fastCollections:undefined;
+  const hasFast=!!fastCollections&&Object.values(fastCollections).some(s=>s&&s.count>0);
   const finished=tabs.some(({phase})=>phase.kind==='done'||phase.kind==='failed'||phase.kind==='cancelled');
-  if(!visible.length&&!archived.length&&active.length<=1&&!tabs.length&&!note)return loadError?view==='export'?null:unavailable:view==='export'?null:<AsyncState kind="empty">{view==='tasks'?l('Нет задач','No tasks'):l('Нет записей','No recordings')}</AsyncState>;
+  if(!visible.length&&!archived.length&&active.length<=1&&!tabs.length&&!note&&!hasFast)return loadError?view==='export'?null:unavailable:view==='export'?null:<AsyncState kind="empty">{view==='tasks'?l('Нет задач','No tasks'):l('Нет записей','No recordings')}</AsyncState>;
   return <section class="active-work" aria-label={l('Активные задачи','Active tasks')}>
     <div class="work-top"><strong class="small">{l('Задачи и записи','Tasks & recordings')}{active.length?' · '+active.length:''}</strong>{archived.length>0&&<button class="link small" aria-expanded={showArchived} onClick={()=>setShowArchived(v=>!v)}>{showArchived?l('Скрыть завершённые','Hide saved'):l('Завершённые','Saved')+' ('+archived.length+')'}</button>}</div>
     {view!=='export'&&<div class="work-summary" aria-label={l('Сводка','Overview')}>
@@ -102,6 +106,7 @@ export function ActiveWorkPanel({ru,currentMarket,view='export'}:{ru:boolean;vie
       {view!=='tasks'&&<span>{l('Сохранено','Saved')} <b>{saved}</b></span>}
     </div>}
     {loadError&&unavailable}
+    {hasFast&&<Suspense fallback={<AsyncState kind="loading">{l('Загрузка коллекций…','Loading collections…')}</AsyncState>}><FastCollectionsPanel collections={fastCollections!} ru={ru} disabled={disabled}/></Suspense>}
     {active.length>1&&<button class="btn" disabled={disabled} onClick={()=>void command(async()=>{
       const results=await Promise.allSettled(active.map(({market})=>marketCommand(market,'stop')));
       const failures=results.flatMap((r,i)=>r.status==='rejected'?[active[i]!.market.site+': '+String(r.reason)]:[]);

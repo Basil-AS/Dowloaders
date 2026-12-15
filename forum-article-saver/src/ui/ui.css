@@ -621,3 +621,9 @@ html:not([data-mobile="true"]) .btn:not(.sm) {min-height:32px;padding-inline:11p
 .store-url-form [role="status"]:empty{display:none}
 @media(max-width:480px){.utility-nav{margin-inline-start:0}.prepared-filters input{flex-basis:100%}.store-url-form{grid-template-columns:minmax(0,1fr)}.store-url-form button{justify-self:start}}
 html[data-mobile="true"] .utility-nav .link,html[data-mobile="true"] .prepared-item .btn,html[data-mobile="true"] .prepared-delete,html[data-mobile="true"] .prepared-heading .btn,html[data-mobile="true"] .prepared-pager .btn,html[data-mobile="true"] .store-url-form .btn{min-height:44px}
+
+.fast-collections{display:grid;gap:6px;padding:8px 0;border-bottom:1px solid var(--line);min-width:0}
+.fast-collections .collection-export-controls{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.fast-collections select{flex:1 1 190px;min-width:0;max-width:100%}
+.fast-collections a[download]{justify-self:start;max-width:100%;overflow-wrap:anywhere;white-space:normal}
+html[data-mobile="true"] .fast-collections .btn{min-height:44px}

@@ -108,3 +108,5 @@ npx vitest run src/core/recording-pages.test.ts src/core/fast-listing-export.tes
 - Price-watch workspace: pagination bounds mounted charts to 12 items, and the relative-time clock is inactive when hidden or empty. This is a structural bound, not a measured CPU/RAM improvement. Full-history reads and serialization still require separate storage/export performance acceptance (#32, #35).
 
 - Prepared files: metadata-only list, at most four mounted payload readers, object URL cleanup on unmount, change notifications without payload data. This bounds concurrent readers, not total browser memory; actual resource use needs measurement. Store URL validation is shared and lazy-loaded in the workspace.
+
+- Fast collection export from the workspace reuses the paged serializer and exact session-ID/revision fence. The background sends only summary records for all fast captures, independently of badge mode. This is not a full-collection streaming migration.
