@@ -67,6 +67,21 @@ async function installPriceHistoryHarness(ctx){
           (await chrome.storage.local.get(key))[key],
       ])));
     };
+    globalThis.__fasSeedWatches=async items=>{
+      await run(['config','heads','orders','points'],'readwrite',(tx,done)=>{
+        const config=tx.objectStore('config').get('current');
+        config.onsuccess=()=>{
+          if(!config.result){tx.abort();return;}
+          for(const {points,...meta} of items){
+            tx.objectStore('heads').add({id:meta.id,meta,count:points.length});
+            tx.objectStore('orders').add({id:meta.id,nextSequence:points.length,refs:points.map((point,seq)=>({seq,at:point.at}))});
+            points.forEach((point,seq)=>tx.objectStore('points').add({id:meta.id,seq,point}));
+          }
+          done(true);
+        };
+      });
+      await chrome.storage.local.set({priceWatchV4Changed:{id:null,token:crypto.randomUUID()}});
+    };
     globalThis.__fasPatchWatch=(key,patch)=>run(['heads'],'readwrite',(tx,done)=>{
       const store=tx.objectStore('heads'),r=store.get(key.slice('priceWatch:'.length));
       r.onsuccess=()=>{
@@ -104,6 +119,23 @@ await ctx.route('**/*', r => {
 return ctx;
 }
 export { extId, SITES };
+
+// Seed the actual persistent test profile using a minimal legacy extension
+// at the same unpacked path/ID. No current worker runs before the seed exists.
+export async function seedLegacyPriceProfile(values){
+  const manifestPath=path.join(extPath,'manifest.json'),original=fs.readFileSync(manifestPath,'utf8');
+  const seedPath=path.join(extPath,'legacy-fixture.html');
+  let ctx;
+  try{
+    fs.writeFileSync(manifestPath,JSON.stringify({manifest_version:3,name:'Legacy storage fixture',version:'3.0.0',permissions:['storage']}));
+    fs.writeFileSync(seedPath,'<!doctype html><meta charset="utf-8"><title>Legacy storage fixture</title>');
+    ctx=await launch();
+    const page=await ctx.newPage();await page.goto('chrome-extension://'+extId+'/legacy-fixture.html');
+    await page.evaluate(data=>chrome.storage.local.set(data),values);
+  }finally{
+    try{await ctx?.close();}finally{fs.writeFileSync(manifestPath,original);fs.rmSync(seedPath,{force:true});}
+  }
+}
 
 export const popupUrl = `chrome-extension://${extId}/popup.html`;
 export const optionsUrl = `chrome-extension://${extId}/options.html`;

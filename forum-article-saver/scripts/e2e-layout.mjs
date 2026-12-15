@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { cleanup, launch, openPopup, optionsUrl, SITES } from './harness.mjs';
+import { cleanup, launch, openPopup, optionsUrl, SITES, waitForValue } from './harness.mjs';
 import {assertPopupSurface} from './popup-layout-assert.mjs';
 
 // Check clickable rectangles and text without brittle full-image baselines.
@@ -78,6 +78,7 @@ async function run(theme, locale) {
     await files.getByRole('heading', { name: filename }).waitFor();
     await pop.getByRole('button', { name: /^(Сохранить как|Save as)/ }).waitFor();
 
+    await waitForValue(options,async()=>{try{return Number.isFinite((await globalThis.__fasWatchState('priceWatchIntervalMinutes')).priceWatchIntervalMinutes);}catch{return false;}});
     await options.evaluate(async () => {
       const now = Date.now();
       const point = (at, price) => ({ at, source: 'page', price, currency: 'RUB', original: null,
@@ -92,7 +93,7 @@ async function run(theme, locale) {
       const finalPoint = { ...point(now, 53000), coupon: 52743, variantId: variantIds[1] };
       const couponWatch = { ...watch, id: 'ozon:987654', url: 'https://www.ozon.ru/product/item-987654/',
         title: 'Coupon price fixture', points: [...stablePoints, finalPoint] };
-      await chrome.storage.local.set({ ['priceWatch:' + watch.id]: watch, ['priceWatch:' + couponWatch.id]: couponWatch });
+      await globalThis.__fasSeedWatches([watch,couponWatch]);
     });
     for (const page of [options, pop, files]) await checkPreferences(page, lang, theme);
     for (const width of [320, 1024]) {

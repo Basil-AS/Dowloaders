@@ -49,7 +49,7 @@ try {
     await calc.getByText(/32\s*189/).waitFor();
   }else await calc.getByText('Расчёт приостановлен.',{exact:false}).waitFor();
   assert.ok(direct>=1&&mirror>=1,'both sources must have been attempted');
-  const snapshot=()=>options.evaluate(async key=>(await chrome.storage.local.get(key))[key],key);
+  const snapshot=()=>options.evaluate(async key=>(await globalThis.__fasWatchState(key))[key],key);
   assert.equal((await snapshot()).points.at(-1).customs.rate,null,'manual rate must not alter history');
   const assertLayout=async width=>{
     await options.setViewportSize({width,height:800});
