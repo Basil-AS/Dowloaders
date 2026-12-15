@@ -2,11 +2,12 @@ import { domToText, type TextOpts } from '../core/html';
 import { safeRichHtml } from '../core/rich-html';
 import type { Ctx, ExtractOptions, Item, SiteAdapter } from '../core/types';
 import { checkChat, sweepChat } from './chat-scroll';
+import {isConversationUrl} from './conversation-catalog';
 
 interface ChatSite {
   id:string;
   name:string;
-  origin:string;
+  origins:readonly string[];
   path:RegExp;
   user:string;
   assistant:string;
@@ -44,12 +45,12 @@ function readRows(site:ChatSite,ctx:Ctx,o:ExtractOptions,selector:string):Item[]
 }
 
 export function conversationSite(site:ChatSite):SiteAdapter {
-  const target=(url:URL)=>url.origin===site.origin&&url.pathname.match(site.path)?.[1];
+  const target=(url:URL)=>isConversationUrl(url,site.origins)&&url.pathname.match(site.path)?.[1];
   const selector=site.user+','+site.assistant;
   const title=({doc}:Ctx)=>doc.title.replace(new RegExp('\\s*[-|·]\\s*(Google )?'+site.name+'$','i'),'').trim()||site.name;
   return {
     id:site.id,name:site.name,kind:'conversation',paged:false,hasComments:false,
-    owns:({url})=>url.origin===site.origin,
+    owns:({url})=>site.origins.includes(url.origin),
     detect:({url})=>!!target(url),pageTitle:title,
     async extract(ctx,o,progress){
       const id=target(ctx.url);
@@ -72,7 +73,7 @@ export function conversationSite(site:ChatSite):SiteAdapter {
       }
       checkChat(ctx);
       if(!items.length)throw Error(ru?'Сообщения не найдены. Дождитесь загрузки чата.':'No messages found. Wait for the chat to load.');
-      progress({done:items.length,total:items.length});
+      progress({done:items.length,total:source==='DOM'?0:items.length});
       return {id,site:ctx.url.hostname,title:title(ctx),kind:'conversation',body:'',items,
         url:ctx.url.origin+ctx.url.pathname,warnings,totalItems:source==='DOM'?null:items.length,itemsTitle:ru?'Сообщения':'Messages',
         meta:[[ru?'Источник':'Source',source],[ru?'Сообщений':'Messages',String(items.length)]]};

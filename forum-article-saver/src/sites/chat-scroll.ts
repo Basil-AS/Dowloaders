@@ -48,7 +48,7 @@ export function transcript() {
         if(position<=last){conflict=true;disconnected=true;continue;}
         // Old rows between these two anchors and new rows may interleave
         // in an unknowable order. Preserve all rows and warn.
-        if(last>=0&&position>last+1&&pending.length)disconnected=true;
+        if(position>last+1&&pending.length)disconnected=true;
         insert(position);last=position;
       }else{
         const next={...row};byId.set(next.id,next);pending.push(next);
@@ -58,7 +58,7 @@ export function transcript() {
       if(rows.length&&pending.length)disconnected=true;
       insert(up?0:rows.length);
     }else{
-      if(conflict&&pending.length)disconnected=true;
+      if((conflict||last<rows.length-1)&&pending.length)disconnected=true;
       insert(last+1);
     }
     if(!insertions.size)return;

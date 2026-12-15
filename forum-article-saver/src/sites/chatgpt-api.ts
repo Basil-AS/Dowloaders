@@ -13,6 +13,7 @@
  */
 import { checkChat } from './chat-scroll';
 import { ChatResponseLimitError,discardChatResponse,readChatText } from './chat-response';
+import {conversationProviders,isConversationUrl} from './conversation-catalog';
 import type { Ctx } from '../core/types';
 
 type ObjectValue = Record<string, unknown>;
@@ -37,6 +38,7 @@ export async function loadCurrentChat(
   onProgress?: (page:number, messages:number)=>void,
 ): Promise<ChatLoad|null> {
   const base = ctx.url;
+  if(!isConversationUrl(base,conversationProviders.chatgpt.origins))return null;
   const bearer = { value: '' };
   const accountId = { value: '' };
   let checkedSession=false;
@@ -78,9 +80,9 @@ export async function loadCurrentChat(
     try{
       result=await read(checkedSession?await sessionHeaders():{});
       if((result.response.status===401||result.response.status===403)&&!target.shared){
+        discardChatResponse(result.response);
         const headers=await sessionHeaders();
         if(Object.keys(headers).length){
-          discardChatResponse(result.response);
           result=await read(headers);
           if((result.response.status===403||result.response.status===404)&&headers['ChatGPT-Account-ID']){
             discardChatResponse(result.response);

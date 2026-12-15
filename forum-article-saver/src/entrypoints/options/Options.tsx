@@ -5,6 +5,7 @@ import {AppHeader} from '../../ui/AppHeader';
 import { PromptPreview, AnalysisPromptButton } from '../../ui/AnalysisPromptButton';
 import type { AnalysisKind } from '../../core/analysis-prompt';
 import { marketplaces } from '../../core/marketplaces';
+import {conversationProviders} from '../../sites/conversation-catalog';
 const WatchPanel=lazy(()=>import('./WatchPanel').then(m=>({default:m.WatchPanel})));
 const StoreUrlForm=lazy(()=>import('../../ui/StoreUrlForm').then(m=>({default:m.StoreUrlForm})));
 import { CachePanel } from './CachePanel';
@@ -170,7 +171,7 @@ export function Options() {
   const catalog=[
     ...Object.values(marketplaces).map(m=>[m.label,ru?'Товары':'Products']),
     ...['RuStore','AppGallery','Google Play','Chrome Web Store','Firefox Add-ons','Edge Add-ons'].map(n=>[n,ru?'Приложения':'Apps']),
-    ...['ChatGPT','Claude','Google AI Studio','Gemini','DeepSeek'].map(n=>[n,ru?'Диалоги':'Chats']),
+    ...Object.values(conversationProviders).map(p=>[p.name,ru?'Диалоги':'Chats']),
     ...SITE_ROWS, ['GitHub','github.com'], ['XenForo','xdaforums.com']
   ].filter(row=>row.join(' ').toLowerCase().includes(filter.trim().toLowerCase()));
   return (

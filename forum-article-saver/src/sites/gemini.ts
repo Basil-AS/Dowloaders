@@ -1,7 +1,8 @@
 import { conversationSite } from './chat-dom';
+import {conversationProviders} from './conversation-catalog';
 
 export const gemini=conversationSite({
-  id:'gemini',name:'Gemini',origin:'https://gemini.google.com',
+  ...conversationProviders.gemini,
   path:/^\/(?:u\/\d+\/)?(?:app|share|gem\/[^/]+)\/([\w-]+)\/?$/,
   user:'user-query,[data-test-id="user-query"],.user-query-container,.query-text',
   assistant:'model-response,message-content.model-response-text,.response-content,.presented-response-container',

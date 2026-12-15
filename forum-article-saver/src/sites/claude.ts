@@ -1,5 +1,6 @@
 import type { Item } from '../core/types';
 import { conversationSite } from './chat-dom';
+import {conversationProviders} from './conversation-catalog';
 import {discardChatResponse,readChatText} from './chat-response';
 import {checkChat} from './chat-scroll';
 
@@ -45,7 +46,7 @@ export function claudeBranch(data:Thread,id:string,ru:boolean):Item[]|null{
 }
 
 export const claude=conversationSite({
-  id:'claude',name:'Claude',origin:'https://claude.ai',
+  ...conversationProviders.claude,
   path:/^\/(?:chat|share)\/([\w-]+)\/?$/,
   user:'[data-testid="user-message"]',
   assistant:'[data-testid="assistant-message"],.font-claude-response,[data-testid="transcript-row"] .standard-markdown',

@@ -1,9 +1,10 @@
 import {conversationSite} from './chat-dom';
+import {conversationProviders} from './conversation-catalog';
 
 // Conservative DOM adapter. No account endpoints, React state or hidden
 // reasoning. Only the currently open conversation/share and rendered turns.
 export const deepseek=conversationSite({
-  id:'deepseek',name:'DeepSeek',origin:'https://chat.deepseek.com',
+  ...conversationProviders.deepseek,
   path:/^\/(?:a\/chat\/s|share)\/([A-Za-z0-9_-]{1,128})\/?$/,
   scope:'.ds-virtual-list,.ds-message',
   user:'.fbb737a4,._9663006',

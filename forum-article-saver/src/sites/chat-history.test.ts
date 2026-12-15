@@ -195,3 +195,14 @@ it('Claude oversized archive cancels its response and falls back only to the ope
   expect(result.items.map(x=>x.text)).toEqual(['Question','Answer']);
   expect(result.totalItems).toBeNull();expect(result.warnings.length).toBeGreaterThan(0);
 });
+
+it('flags an ambiguous insertion before an internal anchor without dropping any message',()=>{
+  const t=transcript();t.merge([row(1),row(3),row(4)],false);
+  t.merge([row(2),row(3)],true);
+  expect(t.rows.map(x=>x.id)).toEqual(['1','2','3','4']);
+  expect(t.disconnected).toBe(true);
+});
+it('does not recognize credential-bearing conversation URLs',()=>{
+  for(const [site,url] of [[deepseek,'https://user:pass@chat.deepseek.com/a/chat/s/example'],[claude,'https://user:pass@claude.ai/chat/abc'],[gemini,'https://user:pass@gemini.google.com/app/abc']] as const)
+    expect(site.detect(context(url))).toBe(false);
+});

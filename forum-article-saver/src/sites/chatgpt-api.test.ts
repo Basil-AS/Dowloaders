@@ -130,3 +130,13 @@ it('aborts an oversized decoded continuation before reading the rest and never e
   expect(pulled).toBeLessThan(30);
   expect(requests).toBe(2);
 });
+
+it('never makes authenticated requests when invoked outside the canonical ChatGPT origins',async()=>{
+  let requests=0;
+  const ctx=context(async()=>{requests++;return new Response('{}');});
+  for(const href of ['https://chatgpt.com:8443/c/12345678','https://chatgpt.com.example.test/c/12345678','https://user:pass@chatgpt.com/c/12345678']){
+    ctx.url=new URL(href);
+    expect(await loadCurrentChat(ctx,target)).toBeNull();
+  }
+  expect(requests).toBe(0);
+});
