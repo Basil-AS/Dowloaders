@@ -87,7 +87,8 @@ try{
   // A stopped collection must be exportable without any source tab.
   await pop.close();await page.close();
   const workspace=await ctx.newPage();await workspace.goto(optionsUrl+'#collections');
-  const panel=workspace.locator('.fast-collections');
+  const panel=workspace.locator('.collection-exports');
+  await panel.getByRole('combobox',{name:'Коллекция'}).selectOption('fast:ozon');
   await panel.getByRole('button',{name:'Подготовить JSON',exact:true}).click();
   const workspaceLink=panel.locator('a[download]');
   await workspaceLink.waitFor({timeout:15000});

@@ -13,7 +13,7 @@ import { aliKind } from '../core/aliexpress';
 import { installPageCache } from '../core/page-cache-handler';
 import { browser } from 'wxt/browser';
 import { copyAliTab, copyOzonTab, copyWbTab, runOnTab } from '../core/pipeline';
-import { badgeCount, badgeProgress, installBadge, recordingCounts, recordingPauses, recordingSessions, recordingFastCollections, setBadge, setExportBadge, clearExportBadge, syncRecordingBadge } from '../core/badge';
+import { badgeCount, badgeProgress, installBadge, recordingCounts, recordingPauses, recordingSessions, recordingFastCollections, recordingFullCollections, setBadge, setExportBadge, clearExportBadge, syncRecordingBadge } from '../core/badge';
 import { installOzonRecording } from '../core/ozon-session';
 import { history, loadSettings } from '../core/settings';
 import { resolveLang, t } from '../core/i18n';
@@ -312,7 +312,7 @@ export default defineBackground(() => {
         }
         if(changed)persist();
         for(const [id,p] of phases)if(p.kind==='run')void reconcilePhase(id).catch(()=>{});
-        return {marketplace:listWork(),recordings:recordingCounts(),pauses:recordingPauses(),sessions:recordingSessions(),fastCollections:recordingFastCollections(),
+        return {marketplace:listWork(),recordings:recordingCounts(),pauses:recordingPauses(),sessions:recordingSessions(),fastCollections:recordingFastCollections(),fullCollections:recordingFullCollections(),
           tabs:[...phases.entries()].map(([tabId,phase])=>({tabId,phase}))} satisfies WorkOverview;
       }).then(sendResponse,()=>sendResponse(null));
       return true;

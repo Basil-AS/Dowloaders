@@ -110,3 +110,5 @@ npx vitest run src/core/recording-pages.test.ts src/core/fast-listing-export.tes
 - Prepared files: metadata-only list, at most four mounted payload readers, object URL cleanup on unmount, change notifications without payload data. This bounds concurrent readers, not total browser memory; actual resource use needs measurement. Store URL validation is shared and lazy-loaded in the workspace.
 
 - Fast collection export from the workspace reuses the paged serializer and exact session-ID/revision fence. The background sends only summary records for all fast captures, independently of badge mode. This is not a full-collection streaming migration.
+
+- Full collection export: one metadata selection UI, independent of badge mode, with provider-specific serializers shared with the popup. Counts come from existing store headers, without fetching payload rows for the list. Full export still reconstructs a single selected atomic snapshot; it is not bounded-memory streaming. Existing fast collection export retains paged revision fencing.

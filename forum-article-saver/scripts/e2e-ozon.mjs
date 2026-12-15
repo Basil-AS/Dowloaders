@@ -1,5 +1,6 @@
 // Real Chromium extension with synthetic Ozon pages; no live marketplace requests.
 import assert from 'node:assert/strict';
+import {assertWorkspaceCollection} from './workspace-export-assert.mjs';
 import fs from 'node:fs';
 import { launch, openPopup, popupUrl, cleanup, waitForValue } from './harness.mjs';
 import {assertPopupSurface} from './popup-layout-assert.mjs';
@@ -93,6 +94,7 @@ try {
   assert.equal(saved.active,false);
   await waitBadge('',first);
   assert.equal(saved.products.length,2);
+  await assertWorkspaceCollection(ctx,'ozon',data);
   // A non-product page stays non-product even after opening the popup.
   const other = await ctx.newPage();
   await other.goto(popupUrl);

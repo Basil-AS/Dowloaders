@@ -7,7 +7,7 @@ import { browser } from 'wxt/browser';
 import {UAE_MARKETS,uaeMarketFromUrl,type UaeMarketId} from './uae-marketplaces';
 import { getOzonSummary } from './ozon-session';
 import { badgeCount, isOzonPage } from './badge-format';
-import type { RecordingSummary, WorkOverview, FastCollections } from './messages';
+import type { RecordingSummary, WorkOverview, FastCollections, FullCollections } from './messages';
 export { badgeCount, badgeProgress, isOzonPage } from './badge-format';
 
 type Market = 'ozon' | 'ali' | 'wb' | UaeMarketId;
@@ -25,6 +25,8 @@ let sessions: WorkOverview['sessions']={ozon:null,ali:null,wb:null};
 export const recordingSessions=()=>sessions;
 let fastCollections:FastCollections={};
 export const recordingFastCollections=()=>fastCollections;
+let fullCollections:FullCollections={};
+export const recordingFullCollections=()=>fullCollections;
 const summary=(s:{active:boolean;lastError?:string|null}|null,count:number,paused:boolean,pending=0,failed=0):RecordingSummary|null=>
   s?{active:s.active,count,paused,error:!!s.lastError&&s.lastError!=='ANDROID_FOREGROUND_REQUIRED',pending,failed}:null;
 const colorFor=(market:Market)=>sessions[market]?.paused?'#c47c15':sessions[market]?.error?'#b3261e':'#0b7a6f';
@@ -86,6 +88,14 @@ export function syncRecordingBadge(sourceTabId?:number,sourceMarket?:Market):Pro
       const value=extra.get('uaeSession:'+market);
       sessions[market]=value?summary(value,value.productCount,!!value.paused,value.pending,value.failed):null;
     }
+    const nextFull:FullCollections={};
+    const remember=(market:Market,value:{id:string;productCount:number;totalProducts?:number;sellerCount?:number}|null|undefined)=>{
+      const state=sessions[market];
+      if(value&&state)nextFull[market]={...state,id:value.id,mode:'full',products:value.totalProducts??value.productCount,sellers:value.sellerCount??0};
+    };
+    remember('ozon',s);remember('ali',a);remember('wb',w);
+    for(const market of extraMarkets)remember(market,extra.get('uaeSession:'+market));
+    fullCollections=nextFull;
     const nextFast:FastCollections={};
     for(const market of ['ozon','ali','wb',...extraMarkets] as Market[]){
       const fast=extra.get(fastKey(market));

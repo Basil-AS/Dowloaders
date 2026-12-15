@@ -11,6 +11,8 @@ type Meta=Record<string,unknown>;
 export interface RecordingState {
   id:string;active:boolean;paused:boolean;lastError:string|null;revision:number;
   productCount:number;rowCount:number;pending:number;failed:number;
+  /** All observed products (including listing rows) and seller records, from the header. */
+  totalProducts?:number;sellerCount?:number;
   includeListing?:boolean;listingEnabled?:boolean;sourceTabId?:number;generation?:number;scopeHash?:string;
 }
 type Header={version:1;revision:number;meta:Meta|null;collections:string[];counts:Record<string,number>;summary:RecordingState|null;fastRowBytes?:number};
@@ -182,7 +184,9 @@ export class RecordingStore {
   async summary(namespace:string):Promise<RecordingState|null>{
     const header=await this.head(await this.ready(namespace),namespace);
     if(!header)throw error('MISSING_HEADER');
-    return header.summary&&typeof header.meta?.scopeHash==='string'?{...header.summary,scopeHash:header.meta.scopeHash}:header.summary;
+    if(!header.summary)return null;
+    return {...header.summary,totalProducts:header.counts.products??0,sellerCount:header.counts.sellers??0,
+      ...(typeof header.meta?.scopeHash==='string'?{scopeHash:header.meta.scopeHash}:{})};
   }
   async read<T extends RecordingValue>(namespace:string):Promise<T|null>{
     const snapshot=await transaction(await this.ready(namespace),'readonly',async tx=>{

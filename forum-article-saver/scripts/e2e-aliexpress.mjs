@@ -1,5 +1,6 @@
 // Real extension lifecycle against synthetic public documents, not the live marketplace.
 import assert from 'node:assert/strict';
+import {assertWorkspaceCollection} from './workspace-export-assert.mjs';
 import fs from 'node:fs';
 import { launchLocal, openPopup, cleanup } from './harness.mjs';
 const origin='https://aliexpress.ru';
@@ -74,6 +75,7 @@ try{
   assert.equal(json.collection.pending,0);assert.equal(json.collection.failed,0);
   for(const p of json.products){assert.equal(p.couponPriceWithCustoms,57297);assert.equal(p.reviewCount,556);assert.equal(p.ordersCount,1602);assert.equal(p.rating,4.7);assert.equal(p.deliveries[0].price,0);assert.equal(p.characteristics[0].value,'Sample');assert.match(p.description,/Detailed product description/);assert.equal(p.storeId,storeId);}
   assert.doesNotMatch(JSON.stringify(json),/PRIVATE_USER/);
+  await assertWorkspaceCollection(ctx,'ali',json);
   await pop.waitForFunction(async()=>await chrome.action.getBadgeText({})==='');
   console.log('✓ AliExpress automatic full listing enrichment, seller deduplication, 429 pause/resume, pacing, badge and JSON export');
 }finally{await close();cleanup();}

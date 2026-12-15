@@ -1,5 +1,6 @@
 // Packaged extension, synthetic public WB DOM based on the saved December 2026 pages.
 import assert from 'node:assert/strict';
+import {assertWorkspaceCollection} from './workspace-export-assert.mjs';
 import { readFile } from 'node:fs/promises';
 import { launchLocal,openPopup,optionsUrl,cleanup,waitForValue } from './harness.mjs';
 const origin='https://www.wildberries.ru',ids=['500000101','500000102','500000103','500000104'],sellerId='236845';
@@ -91,6 +92,7 @@ try{
   const json=JSON.parse(await readFile(await d.path(),'utf8'));
   assert.equal(json.products.length,4);assert.equal(json.sellers.length,1);
   assert.equal(json.collection.productsRead,4);
+  await assertWorkspaceCollection(ctx,'wb',json);
   const one=await openPopup(ctx,product(ids[0]));
   const p=one.pop.locator('section[aria-label="Wildberries"]');
   await p.getByRole('button',{name:'Следить за ценой'}).click();

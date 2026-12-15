@@ -53,10 +53,10 @@ function key(row:Row,index:number):string{
   return row.sku;
 }
 
-export function ozonSummary(session:Metadata|null,count:number,revision:number){
+export function ozonSummary(session:Metadata|null,count:number,revision:number,sellerCount=0){
   if(!session)return null;
   const {id,active,paused,listingEnabled,lastError,listingStats,listingGeneration}=session;
-  return {id,active,paused,listingEnabled,lastError,listingStats,listingGeneration,productCount:count,revision};
+  return {id,active,paused,listingEnabled,lastError,listingStats,listingGeneration,productCount:count,sellerCount,revision};
 }
 
 /** One active recording. The row sets and their header are published in one transaction. */
@@ -140,7 +140,7 @@ export class OzonStore {
   async summary(){
     const head=await this.head(await this.ready());
     if(!head)throw failure('MISSING');
-    return ozonSummary(head.meta,head.counts.products,head.revision);
+    return ozonSummary(head.meta,head.counts.products,head.revision,head.counts.sellers);
   }
   async product(sku:string){
     return transaction(await this.ready(),['products'],'readonly',async tx=>{
@@ -200,6 +200,6 @@ export class OzonStore {
       return changed;
     });
     this.cache={header,session};
-    return {summary:ozonSummary(header.meta,header.counts.products,header.revision),writes};
+    return {summary:ozonSummary(header.meta,header.counts.products,header.revision,header.counts.sellers),writes};
   }
 }
