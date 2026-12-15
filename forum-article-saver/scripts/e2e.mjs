@@ -63,6 +63,10 @@ const bg = page => page.evaluate(() => getComputedStyle(document.querySelector('
       assert.doesNotMatch(prompt,/archive|products\[\]/i);
       await waitForValue(pop,()=>document.querySelector('.analysis-prompt')?.getAttribute('data-state')==='copied');
       assert.equal(await button.getAttribute('data-state'),'copied');
+      await pop.getByRole('button',{name:'Preview prompt'}).click();
+      assert.equal(await pop.getByRole('dialog').locator('textarea').inputValue(),prompt);
+      await pop.keyboard.press('Escape');
+      await pop.getByRole('dialog').waitFor({state:'hidden'});
     }
     await pop.getByLabel('TXT',{exact:true}).check({force:true});
   });

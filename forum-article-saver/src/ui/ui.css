@@ -1,16 +1,24 @@
 /* Дизайн-система расширения.
    Тема: по умолчанию как в браузере (prefers-color-scheme); явный выбор ставит data-theme на <html>.
-   Нейтральные тона смещены к бирюзе акцента, чтобы серые не выглядели «дефолтными». */
+   Палитра задаётся семантическими переменными. */
 :root {
-  --bg: #f4f6f6;
+  --primary: var(--accent);
+  --on-primary: var(--accent-fg);
+  --text: var(--fg);
+  --muted: var(--fg-3);
+  --muted-surface: var(--bg);
+  --divider: var(--line);
+  --control-border: var(--line-strong);
+  --selected: var(--accent-soft);
+  --bg: #f6f7f5;
   --surface: #ffffff;
-  --fg: #182022;
-  --fg-2: #4a585b;
-  --fg-3: #58696c;
-  --line: #d9e0e1;
-  --line-strong: #758487;
-  --accent: #097368;
-  --accent-hover: #09665c;
+  --fg: #282d2c;
+  --fg-2: #4c5451;
+  --fg-3: #58625e;
+  --line: #dce1de;
+  --line-strong: #76817b;
+  --accent: #34594e;
+  --accent-hover: #294e43;
   --accent-fg: #ffffff;
   --accent-soft: #e0f0ed;
   --danger: #b3261e;
@@ -33,19 +41,28 @@
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #131819; --surface: #1a2022; --fg: #e4eaeb; --fg-2: #a4b2b5; --fg-3: #809194;
-    --line: #2d3638; --line-strong: #738487; --accent: #4cc2b3; --accent-hover: #6dd1c4; --accent-fg: #07201d;
+    --bg: #242628; --surface: #2b2e31; --fg: #e4e6e5; --fg-2: #bdc4c0; --fg-3: #a6aeaa;
+    --line: #414649; --line-strong: #818b88; --accent: #a2c7bc; --accent-hover: #b2d7cc; --accent-fg: #1c2320;
     --series-teal: #58c8b7; --series-blue: #9eadfa; --series-amber: #e9ac5b; --series-pink: #e78ab6; --series-green: #9ec871; --series-violet: #c3a0eb;
-    --accent-soft: #1b3431; --danger: #f2a49e; --warn: #f0b45a; --ok: #8fd19e; --track: #2a3335; color-scheme: dark;
+    --accent-soft: #374843; --danger: #f2a49e; --warn: #f0b45a; --ok: #8fd19e; --track: #41464a; color-scheme: dark;
   }
 }
 :root[data-theme="dark"] {
-  --bg: #131819; --surface: #1a2022; --fg: #e4eaeb; --fg-2: #a4b2b5; --fg-3: #809194;
-  --line: #2d3638; --line-strong: #738487; --accent: #4cc2b3; --accent-hover: #6dd1c4; --accent-fg: #07201d;
+  --bg: #242628; --surface: #2b2e31; --fg: #e4e6e5; --fg-2: #bdc4c0; --fg-3: #a6aeaa;
+  --line: #414649; --line-strong: #818b88; --accent: #a2c7bc; --accent-hover: #b2d7cc; --accent-fg: #1c2320;
   --series-teal: #58c8b7; --series-blue: #9eadfa; --series-amber: #e9ac5b; --series-pink: #e78ab6; --series-green: #9ec871; --series-violet: #c3a0eb;
-  --accent-soft: #1b3431; --danger: #f2a49e; --warn: #f0b45a; --ok: #8fd19e; --track: #2a3335; color-scheme: dark;
+  --accent-soft: #374843; --danger: #f2a49e; --warn: #f0b45a; --ok: #8fd19e; --track: #41464a; color-scheme: dark;
 }
 
+@supports (color: color-mix(in srgb, white, black)) {
+  :root, :root:not([data-theme="light"]), :root[data-theme="dark"] {
+    --accent-soft: color-mix(in srgb, var(--accent) 10%, var(--surface));
+  }
+}
+.accent-select { display:flex; align-items:center; flex-wrap:wrap; gap:8px; padding-block:10px; }
+.accent-select label { margin-inline-end:auto; }
+.accent-select input { cursor:pointer; padding:0; border:0; width:32px; height:28px; }
+.theme-toggle svg.i, .analysis-prompt svg.i { width:19px; height:19px; stroke-width:1.8; }
 * { box-sizing: border-box; }
 html { background: var(--bg); }
 body { margin: 0; background: var(--bg); color: var(--fg); font: 13px/1.45 var(--font); -webkit-font-smoothing: antialiased; }
@@ -66,7 +83,7 @@ button.btn, button.icon-btn { appearance: none; -webkit-appearance: none; }
   border: 1px solid var(--line-strong); border-radius: var(--r); background: var(--surface); color: var(--fg); font-weight: 500; cursor: pointer; }
 .btn:hover:not(:disabled) { border-color: var(--fg-3); }
 .btn:disabled { opacity: .5; cursor: default; }
-.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); font-weight: 600; white-space: nowrap; }
+.btn.primary { background: var(--primary); border-color: var(--primary); color: var(--accent-fg); font-weight: 600; white-space: nowrap; }
 .btn.primary:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); }
 .btn.danger { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 45%, var(--line)); }
 .btn.icon { width: 36px; padding: 0; }

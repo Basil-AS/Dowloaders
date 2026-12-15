@@ -5,6 +5,8 @@ export const DEFAULT_SETTINGS: Settings = {
   format: 'txt',
   lang: 'auto',
   theme: 'system',
+  accent: 'sage',
+  customAccent: '#426d61',
   generic: true,
   comments: true,
   maxDepth: 0,
@@ -83,6 +85,8 @@ export function sanitizeSettings(s: Partial<Settings>): Settings {
     format: (['txt', 'md', 'json', 'html'] as const).includes(s.format as never) ? (s.format as Settings['format']) : d.format,
     lang: (['auto', 'ru', 'en'] as const).includes(s.lang as never) ? (s.lang as Settings['lang']) : d.lang,
     theme: (['system', 'light', 'dark'] as const).includes(s.theme as never) ? (s.theme as Settings['theme']) : d.theme,
+    accent: ['auto','system','browser','sage','graphite','slate','lavender','sand','custom'].includes(s.accent ?? '') ? s.accent : d.accent,
+    customAccent: typeof s.customAccent === 'string' && /^#[a-f0-9]{6}$/i.test(s.customAccent) ? s.customAccent : d.customAccent,
     generic: s.generic ?? d.generic,
     // раньше было true/false: true → адрес, false → подпись
     images: imageMode(s.images),

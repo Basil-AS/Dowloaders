@@ -11,11 +11,20 @@ export const IconGear = () => (
     <path d="M2 14h4M10 10h4M18 18h4" />
   </svg>
 );
-/** Explicit theme control (half moon), separate from settings. */
-export const IconTheme = () => (
+export const IconMoon = () => (
   <svg class="i" viewBox="0 0 24 24" aria-hidden="true">
-    <path d="M12 3a9 9 0 1 0 9 9 9 9 0 0 0-9-9Z" />
-    <path d="M12 3v18" />
+    <path d="M20.9 13A9 9 0 0 1 11 3.1a9 9 0 1 0 9.9 9.9Z" />
+  </svg>
+);
+export const IconSun = () => (
+  <svg class="i" viewBox="0 0 24 24" aria-hidden="true">
+    <circle cx="12" cy="12" r="4.5" />
+    <path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5" />
+  </svg>
+);
+export const IconSparkles = () => (
+  <svg class="i" viewBox="0 0 24 24" aria-hidden="true">
+    <path d="M10 4c1 6 2 8 8 9-6 1-7 3-8 9-1-6-2-8-8-9 6-1 7-3 8-9Z M18 2v6m-3-3h6m-1 12v4m-2-2h4" />
   </svg>
 );
 export const IconDownload = P('M8 2v8M4.8 7.2 8 10.4l3.2-3.2M2.5 13.5h11');

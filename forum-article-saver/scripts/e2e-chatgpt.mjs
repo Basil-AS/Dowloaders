@@ -62,7 +62,12 @@ try{
   await longPop.getByText('Long conversation',{exact:true}).waitFor();
   await longPop.getByLabel('Markdown').check({force:true});
   await longPop.locator('#chat-images').selectOption('none');
-  await longPop.getByRole('button',{name:'Переключить тему'}).click();
+  await longPop.emulateMedia({colorScheme:'light'});
+  const toggle = longPop.getByRole('button',{name:'Переключить тему'});
+  await toggle.click();
+  await longPop.waitForFunction(() => document.documentElement.dataset.theme === 'dark');
+  assert.equal(await toggle.getAttribute('title'),'Включить светлую тему');
+  await toggle.click();
   await longPop.waitForFunction(() => document.documentElement.dataset.theme === 'light');
   assert.equal(await longPop.getByRole('button',{name:'Настройки'}).count(),1,
     'settings must have its own clear action separate from theme switching');
@@ -84,6 +89,7 @@ try{
   for(const [site,address,userTag,answerTag] of [
     ['Claude','https://claude.ai/share/abc123','data-testid="user-message"','data-testid="assistant-message"'],
     ['Gemini','https://gemini.google.com/app/abc123','class="user-query-container"','class="response-content"'],
+    ['Google AI Studio','https://aistudio.google.com/prompts/example','data-turn-role="User"','data-turn-role="Model"'],
   ]){
     await ctx.route(address,r=>r.fulfill({contentType:'text/html; charset=utf-8',body:`
       <title>Sample - ${site}</title>

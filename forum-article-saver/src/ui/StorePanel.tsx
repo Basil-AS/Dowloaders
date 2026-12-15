@@ -31,6 +31,12 @@ export function StorePanel({ target, ru, onOpen }: Props) {
         <IconDownload />
         {ru ? 'Скачать' : 'Download'} {format}
       </button>
+      {target.store === 'play' && (
+        <a class="small" target="_blank" rel="noopener noreferrer"
+          href={'https://play.google.com/store/apps/details?id=' + encodeURIComponent(target.id)}>
+          {ru ? 'Установить на устройство через Google Play' : 'Install on a device via Google Play'}
+        </a>
+      )}
       {state === 'error' && <p role="alert">{ru ? 'Не удалось открыть вкладку загрузки.' : 'Could not open the download tab.'}</p>}
     </section>
   );

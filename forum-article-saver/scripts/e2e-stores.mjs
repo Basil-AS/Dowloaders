@@ -55,6 +55,12 @@ try {
     ['rustore', 'https://www.rustore.ru/catalog/app/' + id, id],
   ]) {
     const { pop, page } = await openPopup(ctx, url + (url.includes('?') ? '&' : '?') + 'ref=ignored');
+    const install = pop.locator('.store-panel a');
+    assert.equal(await install.count(), store === 'play' ? 1 : 0);
+    if (store === 'play') {
+      assert.equal(await install.getAttribute('href'), url);
+      assert.equal(await install.getAttribute('rel'), 'noopener noreferrer');
+    }
     const opened = ctx.waitForEvent('page');
     await pop.locator('.store-panel button').click();
     const tab = await opened;

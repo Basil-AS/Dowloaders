@@ -186,6 +186,8 @@ export interface Settings {
   format: Format;
   lang: Lang | 'auto';
   theme: Theme;
+  accent?: 'auto' | 'system' | 'browser' | 'sage' | 'graphite' | 'slate' | 'lavender' | 'sand' | 'custom';
+  customAccent?: string;
   /** На незнакомых сайтах выделять основной текст статьи. */
   generic: boolean;
   comments: boolean;

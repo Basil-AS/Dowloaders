@@ -103,7 +103,7 @@ async function run(theme, locale) {
         else delete document.documentElement.dataset.mobile;
       }, width === 320);
       await checkControls(options, '.workspace-tabs a, #appearance .seg label, #o-lang, #content .seg label', `Settings ${locale} ${width}px`);
-      await checkControls(pop, '.head button, .article-export .seg label, .save .actions button', `Popup ${locale} ${width}px`);
+      await checkControls(pop, '.head button, .article-export .seg label, .save .actions button:visible', `Popup ${locale} ${width}px`);
       await assertPopupSurface(pop,'.article-export');
       await checkControls(files, 'header button, .prepared-item .actions .btn, footer a', `Files ${locale} ${width}px`);
       const overflow = await files.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1);
@@ -125,6 +125,10 @@ async function run(theme, locale) {
           const shotPath=path.join(process.env.FAS_LAYOUT_SHOTS, `${name}-${theme}-${locale}-${width}.png`);
           if(name==='popup'&&width!==320)await page.locator('.popup').screenshot({path:shotPath,omitBackground:true,scale:'css'});
           else await page.screenshot({path:shotPath});
+          if(locale==='ru-RU' && width===1024 && name!=='files'){
+            const data=await (name==='popup'?page.locator('.popup'):page).screenshot({type:'jpeg',quality:88,scale:'css'});
+            for(const chunk of data.toString('base64').match(/.{1,3000}/g))console.log('PREVIEW-'+name+'-'+theme+' '+chunk);
+          }
         }
       }
       for (const section of ['monitor', 'diagnostics']) {

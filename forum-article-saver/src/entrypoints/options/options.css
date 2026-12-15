@@ -145,3 +145,24 @@
   .options-workspace .kv { grid-template-columns: minmax(0,1fr); gap: 2px; }
   .options-workspace .kv dd { margin-bottom: 10px; overflow-wrap: anywhere; }
 }
+
+.options-workspace .sidebar { min-width:0; position:sticky; top:12px; max-height:calc(100vh - 24px); overflow:auto; }
+.options-workspace .sidebar .workspace-tabs { display:grid; grid-template-columns:1fr; gap:2px; }
+.options-workspace .sidebar .workspace-tabs a { display:flex; text-align:start; gap:9px; min-height:36px; padding:6px 8px; }
+.sidebar svg { flex:none; }
+.options-workspace .sidebar select { display:block; max-width:100%; width:100%; }
+.options-workspace .settings-body { min-width:0; }
+.options-workspace .settings-body > section { border-radius:10px; }
+.catalog-row { display:flex; flex-wrap:wrap; gap:8px; justify-content:space-between; padding:12px 0; border-bottom:1px solid var(--line); overflow-wrap:anywhere; }
+.options-workspace .sidebar a:focus-visible { outline-offset:-2px; }
+@media (min-width:901px){
+  .opt.options-workspace:has(.sidebar){grid-template-columns:182px minmax(0,1fr);column-gap:24px}
+  .opt.options-workspace:has(.sidebar) > .settings-body {grid-column:2}
+}
+@media (max-width:900px){
+  .opt.options-workspace:has(.sidebar){grid-template-columns:minmax(0,1fr)}
+  .options-workspace .sidebar {position:static;max-height:none;margin-bottom:12px}
+  .options-workspace .sidebar .workspace-tabs {grid-template-columns:repeat(auto-fit,minmax(125px,1fr))}
+  .options-workspace .sidebar .workspace-tabs a {white-space:normal;overflow-wrap:anywhere}
+  .options-workspace .sidebar .section-nav {display:none}
+}
