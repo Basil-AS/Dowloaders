@@ -120,3 +120,5 @@ The shared retail adapter reads indexed product and task pages (128 rows, limit 
 ```bash
 npx vitest run src/core/retail-recording-export.test.ts src/core/retail-json-export.test.ts src/core/recording-pages.test.ts
 ```
+
+The generic `openCollections` read view validates all requested indexed counts under one header transaction and exposes pages on that revision. Missing legacy arrays require explicit optional designation, including final revision validation for zero-row reads. `openCollection` remains a compatibility wrapper. Tests verify one header read to open the view, no payload reads during opening, and stale-view rejection after an intervening write. No database upgrade is required.

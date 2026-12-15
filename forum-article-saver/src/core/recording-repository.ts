@@ -1,5 +1,5 @@
 import {browser} from 'wxt/browser';
-import {RecordingStore,type RecordingValue,type FastAppendFence,type FastAppendLimits,type FastMetadataPatch} from './recording-store';
+import {RecordingStore,type RecordingValue,type RecordingCollectionRequest,type FastAppendFence,type FastAppendLimits,type FastMetadataPatch} from './recording-store';
 import {recordingSignal} from './recording-signal';
 import type {JobLease,PendingJob} from './job-engine';
 import {notifyJobRecovery} from './job-recovery';
@@ -13,6 +13,7 @@ const store=new RecordingStore(async key=>{
 export const readRecording=<T extends RecordingValue>(key:string)=>store.read<T>(key);
 export const readRecordingSummary=(key:string)=>store.summary(key);
 export const openRecordingCollection=<M extends RecordingValue,R>(key:string,collection:string,id?:string)=>store.openCollection<M,R>(key,collection,id);
+export const openRecordingCollections=<M extends RecordingValue>(key:string,collections:readonly RecordingCollectionRequest[],id?:string)=>store.openCollections<M>(key,collections,id);
 /** Only compact notifications leave IndexedDB. A failed notification cannot
  * roll back a successful durable commit; a fresh read always uses IndexedDB. */
 export async function writeRecording(key:string,value:RecordingValue|null,notify=true):Promise<void>{

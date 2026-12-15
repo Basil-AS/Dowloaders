@@ -20,9 +20,8 @@ const fixture=(n:number):UaeSession=>({id:'retail-fixture',market:'emax',active:
     state:i%3===0?'pending':i%3===1?'done':'failed',discoveredAt:stamp,...(i%3===2?{error:'DETAILS_MISSING'}:{})})),
   nextRequestAt:0,consecutiveFailures:0,lastError:null});
 const open=async(store:RecordingStore,source:UaeSession)=>{
-  const products=(await store.openCollection<RetailRecordingMeta,UaeProduct>(key,'products',source.id))!;
-  const tasks=(await store.openCollection<RetailRecordingMeta,UaeTask>(key,'tasks',source.id))!;
-  return {products,tasks};
+  const view=(await store.openCollections<RetailRecordingMeta>(key,[{name:'products'},{name:'tasks'}],source.id))!;
+  return {products:view.collection<UaeProduct>('products'),tasks:view.collection<UaeTask>('tasks')};
 };
 
 describe('paged full retail exports',()=>{

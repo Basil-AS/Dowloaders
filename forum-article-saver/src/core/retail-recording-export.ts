@@ -1,5 +1,4 @@
 import type {RecordingCollection} from './recording-store';
-import {openRecordingCollection} from './recording-repository';
 import {UAE_MARKETS,type UaeMarketId,type UaeProduct} from './uae-marketplaces';
 import type {UaeTask} from './uae-session-model';
 import {addRetailTask,emptyRetailTaskSummary,retailProject,retailRecordingHeader,type RetailRecordingMeta} from './retail-json-export';
@@ -60,11 +59,8 @@ export async function exportRetailRecordingPages(products:Products,tasks:Tasks,f
 }
 
 export async function preparePagedRetailRecording(market:UaeMarketId,id:string,format:'json'|'md',ru:boolean){
-  const key='uaeSession:'+market;
-  const products=await openRecordingCollection<RetailRecordingMeta,UaeProduct>(key,'products',id);
-  if(!products||products.meta.market!==market)throw Error('RECORDING_STORAGE_EXPORT_CHANGED');
-  if(!products.count)throw Error('EMPTY_RECORDING');
-  const tasks=await openRecordingCollection<RetailRecordingMeta,UaeTask>(key,'tasks',id);
-  if(!tasks)throw Error('RECORDING_STORAGE_EXPORT_CHANGED');
-  return exportRetailRecordingPages(products,tasks,format,ru);
+  const {openRecordingCollections}=await import('./recording-repository');
+  const view=await openRecordingCollections<RetailRecordingMeta>('uaeSession:'+market,[{name:'products'},{name:'tasks'}],id);
+  if(!view||view.meta.market!==market)throw Error('RECORDING_STORAGE_EXPORT_CHANGED');
+  return exportRetailRecordingPages(view.collection<UaeProduct>('products'),view.collection<UaeTask>('tasks'),format,ru);
 }
