@@ -1,7 +1,7 @@
-import { isOzonUrl } from './ozon';
+import { isOzonUrl } from './ozon-routes';
 import { aliKind } from './aliexpress-routes';
-import { wbKind } from './wildberries';
-import { UAE_MARKETS,uaeMarketFromUrl } from './uae-marketplaces';
+import { wbKind } from './wildberries-routes';
+import { UAE_MARKETS,uaeMarketFromUrl } from './retail-routes';
 
 export const marketplaces = {
   ozon: {label:'Ozon', state:'ozon', matches:isOzonUrl},
@@ -27,5 +27,11 @@ function urlMatches(url:string|undefined,id:UaeMarketId){
   return uaeMarketFromUrl(url??'')===id;
 }
 export function detectMarketplace(url?:string): MarketId|null {
-  return (Object.keys(marketplaces) as MarketId[]).find(id=>marketplaces[id].matches(url)) ?? null;
+  // Hosts in the registry are disjoint. Resolve the common retail registry
+  // once, instead of reparsing the same address for every retail adapter.
+  if(isOzonUrl(url))return 'ozon';
+  const retail=uaeMarketFromUrl(url??'');if(retail)return retail;
+  if(aliKind(url))return 'ali';
+  if(wbKind(url))return 'wb';
+  return null;
 }

@@ -6,7 +6,8 @@ import {fieldValue,filled,OZON_FIELDS,withCommerceQuality} from './commerce-qual
 import { extractDelivery, extractProductCounts, extractSellerDetails } from './ozon-details';
 import { extractOzonImages, extractOzonCoupons, labelledComposition, ozonDetailsState } from './ozon-enrichment';
 import { extractOzonCustomsPayment, type OzonCustomsPayment } from './ozon-customs';
-export const OZON_ORIGINS = ['https://ozon.ru/*', 'https://*.ozon.ru/*'];
+import {isOzonUrl,ozonSku} from './ozon-routes';
+export {isOzonUrl,ozonSku,OZON_ORIGINS} from './ozon-routes';
 export type OzonFormat = 'md' | 'json';
 export interface OzonSeller {
   name: string | null;
@@ -134,14 +135,6 @@ const numeric = (v: unknown): number | null => {
 const rating = (v: unknown): number | null => { const n = numeric(v); return n !== null && n <= 5 ? n : null; };
 const count = (v: unknown): number | null => { const n = numeric(v); return n !== null && Number.isSafeInteger(n) ? n : null; };
 
-export function isOzonUrl(value: string | URL | undefined): boolean {
-  try { const u = new URL(String(value)); return u.protocol === 'https:' && (u.hostname === 'ozon.ru' || u.hostname.endsWith('.ozon.ru')); }
-  catch { return false; }
-}
-export function ozonSku(value: string | URL | undefined): string | null {
-  if (!isOzonUrl(value)) return null;
-  return new URL(String(value)).pathname.match(/^\/product\/(?:[^/]+-)?(\d+)\/?$/)?.[1] ?? null;
-}
 function cleanUrl(value: unknown, base: URL): string | null {
   try {
     const s = str(value); if (!s) return null;

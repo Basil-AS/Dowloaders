@@ -5,8 +5,8 @@ import {compositionFromRecord,filled} from './commerce-quality';
  * selected public widgets. Never export raw zone data, scripts, account
  * information, tracking tokens, selected addresses or HAR contents. */
 const HOST='market.yandex.ru';
-export const YANDEX_CARD_PATH=/^\/card\/[^/]+\/\d{3,24}\/?$/;
-export const YANDEX_LISTING_PATH=/^\/(?:search\/?|category\/[^/]+(?:\/[^/]+)*\/?|catalog--[^/]+\/\d+\/?)$/;
+import {YANDEX_CARD_PATH,YANDEX_LISTING_PATH} from './retail-routes';
+export {YANDEX_CARD_PATH,YANDEX_LISTING_PATH} from './retail-routes';
 const ORGANIC='[data-auto="searchOrganic"]';
 const SNIPPET='[data-zone-name="productSnippet"]';
 const SECONDARY='[data-auto="searchIncut"],[data-auto="scrollbox"],[data-zone-name="premiumOffersGallery"],[data-zone-name="madvIncut"],[class*="recommend" i],aside';
