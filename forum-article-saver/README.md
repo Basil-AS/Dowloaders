@@ -64,4 +64,4 @@ npm run build
 npm run build:firefox
 ```
 
-[Архитектура](ARCHITECTURE.md) · [Хранение Ozon](STORAGE.md) · [Замеры](PERFORMANCE.md) · [Проверка на сайтах](LIVE-QA.md) · [Конфиденциальность](PRIVACY.md)
+[Архитектура](ARCHITECTURE.md) · [Хранение Ozon](STORAGE.md) · [Замеры](PERFORMANCE.md) · [Проверка на сайтах](LIVE-QA.md) · [Конфиденциальность](PRIVACY.md) · [История](CHANGELOG.md)

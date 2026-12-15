@@ -11,7 +11,7 @@ import { collectionMode,mergeMobileOzon,type OzonMobileCandidate,type QueueMode 
 import { controlDiagnostic, logDiagnostic } from './diagnostics';
 import { withWork } from './active-work';
 import { browser } from 'wxt/browser';
-import { ozonSku, type OzonProduct, type OzonSeller } from './ozon';
+import { isOzonUrl, ozonSku, type OzonProduct, type OzonSeller } from './ozon';
 import { ozonListingType, safeOzonListingUrl, type OzonListingCandidate } from './ozon-listing';
 import {changeOzonListing,upsertOzonProduct,recordingScope,authorizedListingTab,admittedProduct,type RecordingScope} from './ozon-session-model';
 import { DEFAULT_SETTINGS, loadSettings, watchSettings } from './settings';
@@ -195,7 +195,7 @@ export function installOzonRecording(refreshBadge: (tabId?: number) => Promise<v
               try{
                 // The explicit enrichment pass already has a verified saved
                 // HTML snapshot. Do not fetch it a second time before rendering.
-                const saved=job.renderDetails?(await getOzonSession())?.products.find(p=>p.sku===job.sku):undefined;
+                const saved=job.renderDetails?await ozonRepository.product(job.sku):undefined;
                 result=saved&&await stillCurrent(job)?{product:saved}:job.renderDetails?undefined:await startGate.start(config.requestIntervalMs,()=>stillCurrent(job),()=>{
                   started=Date.now();
                   requestEpoch=documentEpoch.get(job.tabId)??0;
@@ -371,7 +371,9 @@ export function installOzonRecording(refreshBadge: (tabId?: number) => Promise<v
   browser.tabs.onUpdated.addListener((id, change, tab) => {
     if(change.status==='loading')documentEpoch.set(id,(documentEpoch.get(id)??0)+1);
     if (change.url || change.status === 'loading') watchedListings.delete(id);
-    if (change.status === 'complete' || (change.url && tab.status === 'complete')) launch(id);
+    // An unrelated page update must not open the recording database.
+    // If the event has no URL, capture() still resolves the tab after permissions allow it.
+    if ((!tab.url || isOzonUrl(tab.url)) && (change.status === 'complete' || (change.url && tab.status === 'complete'))) launch(id);
   });
   browser.tabs.onActivated.addListener(({ tabId }) => launch(tabId));
   browser.tabs.onRemoved.addListener(id => {

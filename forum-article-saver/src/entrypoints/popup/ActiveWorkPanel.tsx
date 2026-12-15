@@ -17,7 +17,7 @@ export function ActiveWorkPanel({ru,currentMarket,view='export'}:{ru:boolean;vie
     setWork(next??null);
   };
   useEffect(()=>{
-    let alive=true, loading=false, dirty=false, timer:ReturnType<typeof setTimeout>;
+    let alive=true, loading=false, dirty=false, retry=false, timer:ReturnType<typeof setTimeout>;
     const schedule=(delay=180)=>{
       if(!alive || document.hidden)return;
       if(loading){dirty=true;return;}
@@ -27,16 +27,26 @@ export function ActiveWorkPanel({ru,currentMarket,view='export'}:{ru:boolean;vie
     const poll=async()=>{
       if(!alive || document.hidden)return;
       dirty=false; loading=true;
-      let delay=15000;
+      let delay:number|undefined;
       try{
         const next=await browser.runtime.sendMessage({type:'fas/work'} satisfies Msg) as WorkOverview|undefined;
+        retry=false;
         if(alive)setWork(next??null);
         if(next && (next.marketplace.length || Object.values(next.sessions??{}).some(s=>s?.active)
             || next.tabs.some(t=>t.phase.kind==='run')))delay=1000;
-      }catch{delay=3000;}
-      finally{loading=false;schedule(dirty?180:delay);}
+      }catch{
+        if(!retry){retry=true;delay=3000;}
+      }finally{
+        loading=false;
+        if(dirty)schedule();
+        else if(delay!==undefined)schedule(delay);
+      }
     };
-    const wake=()=>schedule();
+    const wake=()=>{
+      if(document.hidden){clearTimeout(timer);return;}
+      retry=false;
+      schedule();
+    };
     const changed=(changes:Record<string,unknown>)=>{
       if(Object.keys(changes).some(key=>/session|phase|record|work|listing|ozonStateV4/i.test(key)))wake();
     };

@@ -34,7 +34,7 @@ if (process.argv.includes('--check-size')) {
 }
 
 function installMocks() {
-  const calls = window.counts = { messages: 0, reads: 0, writes: 0, longTasks: 0 };
+  const calls = window.counts = { messages: 0, reads: 0, writes: 0, longTasks: 0, workRequests: 0 };
   const event = { addListener() {}, removeListener() {} };
   const storage = {
     onChanged: event,
@@ -49,7 +49,7 @@ function installMocks() {
     runtime: {
       id: 'benchmark', getURL: name => new URL(name, location.href).href,
       getPlatformInfo: async () => ({ os: 'linux' }), onMessage: event,
-      async sendMessage() { calls.messages++; return null; },
+      async sendMessage(message) { calls.messages++; if (message.type === "fas/work") calls.workRequests++; return null; },
     },
     tabs: {
       query: async () => [tab], get: async () => tab,
@@ -85,6 +85,8 @@ const server = createServer((req, res) => {
     'content-security-policy': "default-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'none'",
   }).end(asset.data);
 });
+const idleMs = Number(process.env.BENCH_IDLE_MS || 500);
+if (!Number.isInteger(idleMs) || idleMs < 100 || idleMs > 20000) throw Error("Expected idle window 100..20000 ms");
 const n = Number(process.env.BENCH_RUNS || 20);
 if (!Number.isInteger(n) || n < 1 || n > 200) throw Error('Expected 1..200 paired samples');
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM, headless: true });
@@ -109,7 +111,7 @@ try {
       await page.goto(origin + '/popup.html');
       await page.waitForFunction(() => window.readyMs && performance.getEntriesByName('first-contentful-paint').length, null, {timeout: 3000});
       const before = await metrics();
-      await new Promise(resolve => setTimeout(resolve, 500));
+      await new Promise(resolve => setTimeout(resolve, idleMs));
       const after = await metrics();
       const data = await page.evaluate(() => ({
         ...window.counts, readyMs: window.readyMs, fcpMs: performance.getEntriesByName('first-contentful-paint')[0].startTime,
@@ -131,7 +133,7 @@ try {
       stats[key] = { median: round((values[Math.floor((n-1)/2)] + values[Math.floor(n/2)]) / 2),
         p95: round(values[Math.ceil(n * .95)-1]), max: round(values[n-1]) };
     }
-    console.log(JSON.stringify({ chromium: browser.version(), mode, n, stats }));
+    console.log(JSON.stringify({ chromium: browser.version(), mode, n, idleMs, stats }));
   }
 } finally {
   await browser.close();
