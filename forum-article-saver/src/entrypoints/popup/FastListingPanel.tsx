@@ -2,7 +2,8 @@ import {subscribeRecording} from '../../ui/recording-subscription';
 import {useEffect,useState} from 'preact/hooks';
 import {browser} from 'wxt/browser';
 import {fastKey,formatFastSession,formatFastSessionFile,type FastSession} from '../../core/fast-listing';
-import {readRecording} from '../../core/recording-repository';
+import {readRecording,readRecordingSummary} from '../../core/recording-repository';
+import type {RecordingState} from '../../core/recording-store';
 import {probeFastTab} from '../../core/pipeline';
 import type {FastProbe} from '../../core/fast-listing-content';
 import {marketplaces,type MarketId} from '../../core/marketplaces';
@@ -12,11 +13,11 @@ import {copyTextToClipboard} from '../../core/clipboard';
 import {useConfirmDialog} from '../../ui/ConfirmDialog';
 
 export function useFastSession(market:MarketId){
-  const [session,setSession]=useState<FastSession|null|undefined>(undefined);
-  useEffect(()=>{const key=fastKey(market);setSession(undefined);return subscribeRecording(key,()=>readRecording<FastSession>(key),setSession,()=>setSession(undefined));},[market]);
+  const [session,setSession]=useState<RecordingState|null|undefined>(undefined);
+  useEffect(()=>{const key=fastKey(market);setSession(undefined);return subscribeRecording(key,()=>readRecordingSummary(key),setSession,()=>setSession(undefined));},[market]);
   return session;
 }
-export function FastListingPanel({market,tabId,session,ru,format}:{market:MarketId;tabId:number|null|undefined;session:FastSession|null|undefined;ru:boolean;format:'json'|'md'}){
+export function FastListingPanel({market,tabId,session,ru,format}:{market:MarketId;tabId:number|null|undefined;session:RecordingState|null|undefined;ru:boolean;format:'json'|'md'}){
   const [probe,setProbe]=useState<FastProbe|null|undefined>(undefined),[busy,setBusy]=useState(false),[note,setNote]=useState('');
   const ask=useConfirmDialog(),l=(r:string,e:string)=>ru?r:e,shop=marketplaces[market].label;
   useEffect(()=>{
@@ -51,19 +52,25 @@ export function FastListingPanel({market,tabId,session,ru,format}:{market:Market
     }catch(e){const code=String((e as Error).message??e);setNote(errors[code]??code);}
     finally{setBusy(false);}
   };
-  const save=(copy=false)=>{if(!session)return;setBusy(true);void exportRows(session,copy).catch(e=>setNote(String(e))).finally(()=>setBusy(false));};
+  const save=(copy=false)=>{
+    if(!session)return;setBusy(true);
+    void readRecording<FastSession>(fastKey(market)).then(value=>{
+      if(!value||value.id!==session.id)throw Error(l('Запись изменилась. Откройте панель заново.','Recording changed. Reopen this panel.'));
+      return exportRows(value,copy);
+    }).catch(e=>setNote(String(e))).finally(()=>setBusy(false));
+  };
   return <section class="fast-listing-panel">
     <p class="muted small">{l('Только основные товары при прокрутке. Без запросов отдельных карточек.','Primary results while scrolling. No product-detail requests.')}</p>
     {!valid&&probe!==undefined&&<p class="muted small">{l('Откройте поиск, категорию или поддерживаемый каталог.','Open a search, category or supported catalog.')}</p>}
-    {session?.active?<><p class="small">{l('Собрано','Collected')}: <b>{session.rows.length}</b> · {session.paused?l('Пауза','Paused'):l('Только выдача','Listing only')}</p>
+    {session?.active?<><p class="small">{l('Собрано','Collected')}: <b>{session.rowCount}</b> · {session.paused?l('Пауза','Paused'):l('Только выдача','Listing only')}</p>
       <div class="actions"><button class="btn primary" disabled={busy} onClick={()=>void command('stop',false,true)}>{l('Стоп и скачать','Stop and download')}</button>
       <button class="btn" disabled={busy||session.paused&&!same} onClick={()=>void command(session.paused?'resume':'pause')}>{session.paused?l('Продолжить','Resume'):l('Пауза','Pause')}</button></div>
     </>:<div class="actions"><button class="btn primary" disabled={busy||!valid||session===undefined} onClick={()=>void command('start')}>{l('Начать быстрый сбор','Start fast capture')}</button>
       {session&&same&&<button class="btn" disabled={busy} onClick={()=>void command('resume')}>{l('Продолжить запись','Resume capture')}</button>}</div>}
     {session&&valid&&(!same||tabId!==session.sourceTabId)&&<button class="btn" disabled={busy} onClick={()=>void command('append')}>{l('Добавить эту выдачу к записи','Append this listing')}</button>}
-    {session&&!session.active&&<p class="muted small">{l('Сохранено товаров','Saved products')}: {session.rows.length}</p>}
+    {session&&!session.active&&<p class="muted small">{l('Сохранено товаров','Saved products')}: {session.rowCount}</p>}
     {session?.lastError&&<p class="warn small" role="status">{errors[session.lastError]??session.lastError}</p>}
-    {!!session?.rows.length&&<div class="actions"><button class="btn" disabled={busy} onClick={()=>save()}>{l('Скачать собранное','Download collected')}</button><button class="btn" disabled={busy} onClick={()=>save(true)}>{l('Копировать','Copy')}</button>
+    {!!session?.rowCount&&<div class="actions"><button class="btn" disabled={busy} onClick={()=>save()}>{l('Скачать собранное','Download collected')}</button><button class="btn" disabled={busy} onClick={()=>save(true)}>{l('Копировать','Copy')}</button>
       {!session.active&&<button class="link" disabled={busy} onClick={()=>ask(l('Удалить запись выдачи?','Delete listing-only capture?'),()=>void command('clear'))}>{l('Очистить запись','Clear recording')}</button>}</div>}
     {note&&<p role="status" class="muted small">{note}</p>}
   </section>;

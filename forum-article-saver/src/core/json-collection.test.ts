@@ -2,7 +2,7 @@
 import {describe,it,expect,vi} from 'vitest';
 import {buildJsonCollectionBlob,formatJsonCollection} from './json-collection';
 import {withCommerceQuality,RETAIL_FIELDS} from './commerce-quality';
-const product=(i:number)=>({sku:String(9007199254740991n+BigInt(i)),name:'Пример 🛒 "+\n\\ '+i,url:'https://example.test/product/'+i,currency:'RUB',price:i,available:false,description:null,specifications:{},source:'product'});
+const product=(i:number,description:string|null=null)=>({sku:String(9007199254740991n+BigInt(i)),name:'Пример 🛒 "+\n\\ '+i,url:'https://example.test/product/'+i,currency:'RUB',price:i,available:false,description,specifications:{},source:'product'});
 const project=(row:ReturnType<typeof product>)=>withCommerceQuality(row,RETAIL_FIELDS);
 describe('incremental JSON collection export',()=>{
   it('matches the complete legacy JSON, including null, false, zero, Unicode and exact string IDs',async()=>{

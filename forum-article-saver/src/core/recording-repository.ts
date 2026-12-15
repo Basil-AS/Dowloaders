@@ -1,5 +1,5 @@
 import {browser} from 'wxt/browser';
-import {RecordingStore,type RecordingValue} from './recording-store';
+import {RecordingStore,type RecordingValue,type FastAppendFence,type FastAppendLimits} from './recording-store';
 import {recordingSignal} from './recording-signal';
 
 const store=new RecordingStore(async key=>{
@@ -18,4 +18,10 @@ export async function writeRecording(key:string,value:RecordingValue|null):Promi
   // An explicit clear is different from automatic migration: it must also
   // remove the retained legacy snapshot. The tombstone remains authoritative.
   if(value===null)await browser.storage.local.remove(key);
+}
+
+export async function appendFastRecordingRows(key:string,expected:FastAppendFence,rows:readonly {key:string}[],limits:FastAppendLimits){
+  const saved=await store.appendFast(key,expected,rows,limits);
+  if(saved.changed)await browser.storage.local.set({[recordingSignal(key)]:saved.summary??{revision:saved.revision,active:false}}).catch(()=>{});
+  return {accepted:saved.accepted,limit:saved.limit};
 }

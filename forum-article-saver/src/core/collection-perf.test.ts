@@ -17,7 +17,8 @@ async function asyncUsage<T>(run:()=>Promise<T>){
   const value=await run(),used=process.cpuUsage(cpu);
   return {value,wallMs:rounded(performance.now()-at),cpuMs:rounded((used.user+used.system)/1000),heapDeltaBytes:process.memoryUsage().heapUsed-heap};
 }
-it.each(process.env.FAS_BENCH?[100,1000,10000]:[])('reports reproducible synthetic collection metrics for %i rows',async(n)=>{
+const benchmark=process.env.FAS_BENCH?it:it.skip;
+benchmark.each([100,1000,10000])('reports reproducible synthetic collection metrics for %i rows',async(n)=>{
   const source={id:'example',active:true,paused:false,products:Array.from({length:n},(_,i)=>product(i)),tasks:[]};
   const store=new RecordingStore(async()=>source,crypto.randomUUID());
   try{

@@ -6,9 +6,9 @@ type Meta=Record<string,unknown>;
 export interface RecordingState {
   id:string;active:boolean;paused:boolean;lastError:string|null;revision:number;
   productCount:number;rowCount:number;pending:number;failed:number;
-  includeListing?:boolean;listingEnabled?:boolean;sourceTabId?:number;generation?:number;
+  includeListing?:boolean;listingEnabled?:boolean;sourceTabId?:number;generation?:number;scopeHash?:string;
 }
-type Header={version:1;revision:number;meta:Meta|null;collections:string[];counts:Record<string,number>;summary:RecordingState|null};
+type Header={version:1;revision:number;meta:Meta|null;collections:string[];counts:Record<string,number>;summary:RecordingState|null;fastRowBytes?:number};
 type Row={namespace:string;collection:string;key:string;order:number;value:unknown};
 type CollectionSnapshot={items:unknown[];rows:Map<string,Row>;products:number;pending:number;failed:number};
 type Snapshot={header:Header;value:RecordingValue|null;groups:Map<string,CollectionSnapshot>};
@@ -46,8 +46,15 @@ export function summarizeRecording(value:RecordingValue|null,revision:number):Re
     ...(typeof meta.includeListing==='boolean'?{includeListing:meta.includeListing}:{}),
     ...(typeof meta.listingEnabled==='boolean'?{listingEnabled:meta.listingEnabled}:{}),
     ...(typeof meta.sourceTabId==='number'?{sourceTabId:meta.sourceTabId}:{}),
-    ...(typeof meta.generation==='number'?{generation:meta.generation}:{})};
+    ...(typeof meta.generation==='number'?{generation:meta.generation}:{}),
+    ...(typeof meta.scopeHash==='string'?{scopeHash:meta.scopeHash}:{})};
 }
+const encoder=new TextEncoder();
+const jsonBytes=(v:unknown)=>encoder.encode(JSON.stringify(v)).length;
+const rowBytes=(items:readonly unknown[])=>items.reduce<number>((sum,value)=>sum+jsonBytes(value),0);
+export type FastAppendFence={id:string;generation:number;revision:number};
+export type FastAppendLimits={count:number;bytes:number};
+export interface FastAppendResult {accepted:string[];limit:boolean;summary:RecordingState|null;revision:number;writes:number;pointReads:number;changed:boolean}
 function collectionSnapshot(namespace:string,collection:string,items:unknown[]):CollectionSnapshot{
   const rows=new Map<string,Row>(),occurrences=new Map<string,number>();
   let products=0,pending=0,failed=0;
@@ -83,7 +90,9 @@ function split(namespace:string,value:RecordingValue|null,revision:number,previo
     summary.failed=groups.get('tasks')?.failed??0;
     summary.rowCount=counts.rows??0;
   }
-  return {header:{version:1,revision,meta,collections,counts,summary},value,groups};
+  const fastRows=groups.get('rows');
+  const fastRowBytes=fastRows?(previous&&previous.groups.get('rows')===fastRows?previous.header.fastRowBytes??rowBytes(fastRows.items):rowBytes(fastRows.items)):undefined;
+  return {header:{version:1,revision,meta,collections,counts,summary,...(fastRowBytes===undefined?{}:{fastRowBytes})},value,groups};
 }
 function assemble(header:Header,rows:Row[]):Snapshot{
   if(header.version!==1)throw error('VERSION');
@@ -162,7 +171,7 @@ export class RecordingStore {
   async summary(namespace:string):Promise<RecordingState|null>{
     const header=await this.head(await this.ready(namespace),namespace);
     if(!header)throw error('MISSING_HEADER');
-    return header.summary;
+    return header.summary&&typeof header.meta?.scopeHash==='string'?{...header.summary,scopeHash:header.meta.scopeHash}:header.summary;
   }
   async read<T extends RecordingValue>(namespace:string):Promise<T|null>{
     const snapshot=await transaction(await this.ready(namespace),'readonly',async tx=>{
@@ -176,6 +185,60 @@ export class RecordingStore {
     const cached=this.cache.get(namespace);
     if(!cached||cached.header.revision<=snapshot.header.revision)this.cache.set(namespace,snapshot);
     return snapshot.value as T|null;
+  }
+  /** Admit a bounded listing batch by primary key, without loading the
+   * existing product payloads. Header, byte budget and rows commit atomically.
+   * Duplicate acknowledgements are sent only after the transaction completes. */
+  async appendFast<T extends {key:string}>(namespace:string,expected:FastAppendFence,incoming:readonly T[],limits:FastAppendLimits):Promise<FastAppendResult>{
+    if(!namespace.startsWith('fastListing:')||!Number.isSafeInteger(limits.count)||limits.count<1||!Number.isSafeInteger(limits.bytes)||limits.bytes<1)
+      throw error('APPEND_ARGUMENT');
+    const result=await transaction(await this.ready(namespace),'readwrite',async tx=>{
+      const headers=tx.objectStore('headers'),rows=tx.objectStore('rows');
+      const current=await request<Header|undefined>(headers.get(namespace));
+      if(!current)throw error('MISSING_HEADER');
+      const summary=current.summary;
+      const unchanged:FastAppendResult={accepted:[],limit:false,summary,revision:current.revision,writes:0,pointReads:0,changed:false};
+      if(!current.meta||!summary?.active||summary.paused||summary.id!==expected.id||summary.generation!==expected.generation||current.revision!==expected.revision)return unchanged;
+      if(!current.collections.includes('rows'))throw error('INVALID_COLLECTION');
+      const initialCount=current.counts.rows??0;
+      let initialBytes=current.fastRowBytes;
+      // Upgrade older V4 headers once, without changing their schema or keys.
+      if(initialBytes===undefined){
+        const legacy=await request<Row[]>(rows.index('namespace').getAll(namespace));
+        if(legacy.length!==initialCount)throw error('COUNT');
+        initialBytes=rowBytes(legacy.map(row=>row.value));
+      }
+      let count=initialCount,bytes=initialBytes,pointReads=0;
+      const accepted:string[]=[],pending=new Map<string,Row>(),known=new Set<string>();
+      for(const value of incoming){
+        if(!value||typeof value.key!=='string'||!value.key)continue;
+        const key=JSON.stringify([value.key,0]);
+        if(known.has(key)){accepted.push(value.key);continue;}
+        pointReads++;
+        if(await request<Row|undefined>(rows.get([namespace,'rows',key]))){
+          known.add(key);accepted.push(value.key);continue;
+        }
+        if(count>=limits.count)continue;
+        pending.set(key,{namespace,collection:'rows',key,order:count++,value});
+        known.add(key);accepted.push(value.key);bytes+=jsonBytes(value);
+      }
+      let reason:string|null=count>=limits.count?'LISTING_ITEM_LIMIT':null;
+      if((pending.size||reason)&&jsonBytes({...current.meta,rows:[]})+bytes+Math.max(0,count-1)>limits.bytes){
+        // Keep the entire previously acknowledged collection; do not partly
+        // accept a batch that would exceed the existing logical byte budget.
+        pending.clear();accepted.length=0;count=initialCount;bytes=initialBytes;reason='LISTING_STORAGE_LIMIT';
+      }
+      const limit=reason!==null;
+      if(!pending.size&&!limit&&current.fastRowBytes!==undefined)return {...unchanged,accepted,pointReads};
+      const meta=limit?{...current.meta,paused:true,generation:expected.generation+1,lastError:reason}:current.meta;
+      const revision=current.revision+1;
+      const nextSummary=summarizeRecording({...meta,id:summary.id},revision)!;nextSummary.rowCount=count;
+      for(const row of pending.values())rows.add(row);
+      headers.put({...current,revision,meta,counts:{...current.counts,rows:count},summary:nextSummary,fastRowBytes:bytes},namespace);
+      return {accepted,limit,summary:nextSummary,revision,writes:pending.size,pointReads,changed:true};
+    });
+    if(result.changed&&(this.cache.get(namespace)?.header.revision??-1)<=result.revision)this.cache.delete(namespace);
+    return result;
   }
   async commit(namespace:string,value:RecordingValue|null){
     // Writers must have read the current snapshot before computing their mutation.

@@ -1,8 +1,9 @@
-import {readRecording,writeRecording} from './recording-repository';
+import {readRecording,readRecordingSummary,writeRecording,appendFastRecordingRows} from './recording-repository';
+import type {RecordingState} from './recording-store';
 import {createSerialExecutor} from './serial-executor';
 import {browser} from 'wxt/browser';
 import {marketplaces,type MarketId} from './marketplaces';
-import {FAST_BATCH,FAST_BYTES,fastKey,fastListingMarket,fastScopeHash,mergeFastRows,type FastRow,type FastSession} from './fast-listing';
+import {FAST_BATCH,FAST_BYTES,FAST_LIMIT,fastKey,fastListingMarket,fastScopeHash,validFastRow,type FastRow,type FastSession} from './fast-listing';
 import {assertFastModeAllowed,withCommerceModeLock} from './commerce-mode';
 import {probeFastTab,watchFastTab,flushFastTab} from './pipeline';
 
@@ -10,21 +11,29 @@ const markets=Object.keys(marketplaces) as MarketId[];
 export async function getFastSession(market:MarketId):Promise<FastSession|null>{
   return readRecording<FastSession>(fastKey(market));
 }
+type FastControl=Pick<FastSession,'id'|'market'|'scopeHash'|'generation'|'sourceTabId'|'active'|'paused'>;
+type FastState=RecordingState&FastControl;
+async function getFastState(market:MarketId):Promise<FastState|null>{
+  const s=await readRecordingSummary(fastKey(market));if(!s)return null;
+  if(typeof s.scopeHash!=='string'||typeof s.sourceTabId!=='number'||typeof s.generation!=='number')throw Error('RECORDING_STORAGE_INVALID_HEADER');
+  return {...s,market,scopeHash:s.scopeHash,sourceTabId:s.sourceTabId,generation:s.generation};
+}
 const write=(s:FastSession)=>writeRecording(fastKey(s.market),s);
 const next=(s:FastSession)=>s.generation+1;
 function isMarket(value:unknown):value is MarketId{return typeof value==='string'&&Object.hasOwn(marketplaces,value);}
 export function installFastListingRecording(){
   const serialize=createSerialExecutor(),command=createSerialExecutor();
-  const pause=(s:FastSession,error:string)=>serialize(async()=>{
+  const pauseInLane=async(s:FastControl,error:string)=>{
     const now=await getFastSession(s.market);if(now?.active&&now.id===s.id&&now.generation===s.generation)await write({...now,paused:true,generation:next(now),lastError:error});
-  });
-  const attach=async(s:FastSession)=>{
+  };
+  const pause=(s:FastControl,error:string)=>serialize(()=>pauseInLane(s,error));
+  const attach=async(s:FastControl)=>{
     if(!s.active||s.paused)return;
     const tab=await browser.tabs.get(s.sourceTabId).catch(()=>undefined);
     if(!tab||tab.discarded){await pause(s,'SOURCE_TAB_UNAVAILABLE');return;}
     const probe=await probeFastTab(s.sourceTabId).catch(()=>null);
     if(!probe||probe.market!==s.market||probe.scopeHash!==s.scopeHash){await pause(s,'SOURCE_CHANGED_OR_UNAVAILABLE');return;}
-    const now=await getFastSession(s.market);if(!now?.active||now.paused||now.id!==s.id||now.generation!==s.generation)return;
+    const now=await getFastState(s.market);if(!now?.active||now.paused||now.id!==s.id||now.generation!==s.generation)return;
     if(!await watchFastTab(s.sourceTabId,s).catch(()=>false))await pause(s,'SOURCE_TAB_UNAVAILABLE');
   };
   browser.runtime.onMessage.addListener((raw:unknown,sender,reply)=>{
@@ -35,25 +44,20 @@ export function installFastListingRecording(){
     if(m.type==='fas/fast-observed'||m.type==='fas/fast-source-changed'){
       if(sender.frameId!==0||sender.tab?.id==null||!sender.url){reply({accepted:[]});return;}
       void serialize(async()=>{
-        const s=await getFastSession(market);
+        const s=await getFastState(market);
         if(!s?.active||s.paused||s.id!==m.sessionId||s.generation!==m.generation||s.sourceTabId!==sender.tab!.id)return {accepted:[]};
         const url=sender.url!;
         if(m.type==='fas/fast-source-changed'||fastListingMarket(url)!==market||await fastScopeHash(url)!==s.scopeHash||m.scopeHash!==s.scopeHash){
-          await write({...s,paused:true,generation:next(s),lastError:'SOURCE_CHANGED'});return {accepted:[]};
+          await pauseInLane(s,'SOURCE_CHANGED');return {accepted:[]};
         }
         // Reject delayed messages from a previous document or different tab.
         const tab=await browser.tabs.get(s.sourceTabId).catch(()=>undefined);
         if(!tab||tab.url&&await fastScopeHash(tab.url)!==s.scopeHash)return {accepted:[]};
-        if(!Array.isArray(m.rows)||m.rows.length>FAST_BATCH||JSON.stringify(m.rows).length>1024*1024)return {accepted:[]};
-        const source=new URL(url),merged=mergeFastRows(s,m.rows,source.origin+source.pathname);
-        if(merged.session!==s||merged.limit){
-          if(new TextEncoder().encode(JSON.stringify(merged.session)).length>FAST_BYTES){
-            await write({...s,paused:true,generation:next(s),lastError:'LISTING_STORAGE_LIMIT'});return {accepted:[],limit:true};
-          }
-          try{await write(merged.limit?{...merged.session,paused:true,generation:next(s),lastError:'LISTING_ITEM_LIMIT'}:merged.session);}
-          catch{await write({...s,paused:true,generation:next(s),lastError:'STORAGE_ERROR'}).catch(()=>{});return {accepted:[],limit:true};}
-        }
-        return {accepted:merged.accepted,limit:merged.limit};
+        if(!Array.isArray(m.rows)||m.rows.length>FAST_BATCH||new TextEncoder().encode(JSON.stringify(m.rows)).length>1024*1024)return {accepted:[]};
+        const source=new URL(url),sourceUrl=source.origin+source.pathname;
+        const eligible=m.rows.filter(row=>validFastRow(row,market,sourceUrl));
+        try{return await appendFastRecordingRows(fastKey(market),{id:s.id,generation:s.generation,revision:s.revision},eligible,{count:FAST_LIMIT,bytes:FAST_BYTES});}
+        catch{await pauseInLane(s,'STORAGE_ERROR').catch(()=>{});return {accepted:[],limit:true};}
       }).then(reply,()=>reply({accepted:[]}));return true;
     }
     if(!['fas/fast-start','fas/fast-resume','fas/fast-append','fas/fast-pause','fas/fast-stop','fas/fast-clear'].includes(m.type))return;
@@ -87,7 +91,7 @@ export function installFastListingRecording(){
             if(previous.lastError==='LISTING_ITEM_LIMIT'||previous.lastError==='LISTING_STORAGE_LIMIT')throw Error('EXPORT_AND_START_NEW_RECORDING');
             const value={...previous,active:true,paused:false,generation:next(previous),sourceTabId:tabId,scopeHash:probe.scopeHash,sourceUrl:probe.sourceUrl,stoppedAt:null,lastError:unconfirmed?'PREVIOUS_SCAN_UNCONFIRMED':null};await write(value);return value;
           });
-          await attach(s);return {session:await getFastSession(market)};
+          await attach(s);return {summary:await getFastState(market)};
         });
       }
       const s=await getFastSession(market);if(!s)return {session:null};
@@ -106,13 +110,13 @@ export function installFastListingRecording(){
         if(m.type==='fas/fast-clear'){if(now.active)throw Error('STOP_RECORDING_FIRST');await writeRecording(fastKey(market),null);}
         else if(m.type==='fas/fast-stop'&&now.active)await write({...now,active:false,paused:false,generation:next(now),stoppedAt:new Date().toISOString()});
       });
-      return {session:await getFastSession(market)};
+      return m.type==='fas/fast-stop'?{session:await getFastSession(market)}:{summary:await getFastState(market)};
     };
     void command(run).then(reply,e=>reply({error:String((e as Error).message??e)}));return true;
   });
   const visit=async(tabId?:number,closed=false)=>{
     for(const market of markets){
-      const s=await getFastSession(market);if(!s?.active||s.paused||tabId!==undefined&&s.sourceTabId!==tabId)continue;
+      const s=await getFastState(market);if(!s?.active||s.paused||tabId!==undefined&&s.sourceTabId!==tabId)continue;
       if(closed)await pause(s,'SOURCE_TAB_CLOSED');else await attach(s);
     }
   };
