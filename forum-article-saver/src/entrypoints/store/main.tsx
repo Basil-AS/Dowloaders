@@ -11,6 +11,7 @@ import { downloadPlay, playOrigins } from '../../stores/play';
 import { downloadRustore, rustoreOrigins } from '../../stores/rustore';
 import { downloadGallery, galleryOrigins } from '../../stores/gallery';
 import { storeFetch } from '../../stores/transport';
+import type {StoreFile} from '../../stores/types';
 import { useSettings } from '../../ui/hooks';
 import { IconDownload } from '../../ui/icons';
 import '../../ui/ui.css';
@@ -33,7 +34,7 @@ function StorePage() {
   const [failed, setFailed] = useState(false);
   const [percent, setPercent] = useState<number>();
   const [busy, setBusy] = useState(false);
-  const [file, setFile] = useState<{href:string; name:string;version?:string;sha256?:string;hashMatched?:boolean;identitySignatureVerified?:boolean} | null>(null);
+  const [file, setFile] = useState<({href:string;name:string}&Pick<StoreFile,'version'|'sha256'|'hashMatched'|'identitySignatureVerified'|'apk'>) | null>(null);
   const blobUrl=useRef<string|null>(null);
   useEffect(()=>()=>{active.current?.abort();if(blobUrl.current)URL.revokeObjectURL(blobUrl.current);},[]);
   const active = useRef<AbortController | null>(null);
@@ -96,7 +97,7 @@ function StorePage() {
       if(blobUrl.current)URL.revokeObjectURL(blobUrl.current);
       link.href = blobUrl.current=URL.createObjectURL(result.blob);
       link.download = result.filename;
-      setFile({ href: link.href, name: result.filename,version:result.version,sha256:result.sha256,hashMatched:result.hashMatched,identitySignatureVerified:result.identitySignatureVerified });
+      setFile({ href: link.href, name: result.filename,version:result.version,sha256:result.sha256,hashMatched:result.hashMatched,identitySignatureVerified:result.identitySignatureVerified,apk:result.apk });
       // Browser packages use a neutral MIME and a real save link. Never
       // navigate to a CRX/XPI URL or invoke the installation workflow.
       if(!extension){document.body.append(link);link.click();link.remove();}
@@ -134,7 +135,7 @@ function StorePage() {
       </div>
       {busy && <progress aria-label={format} value={percent} max={100}/>}
       <div role="status" class={failed ? 'error' : ''}>{message}{busy && percent !== undefined && percent < 100 && ' · ' + percent + '%'}</div>
-      {file&&<dl class="file-details"><dt>{ru?'Файл':'File'}</dt><dd class="mono">{file.name}</dd>{file.version&&<><dt>{ru?'Версия':'Version'}</dt><dd>{file.version}</dd></>}{file.sha256&&<><dt>SHA-256</dt><dd class="mono">{file.sha256}</dd><dt>{ru?'Целостность':'Integrity'}</dt><dd>{file.hashMatched?(ru?'Хеш совпадает с магазином':'Matches store hash'):(ru?'Хеш рассчитан локально':'Locally computed hash')}</dd></>}{file.identitySignatureVerified&&<><dt>{ru?'Подпись':'Signature'}</dt><dd>{ru?'Подписи CRX3 и ID ключа расширения проверены':'CRX3 signatures and extension key ID verified'}</dd></>}</dl>}
+      {file&&<dl class="file-details"><dt>{ru?'Файл':'File'}</dt><dd class="mono">{file.name}</dd>{file.apk&&<><dt>{ru?'Пакет':'Package'}</dt><dd class="mono">{file.apk.packageName}</dd><dt>versionCode</dt><dd>{file.apk.versionCode}</dd><dt>{ru?'Частей APK':'APK parts'}</dt><dd>{file.apk.parts}</dd><dt>{ru?'Идентификатор':'Identity'}</dt><dd>{ru?'Имя пакета и версия проверены':'Package name and version verified'}</dd></>}{file.version&&<><dt>{ru?'Версия':'Version'}</dt><dd>{file.version}</dd></>}{file.sha256&&<><dt>SHA-256</dt><dd class="mono">{file.sha256}</dd><dt>{ru?'Целостность':'Integrity'}</dt><dd>{file.hashMatched?(ru?'Хеш совпадает с магазином':'Matches store hash'):(ru?'Хеш рассчитан локально':'Locally computed hash')}</dd></>}{file.identitySignatureVerified&&<><dt>{ru?'Подпись':'Signature'}</dt><dd>{ru?'Подписи CRX3 и ID ключа расширения проверены':'CRX3 signatures and extension key ID verified'}</dd></>}</dl>}
     </section>
     <footer>{extension?(ru?'Для CRX проверяются подписи и ID расширения; доверие к ключу магазина отдельно не подтверждается. Для XPI проверяются структура и хеш, не подпись.':'CRX signatures and extension ID are checked; store-key trust is not independently established. XPI framing and hash are checked, not its signature.'):ru ? 'Оставьте вкладку открытой до завершения загрузки. Перед установкой проверьте подпись APK.' : 'Keep this tab open until the download finishes. Verify the APK signature before installing.'}</footer>
   </>;

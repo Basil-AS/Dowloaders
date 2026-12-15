@@ -118,8 +118,10 @@ export async function downloadPlay(id: string, ctx: StoreContext): Promise<Store
     if (manifest.packageName !== id || manifest.versionCode !== versionCode || manifest.split) {
       throw Error('APK не соответствует карточке приложения.');
     }
-    return { filename: stem + '.apk', blob };
+    ctx.signal.throwIfAborted();
+    return { filename: stem + '.apk', blob, apk:{packageName:id,versionCode,parts:1} };
   }
   const blob = await buildApks(blobs, { packageName: id, versionCode }, { signal: ctx.signal });
-  return { filename: stem + '.apks', blob };
+  ctx.signal.throwIfAborted();
+  return { filename: stem + '.apks', blob, apk:{packageName:id,versionCode,parts:parts.length} };
 }
