@@ -18,6 +18,19 @@ function context(url:string,html='',fetcher:typeof fetch=vi.fn()):Ctx{
   return {url:new URL(url),doc,fetch:fetcher,
     cache:{get:()=>undefined,has:()=>false,set:()=>{},delete:()=>{},deletePrefix:()=>{}}};
 }
+// happy-dom may share Performance across Window instances. Restore the
+// descriptor after each resource-entry fixture rather than permanently
+// redefining a method that later tests need to replace.
+async function withResourceEntries<T>(ctx:Ctx,entries:readonly {name:string}[],work:()=>Promise<T>):Promise<T>{
+  const performance=ctx.doc.defaultView!.performance,key='getEntriesByType';
+  const descriptor=Object.getOwnPropertyDescriptor(performance,key);
+  Object.defineProperty(performance,key,{configurable:true,value:()=>entries});
+  try{return await work();}
+  finally{
+    if(descriptor)Object.defineProperty(performance,key,descriptor);
+    else Reflect.deleteProperty(performance,key);
+  }
+}
 const gpt='https://chatgpt.com/c/12345678';
 const turn=(id:number)=>({id:String(id),author:{role:'assistant'},
   content:{parts:[{type:'output_text',text:'Answer number '+id+'!'}]}});
@@ -106,9 +119,9 @@ describe('Chat history',()=>{
     const fetcher=vi.fn(async()=>Response.json(data));
     const ctx=context('https://claude.ai/chat/abc','',fetcher);
     const path='/api/organizations/abc/chat_conversations/abc';
-    Object.defineProperty(ctx.doc.defaultView!.performance,'getEntriesByType',{value:()=>[
-      {name:'https://claude.ai'+path+'?ignore=1'},{name:'https://example.org'+path},{name:'https://claude.ai'+path+'d'}]});
-    const result=await claude.extract(ctx,opts,()=>{});
+    const result=await withResourceEntries(ctx,[
+      {name:'https://claude.ai'+path+'?ignore=1'},{name:'https://example.org'+path},{name:'https://claude.ai'+path+'d'}],
+      ()=>claude.extract(ctx,opts,()=>{}));
     expect(fetcher).toHaveBeenCalledWith('https://claude.ai'+path+'?tree=True&rendering_mode=messages',expect.anything());
     expect(result.items.map(m=>m.text)).toEqual(['question','answer']);
     data.chat_messages[0]!.parent_message_uuid='b';
@@ -189,8 +202,8 @@ it('Claude oversized archive cancels its response and falls back only to the ope
   let cancelled=false;
   const fetcher=vi.fn(async()=>new Response(new ReadableStream<Uint8Array>({cancel(){cancelled=true;}}),{headers:{'content-length':String(33*1024*1024)}}));
   const ctx=context('https://claude.ai/chat/abc','<main><div data-testid="user-message">Question</div><div data-testid="assistant-message">Answer</div></main>',fetcher);
-  Object.defineProperty(ctx.doc.defaultView!.performance,'getEntriesByType',{value:()=>[{name:'https://claude.ai/api/organizations/abc/chat_conversations/abc'}]});
-  const result=await claude.extract(ctx,opts,()=>{});
+  const result=await withResourceEntries(ctx,[{name:'https://claude.ai/api/organizations/abc/chat_conversations/abc'}],
+    ()=>claude.extract(ctx,opts,()=>{}));
   expect(fetcher).toHaveBeenCalledTimes(1);expect(cancelled).toBe(true);
   expect(result.items.map(x=>x.text)).toEqual(['Question','Answer']);
   expect(result.totalItems).toBeNull();expect(result.warnings.length).toBeGreaterThan(0);

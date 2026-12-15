@@ -5,8 +5,17 @@ export function createDrainScheduler(drain:()=>Promise<void>){
     pending=true;
     if(!running){
       running=Promise.resolve().then(async()=>{
-        try{while(pending){pending=false;await drain();}}
-        finally{running=null;}
+        let failed=false,failure:unknown;
+        try{
+          while(pending){
+            pending=false;
+            try{await drain();}
+            catch(error){if(!failed){failed=true;failure=error;}}
+          }
+          // Honor an explicit wake received during a failed pass; do not
+          // automatically retry when no additional work was requested.
+          if(failed)throw failure;
+        }finally{running=null;}
       });
     }
     return running;
