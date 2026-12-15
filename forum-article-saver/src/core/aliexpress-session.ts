@@ -1,5 +1,5 @@
 import {claimablePending,claimPending,ownsPending,releasePending,jobGeneration,nextJobGeneration,sameJobRun,createTaskLookup,type JobLease} from './job-engine';
-import {registerJobRecovery} from './job-recovery';
+import {registerJobRecovery,needsJobRecovery} from './job-recovery';
 import {withMarketRequest} from './marketplace-queue';
 import {readRecording,readRecordingSummary,writeRecording,patchRecordingTaskLease} from './recording-repository';
 import {createSerialExecutor} from './serial-executor';
@@ -410,5 +410,5 @@ export function installAliRecording(refreshBadge:(tabId?:number)=>Promise<void>)
     void (["fas/ali-start","fas/ali-resume","fas/ali-retry-partial"].includes(m.type??'')?activateFullMode('ali',run):run()).then(r=>{void controlDiagnostic('AliExpress',m.type,true,m.tabId,r.session?.id);reply(r);},e=>{void controlDiagnostic('AliExpress',m.type,false,m.tabId);reply({error:String((e as Error).message??e)});});
     return true;
   });
-  registerJobRecovery(async()=>{const s=await readRecordingSummary('aliSession');if(s?.active&&!s.paused&&s.pending)kick();});
+  registerJobRecovery('aliSession',async()=>{const s=await readRecordingSummary('aliSession'),active=needsJobRecovery(s);if(active&&s?.pending)kick();return active;});
 }

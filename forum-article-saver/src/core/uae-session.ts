@@ -1,5 +1,5 @@
 import {claimablePending,claimPending,ownsPending,releasePending,jobGeneration,nextJobGeneration,createTaskLookup} from './job-engine';
-import {registerJobRecovery} from './job-recovery';
+import {registerJobRecovery,needsJobRecovery} from './job-recovery';
 import {readRecording,readRecordingSummary,writeRecording,patchRecordingTaskLease} from './recording-repository';
 import {createSerialExecutor} from './serial-executor';
 import {activateFullMode} from './commerce-mode';
@@ -177,5 +177,5 @@ export function installUaeRecording(){
     if(change.status==='complete')void visitSources(tabId).catch(()=>{});
   });
   void visitSources().catch(()=>{});
-  registerJobRecovery(async()=>{await Promise.all(markets.map(async market=>{const s=await readRecordingSummary(key(market));if(s?.active&&!s.paused&&s.listingEnabled!==false&&s.pending)kick(market);}));});
+  for(const market of markets)registerJobRecovery(key(market),async()=>{const s=await readRecordingSummary(key(market)),active=needsJobRecovery(s);if(active&&s?.pending)kick(market);return active;});
 }

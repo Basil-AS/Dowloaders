@@ -1,5 +1,5 @@
 import {claimablePending,claimPending,ownsPending,releasePending,jobGeneration,nextJobGeneration,sameJobRun,createTaskLookup,type JobLease} from './job-engine';
-import {registerJobRecovery} from './job-recovery';
+import {registerJobRecovery,needsJobRecovery} from './job-recovery';
 import {readRecording,readRecordingSummary,writeRecording,patchRecordingTaskLease} from './recording-repository';
 import {createSerialExecutor} from './serial-executor';
 import {retryReadOnce} from './retry-read';
@@ -155,7 +155,7 @@ export function installWbRecording(refreshBadge:(tabId?:number)=>Promise<void>){
   const kick=()=>void wake().catch(()=>{void logDiagnostic({site:'Wildberries',stage:'storage',code:'STORAGE_ERROR'});});
   browser.tabs.onUpdated.addListener((id,change,tab)=>{if(!isPriceHelperTab(id)&&!isWbHelperTab(id)&&(change.status==='complete'||change.url&&tab.status==='complete')&&wbKind(tab.url))void capture(id).then(kick);});
   browser.tabs.onActivated.addListener(info=>{if(!isWbHelperTab(info.tabId)&&!isPriceHelperTab(info.tabId))void capture(info.tabId).then(kick);});
-  registerJobRecovery(async()=>{const s=await readRecordingSummary(KEY);if(s?.active&&!s.paused&&s.pending)kick();});
+  registerJobRecovery(KEY,async()=>{const s=await readRecordingSummary(KEY),active=needsJobRecovery(s);if(active&&s?.pending)kick();return active;});
   browser.runtime.onMessage.addListener((raw:unknown,sender,reply)=>{
     if(!raw||typeof raw!=='object')return;
     const m=raw as {type?:string;sessionId?:string;capture?:WbCapture;tabId?:number;replace?:boolean;includeListing?:boolean;mobileMode?:QueueMode};
