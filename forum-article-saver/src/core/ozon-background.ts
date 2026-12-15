@@ -17,7 +17,7 @@ export interface OzonBackgroundApi {
 
 export async function sendOzonControl(
   api: OzonBackgroundApi,
-  command: { type: string; tabId?: number; replace?: boolean; enabled?: boolean; mobileMode?: 'guided'|'auto' },
+  command: { type: string; sessionId?: string; tabId?: number; replace?: boolean; enabled?: boolean; mobileMode?: 'guided'|'auto' },
 ): Promise<{ session?: unknown; error?: string }> {
   let ready: unknown;
   try {

@@ -57,3 +57,28 @@ it('preserves long decimal string IDs without rounding or truncating',()=>{
   const wrong=card(long).replace('"oskuId":"'+long+'"','"oskuId":"900719925474099322"');
   expect(readUaePage(doc(organic(wrong)),listing)?.products).toEqual([]);
 });
+
+describe('Yandex server-rendered digital cards',()=>{
+  const long='900719925474099321',link=origin+'/card/sample/'+long;
+  const offer={'@type':'Offer',priceCurrency:'RUB',price:'850',seller:{url:origin+'/business--example/300001?trace=DO_NOT_EXPORT'}};
+  const item={'@type':'Product',url:link,sku:'200000001',name:'Example digital voucher',offers:[offer]};
+  const schema=(value:object)=>'<script type="application/ld+json">'+JSON.stringify(value)+'</script>';
+  it('keeps unquoted card IDs exact and handles the main widget before its children render',()=>{
+    const raw=zone({...state,oskuId:long,note:'"oskuId":123456789012345678'}).replace('"'+long+'"',long);
+    const html='<main><h1>Digital voucher</h1><div data-apiary-widget-name="@card/DefaultOffer" data-zone-data=\''+raw+'\'></div></main>';
+    expect(readUaePage(doc(html),link)?.products[0]).toMatchObject({sku:long,sellerId:'300001',marketSku:'200000001'});
+    expect(readUaePage(doc(html.replace(long,'900719925474099322')),link)?.products).toEqual([]);
+  });
+  it('accepts a single card-bound Offer, with no price promotion or tracking data',()=>{
+    const p=readUaePage(doc(schema({'@graph':[item]})+organic(card('100000099'))),link)?.products[0];
+    expect(p).toMatchObject({sku:long,marketSku:'200000001',name:item.name,sellerId:'300001',price:null,structuredOfferPrice:850,detailsStatus:'unconfirmed'});
+    expect(JSON.stringify(p)).not.toContain('DO_NOT_EXPORT');
+  });
+  it('rejects ambiguous offers, unrelated identifiers and conflicting main widgets',()=>{
+    for(const html of [schema({...item,offers:[offer,offer]}),schema({...item,url:product}),schema({...item,offers:{...offer,url:product}}),
+      schema(item)+'<div data-apiary-widget-name="@card/DefaultOfferUnified">'+card()+'</div>',
+      schema(item)+'<link rel="canonical" href="'+product+'">']){
+      expect(readUaePage(doc(html),link)?.products).toEqual([]);
+    }
+  });
+});

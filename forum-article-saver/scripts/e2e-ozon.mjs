@@ -41,6 +41,14 @@ try {
   }, {n:String(n),url}, {timeout:15000});
   await waitCount(1);
   await waitBadge(1,first);
+  const initialId = await pop.evaluate(async () => (await chrome.storage.local.get('ozonSession')).ozonSession.id);
+  const toggle = pop.locator('#ozon-collect-listings');
+  await toggle.check();
+  await waitForValue(pop, async () => (await chrome.storage.local.get('ozonSession')).ozonSession?.listingEnabled === true);
+  await toggle.uncheck();
+  await waitForValue(pop, async () => (await chrome.storage.local.get('ozonSession')).ozonSession?.listingEnabled === false);
+  assert.equal(await pop.evaluate(async () => (await chrome.storage.local.get('ozonSession')).ozonSession.id), initialId);
+  await waitCount(1);
   const next = ctx.waitForEvent('page');
   await page.getByText('Second card').click();
   const p2 = await next;

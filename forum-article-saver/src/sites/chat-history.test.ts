@@ -1,3 +1,4 @@
+import { aistudio } from './aistudio';
 import { describe,expect,it,vi } from 'vitest';
 import { Window } from 'happy-dom';
 import { DEFAULT_SETTINGS,toExtractOptions } from '../core/settings-model';
@@ -22,6 +23,21 @@ const turn=(id:number)=>({id:String(id),author:{role:'assistant'},
 const row=(id:number):Item=>({id:String(id),text:'same',role:'assistant',author:'AI',score:null,date:'',level:0,replyTo:null});
 
 describe('Chat history',()=>{
+  it.each(['https://aistudio.google.com/apikey','https://aistudio.google.com/apps/abc',
+    'https://aistudio.google.com.example.org/prompts/example','http://aistudio.google.com/prompts/example'])(
+    'does not activate Studio for %s',url=>expect(aistudio.detect(context(url))).toBe(false));
+  it.each(['txt','md','json','html'] as const)('exports only Studio chat turns in %s',async format=>{
+    const ctx=context('https://aistudio.google.com/prompts/new_chat?test=hidden',
+      '<ms-system-instructions><div data-turn-role="User">hidden</div></ms-system-instructions>'+
+      '<ms-chat-turn data-turn-role="User">Question<button>hidden</button></ms-chat-turn>'+
+      '<ms-chat-turn data-turn-role="Model"><ms-thought-chunk>hidden</ms-thought-chunk>Answer</ms-chat-turn>'+
+      '<textarea>hidden</textarea>');
+    const result=await aistudio.extract(ctx,{...opts,format},()=>{});
+    expect(result.items.map(m=>m.role)).toEqual(['user','assistant']);
+    expect(result.items.map(m=>m.text)).toEqual(['Question','Answer']);
+    expect(JSON.stringify(result)).not.toContain('hidden');
+    expect(ctx.fetch).not.toHaveBeenCalled();
+  });
   it('walks outwards from a middle page and keeps the last characters even in HTML',async()=>{
     const ctx=context(gpt,'<main><section data-turn="assistant" data-turn-id="2">Answer number 2</section></main>',async input=>{
       const q=new URL(String(input)).searchParams;
@@ -99,6 +115,7 @@ describe('Chat history',()=>{
   });
   it.each([
     [claude,'https://claude.ai/share/abc','<div data-testid="user-message">question</div><div class="font-claude-response"><div data-testid="thinking">hidden</div>answer</div>'],
+    [aistudio,'https://aistudio.google.com/u/2/prompts/example','<ms-chat-turn><div data-turn-role="User"><div class="user-prompt-container">question</div></div></ms-chat-turn><ms-chat-turn><div class="chat-turn-container model"><ms-thought-chunk>hidden</ms-thought-chunk><div class="model-prompt-container">answer</div></div></ms-chat-turn>'],
     [gemini,'https://gemini.google.com/u/2/app/abc','<user-query><span class="query-text">question</span></user-query><model-response><model-thoughts>hidden</model-thoughts><message-content class="model-response-text">answer</message-content></model-response>'],
   ] as const)('extracts public $0.name DOM once',async(site,url,html)=>{
     const ctx=context(url,'<aside>'+html+'</aside><main>'+html+'</main>');

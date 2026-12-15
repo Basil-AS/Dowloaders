@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { OzonProduct } from './ozon';
-import {upsertOzonProduct,authorizedListingTab,admittedProduct,summarizeOzonSources} from './ozon-session-model';
+import {changeOzonListing,upsertOzonProduct,authorizedListingTab,admittedProduct,summarizeOzonSources} from './ozon-session-model';
 
 const product = (sku: string, capturedAt = '2026-01-01', description: string | null = null): OzonProduct => ({
   sku, title: 'Product ' + sku, url: 'https://ozon.ru/product/item-' + sku + '/',
@@ -59,4 +59,32 @@ it('reports pending jobs by original source instead of their current transport t
   const a='https://www.ozon.ru/search/?text=sample',b='https://www.ozon.ru/category/sample-1234/';
   const saved={...product('101'),captureSource:{kind:'listing' as const,listingType:'search' as const,listingUrl:a,position:1,observedAt:'2026-01-01'}};
   expect(summarizeOzonSources([saved],[{sku:'102',listingUrl:a},{sku:'103',listingUrl:b}],[{sku:'102',listingUrl:a}])).toEqual([{url:a,saved:1,pending:1},{url:b,saved:0,pending:1}]);
+});
+
+describe('live listing controls', () => {
+  const s = {
+    id:'test', active:true, startedAt:'2026-01-01', stoppedAt:null, lastError:null,
+    recordingScope:'cards' as const, products:[product('101')], sellers:[],
+    listingGeneration:7, listingRetrySkus:['102'], listingSourceTabIds:[],
+    listingStats:{queued:1,attempted:4,added:1,failed:1,admissionLimited:true},
+  };
+  it('only attaches opted-in tabs and preserves the card policy when toggled', () => {
+    const on = changeOzonListing(s,'on',9);
+    expect(authorizedListingTab(on,9)).toBe(true);
+    expect(authorizedListingTab(on,10)).toBe(false);
+    expect(admittedProduct(on,'103')).toBe(true);
+    const off = changeOzonListing(on,'off');
+    expect(authorizedListingTab(off,9)).toBe(false);
+    expect(off.listingRetrySkus).toEqual(['102']);
+    expect(changeOzonListing(off,'on',9).listingSourceTabIds).toEqual([9]);
+  });
+  it('invalidates pending work while preserving results, pause and listing isolation', () => {
+    const on = changeOzonListing({...s, recordingScope:'listing', paused:true},'on',9);
+    const clear = changeOzonListing(on,'clear');
+    expect(clear).toMatchObject({listingQueue:[],listingRetrySkus:[],listingEnabled:false,paused:true,
+      listingGeneration:9,listingStats:{queued:0,attempted:4,admissionLimited:false}});
+    expect(clear.products).toBe(s.products);
+    expect(clear.sellers).toBe(s.sellers);
+    expect(admittedProduct(clear,'103')).toBe(false);
+  });
 });

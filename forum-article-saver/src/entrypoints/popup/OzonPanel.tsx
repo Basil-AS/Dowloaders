@@ -108,16 +108,17 @@ export function OzonPanel({ tabId, lang, format, onFormat }: Props) {
     void exportMarket('Ozon',s,format,ru,describeOzon,rate=>formatOzonProducts(s.products,format,s.sellers,rate,{discovered:s.listingStats?.discovered??null,attempted:s.listingStats?.attempted??null,failed:s.listingStats?.failed??null,pending:new Set([...(s.listingQueue??[]).map(t=>t.sku),...(s.mobileCandidates??[]).map(t=>t.sku)]).size,active:s.active,listingEnabled:!!s.listingEnabled,paused:!!s.paused,scope:'observed-listings-and-open-cards',recordingScope:s.recordingScope,sessionId:s.id,startedAt:s.startedAt,stoppedAt:s.stoppedAt,failedSkus:s.listingFailedSkus,pendingSkus:[...new Set([...(s.listingQueue??[]).map(t=>t.sku),...(s.mobileCandidates??[]).map(t=>t.sku)])],lastError:s.lastError}))
       .then(result=>setStatus(deliveryLabel(result,lang==='ru')),e=>setStatus(String(e)));
   };
-  const run = async (type: 'fas/ozon-start' | 'fas/ozon-stop' | 'fas/ozon-add' | 'fas/ozon-clear' | 'fas/ozon-listing-mode' | 'fas/ozon-listing-rescan' | 'fas/ozon-listing-enrich' | 'fas/ozon-mode' | 'fas/ozon-resume' | 'fas/ozon-pause', replace = false, enabled = wantListing,mode=mobileMode) => {
+  const run = async (type: 'fas/ozon-start' | 'fas/ozon-stop' | 'fas/ozon-add' | 'fas/ozon-clear' | 'fas/ozon-queue-clear' | 'fas/ozon-listing-mode' | 'fas/ozon-listing-rescan' | 'fas/ozon-listing-enrich' | 'fas/ozon-mode' | 'fas/ozon-resume' | 'fas/ozon-pause', replace = false, enabled = wantListing,mode=mobileMode) => {
     setBusy(true); setStatus(''); setBackgroundUnavailable(false);
     try {
       const r = await sendOzonControl(
         { sendMessage: msg => browser.runtime.sendMessage(msg) },
-        { type, tabId: typeof tabId === 'number' ? tabId : undefined, replace, enabled,mobileMode:mode },
+        { type, ...((type === 'fas/ozon-queue-clear' || type === 'fas/ozon-listing-mode') && {sessionId: session?.id}), tabId: typeof tabId === 'number' ? tabId : undefined, replace, enabled,mobileMode:mode },
       ) as { session?: OzonSession | null; error?: string };
       if (r.error) throw new Error(r.error);
       const next = r.session ?? null;
       setSession(next);
+      if (next?.active) setWantListing(!!next.listingEnabled);
       if (type === 'fas/ozon-stop' && next) exportSession(next);
     } catch (e) {
       // The command might have succeeded before Firefox lost the reply.
@@ -126,13 +127,15 @@ export function OzonPanel({ tabId, lang, format, onFormat }: Props) {
         setBackgroundUnavailable(true);
         const latest = await getOzonSession().catch(() => null);
         setSession(latest);
+        if (latest?.active) setWantListing(!!latest.listingEnabled);
         setStatus(latest?.active && type === 'fas/ozon-start'
           ? l('Запись активна. Переподключение к обработчику не удалось; попробуйте открыть расширение снова.',
               'Recording is active. The background connection was lost; reopen the extension.')
           : l('Фоновый обработчик расширения недоступен. Перезапустите расширение и откройте страницу Ozon снова.',
               'Extension background is unavailable. Restart the extension and reopen the Ozon page.'));
       } else {
-        setStatus((e as Error).message==='MARKETPLACE_COOLDOWN'?l('Площадка ограничила запросы. Продолжение доступно после паузы.','The marketplace restricted requests. Resume after the cooldown.'):((e as Error).message ?? String(e)));
+        if (type === 'fas/ozon-listing-mode') setWantListing(!!session?.listingEnabled);
+        setStatus((e as Error).message==='RECORDING_CHANGED'?l('Запись изменилась. Откройте панель заново.','Recording changed. Reopen this panel.'):(e as Error).message==='MARKETPLACE_COOLDOWN'?l('Площадка ограничила запросы. Продолжение доступно после паузы.','The marketplace restricted requests. Resume after the cooldown.'):((e as Error).message ?? String(e)));
       }
     } finally { setBusy(false); }
   };
@@ -224,12 +227,20 @@ export function OzonPanel({ tabId, lang, format, onFormat }: Props) {
     <div class="row">
       <label for="ozon-collect-listings">{l('Собирать из выдачи', 'Collect listing results')}</label>
       <span class="switch"><input id="ozon-collect-listings" type="checkbox" role="switch" checked={wantListing}
-        disabled={busy||!!(session?.active&&session.recordingScope==='cards')} onChange={e => {
+        disabled={busy} onChange={e => {
           const enabled = e.currentTarget.checked;
           setWantListing(enabled);
           if (session?.active) void run('fas/ozon-listing-mode', false, enabled);
         }}/><i /></span>
     </div>
+    {session?.active&&session.recordingScope==='cards'&&session.listingEnabled&&<p class="muted small">{l('Записываются открытые карточки и подключённые выдачи.','Open cards and attached listings are being recorded.')}</p>}
+    {!!(session?.listingQueue?.length || session?.mobileCandidates?.length) &&
+      <button class="link small" type="button" disabled={busy} onClick={() => ask(
+        l('Отключить сбор из выдачи и удалить незавершённые задания? Сохранённые товары и магазины останутся.',
+          'Turn off listing capture and remove unfinished tasks? Saved products and stores will be kept.'),
+        () => void run('fas/ozon-queue-clear'), l('Очистить', 'Clear'))}>
+        {l('Очистить очередь', 'Clear queue')}
+      </button>}
     {session?.active&&session.recordingScope==='listing'&&<p class="muted small">{l('Только подключённые выдачи; выключение сканера не добавляет открытые карточки.','Attached listings only; disabling scanning does not add open cards.')}</p>}
     <p class="muted small"><button class="link" type="button" onClick={() => void browser.runtime.openOptionsPage()}>{l('Настроить очередь и скорость', 'Configure queue and pacing')}</button></p>
     {mobile&&<MobileQueue market="Ozon" mode={collectionMode(true,session?.active?session.mobileMode:mobileMode)} changeMode={mode=>{setMobileMode(mode);if(session?.active)void run('fas/ozon-mode',false,wantListing,mode);}} tasks={session?.active&&session.listingEnabled?(session.mobileCandidates??[]).map(t=>({...t,kind:'product' as const})):[]} tabId={tabId} current={product?.url} ru={ru} busy={busy}/>}

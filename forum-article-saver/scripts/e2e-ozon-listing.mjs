@@ -44,7 +44,8 @@ const results = `<html><body>
 const ctx = await launch();
 const fetched = [];let activeRequests=0,peakRequests=0;const starts=[];
 // Hold the third response until the pause has been durably acknowledged.
-let markThirdStarted, releaseThird;
+let markThirdStarted, releaseThird, releaseFifth;
+const fifthResponse = new Promise(resolve => { releaseFifth = resolve; });
 const thirdStarted = new Promise(resolve => { markThirdStarted = resolve; });
 const thirdResponse = new Promise(resolve => { releaseThird = resolve; });
 try {
@@ -56,6 +57,7 @@ try {
       fetched.push(id);starts.push(Date.now());activeRequests++;peakRequests=Math.max(peakRequests,activeRequests);
       try{
         if(id==='3103'){markThirdStarted();await thirdResponse;}
+        else if(id==='3105')await fifthResponse;
         else if(['3101','3102'].includes(id))await new Promise(r=>setTimeout(r,3500));
         return await route.fulfill({ status:200, contentType:'text/html; charset=utf-8', body:detail(id) });
       }finally{activeRequests--;}
@@ -175,6 +177,28 @@ try {
   await pop.waitForTimeout(2400);
   await outsideCard.close();
   assert.equal((await pop.evaluate(async () => (await chrome.storage.local.get('ozonSession')).ozonSession)).products.length,4);
+  // Cancellation keeps pending work. Confirmation invalidates a late response
+  // without deleting the recording, and the next scan cannot auto-refill it.
+  await pop.locator('#ozon-collect-listings').check();
+  await waitForValue(pop,async()=> (await chrome.storage.local.get('ozonSession')).ozonSession?.listingQueue?.some(t=>t.sku==='3105'));
+  const deadline=Date.now()+10000;
+  while (!fetched.includes('3105') && Date.now()<deadline) await pop.waitForTimeout(100);
+  assert.ok(fetched.includes('3105'));
+  const clear=pop.getByRole('button',{name:'Очистить очередь',exact:true});
+  await clear.click();
+  await pop.locator('dialog').getByRole('button',{name:'Отмена'}).click();
+  assert.ok((await readSession()).listingQueue.some(t=>t.sku==='3105'));
+  await clear.click();
+  await pop.locator('dialog').getByRole('button',{name:'Очистить',exact:true}).click();
+  await waitForValue(pop,async()=> (await chrome.storage.local.get('ozonSession')).ozonSession?.listingEnabled === false);
+  releaseFifth();
+  await pop.waitForTimeout(600);
+  const cleared=await readSession();
+  assert.deepEqual(cleared.listingQueue,[]);
+  assert.equal(cleared.listingStats.queued,0);
+  assert.equal(cleared.id,s.id);
+  assert.equal(cleared.products.length,4);
+  assert.equal(cleared.active,true);
   const dl = pop.waitForEvent('download', {timeout:15000});
   await pop.getByRole('button',{name:'Стоп и скачать'}).click();
   const file = await dl;
@@ -193,4 +217,4 @@ try {
   assert.equal(exported.unknownParserVersionCount,0);
   assert.ok(!JSON.stringify(exported).includes('DO_NOT_EXPORT'));
   console.log('✓ opt-in main-results auto-capture, no visible detail tabs, dedup, excluded recommendations, lazy results, mode off, breadcrumb export, badge');
-} finally { releaseThird(); await ctx.close(); cleanup(); }
+} finally { releaseFifth(); releaseThird(); await ctx.close(); cleanup(); }
