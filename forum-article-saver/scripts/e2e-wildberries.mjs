@@ -22,7 +22,13 @@ const response=(body,title='Fixture',code=200)=>({status:code,body:'<html><head>
 const {ctx,close}=await launchLocal({extraHosts:{
   'www.wildberries.ru':({url:u})=>{
     const id=u.pathname.match(/^\/catalog\/(\d+)\/detail\.aspx$/)?.[1];
-    if(id){requests.push(id);return status===429?response('Too many requests','Too many requests',429):response(details(id));}
+    if(id){
+      requests.push(id);
+      // The first navigation of one synthetic product returns an empty shell.
+      // The same queued item may be retried once, without bypassing restrictions.
+      if(id===ids[2]&&requests.filter(x=>x===id).length===1)return response('<div>Loading fixture</div>');
+      return status===429?response('Too many requests','Too many requests',429):response(details(id));
+    }
     if(u.pathname.startsWith('/seller/'))return response('<div class="catalog-page--seller">'+info+grid([ids[0]])+'<aside>'+tile('999999999')+'</aside></div>');
     if(u.pathname.startsWith('/brands/'))return response(grid([ids[0],ids[2]]));
     if(u.pathname.includes('search.aspx'))return response(grid([ids[1],ids[3]]));
@@ -73,7 +79,9 @@ try{
   assert.equal(s.sellers[0].buyoutPercent,92);
   assert.equal(s.sellers[0].ratingsCount,826034);
   assert.equal(s.tasks.filter(t=>t.kind==='store').length,1);
-  assert.equal(requests.length,ids.length);
+  assert.deepEqual(new Set(requests),new Set(ids));
+  for(const id of ids){const attempts=requests.filter(x=>x===id).length;assert.ok(attempts>=1&&attempts<=2,'bounded retry for '+id);}
+  assert.equal(requests.filter(x=>x===ids[2]).length,2,'empty document was retried exactly once');
   assert.ok(s.products.every(p=>p.price===49969&&p.walletPrice===48969&&p.customsPayment===5486&&p.delivery==='17–21 декабря'));
   assert.doesNotMatch(JSON.stringify(s),/PRIVATE_GEO_NOT_FOR_EXPORT|999999999|search=fixture/);
   const dl=shop.pop.waitForEvent('download');

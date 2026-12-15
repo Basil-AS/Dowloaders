@@ -36,6 +36,7 @@ export function UaePanel({market,tabId,lang,format}:{market:UaeMarketId;tabId:nu
   const ru=lang==='ru',l=(r:string,e:string)=>ru?r:e;
   const ask=useConfirmDialog();
   const [page,setPage]=useState<UaePageCapture|null|undefined>(undefined),[session,setSession]=useState<UaeSession|null>(null),[busy,setBusy]=useState(false),[status,setStatus]=useState('');
+  const [listingIntent,setListingIntent]=useState<boolean|undefined>(undefined);
   const read=async()=>{if(typeof tabId!=='number')return null;const p=await readUaeTab(tabId);if(!p)throw Error(l('Не удалось прочитать страницу','Could not read this page'));return p;};
   useEffect(()=>{let live=true;setPage(undefined);setStatus('');void read().then(p=>{if(live)setPage(p);},e=>{if(live){setPage(null);setStatus(String(e?.message??e));}});return()=>{live=false;};},[tabId,market]);
   useEffect(()=>{setSession(null);return subscribeRecording('uaeSession:'+market,()=>getUaeSession(market),setSession,()=>setStatus(l('Не удалось прочитать запись','Could not read recording')));},[market]);
@@ -55,10 +56,12 @@ export function UaePanel({market,tabId,lang,format}:{market:UaeMarketId;tabId:nu
   const single=page?.pageType==='product'&&page.products.length===1?page.products[0]:undefined;
   const copy=(forAi=false)=>{const v=single?(forAi?formatCompactProductForAi:formatCompactProduct)(single,{ru,fields:retailFields(market),rates:exchangeRates}):out();if(!v)return;setBusy(true);void copyTextToClipboard(typeof v==='string'?v:v.data).then(()=>setStatus(l('Скопировано','Copied')),e=>setStatus(String(e))).finally(()=>setBusy(false));};
   const command=async(type:'fas/uae-start'|'fas/uae-add'|'fas/uae-stop'|'fas/uae-pause'|'fas/uae-resume'|'fas/uae-clear'|'fas/uae-listing-mode'|'fas/uae-queue-clear',replace=false,enabled?:boolean)=>{
-    if(typeof tabId!=='number')return;setBusy(true);setStatus('');
+    if(typeof tabId!=='number')return;
+    if(type==='fas/uae-listing-mode')setListingIntent(enabled);
+    setBusy(true);setStatus('');
     try{const result=await browser.runtime.sendMessage({type,market,tabId,replace,enabled,sessionId:session?.id}) as {session?:UaeSession|null;error?:string}|undefined;if(!result)throw Error('Background unavailable');if(result.error){if(result.error==='RECORDING_CHANGED')throw Error(l('Запись изменилась. Откройте панель заново.','Recording changed. Reopen this panel.'));if(result.error==='CONFIRM_REPLACE')throw Error('CONFIRM_REPLACE');throw Error(result.error);}if(result.session!==undefined)setSession(result.session);if(type==='fas/uae-stop'&&result.session)downloadSession(result.session);}
     catch(e){if(String((e as Error).message??e)==='CONFIRM_REPLACE'){ask(l('Предыдущая запись будет удалена. Начать новую?','Replace the previous recording?'),()=>void command('fas/uae-start',true),l('Заменить','Replace'));}else setStatus(String((e as Error).message??e));}
-    finally{setBusy(false);}
+    finally{setBusy(false);if(type==='fas/uae-listing-mode')setListingIntent(undefined);}
   };
   const start=()=>void command('fas/uae-start');
   const resume=()=>void command('fas/uae-resume');
@@ -80,7 +83,7 @@ export function UaePanel({market,tabId,lang,format}:{market:UaeMarketId;tabId:nu
     <CommerceCardActions ru={ru} busy={busy} disabled={!page?.products.length} page download={download} copy={()=>copy()} ai={single?()=>copy(true):undefined} refresh={typeof tabId==='number'?()=>{setBusy(true);void read().then(setPage,e=>setStatus(String(e))).finally(()=>setBusy(false));}:undefined}/>
     {session?.active&&<div class="row">
       <label for="retail-collect-listings">{l('Собирать из выдачи','Collect listing results')}</label>
-      <span class="switch"><input id="retail-collect-listings" type="checkbox" role="switch" checked={session.listingEnabled!==false}
+      <span class="switch"><input id="retail-collect-listings" type="checkbox" role="switch" checked={listingIntent??session.listingEnabled!==false}
         disabled={busy} onChange={event=>void command('fas/uae-listing-mode',false,event.currentTarget.checked)}/><i /></span>
     </div>}
     {session?.active&&session.listingEnabled===false&&<p class="muted small" role="status">{stats?.pending?l('Сбор выключен. Очередь сохранена.','Listing capture off. Queue retained.'):l('Сбор выключен. Очередь пуста.','Listing capture off. Queue empty.')}</p>}

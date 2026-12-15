@@ -70,14 +70,15 @@ async function render(url:string,allowed:()=>Promise<boolean>,expand:boolean):Pr
             }else{
               if(wbFullDetails(product))return {...last,error:undefined};
               best={capture:c,error:'PARTIAL'};
-              if(last.error==='PARTIAL')return best;
+              // A partial read can precede delayed hydration. Keep the best
+              // result but allow another bounded read of this same document.
             }
           }
         }
         if(!last.capture?.products.some(p=>p.id===wbProductId(key)&&p.source==='product'&&(p.price!=null||p.walletPrice!=null))){signature='';stableSince=0;}
         if(last.error==='TIMEOUT')break;
       }
-      await wait(700);
+      await wait(350);
     }
     return best??{error:!expand&&seenPrice?'PRICE_UNSTABLE':last.error??'DETAILS_MISSING'};
   }catch{return {error:'TAB_UNAVAILABLE'};}

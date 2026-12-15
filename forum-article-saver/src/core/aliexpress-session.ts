@@ -1,5 +1,6 @@
 import {readRecording,writeRecording} from './recording-repository';
 import {createSerialExecutor} from './serial-executor';
+import {createDrainScheduler} from './drain-scheduler';
 import {activateFullMode} from './commerce-mode';
 import { isPriceHelperTab } from './price-helper-tabs';
 import { androidRuntime } from './platform-runtime';
@@ -42,23 +43,28 @@ export function summarizeAli(s:AliSession):AliCollectionSummary{
  * request window, not the total number of products in a recording. */
 export function addAliTasks(s:AliSession,products:AliProduct[],sellers:AliSeller[],kind:'product'|'store'|'listing',tabId:number|null):AliTask[]{
   const map=new Map((s.tasks??[]).map(t=>[t.url,t]));
+  const readIds=new Set<string>(),readVariants=new Set<string>();
+  for(const p of s.products)if(p.source==='product'){readIds.add(p.id);readVariants.add(JSON.stringify([p.id,p.skuId]));}
+  const tasksByProduct=new Map<string,string[]>();
+  const index=(url:string)=>{const id=aliProductId(url);if(id){const urls=tasksByProduct.get(id)??[];urls.push(url);tasksByProduct.set(id,urls);}};
+  for(const [url,t] of map)if(t.kind==='product')index(url);
   const add=(url:string,k:AliTask['kind'])=>{
     const clean=aliPageKey(url);
     if(!clean||aliKind(clean)!==k)return;
     const existing=map.get(clean);
-    if(!existing)map.set(clean,{url:clean,kind:k,tabId,state:'pending'});
+    if(!existing){map.set(clean,{url:clean,kind:k,tabId,state:'pending'});if(k==='product')index(clean);}
     else if(existing.state==='pending'&&tabId!==null&&existing.tabId!==tabId)map.set(clean,{...existing,tabId});
   };
   if(s.includeListing)for(const p of products)if(p.source==='listing'){
-    const alreadyRead=s.products.some(x=>x.source==='product'&&x.id===p.id&&(!p.skuId||x.skuId===p.skuId));
+    const alreadyRead=p.skuId?readVariants.has(JSON.stringify([p.id,p.skuId])):readIds.has(p.id);
     if(!alreadyRead)add(p.url,'product');
   }
   // A manually opened product is already a document read; do not fetch it twice.
   for(const p of products)if(p.source==='product'){
     const key=aliPageKey(p.url);
-    for(const [url,t] of map)if(t.kind==='product'&&aliProductId(url)===p.id&&
-      (url===key||!new URL(url).searchParams.has('sku_id'))){
-      if(!t.enrich||completeAliProduct(p)||t.state==='done')map.set(url,{...t,state:'done',error:undefined});
+    for(const url of tasksByProduct.get(p.id)??[]){
+      const t=map.get(url)!;
+      if((url===key||!new URL(url).searchParams.has('sku_id'))&&(!t.enrich||completeAliProduct(p)||t.state==='done'))map.set(url,{...t,state:'done',error:undefined});
     }
     if(p.storeId&&/^\d{3,20}$/.test(p.storeId))add('https://aliexpress.ru/store/'+p.storeId,'store');
   }
@@ -90,11 +96,11 @@ export function installAliRecording(refreshBadge:(tabId?:number)=>Promise<void>)
     const sellers=c.sellers.slice(0,1).filter(x=>x&&aliStoreId(x.url)===x.storeId&&
       (kind==='store'?x.storeId===aliStoreId(sourceUrl):kind==='product'&&products.some(p=>p.storeId===x.storeId)));
     if(products.length||sellers.length){
-      const combined=mergeAliProducts(s.products,products);
+      const combined=products.length?mergeAliProducts(s.products,products):s.products;
       const source=aliListingSource(sourceUrl);
       const added=Math.max(0,combined.length-s.products.length);
       const tasks=addAliTasks(s,products,sellers,kind,tabId??null);
-      await write({...s,products:combined,sellers:mergeAliSellers(s.sellers,sellers),tasks});
+      await write({...s,products:combined,sellers:sellers.length?mergeAliSellers(s.sellers,sellers):s.sellers,tasks});
       if(source&&added>0)void logDiagnostic({site:'AliExpress',stage:'discover',code:'OK',
         tabId,item:source==='store'?aliStoreId(sourceUrl)??undefined:undefined,
         catalog:source,discovered:added});
@@ -241,8 +247,8 @@ export function installAliRecording(refreshBadge:(tabId?:number)=>Promise<void>)
             const ps=task.kind==='product'&&product?[product]:[];
             const ss=task.kind==='store'&&seller?[seller]:
               seller&&product?.storeId===seller.storeId?[seller]:[];
-            const next:AliSession={...current,renderedProducts:!!current.renderedProducts||renderedUsed,tasks,products:mergeAliProducts(current.products,ps),
-              sellers:mergeAliSellers(current.sellers,ss),consecutiveFailures:0,lastError:current.paused?current.lastError:null};
+            const next:AliSession={...current,renderedProducts:!!current.renderedProducts||renderedUsed,tasks,products:ps.length?mergeAliProducts(current.products,ps):current.products,
+              sellers:ss.length?mergeAliSellers(current.sellers,ss):current.sellers,consecutiveFailures:0,lastError:current.paused?current.lastError:null};
             next.tasks=addAliTasks(next,ps,ss,task.kind,tabId);
             await write(next);await refreshBadge(tabId).catch(()=>{});
             return !!next.paused;
@@ -264,14 +270,18 @@ export function installAliRecording(refreshBadge:(tabId?:number)=>Promise<void>)
       }
     }
   }
-  function kick(){
-    if(draining||stopping)return;
-    draining=drain().catch(async()=>{
+  const wake=createDrainScheduler(()=>drain().catch(async()=>{
       void logDiagnostic({site:'AliExpress',stage:'storage',code:'STORAGE_ERROR'});
       // Never silently spin when the browser's storage or permissions fail.
       const s=await getAliSession().catch(()=>null);
       if(s?.active)await pause(s.id,'Не удалось сохранить или обработать очередь').catch(()=>{});
-    }).finally(()=>{draining=null;});
+  }));
+  function kick(){
+    if(stopping)return;
+    const pending=wake();
+    if(draining===pending)return;
+    draining=pending;
+    void pending.finally(()=>{if(draining===pending)draining=null;}).catch(()=>{});
   }
   browser.tabs.onUpdated.addListener((id,change,tab)=>{
     if(!isPriceHelperTab(id)&&!isAliHelperTab(id)&&(change.status==='complete'||change.url&&tab.status==='complete'))void capture(id).catch(()=>{});

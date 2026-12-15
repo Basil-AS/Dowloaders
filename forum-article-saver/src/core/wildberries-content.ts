@@ -29,7 +29,8 @@ export async function readWbPage(includeListing=true,expand=false,expected?:stri
   const key=wbPageKey(location.href),kind=wbKind(location.href);
   if(!key||!kind||expected&&wbPageKey(expected)!==key)return {error:'IDENTITY_MISMATCH'};
   let last:WbCapture|null=null;
-  for(let i=0;i<16;i++){
+  const readyDeadline=Date.now()+6500;
+  for(let i=0;i<40&&Date.now()<readyDeadline;i++){
     if(wbPageKey(location.href)!==key)return {error:'NAVIGATED'};
     if(blocked())return {error:'VERIFICATION',blocked:true};
     last=captureWb(document,new URL(location.href),includeListing);

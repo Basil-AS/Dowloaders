@@ -16,3 +16,10 @@ it('coalesces wakes while preserving a wake arriving at the end of a pass',async
   expect(drain).toHaveBeenCalledTimes(2);expect(peak).toBe(1);
   await wake();expect(drain).toHaveBeenCalledTimes(3);
 });
+
+it('allows a new pass after a failed drain',async()=>{
+  const drain=vi.fn<()=>Promise<void>>().mockRejectedValueOnce(Error('failed')).mockResolvedValueOnce(undefined);
+  const wake=createDrainScheduler(drain);
+  await expect(wake()).rejects.toThrow('failed');
+  await expect(wake()).resolves.toBeUndefined();expect(drain).toHaveBeenCalledTimes(2);
+});

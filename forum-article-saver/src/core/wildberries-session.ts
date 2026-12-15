@@ -1,5 +1,6 @@
 import {readRecording,writeRecording} from './recording-repository';
 import {createSerialExecutor} from './serial-executor';
+import {retryReadOnce} from './retry-read';
 import {activateFullMode} from './commerce-mode';
 import { isPriceHelperTab } from './price-helper-tabs';
 import { androidRuntime } from './platform-runtime';
@@ -24,8 +25,9 @@ export async function getWbSession():Promise<WbSession|null>{
   return readRecording<WbSession>(KEY);
 }
 export function applyWbCapture(s:WbSession,c:WbCapture,tabId:number):WbSession{
-  const products=mergeWbProducts(s.products,c.products),sellers=mergeWbSellers(s.sellers,c.sellers);
+  const products=c.products.length?mergeWbProducts(s.products,c.products):s.products,sellers=c.sellers.length?mergeWbSellers(s.sellers,c.sellers):s.sellers;
   const map=new Map(s.tasks.map(t=>[t.url,t]));
+  const fullSellers=new Set(sellers.filter(x=>x.source==='store').map(x=>x.id));
   const add=(url:string,kind:WbTask['kind'],done:boolean)=>{
     if(wbKind(url)!==kind)return;
     const key=wbPageKey(url)!;
@@ -36,7 +38,7 @@ export function applyWbCapture(s:WbSession,c:WbCapture,tabId:number):WbSession{
   if(s.includeListing)for(const p of products)if(p.source==='listing')add(p.url,'product',false);
   for(const p of products)if(p.source==='product'){
     add(p.url,'product',wbFullDetails(p));
-    if(p.sellerId)add(wbStoreUrl(p.sellerId),'store',sellers.some(x=>x.id===p.sellerId&&x.source==='store'));
+    if(p.sellerId)add(wbStoreUrl(p.sellerId),'store',fullSellers.has(p.sellerId));
   }
   for(const seller of sellers)add(seller.url,'store',seller.source==='store');
   return {...s,products,sellers,tasks:[...map.values()]};
@@ -92,7 +94,10 @@ export function installWbRecording(refreshBadge:(tabId?:number)=>Promise<void>){
         const title=task.kind==='product'?s.products.find(p=>p.id===item)?.title:s.sellers.find(x=>x.id===item)?.name;
         const started=Date.now();
         void logDiagnostic({site:'Wildberries',stage:'render-start',code:'RUN',item:item??undefined,tabId:task.tabId,taskId:s.id});
-        const result=await withWork({site:'Wildberries',tabId:task.tabId,kind:task.kind,item:item??'',title},()=>renderWbDocument(task.url,allowed));
+        const result=await withWork({site:'Wildberries',tabId:task.tabId,kind:task.kind,item:item??'',title},()=>retryReadOnce(
+          ()=>renderWbDocument(task.url,allowed),allowed,
+          ()=>{void logDiagnostic({site:'Wildberries',stage:'render-result',code:'WAIT',item:item??undefined,tabId:task.tabId,taskId:s.id});},
+        ));
         if(result.error==='CANCELLED'){void logDiagnostic({site:'Wildberries',stage:'queue-result',code:'CANCELLED',item:item??undefined,tabId:task.tabId,taskId:s.id,durationMs:Date.now()-started});return;}
         const halted=await serial(async()=>{
           const current=await getWbSession();

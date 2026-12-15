@@ -10,7 +10,8 @@ export interface RecordingState {
 }
 type Header={version:1;revision:number;meta:Meta|null;collections:string[];counts:Record<string,number>;summary:RecordingState|null};
 type Row={namespace:string;collection:string;key:string;order:number;value:unknown};
-type Snapshot={header:Header;value:RecordingValue|null;rows:Map<string,Row>};
+type CollectionSnapshot={items:unknown[];rows:Map<string,Row>;products:number;pending:number;failed:number};
+type Snapshot={header:Header;value:RecordingValue|null;groups:Map<string,CollectionSnapshot>};
 const error=(code:string)=>Error('RECORDING_STORAGE_'+code);
 const request=<T>(r:IDBRequest<T>)=>new Promise<T>((resolve,reject)=>{
   r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error??error('REQUEST'));
@@ -23,7 +24,6 @@ async function transaction<T>(db:IDBDatabase,mode:IDBTransactionMode,run:(tx:IDB
 }
 const object=(value:unknown):Meta=>value&&typeof value==='object'&&!Array.isArray(value)?value as Meta:{};
 const string=(v:unknown)=>typeof v==='string'&&v.length?v:undefined;
-const rowId=(row:Row)=>JSON.stringify([row.collection,row.key]);
 function identity(namespace:string,collection:string,value:unknown,index:number):string{
   const row=object(value);
   let id:unknown;
@@ -48,38 +48,61 @@ export function summarizeRecording(value:RecordingValue|null,revision:number):Re
     ...(typeof meta.sourceTabId==='number'?{sourceTabId:meta.sourceTabId}:{}),
     ...(typeof meta.generation==='number'?{generation:meta.generation}:{})};
 }
-function split(namespace:string,value:RecordingValue|null,revision:number):Snapshot{
-  const meta=value?{...object(value)}:null,collections:string[]=[],counts:Record<string,number>={},rows=new Map<string,Row>();
+function collectionSnapshot(namespace:string,collection:string,items:unknown[]):CollectionSnapshot{
+  const rows=new Map<string,Row>(),occurrences=new Map<string,number>();
+  let products=0,pending=0,failed=0;
+  items.forEach((value,order)=>{
+    const base=identity(namespace,collection,value,order),occurrence=occurrences.get(base)??0;
+    occurrences.set(base,occurrence+1);
+    const key=JSON.stringify([base,occurrence]);
+    rows.set(key,{namespace,collection,key,order,value});
+    if(collection==='products'&&object(value).source==='product')products++;
+    if(collection==='tasks'){
+      const state=object(value).state;if(state==='pending')pending++;else if(state==='failed')failed++;
+    }
+  });
+  return {items,rows,products,pending,failed};
+}
+function split(namespace:string,value:RecordingValue|null,revision:number,previous?:Snapshot):Snapshot{
+  const meta=value?{...object(value)}:null,collections:string[]=[],counts:Record<string,number>={},groups=new Map<string,CollectionSnapshot>();
   if(value&&!string(value.id))throw error('INVALID_ID');
   if(meta)for(const collection of namespace.startsWith('fastListing:')?['rows']:['products','sellers','tasks']){
     const items=meta[collection];
     if(items==null)continue;
     if(!Array.isArray(items))throw error('INVALID_COLLECTION');
     delete meta[collection];collections.push(collection);counts[collection]=items.length;
-    const occurrences=new Map<string,number>();
-    items.forEach((value,order)=>{
-      const base=identity(namespace,collection,value,order),occurrence=occurrences.get(base)??0;
-      occurrences.set(base,occurrence+1);
-      const row={namespace,collection,key:JSON.stringify([base,occurrence]),order,value};
-      rows.set(rowId(row),row);
-    });
+    const old=previous?.groups.get(collection);
+    // Session models are immutable. Metadata-only updates and unchanged
+    // collections must not rebuild row maps or traverse product payloads.
+    groups.set(collection,old&&old.items===items?old:collectionSnapshot(namespace,collection,items));
   }
-  return {header:{version:1,revision,meta,collections,counts,summary:summarizeRecording(value,revision)},value,rows};
+  const summary=value?summarizeRecording({...meta,id:value.id},revision):null;
+  if(summary){
+    summary.productCount=groups.get('products')?.products??0;
+    summary.pending=groups.get('tasks')?.pending??0;
+    summary.failed=groups.get('tasks')?.failed??0;
+    summary.rowCount=counts.rows??0;
+  }
+  return {header:{version:1,revision,meta,collections,counts,summary},value,groups};
 }
 function assemble(header:Header,rows:Row[]):Snapshot{
   if(header.version!==1)throw error('VERSION');
-  const value=header.meta?{...header.meta}:null;
+  const value=header.meta?{...header.meta}:null,groups=new Map<string,CollectionSnapshot>();
   if(value){
-    const groups=new Map<string,Row[]>();
-    for(const row of rows){const group=groups.get(row.collection)??[];group.push(row);groups.set(row.collection,group);}
+    const grouped=new Map<string,Row[]>();
+    for(const row of rows){const group=grouped.get(row.collection)??[];group.push(row);grouped.set(row.collection,group);}
     for(const name of header.collections){
-      const group=groups.get(name)??[];
+      const group=grouped.get(name)??[];
       if(group.length!==header.counts[name])throw error('COUNT');
-      value[name]=group.sort((a,b)=>a.order-b.order).map(r=>r.value);
+      const items=group.sort((a,b)=>a.order-b.order).map(r=>r.value);
+      value[name]=items;
+      groups.set(name,collectionSnapshot(group[0]?.namespace??'',name,items));
+      // Retain the stored keys rather than assuming an older key algorithm.
+      groups.get(name)!.rows=new Map(group.map(row=>[row.key,row]));
     }
     if(rows.length!==Object.values(header.counts).reduce((a,b)=>a+b,0))throw error('COUNT');
   }else if(rows.length)throw error('ORPHAN_ROWS');
-  return {header,value:value as RecordingValue|null,rows:new Map(rows.map(row=>[rowId(row),row]))};
+  return {header,value:value as RecordingValue|null,groups};
 }
 
 /** One database, isolated namespaces, one transaction for data + revision.
@@ -114,12 +137,13 @@ export class RecordingStore {
     await transaction(db,'readwrite',async tx=>{
       const headers=tx.objectStore('headers'),rows=tx.objectStore('rows');
       if(await request(headers.get(namespace)))return;
-      for(const row of snapshot.rows.values())rows.add(row);
+      for(const group of snapshot.groups.values())for(const row of group.rows.values())rows.add(row);
       const actual=await request<Row[]>(rows.index('namespace').getAll(namespace));
       const restored=assemble(snapshot.header,actual);
       // Verify every migrated row and metadata before publishing the header.
-      if(snapshot.rows.size!==restored.rows.size||
-        [...snapshot.rows].some(([key,row])=>JSON.stringify(row)!==JSON.stringify(restored.rows.get(key))))
+      if(snapshot.groups.size!==restored.groups.size||[...snapshot.groups].some(([name,group])=>{
+        const actual=restored.groups.get(name);return !actual||actual.rows.size!==group.rows.size||[...group.rows].some(([key,row])=>JSON.stringify(row)!==JSON.stringify(actual.rows.get(key)));
+      }))
         throw error('MIGRATION_VERIFY');
       headers.put(snapshot.header,namespace);
       const saved=await request<Header>(headers.get(namespace));
@@ -157,24 +181,32 @@ export class RecordingStore {
     // Writers must have read the current snapshot before computing their mutation.
     const previous=this.cache.get(namespace);
     if(!previous)throw error('READ_REQUIRED');
-    const next=split(namespace,value,previous.header.revision+1);
+    const next=split(namespace,value,previous.header.revision+1,previous);
+    let visitedRows=0,changedCollections=0;
     const writes=await transaction(await this.open(),'readwrite',async tx=>{
       const headers=tx.objectStore('headers'),rows=tx.objectStore('rows');
       const current=await request<Header|undefined>(headers.get(namespace));
       if(current?.revision!==previous.header.revision)throw error('STALE');
       let changed=0;
-      for(const [id,old] of previous.rows)if(!next.rows.has(id)){
-        rows.delete([namespace,old.collection,old.key]);changed++;
-      }
-      for(const [id,row] of next.rows){
-        const old=previous.rows.get(id);
-        if(old&&old.order===row.order&&(old.value===row.value||JSON.stringify(old.value)===JSON.stringify(row.value)))continue;
-        rows.put(row);changed++;
+      for(const name of new Set([...previous.groups.keys(),...next.groups.keys()])){
+        const before=previous.groups.get(name),after=next.groups.get(name);
+        if(before===after)continue;
+        changedCollections++;
+        if(before)for(const [id,old] of before.rows){
+          visitedRows++;
+          if(!after?.rows.has(id)){rows.delete([namespace,old.collection,old.key]);changed++;}
+        }
+        if(after)for(const [id,row] of after.rows){
+          visitedRows++;
+          const old=before?.rows.get(id);
+          if(old&&old.order===row.order&&(old.value===row.value||JSON.stringify(old.value)===JSON.stringify(row.value)))continue;
+          rows.put(row);changed++;
+        }
       }
       headers.put(next.header,namespace);
       return changed;
     });
     this.cache.set(namespace,next);
-    return {summary:next.header.summary,revision:next.header.revision,writes};
+    return {summary:next.header.summary,revision:next.header.revision,writes,visitedRows,changedCollections};
   }
 }
