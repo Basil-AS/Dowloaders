@@ -41,9 +41,12 @@ export async function runAdapter(
   now = new Date(),
   download = false,
 ): Promise<RunOutput> {
+  ctx.signal?.throwIfAborted();
   const registry = resourceRegistry(ctx.url);
   const raw = await adapter.extract(ctx, { ...o, collectResource: registry.collect }, progress);
-  const result = await resolveResources(applyFilters(raw, o), registry, ctx.url, ctx.fetch, download);
+  ctx.signal?.throwIfAborted();
+  const result = await resolveResources(applyFilters(raw, o), registry, ctx.url, ctx.fetch, download,ctx.signal);
+  ctx.signal?.throwIfAborted();
   const doc = result.doc;
   const text = formatDoc(doc, o, { detailed: metaHeader, now });
   const filename = buildFilename(template, { title: doc.title, site: doc.site, count: doc.items.length, id: doc.id, now }, EXT[o.format]);

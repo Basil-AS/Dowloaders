@@ -1,7 +1,7 @@
 // Real Chromium extension; mock transcript and resource, no live account.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { launch, openPopup, cleanup } from './harness.mjs';
+import { launch, openPopup, cleanup, optionsUrl } from './harness.mjs';
 const ctx=await launch();
 const url='https://chatgpt.com/c/12345678';
 const longUrl='https://chatgpt.com/c/87654321';
@@ -119,4 +119,40 @@ try{
     assert.doesNotMatch(text,/ignored control|PRIVATE_THINK/);
     console.log('✓ '+site+' lazy history and message order');
   }
+
+  // Cancellation is routed by run ID through the same workspace control
+  // as 4PDA. A stale cancellation must not touch the live request.
+  const cancelId='11223344',cancelUrl='https://chatgpt.com/c/'+cancelId;
+  let release;const held=new Promise(resolve=>{release=resolve;});
+  let downloads=0;
+  await ctx.route(new RegExp('^https://chatgpt\\.com/backend-api/conversations/'+cancelId+'(?:\\?|$)'),async route=>{
+    await held;
+    await route.fulfill({contentType:'application/json',body:JSON.stringify({conversation_id:cancelId,messages:modernTurns.slice(0,2),page_info:{has_previous_page:false,has_next_page:false}})}).catch(()=>{});
+  });
+  try{
+    const {page:cancelPage,pop:cancelPop}=await openPopup(ctx,cancelUrl);
+    cancelPage.on('download',()=>{downloads++;});
+    const requested=cancelPage.waitForRequest(r=>r.url().includes('/backend-api/conversations/'+cancelId),{timeout:20000});
+    requested.catch(()=>{});
+    await cancelPop.getByRole('button',{name:/^(Сохранить как|Save as)/}).click();
+    await requested;
+    const workspace=await ctx.newPage();await workspace.goto(optionsUrl+'#tasks');
+    const cancel=workspace.getByRole('button',{name:'Остановить экспорт',exact:true});
+    await cancel.waitFor({timeout:15000});
+    const running=await workspace.evaluate(async()=>{
+      const work=await chrome.runtime.sendMessage({type:'fas/work'});
+      return work.tabs.find(t=>t.phase.kind==='run'&&t.phase.adapter==='chatgpt');
+    });
+    assert.ok(running?.phase.runId);
+    assert.deepEqual(await workspace.evaluate(tabId=>chrome.runtime.sendMessage({type:'fas/work-cancel',tabId,runId:'obsolete-fixture'}),running.tabId),{ok:false});
+    await cancel.click();
+    await workspace.waitForFunction(async id=>{
+      const work=await chrome.runtime.sendMessage({type:'fas/work'});
+      return work.tabs.some(t=>t.phase.runId===id&&t.phase.kind==='cancelled');
+    },running.phase.runId,{timeout:15000});
+    release();
+    assert.equal(downloads,0);
+    await workspace.close();await cancelPop.close();await cancelPage.close();
+    console.log('✓ Workspace cancellation fences the exact AI run and rejects stale cancellation');
+  }finally{release();}
 }finally{await ctx.close();cleanup();}

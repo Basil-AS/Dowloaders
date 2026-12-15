@@ -58,3 +58,7 @@ it('records only known lifecycle causes and omits the unknown total',async()=>{
   expect(line).not.toContain('7/0');
   expect(sanitizeDiagnostic({...event,interruption:'other' as never})?.interruption).toBeUndefined();
 });
+
+it('uses the whitelisted DeepSeek adapter for cancellation diagnostics without recording conversation data',()=>{
+  expect(sanitizeDiagnostic({site:'DeepSeek',adapter:'deepseek',stage:'control',command:'cancel',code:'OK'})).toMatchObject({site:'DeepSeek',adapter:'deepseek',command:'cancel'});
+});

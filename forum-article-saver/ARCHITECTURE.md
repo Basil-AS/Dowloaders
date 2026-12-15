@@ -161,3 +161,7 @@ AliExpress фиксирует фактический момент начала �
 ### Лёгкие маршруты и общий UI-каркас
 
 `ozon-routes.ts`, `wildberries-routes.ts`, `retail-routes.ts` и существующий `aliexpress-routes.ts` — определения маршрута и идентичности без импортов парсеров. `marketplaces.ts` использует общий индекс retail-host, разрешая хост один раз; прежние exports сохраняются через re-export. Новый слой не расширяет разрешения и не меняет политики URL. Остальные доменные реестры необходимо довести до единого typed capability contract. `AppHeader` объединяет знак и переключатель темы без импорта адаптеров; рабочая область использует плоские секции. Проверять размеры bundles и визуальные регрессии отдельно.
+
+### Export lifecycle and recovery fences
+
+The shared export lifecycle accepts a terminal event only for the currently running run ID and matching adapter. A duplicate start cannot reopen the same run; a new run may replace it. The workspace and content receiver share the same cancellation capability for 4PDA and all registered conversation providers. Cancellation fences resource acquisition and delivery, without promising recovery of uncached AI responses. A new wake during a failed drain remains pending and is processed without overlapping workers; the original failure is still surfaced. A failed watchdog alarm reconciliation is retried on a subsequent activity notification even if the state did not change. This does not yet consolidate marketplace task rows, package jobs, or forum checkpoints into one durable dispatcher.
