@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Window } from 'happy-dom';
-import { formatOzonProducts, mergeOzonProduct, ozonSku, parseOzonProduct } from './ozon';
+import { formatOzonProducts, formatOzonProductsFile, mergeOzonProduct, ozonSku, parseOzonProduct } from './ozon';
 
 const examples = [
   ['2608376481',496,551,4.9,206309,'KARIDMIT',4.9,9],
@@ -362,4 +362,14 @@ it('reads ordered ingredient arrays and full INCI labels without inventing conce
   expect(parseOzonProduct(doc,url)?.composition).toBe('Aqua, Glycerin, Panthenol');
   section.innerHTML='<button>Показать полностью</button>';
   expect(parseOzonProduct(doc,url)?.detailsStatus).toBe('deferred');
+});
+
+it('writes an equivalent normalized Ozon JSON file without losing seller references',async()=>{
+  const {doc,url}=fixture();
+  const p=parseOzonProduct(doc,url)!;
+  const rows=[p,{...p,sku:'100001',title:'Second product',seller:{...p.seller!}}];
+  const file=await formatOzonProductsFile(rows,'json');
+  if(typeof file==='string')throw Error('Expected Blob');
+  const actual=JSON.parse(await file.text()),expected=JSON.parse(formatOzonProducts(rows,'json'));
+  expect({...actual,exportedAt:null}).toEqual({...expected,exportedAt:null});
 });

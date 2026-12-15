@@ -1,6 +1,7 @@
+import {buildJsonCollectionBlob,formatJsonCollection} from './json-collection';
 import { productPricing,type CustomsRate } from './customs';
 import { pricingText } from './price-total';
-import {WB_FIELDS,withCommerceQuality,qualityCoverage,compositionFromRecord} from './commerce-quality';
+import {WB_FIELDS,withCommerceQuality,compositionFromRecord} from './commerce-quality';
 /** Wildberries public page adapter. Never read header geography, account,
  * checkout, customer names, tokens or opaque catalog payloads. */
 export const WB_ORIGINS=['https://www.wildberries.ru/*','https://wildberries.ru/*'];
@@ -296,8 +297,15 @@ export function mergeWbSellers(before:WbSeller[],next:WbSeller[]):WbSeller[]{
   }
   return [...map.values()];
 }
+function wbJsonSpec(products:WbProduct[],sellers:WbSeller[],collection?:unknown,rate:CustomsRate|null=null){
+  return {header:{schemaVersion:1,site:'Wildberries',exportedAt:new Date().toISOString(),sellers,...(collection?{collection}:{})},rows:products,
+    project:(p:WbProduct)=>withCommerceQuality({...p,...compositionFromRecord(p),pricing:productPricing(p,rate)},WB_FIELDS)};
+}
+export function formatWbFile(products:WbProduct[],sellers:WbSeller[],format:'md'|'json',collection?:unknown,rate:CustomsRate|null=null):string|Promise<Blob>{
+  return format==='json'?buildJsonCollectionBlob(wbJsonSpec(products,sellers,collection,rate)):formatWb(products,sellers,format,collection,rate);
+}
 export function formatWb(products:WbProduct[],sellers:WbSeller[],format:'md'|'json',collection?:unknown,rate:CustomsRate|null=null){
-  if(format==='json'){const audited=products.map(p=>withCommerceQuality({...p,...compositionFromRecord(p),pricing:productPricing(p,rate)},WB_FIELDS));return JSON.stringify({schemaVersion:1,site:'Wildberries',exportedAt:new Date().toISOString(),qualityCoverage:qualityCoverage(audited),products:audited,sellers,...(collection?{collection}:{})},null,2);}
+  if(format==='json')return formatJsonCollection(wbJsonSpec(products,sellers,collection,rate));
   const esc=(v:unknown)=>String(v).replace(/[\\|<>]/g,c=>'\\'+c).replace(/\r?\n/g,' ');
   const row=(key:string,value:unknown)=>value!=null&&value!==''?'- '+key+': '+esc(value):null;
   const fields=(p:WbProduct)=>[

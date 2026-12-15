@@ -1,7 +1,7 @@
 import {subscribeRecording} from '../../ui/recording-subscription';
 import {useEffect,useState} from 'preact/hooks';
 import {browser} from 'wxt/browser';
-import {fastKey,formatFastSession,type FastSession} from '../../core/fast-listing';
+import {fastKey,formatFastSession,formatFastSessionFile,type FastSession} from '../../core/fast-listing';
 import {readRecording} from '../../core/recording-repository';
 import {probeFastTab} from '../../core/pipeline';
 import type {FastProbe} from '../../core/fast-listing-content';
@@ -36,8 +36,8 @@ export function FastListingPanel({market,tabId,session,ru,format}:{market:Market
     LISTING_STORAGE_LIMIT:l('Достигнут лимит хранилища записи.','Capture storage limit reached.')};
   const exportRows=async(s:FastSession,copy=false)=>{
     if(!s.rows.length)return;
-    const data=formatFastSession(s,format,ru,shop);
-    if(copy){await copyTextToClipboard(data);setNote(l('Скопировано','Copied'));return;}
+    if(copy){await copyTextToClipboard(formatFastSession(s,format,ru,shop));setNote(l('Скопировано','Copied'));return;}
+    const data=await formatFastSessionFile(s,format,ru,shop);
     const name=collectionFilename({site:shop,items:s.rows.map(r=>({id:r.key,title:('title' in r.product?r.product.title:r.product.name)??r.key})),startedAt:s.startedAt},format,ru);
     setNote(deliveryLabel(await deliverExport(data,name,format),ru));
   };

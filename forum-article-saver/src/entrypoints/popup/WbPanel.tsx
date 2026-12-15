@@ -5,9 +5,9 @@ import { exportRate } from '../../core/customs-export-rate';
 import { MobileQueue } from './MobileQueue';
 import { androidRuntime } from '../../core/platform-runtime';
 import { collectionMode,type QueueMode } from '../../core/mobile-queue';
-import { useEffect,useState } from 'preact/hooks';
+import { useEffect,useMemo,useState } from 'preact/hooks';
 import { browser } from 'wxt/browser';
-import { WB_ORIGINS,formatWb,type WbCapture } from '../../core/wildberries';
+import { WB_ORIGINS,formatWb,formatWbFile,type WbCapture } from '../../core/wildberries';
 import { getWbSession,summarizeWb,type WbSession } from '../../core/wildberries-session';
 import { readWbTab } from '../../core/pipeline';
 import { WatchButton } from '../../ui/WatchButton';
@@ -39,11 +39,12 @@ export function WbPanel({tabId,lang,format,onFormat}:Props){
   },[tabId]);
   useEffect(()=>subscribeRecording('wbSession',getWbSession,s=>{setSession(s);if(s?.active)setListing(s.includeListing);},()=>setStatus(l('Не удалось прочитать запись','Could not read recording'))),[]);
   const p=page?.kind==='product'?page.products[0]:undefined,seller=page?.sellers[0];
-  const progress=session?summarizeWb(session):null;
+  const progress=useMemo(()=>session?summarizeWb(session):null,[session]);
   const download=(value:WbCapture|WbSession)=>{
     void exportMarket('Wildberries',value,format,ru,item=>({title:item.title,id:item.id,categories:item.categories?.map(c=>c.name)}),
-      rate=>formatWb(value.products,value.sellers,format,'active' in value?summarizeWb(value):undefined,rate)).then(result=>setStatus(deliveryLabel(result,ru)),e=>setStatus(String(e)));
+      rate=>formatWbFile(value.products,value.sellers,format,'active' in value?summarizeWb(value):undefined,rate)).then(result=>setStatus(deliveryLabel(result,ru)),e=>setStatus(String(e)));
   };
+  const mobileTasks=useMemo(()=>{if(!mobile||!session?.active)return [];const titles=new Map(session.products.map(p=>[p.url,p.title]));return session.tasks.map(t=>({...t,title:titles.get(t.url)}));},[mobile,session]);
   const copyCurrent=async(forAi=false)=>{
     if(!page)return;
     setBusy(true);setPrepared(null);
@@ -92,7 +93,7 @@ export function WbPanel({tabId,lang,format,onFormat}:Props){
     {page&&page.kind!=='product'&&<p class="muted small">{page.catalog==='store'?l('Каталог продавца','Seller catalog'):page.catalog==='brand'?l('Бренд','Brand'):page.catalog==='category'?l('Категория','Category'):l('Поиск','Search')} · {l('товаров: ','items: ')}{page.products.length}</p>}
     <CommerceCardActions ru={ru} busy={busy} disabled={!page} download={()=>{if(page)download(page);}} copy={()=>void copyCurrent()} ai={p?()=>void copyCurrent(true):undefined}/>
     {!session?.active&&<label class="small"><input type="checkbox" checked={listing} onChange={e=>setListing(e.currentTarget.checked)}/> {l('Собирать карточки из каталогов','Collect catalog product details')}</label>}
-    {mobile&&<MobileQueue market="Wildberries" mode={collectionMode(true,session?.active?session.mobileMode:mobileMode)} changeMode={mode=>{setMobileMode(mode);if(session?.active)void command('fas/wb-mode',{mobileMode:mode});}} tasks={session?.active?session.tasks.map(t=>({...t,title:session.products.find(p=>p.url===t.url)?.title})):[]} tabId={tabId} current={page?.pageKey} paused={session?.paused} ru={ru} busy={busy}/>}
+    {mobile&&<MobileQueue market="Wildberries" mode={collectionMode(true,session?.active?session.mobileMode:mobileMode)} changeMode={mode=>{setMobileMode(mode);if(session?.active)void command('fas/wb-mode',{mobileMode:mode});}} tasks={mobileTasks} tabId={tabId} current={page?.pageKey} paused={session?.paused} ru={ru} busy={busy}/>}
     <button class="btn" disabled={busy} onClick={()=>{setBusy(true);void read().then(async value=>{setPage(value);if(session?.active)await command('fas/wb-add');},e=>setStatus(String(e))).finally(()=>setBusy(false));}}>{l('Обновить данные','Refresh data')}</button>
     {session?.active?<div class="actions">
       <button class="btn primary" disabled={busy} onClick={stop}>{l('Стоп и скачать','Stop and download')}</button>

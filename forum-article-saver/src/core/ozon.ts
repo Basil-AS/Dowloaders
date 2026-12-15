@@ -1,6 +1,7 @@
+import {buildJsonCollectionBlob,formatJsonCollection} from './json-collection';
 import { productPricing,type CustomsRate } from './customs';
 import { pricingText } from './price-total';
-import {fieldValue,filled,OZON_FIELDS,withCommerceQuality,qualityCoverage} from './commerce-quality';
+import {fieldValue,filled,OZON_FIELDS,withCommerceQuality} from './commerce-quality';
 // Read only product-specific public data from the currently loaded Ozon document.
 import { extractDelivery, extractProductCounts, extractSellerDetails } from './ozon-details';
 import { extractOzonImages, extractOzonCoupons, labelledComposition, ozonDetailsState } from './ozon-enrichment';
@@ -505,10 +506,11 @@ export interface OzonExportCollection {discovered:number|null;attempted:number|n
 /** Completeness of this export, not of all pages or offers on the marketplace. */
 function exportCoverage(products:readonly OzonProduct[],rate:CustomsRate|null){
   const fields:Record<string,{filled:number;missing:number}>={};
-  const rows=products.map(p=>({...p,pricing:productPricing(p,rate)}));
-  for(const key of [...Object.keys(OZON_FIELDS),'seller']){
-    const count=rows.filter(p=>filled(fieldValue(p,key))).length;
-    fields[key]={filled:count,missing:products.length-count};
+  const keys=[...Object.keys(OZON_FIELDS),'seller'];
+  for(const key of keys)fields[key]={filled:0,missing:0};
+  for(const product of products){
+    const row={...product,pricing:productPricing(product,rate)};
+    for(const key of keys){const count=fields[key]!;if(filled(fieldValue(row,key)))count.filled++;else count.missing++;}
   }
   return {total:products.length,lowerSectionsObserved:products.filter(p=>p.detailsStatus==='observed').length,deferred:products.filter(p=>p.detailsStatus==='deferred').length,unconfirmed:products.filter(p=>!p.detailsStatus||p.detailsStatus==='unconfirmed').length,withEnrichmentWarning:products.filter(p=>p.enrichmentWarning).length,fields};
 }
@@ -527,29 +529,30 @@ function variantAndReviewAudit(products:readonly OzonProduct[]){
     possibleSharedReviewCounters:[...groups.values()].filter(g=>g.skus.size>1).map(({count,skus})=>({count,skus:[...skus],scope:'unknown'})),
     interpretation:'signals only; payment basis, variant coverage and review scope are not established'};
 }
-export function formatOzonProducts(products: OzonProduct[], format: OzonFormat, profiles: readonly OzonSeller[] = [],rate:CustomsRate|null=null,collection?:OzonExportCollection): string {
-  const registry = sellerIndex(products, profiles);
-  if (format === 'json') {
-    // v2 export is normalized: seller-specific facts are stored once in sellers.
-    // The local session model remains compatible with previously recorded products.
-    const audited=products.map(p=>withCommerceQuality({...p,pricing:productPricing(p,rate)},OZON_FIELDS,p.detailsStatus==='deferred'));
-    return JSON.stringify({
+function ozonJsonSpec(products:OzonProduct[],profiles:readonly OzonSeller[],rate:CustomsRate|null,collection?:OzonExportCollection){
+  const registry=sellerIndex(products,profiles);
+  return {header:{
       schemaVersion: 2,
       exportedAt: new Date().toISOString(),
       parserVersion:products.length>0&&products.every(p=>p.parserVersion&&p.parserVersion===products[0]?.parserVersion)?products[0]?.parserVersion:null,
       parserVersions:[...new Set(products.flatMap(p=>p.parserVersion?[p.parserVersion]:[]))],
       unknownParserVersionCount:products.filter(p=>!p.parserVersion).length,
       coverage: exportCoverage(products,rate),
-      qualityCoverage:qualityCoverage(audited),
       consistency:{...variantAndReviewAudit(products),availabilityDistribution:{available:products.filter(p=>p.available===true).length,unavailable:products.filter(p=>p.available===false).length,unknown:products.filter(p=>p.available==null).length}},
       ...(collection?{collection:{...collection,expectedCount:null,collectedCount:products.length,failedCount:collection.failedSkus?new Set(collection.failedSkus).size:null,skippedCount:null,finishedAt:collection.stoppedAt??null,status:collection.paused?'paused':collection.active?'collecting':collection.pending>0||(collection.failed??0)>0?'stopped_incomplete':'stopped',sources:[...new Set(products.flatMap(p=>p.captureSource?[p.captureSource.listingUrl]:[]))],productsWithoutListingSource:products.filter(p=>!p.captureSource).length,observedQueueState:collection.paused?'paused':collection.active?'active':collection.pending>0||(collection.failed??0)>0?'incomplete':collection.failed==null?'unknown':'drained',fullCatalogCoverage:'unknown'}}:{}),
       sellers: [...registry.sellers].map(([id,seller]) => ({ id, ...seller,identityBasis:id.startsWith('seller-id:')?'id':id.startsWith('url:')?'url':id.startsWith('platform:')?'platform_storefront':'name_unverified' })),
-      products: audited.map(p => {
+    },rows:products,project:(product:OzonProduct)=>{
+        const p=withCommerceQuality({...product,pricing:productPricing(product,rate)},OZON_FIELDS,product.detailsStatus==='deferred');
         const { seller, ...data } = p;
         return {...data, reviewCountScope:p.reviewCountScope??'unknown',collectionOrigin:p.captureSource?.kind==='listing'?'listing':p.detailSource==='rendered'?'product':'unknown', sellerId: seller ? registry.idFor(seller) : null, missingFields:[...new Set([...missingFields(p),...Object.entries(p.dataQuality.fieldStates).filter(([,s])=>s!=='present').map(([key])=>key),...(collection?.recordingScope==='listing'&&!p.captureSource?['captureSource']:[])])] };
-      }),
-    }, null, 2);
-  }
+    }};
+}
+export function formatOzonProductsFile(products:OzonProduct[],format:OzonFormat,profiles:readonly OzonSeller[]=[],rate:CustomsRate|null=null,collection?:OzonExportCollection):string|Promise<Blob>{
+  return format==='json'?buildJsonCollectionBlob(ozonJsonSpec(products,profiles,rate,collection)):formatOzonProducts(products,format,profiles,rate,collection);
+}
+export function formatOzonProducts(products: OzonProduct[], format: OzonFormat, profiles: readonly OzonSeller[] = [],rate:CustomsRate|null=null,collection?:OzonExportCollection): string {
+  if(format==='json')return formatJsonCollection(ozonJsonSpec(products,profiles,rate,collection));
+  const registry = sellerIndex(products, profiles);
   const money = (v: number | null, currency: string | null) => v === null ? '—' :
     v.toLocaleString('ru-RU') + (currency === 'RUB' ? ' ₽' : currency ? ' ' + currency : '');
   const esc = (s: string) => s.replace(/[\r\n]+/g, ' ').replace(/[\\*_\u0060\[\]<>|]/g, '\\$&');

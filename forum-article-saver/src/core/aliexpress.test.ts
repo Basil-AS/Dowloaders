@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Window } from 'happy-dom';
-import { aliKind, aliListingSource, aliPageKey, aliProductId, aliStoreId, captureAli, formatAli, hasAliDetails, completeAliProduct, aliRequestMismatch, inspectAliRequest, inspectAliDocument, mergeAliProducts, mergeAliSellers, parseAliProduct } from './aliexpress';
+import { aliKind, aliListingSource, aliPageKey, aliProductId, aliStoreId, captureAli, formatAli, formatAliFile, hasAliDetails, completeAliProduct, aliRequestMismatch, inspectAliRequest, inspectAliDocument, mergeAliProducts, mergeAliSellers, parseAliProduct } from './aliexpress';
 
 const productId='5550000000001', sku='5550000000002', storeId='5550000003';
 const url=new URL('https://aliexpress.ru/item/'+productId+'.html?sku_id='+sku+'&spm=PRIVATE_TOKEN');
@@ -228,4 +228,12 @@ it('marks price-only captures partial and reads bounded inert widget text withou
   const full=inspectAliDocument(doc,url);
   expect(full.diagnostic?.code).toBe('OK');
   expect(full.capture?.products[0]).toMatchObject({description:'Safe details',characteristics:[{name:'Вес с упаковкой, г',value:'750'}]});
+});
+
+it('writes an equivalent AliExpress JSON file including variant and merchant information',async()=>{
+  const c=captureAli(product(),url)!;
+  const file=await formatAliFile(c.products,c.sellers,'json');
+  if(typeof file==='string')throw Error('Expected Blob');
+  const actual=JSON.parse(await file.text()),expected=JSON.parse(formatAli(c.products,c.sellers,'json'));
+  expect({...actual,exportedAt:null}).toEqual({...expected,exportedAt:null});
 });

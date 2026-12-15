@@ -7,9 +7,9 @@ import { collectionMode,type QueueMode } from '../../core/mobile-queue';
 import { useConfirmDialog } from '../../ui/ConfirmDialog';
 import { CustomsPreview } from '../../ui/CustomsPreview';
 import { WatchButton } from '../../ui/WatchButton';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useMemo, useState } from 'preact/hooks';
 import { browser } from 'wxt/browser';
-import { ALI_ORIGINS, aliListingSource, formatAli, completeAliProduct, type AliCapture, type AliFormat } from '../../core/aliexpress';
+import { ALI_ORIGINS, aliListingSource, formatAliFile, completeAliProduct, type AliCapture, type AliFormat } from '../../core/aliexpress';
 import { getAliSession, summarizeAli, type AliSession } from '../../core/aliexpress-session';
 import { readAliTab, revealAliDetails } from '../../core/pipeline';
 import { deliveryLabel } from '../../core/export-delivery';
@@ -39,7 +39,7 @@ export function AliPanel({tabId,lang,format,onFormat}:Props){
   useEffect(()=>subscribeRecording('aliSession',getAliSession,s=>{setSession(s);if(s?.active)setIncludeListing(s.includeListing);},()=>setStatus(l('Не удалось прочитать запись','Could not read recording'))),[]);
   const download=(p:AliCapture|AliSession)=>{
     void exportMarket('AliExpress',p,format,ru,item=>({title:item.title,id:item.id,categories:item.breadcrumbs}),
-      rate=>formatAli(p.products,p.sellers,format,'active' in p?summarizeAli(p as AliSession):undefined,rate))
+      rate=>formatAliFile(p.products,p.sellers,format,'active' in p?summarizeAli(p as AliSession):undefined,rate))
       .then(result=>setStatus(deliveryLabel(result,ru)),e=>setStatus(String(e)));
   };
   const command=async(type:string,extra:Record<string,unknown>={})=>{
@@ -91,7 +91,7 @@ export function AliPanel({tabId,lang,format,onFormat}:Props){
   const p=page?.kind==='product'?page.products[0]:undefined;
   const store=page?.sellers[0];
   const listingSource=aliListingSource(page?.pageKey);
-  const progress=session?summarizeAli(session):null;
+  const progress=useMemo(()=>session?summarizeAli(session):null,[session]);
   return <>
     {page===undefined?<p class="muted small">{l('Проверка страницы…','Detecting page…')}</p>:page===null?<p class="muted small">{l('Откройте товар, магазин, категорию или поиск AliExpress.ru','Open an AliExpress.ru product, store, category or search')}</p>:null}
     {p&&<div class="ozon-summary">

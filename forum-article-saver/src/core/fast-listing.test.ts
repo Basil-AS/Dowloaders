@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest';
-import {fastListingMarket,fastScope,scanFastListing,mergeFastRows,formatFastSession,type FastSession} from './fast-listing';
+import {fastListingMarket,fastScope,scanFastListing,mergeFastRows,formatFastSession,formatFastSessionFile,type FastSession} from './fast-listing';
 import {marketplaces} from './marketplaces';
 const pass='00000000-0000-4000-8000-000000000001',now=new Date('2025-01-01T00:00:00Z');
 const doc=(html:string)=>new DOMParser().parseFromString('<main>'+html+'</main>','text/html');
@@ -42,4 +42,13 @@ describe('universal listing-only capture',()=>{
     const rows=scanFastListing(doc(html),'https://www.wildberries.ru/catalog/0/search.aspx?search=sample',pass,now);
     expect(rows).toHaveLength(1);expect(rows[0]?.product).toMatchObject({id:'123456789',price:null,listingPrice:123,listingPriceBasis:'minimum'});
   });
+});
+
+it('writes the full listing-only JSON with the same coverage and original observations',async()=>{
+  const rows=scanFastListing(doc('<div data-widget="searchResultsV2">'+tile('123456789')+tile('123456790')+'</div>'),url,pass,now);
+  const s=mergeFastRows(base(),rows,base().sourceUrl).session;
+  const file=await formatFastSessionFile(s,'json',true,'Ozon');
+  if(typeof file==='string')throw Error('Expected Blob');
+  const actual=JSON.parse(await file.text()),expected=JSON.parse(formatFastSession(s,'json',true,'Ozon'));
+  expect({...actual,exportedAt:null}).toEqual({...expected,exportedAt:null});
 });

@@ -15,4 +15,7 @@ export const readRecordingSummary=(key:string)=>store.summary(key);
 export async function writeRecording(key:string,value:RecordingValue|null):Promise<void>{
   const saved=await store.commit(key,value);
   await browser.storage.local.set({[recordingSignal(key)]:saved.summary??{revision:saved.revision,active:false}}).catch(()=>{});
+  // An explicit clear is different from automatic migration: it must also
+  // remove the retained legacy snapshot. The tombstone remains authoritative.
+  if(value===null)await browser.storage.local.remove(key);
 }

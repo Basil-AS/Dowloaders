@@ -25,6 +25,8 @@ jobs:
       - run: npm audit --omit=dev --audit-level=high
       - run: npm run typecheck
       - run: npm test
+        env:
+          FAS_BENCH: '1'
       - run: npm run build && npm run build:firefox
       - name: Smoke test Android store downloads in Chromium
         run: |

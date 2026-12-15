@@ -117,3 +117,12 @@ The current registry contains 13 commerce providers and 10 site adapters. Keep t
 - Maintain GitHub release archives and AMO/Chrome Web Store publication guardrails; verify actual publication, do not treat successful upload or main merge as a published release. Actual store-side permissions/review errors must remain explicit.
 
 Delivery order: P0 baseline and urgent fixes first, P1 fast/full contract and adapter-by-adapter parity, P2 durable storage/scheduling, P3 integrated UX/release gates. Cross-cutting work can be staged independently when it has a measured benefit and backwards-compatible acceptance tests. Keep #32–#35 and #38–#40 as the existing tracking issues; add sub-tasks only for concrete gaps.
+
+
+## Общий слой записей и файлов
+
+- `recording-store.ts` хранит заголовок и строки по пространствам имён, `recording-repository.ts` обслуживает доступ и компактные уведомления. Неизменившиеся массивы сохраняют индексы; состояние и строки публикуются одной транзакцией. Отдельная база Ozon сохраняется для совместимости.
+- `serial-executor.ts` и `drain-scheduler.ts` разделяют сериализацию мутаций и объединение сигналов запуска. Очереди адаптеров сохраняют собственные правила маршрутизации, поколения, ограничения запросов и идентификации. Это ещё не общий механизм аренды заданий для всех площадок.
+- `retry-read.ts` допускает один повтор только для пустого временного результата чтения, с проверкой активности и обычным ограничением площадки. Повтор при блокировке, ошибке идентичности или частичной карточке запрещён.
+- `recording-subscription.ts` и `CommerceCardActions.tsx` используются общими панелями. Подписка не считает уведомление полным снимком. Показатели пересчитываются по изменившемуся снимку.
+- `json-collection.ts` разделяет подготовку метаданных, проекцию карточки, подсчёт покрытия и формирование файла. Синхронный и порционный пути используют один контракт; поля полного экспорта не урезаются.
