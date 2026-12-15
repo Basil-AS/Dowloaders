@@ -383,6 +383,7 @@ export function App() {
               </li>
             ))}
             <li><span>Google Play, RuStore, AppGallery</span><span>APK / APKS</span></li>
+            <li><span>Chrome Web Store, Firefox Add-ons, Edge Add-ons</span><span>CRX / XPI</span></li>
             {s.generic && (
               <li>
                 <span>{tr('p_otherSites')}</span>

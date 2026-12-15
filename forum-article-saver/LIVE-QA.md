@@ -85,3 +85,5 @@ GGsel/Plati.market: отдельно проверить основные спи�
 | Общий интерфейс и storage | Essential/Compact Pro/Sidebar; upgrade, quota, restart, rollback | Все существующие форматы | Локальные настройки, только необходимые permissions | RU/EN, все темы/палитры, клавиатура, forced colors, масштаб, сохранность данных |
 
 Desktop P0 — Chrome/Chromium, Edge, Firefox и Zen на Windows/macOS/Linux. Safari macOS и Orion — P1; Firefox Android — best effort. Linux Chromium/Firefox CI покрывает контролируемые fixtures, не автоматически live pages или другие ОС. Для каждого сочетания указывать actual browser/version, operation, status, evidence, limitations. Не заполнять непроверенные клетки PASS. Живые профили и персональные результаты не публиковать.
+
+| Browser stores (new) | Chrome Web Store / AMO / Edge Add-ons | CRX/XPI, original bytes | Fixed official service + scoped optional host access | Fixture E2E; live downloads, actual signed packages, denied permissions, restricted storefront tab metadata, CDN redirects and hash verification remain acceptance gates |

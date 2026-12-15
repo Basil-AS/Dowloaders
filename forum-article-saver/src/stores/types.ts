@@ -7,4 +7,7 @@ export interface StoreContext {
 export interface StoreFile {
   filename: string;
   blob: Blob;
+  version?:string;
+  sha256?:string;
+  hashMatched?:boolean;
 }

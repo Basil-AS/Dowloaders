@@ -158,7 +158,7 @@ export function Options() {
   const current=monitor||diagnostics||extra?section:['files','appearance'].includes(visibleSection)?visibleSection:'content';
   const catalog=[
     ...Object.values(marketplaces).map(m=>[m.label,ru?'Товары':'Products']),
-    ...['RuStore','AppGallery','Google Play'].map(n=>[n,ru?'Приложения':'Apps']),
+    ...['RuStore','AppGallery','Google Play','Chrome Web Store','Firefox Add-ons','Edge Add-ons'].map(n=>[n,ru?'Приложения':'Apps']),
     ...['ChatGPT','Claude','Google AI Studio','Gemini'].map(n=>[n,ru?'Диалоги':'Chats']),
     ...SITE_ROWS, ['GitHub','github.com'], ['XenForo','xdaforums.com']
   ].filter(row=>row.join(' ').toLowerCase().includes(filter.trim().toLowerCase()));
@@ -200,7 +200,7 @@ export function Options() {
               const href=shop?'#ozon':store?'#files':name==='GitHub'?'#github':name==='4PDA'?'#cache':'#content';
               return <a class="catalog-row integration" href={href} key={name}>
                 <span aria-hidden="true" class={'monogram '+(shop?'shop':chat?'chat':'')}>{name?.[0]}</span>
-                <span><strong>{name}</strong><small>{group} · {shop?'MD / JSON':store?(name==='AppGallery'?'APK':name==='Google Play'?'APK / APKS · ARM64':'APK / APKS'):'TXT / MD / JSON / HTML'}</small></span>
+                <span><strong>{name}</strong><small>{group} · {shop?'MD / JSON':store?(name==='Firefox Add-ons'?'XPI':name==='Chrome Web Store'||name==='Edge Add-ons'?'CRX':name==='AppGallery'?'APK':name==='Google Play'?'APK / APKS · ARM64':'APK / APKS'):'TXT / MD / JSON / HTML'}</small></span>
                 <span aria-hidden="true">›</span>
               </a>;
             }):<p>{ru?'Ничего не найдено':'No matches'}</p>}

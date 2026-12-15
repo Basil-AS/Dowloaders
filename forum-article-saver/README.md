@@ -65,3 +65,7 @@ npm run build:firefox
 ```
 
 [Архитектура](ARCHITECTURE.md) · [Хранение Ozon](STORAGE.md) · [Замеры](PERFORMANCE.md) · [Проверка на сайтах](LIVE-QA.md) · [Конфиденциальность](PRIVACY.md) · [История](CHANGELOG.md)
+
+### Файлы браузерных расширений
+
+На страницах Chrome Web Store, Firefox Add-ons и Microsoft Edge Add-ons открывается действие загрузки CRX/XPI. Вкладка загрузки обращается к сервису соответствующего магазина после подтверждения разрешения, проверяет размер, структуру пакета и опубликованный SHA-256 (если предоставлен; AMO требует хеш), показывает вычисленный SHA-256 и сохраняет оригинальные байты с нейтральным MIME. Установка расширения не запускается. Приватные/снятые с публикации пакеты и ограничения доступа не обходятся. Подпись издателя отдельно не верифицируется. Обновляющие endpoints: [Microsoft FAQ](https://learn.microsoft.com/en-us/deployedge/microsoft-edge-manage-extensions-faq), [AMO API](https://mozilla.github.io/addons-server/topics/api/addons.html), [Chromium update manifest](https://chromium.googlesource.com/chromium/chromium/+/HEAD/chrome/common/extensions/docs/templates/articles/autoupdate.html). Реальная доступность магазина, особенно Edge CDN и совместимость версии, требуют live QA.

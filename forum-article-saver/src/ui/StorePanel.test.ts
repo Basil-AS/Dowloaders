@@ -18,6 +18,17 @@ describe('store popup', () => {
     render(null, node);
   });
 
+  it.each([['chrome','CRX','abcdefghijklmnopabcdefghijklmnop'],['firefox','XPI','example-addon'],['edge','CRX','abcdefghijklmnopabcdefghijklmnop']] as const)('opens the file downloader for %s without an install link',async(store,format,id)=>{
+    const node=document.createElement('div'),onOpen=vi.fn(async(_query:string)=>{});
+    render(h(StorePanel,{target:{store,id,name:'Example'},ru:true,onOpen}),node);
+    try{
+      expect(node.querySelector('button')?.textContent).toContain('Скачать '+format);
+      expect(node.querySelector('a')).toBeNull();
+      expect(onOpen).not.toHaveBeenCalled();
+      await act(async()=>node.querySelector('button')!.click());
+      expect(onOpen).toHaveBeenCalledWith('store='+store+'&id='+id);
+    }finally{render(null,node);}
+  });
   it('offers only APK for AppGallery and recovers from tab errors', async () => {
     const node = document.createElement('div');
     const onOpen = vi.fn(async () => {}).mockRejectedValueOnce(new Error('private data'));
