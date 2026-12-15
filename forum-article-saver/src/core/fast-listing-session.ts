@@ -1,3 +1,5 @@
+import {readRecording,writeRecording} from './recording-repository';
+import {createSerialExecutor} from './serial-executor';
 import {browser} from 'wxt/browser';
 import {marketplaces,type MarketId} from './marketplaces';
 import {FAST_BATCH,FAST_BYTES,fastKey,fastListingMarket,fastScopeHash,mergeFastRows,type FastRow,type FastSession} from './fast-listing';
@@ -6,15 +8,13 @@ import {probeFastTab,watchFastTab,flushFastTab} from './pipeline';
 
 const markets=Object.keys(marketplaces) as MarketId[];
 export async function getFastSession(market:MarketId):Promise<FastSession|null>{
-  return ((await browser.storage.local.get(fastKey(market)))[fastKey(market)] as FastSession|undefined)??null;
+  return readRecording<FastSession>(fastKey(market));
 }
-const write=(s:FastSession)=>browser.storage.local.set({[fastKey(s.market)]:s});
+const write=(s:FastSession)=>writeRecording(fastKey(s.market),s);
 const next=(s:FastSession)=>s.generation+1;
 function isMarket(value:unknown):value is MarketId{return typeof value==='string'&&Object.hasOwn(marketplaces,value);}
 export function installFastListingRecording(){
-  let serial:Promise<unknown>=Promise.resolve(),controls:Promise<unknown>=Promise.resolve();
-  const serialize=<T>(fn:()=>Promise<T>)=>{const job=serial.then(fn);serial=job.catch(()=>{});return job;};
-  const command=<T>(fn:()=>Promise<T>)=>{const job=controls.then(fn);controls=job.catch(()=>{});return job;};
+  const serialize=createSerialExecutor(),command=createSerialExecutor();
   const pause=(s:FastSession,error:string)=>serialize(async()=>{
     const now=await getFastSession(s.market);if(now?.active&&now.id===s.id&&now.generation===s.generation)await write({...now,paused:true,generation:next(now),lastError:error});
   });
@@ -103,7 +103,7 @@ export function installFastListingRecording(){
         });
       }else await serialize(async()=>{
         const now=await getFastSession(market);if(!now)return;
-        if(m.type==='fas/fast-clear'){if(now.active)throw Error('STOP_RECORDING_FIRST');await browser.storage.local.remove(fastKey(market));}
+        if(m.type==='fas/fast-clear'){if(now.active)throw Error('STOP_RECORDING_FIRST');await writeRecording(fastKey(market),null);}
         else if(m.type==='fas/fast-stop'&&now.active)await write({...now,active:false,paused:false,generation:next(now),stoppedAt:new Date().toISOString()});
       });
       return {session:await getFastSession(market)};

@@ -26,12 +26,12 @@ try{
   await pop.locator('#amazon-format').selectOption('json');
   await pop.getByRole('button',{name:'Начать запись выдачи'}).click();
   const key='uaeSession:amazon';
-  await waitForValue(pop,async key=>(await chrome.storage.local.get(key))[key]?.tasks?.length===1,key,{timeout:15000});
+  await waitForValue(pop,async key=>(await globalThis.__fasReadRecording(key))?.tasks?.length===1,key,{timeout:15000});
   await waitForValue(pop,async key=>{
-    const session=(await chrome.storage.local.get(key))[key];
+    const session=(await globalThis.__fasReadRecording(key));
     return session?.products?.some(p=>p.sku==='B0C1234XYZ'&&p.source==='product'&&p.price===4299&&p.brand==='Acme');
   },key,{timeout:30000});
-  const saved=await pop.evaluate(async key=>(await chrome.storage.local.get(key))[key],key);
+  const saved=await pop.evaluate(async key=>(await globalThis.__fasReadRecording(key)),key);
   assert.equal(saved.tasks[0].state,'done');assert.equal(saved.products.length,1);
   assert.equal(saved.products[0].url,product);assert.equal(saved.products[0].description,'16 GB RAM test description');
   const download=pop.waitForEvent('download',{timeout:15000});download.catch(()=>{});

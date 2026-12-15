@@ -1,0 +1,180 @@
+/** Transactional, row-addressed storage for commerce recordings. Legacy data
+ * is copied atomically on first access, and is never deleted by this store. */
+export const RECORDING_DB='fas-recordings-v4';
+export type RecordingValue={id:string};
+type Meta=Record<string,unknown>;
+export interface RecordingState {
+  id:string;active:boolean;paused:boolean;lastError:string|null;revision:number;
+  productCount:number;rowCount:number;pending:number;failed:number;
+  includeListing?:boolean;listingEnabled?:boolean;sourceTabId?:number;generation?:number;
+}
+type Header={version:1;revision:number;meta:Meta|null;collections:string[];counts:Record<string,number>;summary:RecordingState|null};
+type Row={namespace:string;collection:string;key:string;order:number;value:unknown};
+type Snapshot={header:Header;value:RecordingValue|null;rows:Map<string,Row>};
+const error=(code:string)=>Error('RECORDING_STORAGE_'+code);
+const request=<T>(r:IDBRequest<T>)=>new Promise<T>((resolve,reject)=>{
+  r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error??error('REQUEST'));
+});
+async function transaction<T>(db:IDBDatabase,mode:IDBTransactionMode,run:(tx:IDBTransaction)=>Promise<T>):Promise<T>{
+  const tx=db.transaction(['headers','rows'],mode);
+  const completed=new Promise<void>((resolve,reject)=>{tx.oncomplete=()=>resolve();tx.onabort=()=>reject(tx.error??error('ABORT'));});
+  try{const result=await run(tx);await completed;return result;}
+  catch(e){try{tx.abort();}catch{}await completed.catch(()=>{});throw e;}
+}
+const object=(value:unknown):Meta=>value&&typeof value==='object'&&!Array.isArray(value)?value as Meta:{};
+const string=(v:unknown)=>typeof v==='string'&&v.length?v:undefined;
+const rowId=(row:Row)=>JSON.stringify([row.collection,row.key]);
+function identity(namespace:string,collection:string,value:unknown,index:number):string{
+  const row=object(value);
+  let id:unknown;
+  if(collection==='rows')id=row.key;
+  else if(collection==='tasks')id=row.key??row.url;
+  else if(collection==='sellers')id=row.storeId??row.id??row.sellerId??row.url;
+  else if(namespace==='aliSession')id=JSON.stringify([row.id??null,row.skuId??null]);
+  else if(namespace.startsWith('uaeSession:'))id=row.url;
+  else id=row.id??row.sku??row.url;
+  // Preserve incomplete and duplicate legacy rows rather than silently merging them.
+  return string(id)??'legacy-index:'+index;
+}
+export function summarizeRecording(value:RecordingValue|null,revision:number):RecordingState|null{
+  if(!value)return null;
+  const meta=object(value);
+  const products=Array.isArray(meta.products)?meta.products:[],tasks=Array.isArray(meta.tasks)?meta.tasks:[],rows=Array.isArray(meta.rows)?meta.rows:[];
+  return {id:value.id,active:meta.active===true,paused:meta.paused===true,lastError:string(meta.lastError)??null,revision,
+    productCount:products.filter(p=>object(p).source==='product').length,rowCount:rows.length,
+    pending:tasks.filter(t=>object(t).state==='pending').length,failed:tasks.filter(t=>object(t).state==='failed').length,
+    ...(typeof meta.includeListing==='boolean'?{includeListing:meta.includeListing}:{}),
+    ...(typeof meta.listingEnabled==='boolean'?{listingEnabled:meta.listingEnabled}:{}),
+    ...(typeof meta.sourceTabId==='number'?{sourceTabId:meta.sourceTabId}:{}),
+    ...(typeof meta.generation==='number'?{generation:meta.generation}:{})};
+}
+function split(namespace:string,value:RecordingValue|null,revision:number):Snapshot{
+  const meta=value?{...object(value)}:null,collections:string[]=[],counts:Record<string,number>={},rows=new Map<string,Row>();
+  if(value&&!string(value.id))throw error('INVALID_ID');
+  if(meta)for(const collection of namespace.startsWith('fastListing:')?['rows']:['products','sellers','tasks']){
+    const items=meta[collection];
+    if(items==null)continue;
+    if(!Array.isArray(items))throw error('INVALID_COLLECTION');
+    delete meta[collection];collections.push(collection);counts[collection]=items.length;
+    const occurrences=new Map<string,number>();
+    items.forEach((value,order)=>{
+      const base=identity(namespace,collection,value,order),occurrence=occurrences.get(base)??0;
+      occurrences.set(base,occurrence+1);
+      const row={namespace,collection,key:JSON.stringify([base,occurrence]),order,value};
+      rows.set(rowId(row),row);
+    });
+  }
+  return {header:{version:1,revision,meta,collections,counts,summary:summarizeRecording(value,revision)},value,rows};
+}
+function assemble(header:Header,rows:Row[]):Snapshot{
+  if(header.version!==1)throw error('VERSION');
+  const value=header.meta?{...header.meta}:null;
+  if(value){
+    const groups=new Map<string,Row[]>();
+    for(const row of rows){const group=groups.get(row.collection)??[];group.push(row);groups.set(row.collection,group);}
+    for(const name of header.collections){
+      const group=groups.get(name)??[];
+      if(group.length!==header.counts[name])throw error('COUNT');
+      value[name]=group.sort((a,b)=>a.order-b.order).map(r=>r.value);
+    }
+    if(rows.length!==Object.values(header.counts).reduce((a,b)=>a+b,0))throw error('COUNT');
+  }else if(rows.length)throw error('ORPHAN_ROWS');
+  return {header,value:value as RecordingValue|null,rows:new Map(rows.map(row=>[rowId(row),row]))};
+}
+
+/** One database, isolated namespaces, one transaction for data + revision.
+ * The background is the sole writer; readers compare the authoritative header. */
+export class RecordingStore {
+  private connection?:Promise<IDBDatabase>;
+  private cache=new Map<string,Snapshot>();
+  private preparing=new Map<string,Promise<void>>();
+  private prepared=new Set<string>();
+  constructor(private legacy:(namespace:string)=>Promise<RecordingValue|null>,private name=RECORDING_DB){}
+  private open(){
+    if(!this.connection)this.connection=new Promise<IDBDatabase>((resolve,reject)=>{
+      const r=indexedDB.open(this.name,1);
+      r.onupgradeneeded=()=>{
+        r.result.createObjectStore('headers');
+        const rows=r.result.createObjectStore('rows',{keyPath:['namespace','collection','key']});
+        rows.createIndex('namespace','namespace');
+      };
+      r.onsuccess=()=>{const db=r.result;const reset=()=>{db.close();this.connection=undefined;this.cache.clear();this.prepared.clear();};db.onversionchange=reset;db.onclose=reset;resolve(db);};
+      r.onerror=()=>{this.connection=undefined;reject(r.error??error('OPEN'));};
+    });
+    return this.connection;
+  }
+  async close(){(await this.connection)?.close();this.connection=undefined;this.cache.clear();this.prepared.clear();}
+  private head(db:IDBDatabase,namespace:string){
+    return transaction(db,'readonly',tx=>request<Header|undefined>(tx.objectStore('headers').get(namespace)));
+  }
+  private async migrate(db:IDBDatabase,namespace:string){
+    if(await this.head(db,namespace))return;
+    const source=await this.legacy(namespace);
+    const snapshot=split(namespace,source,0);
+    await transaction(db,'readwrite',async tx=>{
+      const headers=tx.objectStore('headers'),rows=tx.objectStore('rows');
+      if(await request(headers.get(namespace)))return;
+      for(const row of snapshot.rows.values())rows.add(row);
+      const actual=await request<Row[]>(rows.index('namespace').getAll(namespace));
+      const restored=assemble(snapshot.header,actual);
+      // Verify every migrated row and metadata before publishing the header.
+      if(snapshot.rows.size!==restored.rows.size||
+        [...snapshot.rows].some(([key,row])=>JSON.stringify(row)!==JSON.stringify(restored.rows.get(key))))
+        throw error('MIGRATION_VERIFY');
+      headers.put(snapshot.header,namespace);
+      const saved=await request<Header>(headers.get(namespace));
+      if(JSON.stringify(saved)!==JSON.stringify(snapshot.header))throw error('MIGRATION_VERIFY');
+    });
+  }
+  private async ready(namespace:string){
+    const db=await this.open();
+    if(!this.prepared.has(namespace)){
+      let task=this.preparing.get(namespace);
+      if(!task){task=this.migrate(db,namespace).then(()=>{this.prepared.add(namespace);}).finally(()=>this.preparing.delete(namespace));this.preparing.set(namespace,task);}
+      await task;
+    }
+    return db;
+  }
+  async summary(namespace:string):Promise<RecordingState|null>{
+    const header=await this.head(await this.ready(namespace),namespace);
+    if(!header)throw error('MISSING_HEADER');
+    return header.summary;
+  }
+  async read<T extends RecordingValue>(namespace:string):Promise<T|null>{
+    const snapshot=await transaction(await this.ready(namespace),'readonly',async tx=>{
+      const header=await request<Header|undefined>(tx.objectStore('headers').get(namespace));
+      if(!header)throw error('MISSING_HEADER');
+      const cached=this.cache.get(namespace);
+      if(cached?.header.revision===header.revision)return cached;
+      const rows=await request<Row[]>(tx.objectStore('rows').index('namespace').getAll(namespace));
+      return assemble(header,rows);
+    });
+    const cached=this.cache.get(namespace);
+    if(!cached||cached.header.revision<=snapshot.header.revision)this.cache.set(namespace,snapshot);
+    return snapshot.value as T|null;
+  }
+  async commit(namespace:string,value:RecordingValue|null){
+    // Writers must have read the current snapshot before computing their mutation.
+    const previous=this.cache.get(namespace);
+    if(!previous)throw error('READ_REQUIRED');
+    const next=split(namespace,value,previous.header.revision+1);
+    const writes=await transaction(await this.open(),'readwrite',async tx=>{
+      const headers=tx.objectStore('headers'),rows=tx.objectStore('rows');
+      const current=await request<Header|undefined>(headers.get(namespace));
+      if(current?.revision!==previous.header.revision)throw error('STALE');
+      let changed=0;
+      for(const [id,old] of previous.rows)if(!next.rows.has(id)){
+        rows.delete([namespace,old.collection,old.key]);changed++;
+      }
+      for(const [id,row] of next.rows){
+        const old=previous.rows.get(id);
+        if(old&&old.order===row.order&&(old.value===row.value||JSON.stringify(old.value)===JSON.stringify(row.value)))continue;
+        rows.put(row);changed++;
+      }
+      headers.put(next.header,namespace);
+      return changed;
+    });
+    this.cache.set(namespace,next);
+    return {summary:next.header.summary,revision:next.header.revision,writes};
+  }
+}

@@ -267,3 +267,7 @@ html[data-mobile="true"] .popup .page-title{font-size:19px}
 .popup .product-price strong {font-size:23px; font-variant-numeric:tabular-nums; letter-spacing:-.02em;}
 .popup .foot { border-top:1px solid var(--line); padding:10px 0 0; gap:5px; }
 .popup .foot a { text-decoration:none; }
+
+/* Shared card actions: compact layout without horizontal overflow. */
+.popup .market-panel .commerce-card-actions {display:flex;flex-wrap:wrap;gap:6px;}
+.commerce-card-actions .btn {flex:1 1 92px;min-width:0;white-space:normal;}

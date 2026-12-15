@@ -1,3 +1,5 @@
+import {CommerceCardActions} from '../../ui/CommerceCardActions';
+import {subscribeRecording} from '../../ui/recording-subscription';
 import { exportMarket } from '../../core/market-export';
 import { exportRate } from '../../core/customs-export-rate';
 import { MobileQueue } from './MobileQueue';
@@ -35,14 +37,7 @@ export function WbPanel({tabId,lang,format,onFormat}:Props){
     void read().then(p=>{if(live)setPage(p);},e=>{if(live){setPage(null);setStatus(String(e));}});
     return()=>{live=false;};
   },[tabId]);
-  useEffect(()=>{
-    let live=true;
-    const apply=(s:WbSession|null)=>{if(live){setSession(s);if(s?.active)setListing(s.includeListing);}};
-    void getWbSession().then(apply,()=>{});
-    const changed=(changes:Record<string,{newValue?:unknown}>,area:string)=>{if(area==='local'&&changes.wbSession)apply((changes.wbSession.newValue as WbSession|undefined)??null);};
-    browser.storage.onChanged.addListener(changed);
-    return()=>{live=false;browser.storage.onChanged.removeListener(changed);};
-  },[]);
+  useEffect(()=>subscribeRecording('wbSession',getWbSession,s=>{setSession(s);if(s?.active)setListing(s.includeListing);},()=>setStatus(l('Не удалось прочитать запись','Could not read recording'))),[]);
   const p=page?.kind==='product'?page.products[0]:undefined,seller=page?.sellers[0];
   const progress=session?summarizeWb(session):null;
   const download=(value:WbCapture|WbSession)=>{
@@ -95,11 +90,7 @@ export function WbPanel({tabId,lang,format,onFormat}:Props){
       <p class="muted small">{[seller.ratingsCount!=null?seller.ratingsCount.toLocaleString()+' '+l('оценок','ratings'):'',seller.soldCount!=null?seller.soldCount.toLocaleString()+' '+l('продано','sold'):'',seller.buyoutPercent!=null?seller.buyoutPercent+'% '+l('выкуп','buyout'):'',seller.tenure??'',seller.premium?l('Премиум','Premium'):''].filter(Boolean).join(' · ')}</p>
       <button class="link" onClick={()=>void browser.tabs.create({url:seller.url})}>{l('Открыть продавца','Open seller')}</button></details>}
     {page&&page.kind!=='product'&&<p class="muted small">{page.catalog==='store'?l('Каталог продавца','Seller catalog'):page.catalog==='brand'?l('Бренд','Brand'):page.catalog==='category'?l('Категория','Category'):l('Поиск','Search')} · {l('товаров: ','items: ')}{page.products.length}</p>}
-    <div class="actions">
-      <button class="btn" disabled={!page||busy} onClick={()=>{if(page)download(page);}}>{l('Скачать','Download')}</button>
-      <button class="btn" disabled={!page||busy} onClick={()=>void copyCurrent()}>{l('Копировать','Copy')}</button>
-      {p&&<button class="btn" disabled={busy} onClick={()=>void copyCurrent(true)}>{l('Для ИИ','For AI')}</button>}
-    </div>
+    <CommerceCardActions ru={ru} busy={busy} disabled={!page} download={()=>{if(page)download(page);}} copy={()=>void copyCurrent()} ai={p?()=>void copyCurrent(true):undefined}/>
     {!session?.active&&<label class="small"><input type="checkbox" checked={listing} onChange={e=>setListing(e.currentTarget.checked)}/> {l('Собирать карточки из каталогов','Collect catalog product details')}</label>}
     {mobile&&<MobileQueue market="Wildberries" mode={collectionMode(true,session?.active?session.mobileMode:mobileMode)} changeMode={mode=>{setMobileMode(mode);if(session?.active)void command('fas/wb-mode',{mobileMode:mode});}} tasks={session?.active?session.tasks.map(t=>({...t,title:session.products.find(p=>p.url===t.url)?.title})):[]} tabId={tabId} current={page?.pageKey} paused={session?.paused} ru={ru} busy={busy}/>}
     <button class="btn" disabled={busy} onClick={()=>{setBusy(true);void read().then(async value=>{setPage(value);if(session?.active)await command('fas/wb-add');},e=>setStatus(String(e))).finally(()=>setBusy(false));}}>{l('Обновить данные','Refresh data')}</button>

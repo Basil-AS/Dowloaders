@@ -68,6 +68,31 @@ export async function openPopup(ctx, siteUrl, viewport) {
   const page = await ctx.newPage();
   await page.goto(siteUrl);
   const pop = await ctx.newPage(viewport ? { viewport } : undefined);
+  // Inspect the durable rows directly in the extension origin. Never add a
+  // production debug endpoint or mistake the preserved legacy backup for current data.
+  await pop.addInitScript(()=>{
+    globalThis.__fasReadRecording=key=>new Promise((resolve,reject)=>{
+      const opened=indexedDB.open('fas-recordings-v4',1);
+      opened.onupgradeneeded=()=>opened.transaction.abort();
+      opened.onerror=()=>resolve(null);
+      opened.onsuccess=()=>{
+        const db=opened.result;
+        if(!db.objectStoreNames.contains('headers')){db.close();resolve(null);return;}
+        const tx=db.transaction(['headers','rows'],'readonly');
+        const header=tx.objectStore('headers').get(key);
+        const rows=tx.objectStore('rows').index('namespace').getAll(key);
+        tx.oncomplete=()=>{
+          db.close();
+          const head=header.result;
+          if(!head?.meta){resolve(null);return;}
+          const value={...head.meta};
+          for(const name of head.collections)value[name]=rows.result.filter(r=>r.collection===name).sort((a,b)=>a.order-b.order).map(r=>r.value);
+          resolve(value);
+        };
+        tx.onabort=()=>{db.close();reject(tx.error);};
+      };
+    });
+  });
   await pop.goto(popupUrl);
   const tabId = await pop.evaluate(async u => (await chrome.tabs.query({})).filter(t => t.url === u).sort((a, b) => b.id - a.id)[0].id, siteUrl);
   await pop.goto(`${popupUrl}?tabId=${tabId}`);

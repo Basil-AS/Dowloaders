@@ -1,3 +1,5 @@
+import {CommerceCardActions} from '../../ui/CommerceCardActions';
+import {subscribeRecording} from '../../ui/recording-subscription';
 import { exportMarket } from '../../core/market-export';
 import { MobileQueue } from './MobileQueue';
 import { androidRuntime } from '../../core/platform-runtime';
@@ -34,14 +36,7 @@ export function AliPanel({tabId,lang,format,onFormat}:Props){
     void read().then(p=>{if(alive)setPage(p);},e=>{if(alive){setPage(null);setStatus(String((e as Error).message??e));}});
     return()=>{alive=false;};
   },[tabId]);
-  useEffect(()=>{
-    let alive=true;
-    const apply=(s:AliSession|null)=>{if(alive){setSession(s);if(s?.active)setIncludeListing(s.includeListing);}};
-    void getAliSession().then(apply,()=>{});
-    const changed=(changes:Record<string,{newValue?:unknown}>,area:string)=>{if(area==='local'&&changes.aliSession)apply((changes.aliSession.newValue as AliSession|undefined)??null);};
-    browser.storage.onChanged.addListener(changed);
-    return()=>{alive=false;browser.storage.onChanged.removeListener(changed);};
-  },[]);
+  useEffect(()=>subscribeRecording('aliSession',getAliSession,s=>{setSession(s);if(s?.active)setIncludeListing(s.includeListing);},()=>setStatus(l('Не удалось прочитать запись','Could not read recording'))),[]);
   const download=(p:AliCapture|AliSession)=>{
     void exportMarket('AliExpress',p,format,ru,item=>({title:item.title,id:item.id,categories:item.breadcrumbs}),
       rate=>formatAli(p.products,p.sellers,format,'active' in p?summarizeAli(p as AliSession):undefined,rate))
@@ -122,11 +117,7 @@ export function AliPanel({tabId,lang,format,onFormat}:Props){
       <button class="link" type="button" onClick={()=>void browser.tabs.create({url:store.url})}>{l('Открыть магазин','Open store')}</button>
     </details>}
     {page&&page.kind!=='product'&&<p class="muted small">{listingSource==='store'?l('Каталог магазина','Store catalog'):listingSource==='category'?l('Категория','Category'):l('Поиск','Search')}{!session?.active?' · '+l('товаров: ','items: ')+page.products.length:''}</p>}
-    {p&&<div class="actions">
-      <button class="btn primary" disabled={busy} onClick={()=>void current('copy')}>{l('Копировать','Copy')}</button>
-      <button class="btn" disabled={busy} onClick={()=>void current('download')}>{l('Скачать','Download')}</button>
-      <button class="btn" disabled={busy} onClick={()=>void current('ai')}>{l('Для ИИ','For AI')}</button>
-    </div>}
+    {p&&<CommerceCardActions ru={ru} busy={busy} download={()=>void current('download')} copy={()=>void current('copy')} ai={()=>void current('ai')}/>}
     <button class="btn" disabled={busy} onClick={()=>void current(p?'details':'refresh')}>{p?l('Подгрузить подробности','Load details'):l('Обновить данные','Refresh data')}</button>
     <div class="row"><label for="ali-listing">{l('Собирать карточки из каталогов','Collect catalog product details')}</label>
       <span class="switch"><input id="ali-listing" type="checkbox" role="switch" checked={includeListing} disabled={busy} onChange={e=>{

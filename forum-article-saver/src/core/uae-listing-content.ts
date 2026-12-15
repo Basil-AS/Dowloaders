@@ -1,3 +1,4 @@
+import {recordingSignal} from './recording-signal';
 import {yandexCardId,yandexDetailError} from './yandex-market';
 import { browser } from 'wxt/browser';
 import { scanUaeListing,uaeListingMarket,uaeProductKey,readUaePage,type UaeMarketId,type UaeProduct } from './uae-marketplaces';
@@ -23,7 +24,7 @@ export function createUaeListingWatcher(){
     const observer=new MutationObserver(schedule);observer.observe(document.documentElement,{subtree:true,childList:true,characterData:true});
     const changed=(changes:Record<string,{newValue?:unknown}>,area:string)=>{
       if(area!=='local')return;
-      const change=changes['uaeSession:'+market];if(!change)return;
+      const change=changes[recordingSignal('uaeSession:'+market)];if(!change)return;
       const record=change.newValue as {id?:string;active?:boolean;paused?:boolean;listingEnabled?:boolean;sourceTabId?:number}|undefined;
       const previous=(change as {oldValue?:{sourceTabId?:number}}).oldValue;
       if(!record||record.id!==sessionId||!record.active||record.paused||record.listingEnabled===false||(previous&&previous.sourceTabId!==record.sourceTabId))stop();

@@ -1,3 +1,5 @@
+import {readRecording,writeRecording} from './recording-repository';
+import {createSerialExecutor} from './serial-executor';
 import {activateFullMode} from './commerce-mode';
 import { isPriceHelperTab } from './price-helper-tabs';
 import { androidRuntime } from './platform-runtime';
@@ -19,7 +21,7 @@ export interface WbSession {
 }
 const KEY='wbSession',ALARM='wb-recording-wake';
 export async function getWbSession():Promise<WbSession|null>{
-  return ((await browser.storage.local.get(KEY))[KEY] as WbSession|undefined)??null;
+  return readRecording<WbSession>(KEY);
 }
 export function applyWbCapture(s:WbSession,c:WbCapture,tabId:number):WbSession{
   const products=mergeWbProducts(s.products,c.products),sellers=mergeWbSellers(s.sellers,c.sellers);
@@ -40,9 +42,8 @@ export function applyWbCapture(s:WbSession,c:WbCapture,tabId:number):WbSession{
   return {...s,products,sellers,tasks:[...map.values()]};
 }
 export function installWbRecording(refreshBadge:(tabId?:number)=>Promise<void>){
-  let pending:Promise<unknown>=Promise.resolve();
-  const serial=<T>(fn:()=>Promise<T>):Promise<T>=>{const job=pending.then(fn);pending=job.catch(()=>{});return job;};
-  const write=(s:WbSession)=>browser.storage.local.set({[KEY]:s});
+  const serial=createSerialExecutor();
+  const write=(s:WbSession)=>writeRecording(KEY,s);
   const put=(sessionId:string,c:WbCapture,url:string,tabId:number,expandedAttempt=false)=>serial(async()=>{
     const s=await getWbSession(),kind=wbKind(url);
     if(!s?.active||s.id!==sessionId||!kind||c?.kind!==kind||c.pageKey!==wbPageKey(url)||!Array.isArray(c.products)||!Array.isArray(c.sellers))return false;
@@ -166,7 +167,7 @@ export function installWbRecording(refreshBadge:(tabId?:number)=>Promise<void>){
       }else if(m.type==='fas/wb-stop'){
         await serial(async()=>{const s=await getWbSession();if(s?.active)await write({...s,active:false,stoppedAt:new Date().toISOString()});});
       }else if(m.type==='fas/wb-clear'){
-        await serial(async()=>{const s=await getWbSession();if(s?.active)throw Error('Stop recording before clearing');await browser.storage.local.remove(KEY);});
+        await serial(async()=>{const s=await getWbSession();if(s?.active)throw Error('Stop recording before clearing');await writeRecording(KEY,null);});
       }
       await refreshBadge(m.tabId).catch(()=>{});
       return {session:await getWbSession()};

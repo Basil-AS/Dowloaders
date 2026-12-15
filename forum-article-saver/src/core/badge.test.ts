@@ -28,8 +28,13 @@ vi.mock('wxt/browser', () => ({
 vi.mock('./ozon-session', () => ({
   getOzonSummary: async () => ({ ...mocks.session, productCount:mocks.session.products.length,id: 'test' }),
 }));
-vi.mock('./aliexpress-session',()=>({getAliSession:async()=>({...mocks.aliSession,id:'ali-test'})}));
-vi.mock('./wildberries-session',()=>({getWbSession:async()=>({...mocks.wbSession,id:'wb-test'})}));
+vi.mock('./recording-repository',async()=>{
+  const {summarizeRecording}=await import('./recording-store');
+  return {readRecordingSummary:async(key:string)=>{
+    const value=key==='aliSession'?mocks.aliSession:key==='wbSession'?mocks.wbSession:mocks.extra[key];
+    return value?summarizeRecording({id:'test',...value as object},0):null;
+  }};
+});
 import { syncRecordingBadge, setBadge, setExportBadge, clearExportBadge } from './badge';
 
 describe('Firefox toolbar badge inheritance', () => {

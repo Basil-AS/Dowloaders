@@ -30,10 +30,10 @@ try{
   await pop.locator('#ali-listing').check();
   await pop.getByRole('button',{name:'Начать запись'}).click();
   await waitForValue(pop,async()=>{
-    const s=(await chrome.storage.local.get('aliSession')).aliSession;
+    const s=(await globalThis.__fasReadRecording('aliSession'));
     return s?.products.length===2&&s.products.every(p=>p.source==='product'&&p.price===1234&&p.description==='Delayed description'&&p.characteristics.some(x=>x.value==='750'))&&s.tasks.every(t=>t.state==='done');
   },null,{timeout:45000});
-  const session=await pop.evaluate(async()=>(await chrome.storage.local.get('aliSession')).aliSession);
+  const session=await pop.evaluate(async()=>(await globalThis.__fasReadRecording('aliSession')));
   const report=await pop.evaluate(()=>chrome.runtime.sendMessage({type:'fas/debug-read'}));
   console.log('Hydration diagnostics:',JSON.stringify({requests,hydrations,mode:session.renderedProducts,events:report?.events}));
   assert.equal(session.renderedProducts,true);

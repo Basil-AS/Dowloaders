@@ -1,3 +1,4 @@
+import {recordingSignal} from './recording-signal';
 import { exportRate } from './customs-export-rate';
 import { browser } from 'wxt/browser';
 import { aliKind, aliPageKey, captureAli, formatAli, hasAliDetails, completeAliProduct, inspectAliRequest, aliRequestMismatch, aliRequestFailure, mergeAliSellers, aliProductId, aliStoreId, type AliCapture, type AliFormat, type AliSeller, type AliFetchResult } from './aliexpress';
@@ -164,8 +165,8 @@ export function createAliWatcher(){
       const observer=new MutationObserver(schedule);
       observer.observe(document.documentElement,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['class','href','title']});
       const changed=(changes:Record<string,{newValue?:unknown}>,area:string)=>{
-        if(area!=='local'||!changes.aliSession)return;
-        const s=changes.aliSession.newValue as {id?:string;active?:boolean;includeListing?:boolean}|undefined;
+        const change=changes[recordingSignal('aliSession')];if(area!=='local'||!change)return;
+        const s=change.newValue as {id?:string;active?:boolean;includeListing?:boolean}|undefined;
         if(!s?.active||s.id!==sessionId||!!s.includeListing!==includeListing)stop();
       };
       browser.storage.onChanged.addListener(changed);

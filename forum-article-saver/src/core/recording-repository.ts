@@ -1,0 +1,18 @@
+import {browser} from 'wxt/browser';
+import {RecordingStore,type RecordingValue} from './recording-store';
+import {recordingSignal} from './recording-signal';
+
+const store=new RecordingStore(async key=>{
+  const value=(await browser.storage.local.get(key))[key];
+  if(value==null)return null;
+  if(typeof value!=='object'||Array.isArray(value)||typeof (value as RecordingValue).id!=='string')throw Error('RECORDING_STORAGE_INVALID_LEGACY');
+  return value as RecordingValue;
+});
+export const readRecording=<T extends RecordingValue>(key:string)=>store.read<T>(key);
+export const readRecordingSummary=(key:string)=>store.summary(key);
+/** Only compact notifications leave IndexedDB. A failed notification cannot
+ * roll back a successful durable commit; a fresh read always uses IndexedDB. */
+export async function writeRecording(key:string,value:RecordingValue|null):Promise<void>{
+  const saved=await store.commit(key,value);
+  await browser.storage.local.set({[recordingSignal(key)]:saved.summary??{revision:saved.revision,active:false}}).catch(()=>{});
+}

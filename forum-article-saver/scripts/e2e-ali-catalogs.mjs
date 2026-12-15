@@ -35,7 +35,7 @@ try{
   await pop.locator('#ali-listing').check();
   await pop.getByRole('button',{name:'Начать запись'}).click();
   const waitProducts=(p,n)=>waitForValue(p,async n=>{
-    const s=(await chrome.storage.local.get('aliSession')).aliSession;
+    const s=(await globalThis.__fasReadRecording('aliSession'));
     return s?.active&&s.products.length===n&&s.products.every(p=>p.source==='product'&&p.price===51517)&&s.tasks.every(t=>t.state==='done');
   },n,{timeout:35000});
   await waitProducts(pop,1);
@@ -54,7 +54,7 @@ try{
   await waitProducts(cat.pop,5);
   await cat.page.evaluate(html=>document.querySelector('#fixture-grid').insertAdjacentHTML('beforeend',html),card(ids[5]));
   await waitProducts(cat.pop,6);
-  const s=await cat.pop.evaluate(async()=>(await chrome.storage.local.get('aliSession')).aliSession);
+  const s=await cat.pop.evaluate(async()=>(await globalThis.__fasReadRecording('aliSession')));
   assert.deepEqual(new Set(s.products.map(p=>p.id)),new Set(ids));
   assert.equal(s.sellers.length,1);
   assert.equal(s.sellers[0].storeId,storeId);
@@ -69,6 +69,6 @@ try{
   const report=await cat.pop.evaluate(()=>chrome.runtime.sendMessage({type:'fas/debug-read'}));
   assert.doesNotMatch(JSON.stringify(report),/PRIVATE_USER_NOT_FOR_LOG|brandValueIds|SearchText/);
   await cat.pop.getByRole('button',{name:'Стоп и скачать'}).click();
-  await waitForValue(cat.pop,async()=>!(await chrome.storage.local.get('aliSession')).aliSession.active);
+  await waitForValue(cat.pop,async()=>!(await globalThis.__fasReadRecording('aliSession')).active);
   console.log('OK: store catalog, SPA pagination, category, lazy cards, unique details and seller, local discovery diagnostics');
 }finally{await close();cleanup();}

@@ -45,9 +45,9 @@ try{
   await pop.getByRole('button',{name:'Начать запись выдачи'}).click();
   const key='uaeSession:yandexmarket';
   await waitForValue(pop,async key=>{
-    const s=(await chrome.storage.local.get(key))[key];return s?.tasks?.length===3&&s.tasks.every(t=>t.state!=='pending');
+    const s=(await globalThis.__fasReadRecording(key));return s?.tasks?.length===3&&s.tasks.every(t=>t.state!=='pending');
   },key,{timeout:35000});
-  const saved=await pop.evaluate(async key=>(await chrome.storage.local.get(key))[key],key);
+  const saved=await pop.evaluate(async key=>(await globalThis.__fasReadRecording(key)),key);
   assert.equal(saved.tasks.filter(t=>t.state==='done').length,2);
   assert.equal(saved.products.find(p=>p.sku===voucher).structuredOfferPrice,850);
   assert.equal(saved.tasks.find(t=>t.url.endsWith(second)).error,'IDENTITY_MISMATCH');

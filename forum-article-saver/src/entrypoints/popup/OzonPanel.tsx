@@ -1,3 +1,4 @@
+import {CommerceCardActions} from '../../ui/CommerceCardActions';
 import {summarizeOzonSources} from '../../core/ozon-session-model';
 import { exportMarket } from '../../core/market-export';
 import { MobileQueue } from './MobileQueue';
@@ -200,11 +201,7 @@ export function OzonPanel({ tabId, lang, format, onFormat }: Props) {
         <p class="muted small">{l('Международная доставка', 'International shipping')}: {product.globalDelivery === true ? l('да', 'yes') : l('не установлено', 'unknown')}</p>
         <p class="muted small">{l('Характеристик', 'Specifications')}: {product.characteristics.length} · {l('Нет данных', 'Missing')}: {missingFields(product).length}</p>
       </details>
-      <div class="actions">
-        <button class="btn primary" disabled={busy} onClick={() => void current('copy')}>{l('Копировать', 'Copy')}</button>
-        <button class="btn" disabled={busy} onClick={() => void current('download')}>{l('Скачать', 'Download')}</button>
-        <button class="btn" disabled={busy} onClick={() => void current('ai')}>{l('Для ИИ','For AI')}</button>
-      </div>
+      <CommerceCardActions ru={ru} busy={busy} download={()=>void current('download')} copy={()=>void current('copy')} ai={()=>void current('ai')}/>
       <button class="btn" disabled={busy} onClick={() => void current('details')}>{l('Подгрузить подробности', 'Load details')}</button>
     </>}
     {sellerProfile && <details class="ozon-meta">

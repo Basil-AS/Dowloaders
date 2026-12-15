@@ -1,6 +1,8 @@
+import {subscribeRecording} from '../../ui/recording-subscription';
 import {useEffect,useState} from 'preact/hooks';
 import {browser} from 'wxt/browser';
 import {fastKey,formatFastSession,type FastSession} from '../../core/fast-listing';
+import {readRecording} from '../../core/recording-repository';
 import {probeFastTab} from '../../core/pipeline';
 import type {FastProbe} from '../../core/fast-listing-content';
 import {marketplaces,type MarketId} from '../../core/marketplaces';
@@ -11,15 +13,7 @@ import {useConfirmDialog} from '../../ui/ConfirmDialog';
 
 export function useFastSession(market:MarketId){
   const [session,setSession]=useState<FastSession|null|undefined>(undefined);
-  useEffect(()=>{
-    let alive=true,changed=false;const key=fastKey(market);setSession(undefined);
-    const onChanged=(changes:Record<string,{newValue?:unknown}>,area:string)=>{
-      if(area==='local'&&Object.hasOwn(changes,key)&&alive){changed=true;setSession((changes[key]?.newValue as FastSession|undefined)??null);}
-    };
-    browser.storage.onChanged.addListener(onChanged);
-    void browser.storage.local.get(key).then(r=>{if(alive&&!changed)setSession((r[key] as FastSession|undefined)??null);},()=>{if(alive&&!changed)setSession(null);});
-    return()=>{alive=false;browser.storage.onChanged.removeListener(onChanged);};
-  },[market]);
+  useEffect(()=>{const key=fastKey(market);setSession(undefined);return subscribeRecording(key,()=>readRecording<FastSession>(key),setSession,()=>setSession(undefined));},[market]);
   return session;
 }
 export function FastListingPanel({market,tabId,session,ru,format}:{market:MarketId;tabId:number|null|undefined;session:FastSession|null|undefined;ru:boolean;format:'json'|'md'}){

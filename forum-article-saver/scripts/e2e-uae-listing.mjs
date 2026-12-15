@@ -36,19 +36,19 @@ try{
   assert.match(await pop.evaluate(()=>window.__analysisPrompt),/состава/);
   await pop.getByRole('button',{name:'Начать запись выдачи'}).click();
   const key='uaeSession:emax';
-  await waitForValue(pop,async key=>(await chrome.storage.local.get(key))[key]?.tasks?.length===1,key,{timeout:15000});
+  await waitForValue(pop,async key=>(await globalThis.__fasReadRecording(key))?.tasks?.length===1,key,{timeout:15000});
   await waitForValue(pop,async key=>{
-    const s=(await chrome.storage.local.get(key))[key];return s?.products?.some(p=>p.sku==='01ABC'&&p.source==='product'&&p.price===2499&&p.brand==='HP');
+    const s=(await globalThis.__fasReadRecording(key));return s?.products?.some(p=>p.sku==='01ABC'&&p.source==='product'&&p.price===2499&&p.brand==='HP');
   },key,{timeout:30000});
-  const saved=await pop.evaluate(async key=>(await chrome.storage.local.get(key))[key],key);
+  const saved=await pop.evaluate(async key=>(await globalThis.__fasReadRecording(key)),key);
   assert.equal(saved.tasks.length,1);assert.equal(saved.tasks[0].state,'done');assert.equal(saved.products.length,1);
   assert.equal(saved.products[0].sourceUrl,listing);assert.equal(saved.products[0].description,'Test product description');
   const switcher=pop.locator('#retail-collect-listings');
   await switcher.uncheck();
-  await waitForValue(pop,async key=>(await chrome.storage.local.get(key))[key]?.listingEnabled===false,key);
+  await waitForValue(pop,async key=>(await globalThis.__fasReadRecording(key))?.listingEnabled===false,key);
   await switcher.check();
-  await waitForValue(pop,async key=>(await chrome.storage.local.get(key))[key]?.listingEnabled===true,key);
-  const resumed=await pop.evaluate(async key=>(await chrome.storage.local.get(key))[key],key);
+  await waitForValue(pop,async key=>(await globalThis.__fasReadRecording(key))?.listingEnabled===true,key);
+  const resumed=await pop.evaluate(async key=>(await globalThis.__fasReadRecording(key)),key);
   assert.equal(resumed.id,saved.id);
   assert.deepEqual(resumed.tasks,saved.tasks);
   assert.deepEqual(resumed.products,saved.products);

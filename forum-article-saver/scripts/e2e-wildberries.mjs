@@ -38,11 +38,11 @@ try{
   await panel.getByRole('combobox').selectOption('json');
   await panel.getByRole('button',{name:'Начать запись'}).click();
   const ready=async(p,n)=>{try{await waitForValue(p,async n=>{
-    const s=(await chrome.storage.local.get('wbSession')).wbSession;
+    const s=(await globalThis.__fasReadRecording('wbSession'));
     return s?.active&&s.products.length===n&&s.products.every(p=>p.source==='product'&&p.detailsLevel==='expanded'&&p.description)&&s.sellers.some(s=>s.source==='store')&&s.tasks.every(t=>t.state==='done');
   },n,{timeout:70000});}catch(error){
     const snapshot=await p.evaluate(async()=>{
-      const s=(await chrome.storage.local.get('wbSession')).wbSession;
+      const s=(await globalThis.__fasReadRecording('wbSession'));
       const log=await chrome.runtime.sendMessage({type:'fas/debug-read'});
       const work=await chrome.runtime.sendMessage({type:'fas/work'});
       return {session:s&&{active:s.active,paused:s.paused,lastError:s.lastError,failures:s.failures,
@@ -66,7 +66,7 @@ try{
   const shop=await openPopup(ctx,seller);
   await shop.pop.getByText('Каталог продавца · товаров: 1',{exact:true}).waitFor();
   await ready(shop.pop,4);
-  const s=await shop.pop.evaluate(async()=>(await chrome.storage.local.get('wbSession')).wbSession);
+  const s=await shop.pop.evaluate(async()=>(await globalThis.__fasReadRecording('wbSession')));
   assert.deepEqual(new Set(s.products.map(p=>p.id)),new Set(ids));
   assert.equal(s.sellers.length,1);
   assert.equal(s.sellers[0].soldCount,5893816);

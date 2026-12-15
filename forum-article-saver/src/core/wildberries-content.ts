@@ -1,3 +1,4 @@
+import {recordingSignal} from './recording-signal';
 import { exportRate } from './customs-export-rate';
 import { fetchWbMetadata } from './wildberries-metadata';
 import { browser } from 'wxt/browser';
@@ -95,8 +96,8 @@ export function createWbWatcher(){
     observer=new MutationObserver(debounce);
     observer.observe(document.documentElement,{childList:true,subtree:true,characterData:true});
     const changed=(changes:Record<string,{newValue?:unknown}>,area:string)=>{
-      if(area!=='local'||!changes.wbSession)return;
-      const s=changes.wbSession.newValue as {id?:string;active?:boolean;includeListing?:boolean}|undefined;
+      const change=changes[recordingSignal('wbSession')];if(area!=='local'||!change)return;
+      const s=change.newValue as {id?:string;active?:boolean;includeListing?:boolean}|undefined;
       if(!s?.active||s.id!==sessionId||!!s.includeListing!==includeListing)stop();
     };
     browser.storage.onChanged.addListener(changed);unlisten=()=>browser.storage.onChanged.removeListener(changed);

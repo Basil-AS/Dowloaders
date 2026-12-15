@@ -1,3 +1,5 @@
+import {readRecording,writeRecording} from './recording-repository';
+import {createSerialExecutor} from './serial-executor';
 import {activateFullMode} from './commerce-mode';
 import {browser} from 'wxt/browser';
 import {createDrainScheduler} from './drain-scheduler';
@@ -8,15 +10,14 @@ import type {UaeFetchResult} from './uae-listing-content';
 
 const key=(market:UaeMarketId)=>'uaeSession:'+market;
 const markets=Object.keys(UAE_MARKETS) as UaeMarketId[];
-export const getUaeSession=(market:UaeMarketId)=>browser.storage.local.get(key(market)).then(x=>(x[key(market)] as UaeSession|undefined)??null);
+export const getUaeSession=(market:UaeMarketId)=>readRecording<UaeSession>(key(market));
 export function summarizeUae(s:UaeSession){return {products:s.products.length,details:s.products.filter(p=>p.source==='product').length,pending:s.tasks.filter(t=>t.state==='pending').length,failed:s.tasks.filter(t=>t.state==='failed').length};}
 const sourcePath=(url:string)=>{const u=new URL(url);return u.origin+u.pathname;};
 const nextGeneration=(s:UaeSession)=>(s.generation??0)+1;
 
 export function installUaeRecording(){
-  let serial:Promise<unknown>=Promise.resolve();
-  const serialize=<T>(fn:()=>Promise<T>)=>{const job=serial.then(fn);serial=job.catch(()=>{});return job;};
-  const write=(s:UaeSession)=>browser.storage.local.set({[key(s.market)]:s});
+  const serialize=createSerialExecutor();
+  const write=(s:UaeSession)=>writeRecording(key(s.market),s);
   const get=getUaeSession;
   const pauseSource=(s:UaeSession,error:string)=>serialize(async()=>{
     const current=await get(s.market);
@@ -125,7 +126,7 @@ export function installUaeRecording(){
         if(!old)return null;
         if(m.type==='fas/uae-clear'){
           if(old.active)throw Error('STOP_RECORDING_FIRST');
-          await browser.storage.local.remove(key(market));return {old,next:null,attach:false,stop:true};
+          await writeRecording(key(market),null);return {old,next:null,attach:false,stop:true};
         }
         let next=old,reattach=false,stop=false;
         if(m.type==='fas/uae-add'||m.type==='fas/uae-resume'){

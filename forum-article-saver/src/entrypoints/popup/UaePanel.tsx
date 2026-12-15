@@ -1,3 +1,5 @@
+import {CommerceCardActions} from '../../ui/CommerceCardActions';
+import {subscribeRecording} from '../../ui/recording-subscription';
 import { useEffect,useState } from 'preact/hooks';
 import { browser } from 'wxt/browser';
 import { useConfirmDialog } from '../../ui/ConfirmDialog';
@@ -36,7 +38,7 @@ export function UaePanel({market,tabId,lang,format}:{market:UaeMarketId;tabId:nu
   const [page,setPage]=useState<UaePageCapture|null|undefined>(undefined),[session,setSession]=useState<UaeSession|null>(null),[busy,setBusy]=useState(false),[status,setStatus]=useState('');
   const read=async()=>{if(typeof tabId!=='number')return null;const p=await readUaeTab(tabId);if(!p)throw Error(l('Не удалось прочитать страницу','Could not read this page'));return p;};
   useEffect(()=>{let live=true;setPage(undefined);setStatus('');void read().then(p=>{if(live)setPage(p);},e=>{if(live){setPage(null);setStatus(String(e?.message??e));}});return()=>{live=false;};},[tabId,market]);
-  useEffect(()=>{let live=true;const storageKey='uaeSession:'+market;const apply=(value:UaeSession|null)=>{if(live)setSession(value);};void getUaeSession(market).then(apply,()=>{});const changed=(changes:Record<string,{newValue?:unknown}>,area:string)=>{const change=changes[storageKey];if(area==='local'&&change)apply((change.newValue as UaeSession|undefined)??null);};browser.storage.onChanged.addListener(changed);return()=>{live=false;browser.storage.onChanged.removeListener(changed);};},[market]);
+  useEffect(()=>{setSession(null);return subscribeRecording('uaeSession:'+market,()=>getUaeSession(market),setSession,()=>setStatus(l('Не удалось прочитать запись','Could not read recording')));},[market]);
   const visibleProducts=page?.products.slice(0,8)??[];
   const currencies=foreignCurrencies(visibleProducts),exchangeRates=useExchangeRates(currencies);
   const sourceUrl=page?.sourceUrl??'';
@@ -75,7 +77,7 @@ export function UaePanel({market,tabId,lang,format}:{market:UaeMarketId;tabId:nu
       {page.pageType==='listing'&&<p class="muted small">{l('Снимок охватывает только карточки, уже показанные в DOM этой страницы.','This snapshot includes only product cards currently rendered in this page DOM.')}</p>}
     </>}
     {page===null&&<p class="muted small">{l('Страница пока не содержит распознанных товаров.','No recognizable products on this page yet.')}</p>}
-    <div class="actions retail-actions"><button class="btn primary" disabled={!page?.products.length||busy} onClick={download}>{l('Скачать страницу','Download page')}</button><button class="btn" disabled={!page?.products.length||busy} onClick={()=>copy()}>{l('Копировать','Copy')}</button>{single&&<button class="btn" disabled={busy} onClick={()=>copy(true)}>{l('Для ИИ','For AI')}</button>}<button class="btn" disabled={busy||typeof tabId!=='number'} onClick={()=>{setBusy(true);void read().then(setPage,e=>setStatus(String(e))).finally(()=>setBusy(false));}}>{l('Обновить','Refresh')}</button></div>
+    <CommerceCardActions ru={ru} busy={busy} disabled={!page?.products.length} page download={download} copy={()=>copy()} ai={single?()=>copy(true):undefined} refresh={typeof tabId==='number'?()=>{setBusy(true);void read().then(setPage,e=>setStatus(String(e))).finally(()=>setBusy(false));}:undefined}/>
     {session?.active&&<div class="row">
       <label for="retail-collect-listings">{l('Собирать из выдачи','Collect listing results')}</label>
       <span class="switch"><input id="retail-collect-listings" type="checkbox" role="switch" checked={session.listingEnabled!==false}

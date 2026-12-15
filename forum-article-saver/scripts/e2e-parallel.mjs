@@ -66,11 +66,11 @@ try{
   assert.equal(badge,'…');
   o.release();a.release();
   await waitForValue(oz.pop,async()=> (await chrome.runtime.sendMessage({type:'fas/ozon-snapshot'}))?.products.length===1,null,{timeout:6000});
-  await waitForValue(al.pop,async()=> (await chrome.storage.local.get('aliSession')).aliSession?.products.some(p=>p.source==='product'),null,{timeout:6000});
+  await waitForValue(al.pop,async()=> (await globalThis.__fasReadRecording('aliSession'))?.products.some(p=>p.source==='product'),null,{timeout:6000});
   await ch.pop.getByRole('button',{name:'Остановить Ozon',exact:true}).click();
   await waitForValue(oz.pop,async()=> (await chrome.runtime.sendMessage({type:'fas/ozon-snapshot'}))?.active===false,null,{timeout:6000});
   assert.equal(await ch.pop.evaluate(tabId=>chrome.action.getBadgeText({tabId}),chId),badge,'Ozon stop must not clear ChatGPT badge');
-  assert.equal(await al.pop.evaluate(async()=> (await chrome.storage.local.get('aliSession')).aliSession.active),true);
+  assert.equal(await al.pop.evaluate(async()=> (await globalThis.__fasReadRecording('aliSession')).active),true);
   assert.equal(await oz.pop.evaluate(async()=> (await chrome.runtime.sendMessage({type:'fas/ozon-snapshot'})).products.length),1,'Global stop preserves saved data');
   await ch.pop.locator('.debug-panel summary').click();
   await ch.pop.getByLabel('Сайт',{exact:true}).selectOption('Ozon');
@@ -83,7 +83,7 @@ try{
   await ch.pop.getByRole('button',{name:'Очистить Ozon',exact:true}).click();
   await ch.pop.getByRole('dialog').getByRole('button',{name:'Удалить',exact:true}).click();
   await waitForValue(ch.pop,async()=>!(await chrome.runtime.sendMessage({type:'fas/ozon-snapshot'})));
-  assert.equal(await al.pop.evaluate(async()=> (await chrome.storage.local.get('aliSession')).aliSession.active),true);
+  assert.equal(await al.pop.evaluate(async()=> (await globalThis.__fasReadRecording('aliSession')).active),true);
   // Close the initiating popup before the chat finishes.
   await ch.pop.close();
   c.release();

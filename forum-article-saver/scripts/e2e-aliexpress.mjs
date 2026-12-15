@@ -43,7 +43,7 @@ try{
   assert.equal(await pop.getByRole('button',{name:'Копировать',exact:true}).count(),0,'listing must not silently export incomplete previews');
   assert.equal(await pop.getByRole('button',{name:'Скачать',exact:true}).count(),0);
   await pop.getByRole('button',{name:'Начать запись'}).click();
-  const readSession=()=>pop.evaluate(async()=>(await chrome.storage.local.get('aliSession')).aliSession);
+  const readSession=()=>pop.evaluate(async()=>(await globalThis.__fasReadRecording('aliSession')));
   const waitState=async(predicate,label,timeout=30000)=>{
     const end=Date.now()+timeout;let s;
     while(Date.now()<end){s=await readSession();if(predicate(s))return s;await pop.waitForTimeout(200);}

@@ -1,3 +1,5 @@
+import {readRecording,writeRecording} from './recording-repository';
+import {createSerialExecutor} from './serial-executor';
 import {activateFullMode} from './commerce-mode';
 import { isPriceHelperTab } from './price-helper-tabs';
 import { androidRuntime } from './platform-runtime';
@@ -25,7 +27,7 @@ export interface AliSession {
   paused?:boolean;pausedUntil?:number;lastError?:string|null;consecutiveFailures?:number;nextRequestAt?:number;
 }
 export async function getAliSession():Promise<AliSession|null>{
-  const r=await browser.storage.local.get('aliSession');return (r.aliSession as AliSession|undefined)??null;
+  return readRecording<AliSession>('aliSession');
 }
 export function summarizeAli(s:AliSession):AliCollectionSummary{
   const tasks=s.tasks??[];
@@ -71,11 +73,8 @@ const allowed=(s:AliSession,t:AliTask)=>t.state==='pending'&&(t.kind==='store'||
 const options=async()=>(await loadSettings().catch(()=>DEFAULT_SETTINGS)).ozon;
 const wait=(ms:number)=>new Promise<void>(resolve=>setTimeout(resolve,ms));
 export function installAliRecording(refreshBadge:(tabId?:number)=>Promise<void>){
-  let queue:Promise<unknown>=Promise.resolve();
-  const serialize=<T>(fn:()=>Promise<T>):Promise<T>=>{
-    const job=queue.then(fn);queue=job.catch(()=>{});return job;
-  };
-  const write=(s:AliSession)=>browser.storage.local.set({aliSession:s});
+  const serialize=createSerialExecutor();
+  const write=(s:AliSession)=>writeRecording('aliSession',s);
   const jobs=new Map<string,Promise<void>>();
   let stopping=false;
   let draining:Promise<void>|null=null;
@@ -341,7 +340,7 @@ export function installAliRecording(refreshBadge:(tabId?:number)=>Promise<void>)
         });
         await capture(m.tabId,true);await refreshBadge(m.tabId).catch(()=>{});kick();
       }else if(m.type==='fas/ali-clear'){
-        await serialize(async()=>{const s=await getAliSession();if(s?.active)throw Error('Stop recording before clearing');await browser.storage.local.remove('aliSession');});
+        await serialize(async()=>{const s=await getAliSession();if(s?.active)throw Error('Stop recording before clearing');await writeRecording('aliSession',null);});
       }else{
         if(stopping)throw Error('Recording is stopping');
         stopping=true;
