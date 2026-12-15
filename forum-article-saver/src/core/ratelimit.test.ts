@@ -90,11 +90,12 @@ it('cancels a pending message wait without waiting for the background response',
 
 describe('HTTP cancellation and queue ownership', () => {
   it('passes server maintenance delay back to the caller without issuing another request', async () => {
-    const response=res(503,{'retry-after':'90'});
+    const response=new Response('maintenance',{status:503,headers:{'retry-after':'90'}});
+    const cancel=vi.spyOn(response.body!, 'cancel');
     const f=vi.fn<typeof fetch>().mockResolvedValue(response);
     await expect(fetchRetry(f,'u',{}, {baseDelay:1})).rejects.toMatchObject({status:503,retryAfterMs:90000});
     expect(f).toHaveBeenCalledTimes(1);
-    expect(response.bodyUsed).toBe(true);
+    expect(cancel).toHaveBeenCalledOnce();
   });
   it('never retries a write or an adapter abort', async () => {
     const f=vi.fn<typeof fetch>().mockResolvedValue(res(502));

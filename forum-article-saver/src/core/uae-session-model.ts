@@ -3,8 +3,19 @@ import { uaeListingMarket,uaeProductKey,type UaeMarketId,type UaeProduct } from 
 export interface UaeTask {url:string;key:string;title:string;state:'pending'|'done'|'failed';error?:string;discoveredAt:string}
 export interface UaeSession {
   id:string;market:UaeMarketId;active:boolean;paused:boolean;startedAt:string;stoppedAt:string|null;sourceTabId:number;sourceUrl:string;
+  /** Legacy recordings continue scanning until explicitly switched off. */
+  listingEnabled?:boolean;
   products:UaeProduct[];tasks:UaeTask[];generation?:number;nextRequestAt:number;consecutiveFailures:number;lastError:string|null;
 }
+/** Keep the observed listing summaries even if the user discards work
+ * that would have downloaded more details. Failed tasks remain inspectable. */
+export function changeUaeListing(s:UaeSession, action:'on'|'off'|'clear'):UaeSession{
+  return {
+    ...s, listingEnabled:action==='on', generation:(s.generation??0)+1,
+    tasks:action==='clear' ? s.tasks.filter(task=>task.state!=='pending') : s.tasks,
+  };
+}
+
 /** Yandex card IDs and marketplace SKU are distinct; a redirected or
  * changed seller must not enrich a different observed offer. */
 export function retailDetailMatches(session:UaeSession,key:string,product:UaeProduct):boolean{
@@ -43,7 +54,7 @@ export function mergeUaeProducts(current:readonly UaeProduct[],incoming:readonly
   return [...map.values()];
 }
 export function mergeUaeCandidates(session:UaeSession,candidates:readonly UaeProduct[],sourceUrl:string,now=new Date(),maxPending=500):{session:UaeSession;accepted:string[]}{
-  if(uaeListingMarket(sourceUrl)!==session.market||new URL(sourceUrl).origin!==new URL(session.sourceUrl).origin)return {session,accepted:[]};
+  if(session.listingEnabled===false||uaeListingMarket(sourceUrl)!==session.market||new URL(sourceUrl).origin!==new URL(session.sourceUrl).origin)return {session,accepted:[]};
   const map=new Map(session.tasks.map(t=>[t.key,t])),accepted:string[]=[],acceptedSet=new Set<string>();
   const added:UaeProduct[]=[];
   let capacity=Math.max(0,maxPending-session.tasks.filter(t=>t.state==='pending').length);
@@ -71,5 +82,5 @@ export function uaeSourceCompatible(session:UaeSession,url:string):boolean{
   try{return new URL(url).origin===new URL(session.sourceUrl).origin;}catch{return false;}
 }
 export function sameUaeGeneration(current:UaeSession|null,previous:UaeSession):current is UaeSession{
-  return !!current&&current.active&&!current.paused&&current.id===previous.id&&current.sourceTabId===previous.sourceTabId&&(current.generation??0)===(previous.generation??0);
+  return !!current&&current.active&&!current.paused&&current.listingEnabled!==false&&current.id===previous.id&&current.sourceTabId===previous.sourceTabId&&(current.generation??0)===(previous.generation??0);
 }

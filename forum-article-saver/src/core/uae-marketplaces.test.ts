@@ -119,3 +119,17 @@ describe('shared retail field semantics',()=>{
     expect(p).toMatchObject({originalPrice:null,priceRange:{low:10,high:25},ratingCount:100,reviewCount:null,composition:'Aqua, Glycerin',images:['https://cdn.example.test/a.jpg','https://cdn.example.test/b.jpg']});
   });
 });
+
+describe('Amazon.ae currency evidence',()=>{
+  const read=(html:string,path='/dp/B0C1234XYZ/')=>readUaePage(new DOMParser().parseFromString(html,'text/html'),'https://www.amazon.ae'+path)?.products[0];
+  const json='<script type="application/ld+json">{"@type":"Product","url":"/dp/B0C1234XYZ/","name":"Demo","brand":{"name":"Sample"}}</script>';
+  it('fills missing structured fields using a rendered split price',()=>{
+    expect(read(json+'<div id="corePrice_feature_div"><span class="a-price a-text-price"><span class="a-offscreen">AED 5000</span></span><span class="a-price"><span class="a-price-whole">4,299.</span><span class="a-price-fraction">95</span></span></div>')).toMatchObject({name:'Demo',brand:'Sample',price:4299.95,currency:'AED'});
+  });
+  it('reads metadata from content attributes and honors explicit non-default currencies',()=>{
+    expect(read('<meta property="og:title" content="Demo"><meta property="og:price:amount" content="12.50"><meta property="og:price:currency" content="USD">')).toMatchObject({name:'Demo',price:12.5,currency:'USD'});
+  });
+  it('keeps the actual listing price ahead of incomplete structured duplicates',()=>{
+    expect(read(json+'<main><div data-component-type="s-search-result" data-asin="B0C1234XYZ"><a href="/dp/B0C1234XYZ"><h2>Demo</h2></a><span class="a-price"><span class="a-offscreen">د.إ ١٬٠٠٠٫٥٠</span></span></div></main>','/s?k=demo')).toMatchObject({price:1000.5,currency:'AED'});
+  });
+});

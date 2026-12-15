@@ -1,20 +1,28 @@
 // Amazon.ae listing capture against synthetic pages; no live marketplace requests.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import {launch,openPopup,cleanup,waitForValue} from './harness.mjs';
+import {launch,openPopup,cleanup,waitForValue,popupUrl} from './harness.mjs';
 
 const origin='https://www.amazon.ae';
 const listing=origin+'/s?k=laptops';
 const product=origin+'/dp/B0C1234XYZ/';
 const ctx=await launch();
 try{
+  // Use a deterministic same-day reference rate; never depend on live FX in E2E.
+  const seed=await ctx.newPage();await seed.goto(popupUrl);
+  await seed.evaluate(async()=>{
+    const date=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Moscow',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+    await chrome.storage.local.set({'fx:cbr-rates':{rates:{AED:25,EUR:100},effectiveDate:date,requestDate:date,fetchedAt:Date.now(),source:'cbr'}});
+  });await seed.close();
   await ctx.route(origin+'/**',route=>{
     const url=new URL(route.request().url());
-    if(url.pathname.startsWith('/dp/'))return route.fulfill({status:200,contentType:'text/html; charset=utf-8',body:`<html><head><title>Amazon laptop</title><meta property="og:price:currency" content="AED"></head><body><h1 id="productTitle">Amazon laptop</h1><div id="corePriceDisplay_desktop_feature_div"><span class="a-offscreen">AED 4,299.00</span></div><div class="basisPrice"><span class="a-offscreen">AED 4,999.00</span></div><a id="bylineInfo">Visit the Acme Store</a><div id="availability"><span>In Stock</span></div><div id="feature-bullets">16 GB RAM test description</div><img id="landingImage" data-old-hires="https://images.example.test/laptop.jpg"><table id="productDetails_techSpec_section_1"><tr><th>RAM</th><td>16 GB</td></tr></table></body></html>`});
+    if(url.pathname.startsWith('/dp/'))return route.fulfill({status:200,contentType:'text/html; charset=utf-8',body:`<html><head><title>Amazon laptop</title><script type="application/ld+json">{"@type":"Product","url":"/dp/B0C1234XYZ/","name":"Amazon laptop"}</script><meta property="og:price:currency" content="AED"></head><body><h1 id="productTitle">Amazon laptop</h1><div id="corePriceDisplay_desktop_feature_div"><span class="a-offscreen">AED 4,299.00</span></div><div class="basisPrice"><span class="a-offscreen">AED 4,999.00</span></div><a id="bylineInfo">Visit the Acme Store</a><div id="availability"><span>In Stock</span></div><div id="feature-bullets">16 GB RAM test description</div><img id="landingImage" data-old-hires="https://images.example.test/laptop.jpg"><table id="productDetails_techSpec_section_1"><tr><th>RAM</th><td>16 GB</td></tr></table></body></html>`});
     return route.fulfill({status:200,contentType:'text/html; charset=utf-8',body:`<html><head><title>Amazon laptops</title></head><body><main><div data-component-type="s-search-result" data-asin="B0C1234XYZ"><h2><a href="/gp/product/B0C1234XYZ?ref=sr_1_1"><span>Amazon laptop</span></a></h2><span class="a-price"><span class="a-offscreen">AED 4,299.00</span></span><img class="s-image" src="https://images.example.test/laptop.jpg"></div><section class="recommendations"><div data-component-type="s-search-result" data-asin="B0D5678ABC"><h2><a href="/dp/B0D5678ABC"><span>Recommended laptop</span></a></h2></div></section></main></body></html>`});
   });
   const {pop}=await openPopup(ctx,listing);
   await pop.getByText('Amazon laptop').first().waitFor();
+  await pop.locator('.fx-equivalent[data-currency="AED"]').waitFor();
+  assert.match((await pop.locator('.fx-equivalent').first().innerText()).replace(/\s/g,''),/107475₽/);
   await pop.locator('#amazon-format').selectOption('json');
   await pop.getByRole('button',{name:'Начать запись выдачи'}).click();
   const key='uaeSession:amazon';

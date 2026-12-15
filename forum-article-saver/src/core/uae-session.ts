@@ -1,7 +1,7 @@
 import {activateFullMode} from './commerce-mode';
 import {browser} from 'wxt/browser';
 import {createDrainScheduler} from './drain-scheduler';
-import {completeUaeTask,mergeUaeCandidates,retailDetailMatches,sameUaeGeneration,uaeSourceCompatible,type UaeSession} from './uae-session-model';
+import {changeUaeListing,completeUaeTask,mergeUaeCandidates,retailDetailMatches,sameUaeGeneration,uaeSourceCompatible,type UaeSession} from './uae-session-model';
 import {UAE_MARKETS,uaeListingMarket,type UaeMarketId,type UaeProduct} from './uae-marketplaces';
 import {fetchUaeTab,watchUaeListingTab} from './pipeline';
 import type {UaeFetchResult} from './uae-listing-content';
@@ -36,7 +36,7 @@ export function installUaeRecording(){
   };
   async function drain(market:UaeMarketId){
     while(true){
-      const s=await get(market);if(!s?.active||s.paused)return;
+      const s=await get(market);if(!s?.active||s.paused||s.listingEnabled===false)return;
       const task=s.tasks.find(t=>t.state==='pending');if(!task)return;
       const tab=await browser.tabs.get(s.sourceTabId).catch(()=>undefined);
       if(!tab?.url||tab.discarded){await pauseSource(s,'SOURCE_TAB_CLOSED');return;}
@@ -77,20 +77,20 @@ export function installUaeRecording(){
 
   browser.runtime.onMessage.addListener((raw:unknown,sender,reply)=>{
     if(!raw||typeof raw!=='object')return;
-    const m=raw as {type?:string;market?:UaeMarketId;sessionId?:string;sourceUrl?:string;tabId?:number;replace?:boolean;candidates?:UaeProduct[]};
+    const m=raw as {type?:string;market?:UaeMarketId;sessionId?:string;sourceUrl?:string;tabId?:number;replace?:boolean;enabled?:boolean;candidates?:UaeProduct[]};
     if(m.type==='fas/uae-candidates'){
       const market=uaeListingMarket(sender.url??'');
       if(sender.frameId!==0||sender.tab?.id==null||!market||market!==m.market||!m.sessionId||!Array.isArray(m.candidates)||
         uaeListingMarket(m.sourceUrl??'')!==market||sourcePath(sender.url!)!==sourcePath(m.sourceUrl!)){reply({accepted:[]});return;}
       void serialize(async()=>{
-        const s=await get(market);if(!s?.active||s.paused||s.id!==m.sessionId||s.sourceTabId!==sender.tab!.id||!uaeSourceCompatible(s,sender.url!))return {accepted:[] as string[]};
+        const s=await get(market);if(!s?.active||s.paused||s.listingEnabled===false||s.id!==m.sessionId||s.sourceTabId!==sender.tab!.id||!uaeSourceCompatible(s,sender.url!))return {accepted:[] as string[]};
         const merged=mergeUaeCandidates(s,m.candidates!.slice(0,200),sourcePath(sender.url!));
         if(merged.session.tasks.length!==s.tasks.length)await write(merged.session);
         if(merged.session.tasks.some(t=>t.state==='pending'))kick(market);
         return {accepted:merged.accepted};
       }).then(reply,()=>reply({accepted:[]}));return true;
     }
-    if(!['fas/uae-start','fas/uae-add','fas/uae-stop','fas/uae-pause','fas/uae-resume','fas/uae-clear'].includes(m.type??''))return;
+    if(!['fas/uae-start','fas/uae-add','fas/uae-stop','fas/uae-pause','fas/uae-resume','fas/uae-clear','fas/uae-listing-mode','fas/uae-queue-clear'].includes(m.type??''))return;
     if(!sender.url?.startsWith(browser.runtime.getURL('/'))){reply({error:'FORBIDDEN'});return;}
     const run=async()=>{
       if(!m.market||!Object.hasOwn(UAE_MARKETS,m.market))throw Error('UNKNOWN_MARKET');
@@ -104,8 +104,23 @@ export function installUaeRecording(){
           if(!tab?.url||uaeListingMarket(tab.url)!==market)throw Error('OPEN_A_SUPPORTED_LISTING');
           if(old?.active)throw Error('RECORDING_ALREADY_ACTIVE');
           if(old&&(old.products.length||old.tasks.length)&&!m.replace)throw Error('CONFIRM_REPLACE');
-          const next:UaeSession={id:crypto.randomUUID(),market,active:true,paused:false,startedAt:new Date().toISOString(),stoppedAt:null,sourceTabId:tabId!,sourceUrl:sourcePath(tab.url),products:[],tasks:[],generation:0,nextRequestAt:0,consecutiveFailures:0,lastError:null};
+          const next:UaeSession={id:crypto.randomUUID(),market,active:true,paused:false,listingEnabled:true,startedAt:new Date().toISOString(),stoppedAt:null,sourceTabId:tabId!,sourceUrl:sourcePath(tab.url),products:[],tasks:[],generation:0,nextRequestAt:0,consecutiveFailures:0,lastError:null};
           await write(next);return {old,next,attach:true,stop:false};
+        }
+        if(m.type==='fas/uae-listing-mode'||m.type==='fas/uae-queue-clear'){
+          if(!old||old.id!==m.sessionId)throw Error('RECORDING_CHANGED');
+          const clear=m.type==='fas/uae-queue-clear';
+          if(!clear&&!old.active)throw Error('START_RECORDING_FIRST');
+          const enable=!clear&&m.enabled===true;
+          const next=changeUaeListing(old,clear?'clear':enable?'on':'off');
+          // Opting in from another listing is an explicit source change.
+          if(enable && tabId!=null && tab?.url && uaeListingMarket(tab.url)===market && uaeSourceCompatible(old,tab.url)){
+            next.sourceTabId=tabId;
+            next.sourceUrl=sourcePath(tab.url);
+          }
+          await write(next);
+          // The storage listener detaches observers on disable or source change.
+          return {old,next,attach:enable&&!next.paused,stop:false};
         }
         if(!old)return null;
         if(m.type==='fas/uae-clear'){
@@ -118,8 +133,8 @@ export function installUaeRecording(){
           if(m.type==='fas/uae-add'&&!old.active)throw Error('START_RECORDING_FIRST');
           const resume=m.type==='fas/uae-resume';
           next={...old,sourceTabId:tabId!,sourceUrl:uaeListingMarket(tab.url)===market?sourcePath(tab.url):old.sourceUrl,generation:nextGeneration(old),
-            ...(resume?{active:true,paused:false,stoppedAt:null,consecutiveFailures:0,lastError:null,tasks:old.tasks.map(t=>t.state==='failed'?{...t,state:'pending' as const,error:undefined}:t)}:{})};
-          reattach=next.active&&!next.paused;stop=old.sourceTabId!==next.sourceTabId;
+            ...(resume?{active:true,paused:false,listingEnabled:old.active?old.listingEnabled:true,stoppedAt:null,consecutiveFailures:0,lastError:null,tasks:old.tasks.map(t=>t.state==='failed'?{...t,state:'pending' as const,error:undefined}:t)}:{})};
+          reattach=next.active&&!next.paused&&next.listingEnabled!==false;stop=old.sourceTabId!==next.sourceTabId;
         }else if(m.type==='fas/uae-pause'&&old.active){
           next={...old,paused:true,lastError:null,generation:nextGeneration(old)};stop=true;
         }else if(m.type==='fas/uae-stop'&&old.active){
@@ -137,7 +152,7 @@ export function installUaeRecording(){
   const visitSources=async(tabId?:number,closed=false)=>{
     for(const market of markets){
       const s=await get(market);
-      if(!s?.active||s.paused||(tabId!==undefined&&s.sourceTabId!==tabId))continue;
+      if(!s?.active||s.paused||s.listingEnabled===false||(tabId!==undefined&&s.sourceTabId!==tabId))continue;
       if(closed)await pauseSource(s,'SOURCE_TAB_CLOSED');else await attach(s);
     }
   };

@@ -122,10 +122,33 @@ function productPage(doc:Document,url:URL,market:UaeMarketId):UaeProduct|null{
     image:structured.image??dom.image,images:[...new Set([...(structured.images??[]),...(dom.images??[])])],
     rating:structured.rating??dom.rating,reviewCount:structured.reviewCount??dom.reviewCount,specifications:{...dom.specifications,...structured.specifications}};
 }
+/** Amazon renders the same price twice for accessibility. Read only one
+ * representation and keep whole + fraction within the same offer. */
+function amazonPrice(root:ParentNode,selectors:string[]){
+  const latin=(s:string)=>s.replace(/[٠-٩]/g,d=>String(d.charCodeAt(0)-1632)).replace(/٬/g,',').replace(/٫/g,'.').replace(/[\u200e\u200f\u061c]/g,'');
+  for(const selector of selectors){
+    const block=root.querySelector(selector);
+    if(!block)continue;
+    const offer=block.querySelector('.a-price:not(.a-text-price):not([data-a-strike="true"])');
+    if(!offer&&block.querySelector('.a-price'))continue;
+    const price=offer??block;
+    const visible=text(price,['.a-offscreen']);
+    const whole=text(price,['.a-price-whole']),fraction=text(price,['.a-price-fraction']);
+    const raw=visible??(whole?whole.replace(/[.,٫]\s*$/,'')+(fraction?'.'+fraction:''):selector.startsWith('#price')?clean(block.textContent,100):null);
+    if(!raw)continue;
+    const amount=numeric(latin(raw));
+    if(amount==null)continue;
+    const symbol=latin(visible??text(price,['.a-price-symbol'])??raw).toUpperCase();
+    const code=symbol.match(/(?:^|[^A-Z])([A-Z]{3})(?:[^A-Z]|$)/)?.[1]??(/د\.?\s*إ/.test(symbol)?'AED':symbol.includes('€')?'EUR':symbol.includes('£')?'GBP':symbol.includes('US$')?'USD':null);
+    return {amount,code};
+  }
+  return null;
+}
 function amazonProductPage(doc:Document,url:URL):UaeProduct|null{
   const market:UaeMarketId='amazon',asin=url.pathname.match(/\/(?:dp|gp\/product|gp\/aw\/d)\/([a-z0-9]{10})(?:\/|$)/i)?.[1]?.toUpperCase();
   if(!asin)return null;
   const expected=safeProductUrl(url.href,url,market);
+  let structured:UaeProduct|null=null;
   for(const script of doc.querySelectorAll('script[type="application/ld+json"]')){
     try{
       const visit=(node:unknown):UaeProduct|null=>{
@@ -135,12 +158,17 @@ function amazonProductPage(doc:Document,url:URL):UaeProduct|null{
         if(record['@graph'])return visit(record['@graph']);
         return null;
       };
-      const found=visit(JSON.parse(script.textContent??''));if(found)return found;
+      const found=visit(JSON.parse(script.textContent??''));if(found){structured=found;break;}
     }catch{/* Fall back to the rendered Amazon product fields. */}
   }
   const meta=(selector:string)=>doc.querySelector<HTMLMetaElement>(selector)?.content??null;
-  const name=text(doc,['#productTitle','meta[property="og:title"]','h1']);if(!name)return null;
-  const price=numeric(text(doc,['#corePriceDisplay_desktop_feature_div .a-offscreen','#apex_desktop .a-offscreen','#price_inside_buybox','#priceblock_ourprice','#priceblock_dealprice','meta[property="og:price:amount"]']));
+  const name=text(doc,['#productTitle','h1'])??structured?.name??clean(meta('meta[property="og:title"]'));
+  if(!name)return null;
+  const rendered=amazonPrice(doc,['#corePriceDisplay_desktop_feature_div','#corePrice_feature_div','#apex_desktop','#apex_offerDisplay_desktop','#apex_desktop_newAccordionRow','#apex_mobile','#price_inside_buybox','#priceblock_ourprice','#priceblock_dealprice']);
+  const metaAmount=numeric(meta('meta[property="og:price:amount"],meta[property="product:price:amount"],meta[itemprop="price"]'));
+  const metaCode=clean(meta('meta[property="og:price:currency"],meta[property="product:price:currency"],meta[itemprop="priceCurrency"]'),8)?.toUpperCase();
+  const price=rendered?.amount??structured?.price??metaAmount;
+  const currency=rendered?.code??(!rendered?structured?.currency?.toUpperCase():null)??metaCode??'AED';
   const oldPrice=numeric(text(doc,['.basisPrice .a-offscreen','#listPrice','#priceblock_listprice']));
   const description=clean(doc.querySelector('#productDescription')?.textContent??text(doc,['#feature-bullets','#productOverview_feature_div'])??meta('meta[name="description"]'));
   const image=doc.querySelector<HTMLImageElement>('#landingImage, #imgTagWrapperId img')?.getAttribute('data-old-hires')??doc.querySelector<HTMLImageElement>('#landingImage, #imgTagWrapperId img')?.src??meta('meta[property="og:image"]');
@@ -155,7 +183,15 @@ function amazonProductPage(doc:Document,url:URL):UaeProduct|null{
   const reviewCount=numeric(doc.querySelector('#acrCustomerReviewText')?.textContent);
   const availability=clean(text(doc,['#availability span','[data-feature-name="availability"]']),100);
   const brand=clean(text(doc,['#bylineInfo'])?.replace(/^Visit the | Brand: | Store$/gi,'').trim(),150);
-  return {sku:asin,name,url:canonical,price,currency:clean(meta('meta[property="og:price:currency"]')??'AED',8),originalPrice:oldPrice!=null&&price!=null&&oldPrice>price?oldPrice:null,availability,brand,description,image:safeImage(image,url,market),rating,reviewCount,specifications:specs,source:'product'};
+  const previous=oldPrice!=null&&price!=null&&oldPrice>price?oldPrice:null;
+  const photo=safeImage(image,url,market)??structured?.image??null;
+  return {...structured,sku:asin,name,url:canonical,price,currency,originalPrice:previous,
+    priceBasis:rendered?'listed':structured?.priceBasis,priceRange:rendered?null:structured?.priceRange,
+    availability:availability??structured?.availability??null,brand:brand??structured?.brand??null,
+    description:description??structured?.description??null,image:photo,
+    images:[...new Set([...(photo?[photo]:[]),...(structured?.images??[])])],
+    rating:rating??structured?.rating??null,reviewCount:reviewCount??structured?.reviewCount??null,
+    specifications:{...structured?.specifications,...specs},source:'product'};
 }
 function listingProducts(doc:Document,url:URL,market:UaeMarketId):UaeProduct[]{
   if(market==='yandexmarket')return yandexListingProducts(doc,url);
@@ -167,10 +203,10 @@ function listingProducts(doc:Document,url:URL,market:UaeMarketId):UaeProduct[]{
       const asin=clean(card.getAttribute('data-asin'),20)?.toUpperCase();if(!asin||! /^[A-Z0-9]{10}$/.test(asin))continue;
       const anchor=[...card.querySelectorAll('h2 a[href],a.a-link-normal[href]')].find(a=>{try{return config.url.test(new URL(a.getAttribute('href')??'',url).pathname);}catch{return false;}});
       const productUrl=safeProductUrl(anchor?.getAttribute('href')??`/dp/${asin}`,url,market);if(!productUrl)continue;
-      const name=text(card,['h2 a span','.a-size-base-plus.a-color-base.a-text-normal','.a-size-medium.a-color-base.a-text-normal'])??clean(anchor?.getAttribute('aria-label'));if(!name)continue;
-      const price=numeric(text(card,['.a-price .a-offscreen','.a-price-whole']));
+      const name=text(card,['h2 a span','h2','.a-size-base-plus.a-color-base.a-text-normal','.a-size-medium.a-color-base.a-text-normal'])??clean(anchor?.getAttribute('aria-label'));if(!name)continue;
+      const offer=amazonPrice(card,['.a-price:not(.a-text-price):not([data-a-strike="true"])']);
       const image=card.querySelector<HTMLImageElement>('img.s-image')?.getAttribute('src');
-      out.push({sku:asin,name,url:productUrl,price,currency:'AED',originalPrice:null,availability:null,brand:null,description:null,image:safeImage(image,url,market),rating:numeric(text(card,['.a-icon-alt'])),reviewCount:numeric(text(card,['.a-size-base.s-underline-text'])),specifications:{},source:'listing'});
+      out.push({sku:asin,name,url:productUrl,price:offer?.amount??null,currency:offer?.code??'AED',originalPrice:null,availability:null,brand:null,description:null,image:safeImage(image,url,market),rating:numeric(text(card,['.a-icon-alt'])),reviewCount:numeric(text(card,['.a-size-base.s-underline-text'])),specifications:{},source:'listing'});
     }
     return out;
   }
@@ -191,12 +227,27 @@ export function scanUaeListing(doc:Document,value:string|URL,seen:ReadonlySet<st
   const url=new URL(String(value)),market=uaeListingMarket(url);if(!market)return [];
   const found=new Set<string>();return listingProducts(doc,url,market).filter(p=>{const key=uaeProductKey(p.url,market)??p.url;if(seen.has(key)||found.has(key))return false;found.add(key);return true;}).slice(0,Math.max(0,Math.min(10000,limit)));
 }
+function amazonListing(doc:Document,url:URL):UaeProduct[]{
+  const rows=listingProducts(doc,url,'amazon');
+  const rendered=new Map(rows.map(p=>[p.url,p] as const));
+  for(const p of jsonProducts(doc,url,'amazon')){
+    const match=rendered.get(p.url);
+    if(!match)rows.push({...p,currency:p.currency??'AED'});
+    else if(match.price==null&&p.price!=null){
+      match.price=p.price;
+      match.currency=p.currency??'AED';
+      match.priceBasis=p.priceBasis;
+      match.priceRange=p.priceRange;
+    }
+  }
+  return rows;
+}
 export function readUaePage(doc:Document,value:string|URL):UaePageCapture|null{
   const url=new URL(String(value)),market=marketFromUrl(url);if(!market)return null;
   const isProduct=!!uaeProductKey(url,market),isListing=uaeListingMarket(url)===market;
   const parsed=isProduct?(market==='yandexmarket'?yandexProductPage(doc,url):market==='ggsel'||market==='plati'?digitalProductPage(doc,url,market):market==='amazon'?amazonProductPage(doc,url):productPage(doc,url,market)):null;
   const detail=parsed&&uaeProductKey(parsed.url,market)===uaeProductKey(url,market)?parsed:null;
-  const listing=isListing?(market==='yandexmarket'||market==='ggsel'||market==='plati'?listingProducts(doc,url,market):[...jsonProducts(doc,url,market),...listingProducts(doc,url,market)]):[],seen=new Set<string>();
+  const listing=isListing?(market==='yandexmarket'||market==='ggsel'||market==='plati'?listingProducts(doc,url,market):market==='amazon'?amazonListing(doc,url):[...jsonProducts(doc,url,market),...listingProducts(doc,url,market)]):[],seen=new Set<string>();
   const products=detail?[detail]:listing.filter(p=>{const key=uaeProductKey(p.url,market);if(!key||seen.has(key))return false;seen.add(key);return true;});
   const pageType:UaePageCapture['pageType']=detail?'product':isListing?'listing':'other';
   return {market,shop:UAE_MARKETS[market].label,pageType,sourceUrl:url.origin+url.pathname,title:clean(doc.title,300)??UAE_MARKETS[market].label,observedAt:new Date().toISOString(),products,warnings:pageType==='listing'&&products.length===0?['No product cards were recognized in the currently rendered page.']:(market==='yandexmarket'||market==='ggsel'||market==='plati')&&detail?['Полнота характеристик и состава не подтверждена; выгружаются только доступные данные выбранной карточки. / Detail coverage unconfirmed; only observed fields are exported.']:[]};

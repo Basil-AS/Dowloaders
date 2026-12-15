@@ -82,7 +82,7 @@ export function validRate(rate: CustomsRate | null | undefined, date: string): r
 }
 /** Keep the historic customs snapshot schema; the full FX table is UI/cache only. */
 export function customsRateFromTable(table:ExchangeRates|null):CustomsRate|null{
-  if(!table)return null;
+  if(!table||table.source!=='cbr'||table.cached)return null;
   const rate:CustomsRate={rubPerEur:table.rates.EUR??0,effectiveDate:table.effectiveDate,requestDate:table.requestDate,fetchedAt:table.fetchedAt,source:'cbr',...(table.provider?{provider:table.provider}:{})};
   return validRate(rate,table.requestDate)?rate:null;
 }

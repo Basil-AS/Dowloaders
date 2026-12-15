@@ -24,9 +24,9 @@ export function createUaeListingWatcher(){
     const changed=(changes:Record<string,{newValue?:unknown}>,area:string)=>{
       if(area!=='local')return;
       const change=changes['uaeSession:'+market];if(!change)return;
-      const record=change.newValue as {id?:string;active?:boolean;paused?:boolean;sourceTabId?:number}|undefined;
+      const record=change.newValue as {id?:string;active?:boolean;paused?:boolean;listingEnabled?:boolean;sourceTabId?:number}|undefined;
       const previous=(change as {oldValue?:{sourceTabId?:number}}).oldValue;
-      if(!record||record.id!==sessionId||!record.active||record.paused||(previous&&previous.sourceTabId!==record.sourceTabId))stop();
+      if(!record||record.id!==sessionId||!record.active||record.paused||record.listingEnabled===false||(previous&&previous.sourceTabId!==record.sourceTabId))stop();
     };
     browser.storage.onChanged.addListener(changed);window.addEventListener('scroll',schedule,{passive:true});
     interval=setInterval(schedule,2500);

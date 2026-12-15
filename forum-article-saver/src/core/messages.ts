@@ -9,7 +9,8 @@ export type Action = 'download' | 'copy';
 export type Msg =
   | {type:'fas/fast-probe'|'fas/fast-flush'}
   | {type:'fas/fast-watch';session:Pick<import('./fast-listing').FastSession,'id'|'market'|'scopeHash'|'generation'>}
-  | { type:'fas/exchange-rates' }
+  | { type:'fas/exchange-rates'; currencies?:string[] }
+  | { type:'fas/uae-queue-clear'|'fas/uae-listing-mode';market:import('./uae-marketplaces').UaeMarketId;sessionId:string;tabId?:number;enabled?:boolean }
   | { type:'fas/uae-read' }
   | { type:'fas/uae-listing-watch';market:import('./uae-marketplaces').UaeMarketId;sessionId:string }
   | { type:'fas/uae-listing-stop' }

@@ -5,11 +5,7 @@ import type { Ctx, ExtractOptions, Item, Meta, ParsedDoc, ProgressFn } from '../
 import { AuthRequiredError, GitHubApi, limitPause, NotCachedError, NotFoundError } from './api';
 import type { GhRef } from './url';
 
-const DISC = 'number title body createdAt upvoteCount closed url author{login} category{name} answer{id} labels(first:15){nodes{name}}';
-const COMMENT = 'id body createdAt upvoteCount isAnswer author{login} replies(first:50){totalCount nodes{body createdAt upvoteCount author{login}}}';
-
-const ONE = `query($o:String!,$r:String!,$n:Int!,$after:String){repository(owner:$o,name:$r){discussion(number:$n){${DISC} comments(first:50,after:$after){totalCount pageInfo{hasNextPage endCursor} nodes{${COMMENT}}}}}}`;
-const MANY = `query($o:String!,$r:String!,$after:String){repository(owner:$o,name:$r){discussions(first:15,after:$after,orderBy:{field:CREATED_AT,direction:DESC}){totalCount pageInfo{hasNextPage endCursor} nodes{${DISC} comments(first:30){totalCount pageInfo{hasNextPage endCursor} nodes{${COMMENT}}}}}}}`;
+import { ONE, MANY } from './queries';
 
 interface GqlComment {
   body?: string;

@@ -1,3 +1,4 @@
+import { githubRequest } from '../background/github-request';
 import {installFastListingRecording} from '../core/fast-listing-session';
 import { installExportInbox } from '../core/export-inbox-handler';
 import { installWbRecording } from '../core/wildberries-session';
@@ -23,26 +24,20 @@ import type { BgFetchResult, GateReply, Msg, TabPhase, WorkOverview } from '../c
 const MENU_ID = 'fas-save';
 
 /** Фон ходит только на эти хосты: хост-права и токен GitHub есть только у него, страница их не видит. */
-const GH_HOSTS = new Set(['api.github.com', 'raw.githubusercontent.com']);
 const PASS_HEADERS = ['accept', 'content-type', 'x-github-api-version'];
 const KEEP_HEADERS = ['link', 'content-type', 'retry-after', 'x-ratelimit-remaining', 'x-ratelimit-reset'];
 
-async function proxyFetch(m: Extract<Msg, { type: 'fas/fetch' }>): Promise<BgFetchResult> {
-  let u: URL;
-  try {
-    u = new URL(m.url);
-  } catch {
-    return { status: 400, headers: {}, body: 'bad url' };
-  }
-  if (u.protocol !== 'https:' || !GH_HOSTS.has(u.hostname)) return { status: 400, headers: {}, body: 'host not allowed' };
-  // записывающий запрос только один — GraphQL (чтение обсуждений); токен пользователя не должен годиться ни для чего другого
-  if (m.method === 'POST' && !(u.hostname === 'api.github.com' && u.pathname === '/graphql')) return { status: 400, headers: {}, body: 'method not allowed' };
+async function proxyFetch(m: Extract<Msg, { type: 'fas/fetch' }>,sender:Parameters<typeof githubRequest>[1]): Promise<BgFetchResult> {
+  const request = githubRequest(m,sender);
+  if (!request) return { status: 400, headers: {}, body: 'request not allowed' };
+  const u=request.url;
   const headers: Record<string, string> = {};
-  for (const [k, v] of Object.entries(m.headers ?? {})) if (PASS_HEADERS.includes(k.toLowerCase())) headers[k] = v;
+  for (const [k, v] of Object.entries(m.headers ?? {})) if (typeof v==='string' && PASS_HEADERS.includes(k.toLowerCase())) headers[k.toLowerCase()] = v;
+  if (request.body) headers['content-type']='application/json';
   const { ghToken } = (await browser.storage.local.get('ghToken')) as { ghToken?: string };
   if (ghToken) headers.Authorization = u.hostname === 'api.github.com' ? `Bearer ${ghToken}` : `token ${ghToken}`;
   try {
-    const res = await fetch(u.href, { method: m.method === 'POST' ? 'POST' : m.method === 'HEAD' ? 'HEAD' : 'GET', headers, body: m.method === 'POST' ? m.body : undefined, credentials: 'omit', cache: 'no-store' });
+    const res = await fetch(u.href, { method: m.method === 'POST' ? 'POST' : m.method === 'HEAD' ? 'HEAD' : 'GET', headers, body: request.body, redirect: 'error', credentials: 'omit', cache: 'no-store' });
     const out: Record<string, string> = {};
     for (const k of KEEP_HEADERS) {
       const v = res.headers.get(k);
@@ -204,7 +199,7 @@ export default defineBackground(() => {
     const msg = raw as Msg;
     if(msg.type==='fas/exchange-rates'){
       if(!sender.url?.startsWith(browser.runtime.getURL('/')))return;
-      void getExchangeRates().then(rates=>sendResponse({rates}),()=>sendResponse({rates:null}));return true;
+      void getExchangeRates(false,msg.currencies).then(rates=>sendResponse({rates}),()=>sendResponse({rates:null}));return true;
     }
     if(msg.type==='fas/progress'&&sender.tab?.id!=null&&sender.frameId===0){
       const id=sender.tab.id, p=msg.progress;
@@ -347,7 +342,7 @@ export default defineBackground(() => {
       return true;
     }
     if (msg.type === 'fas/fetch') {
-      void proxyFetch(msg).then(sendResponse);
+      void proxyFetch(msg,sender).then(sendResponse);
       return true; // ответ асинхронный
     }
   });
