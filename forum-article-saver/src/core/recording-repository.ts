@@ -1,6 +1,7 @@
 import {browser} from 'wxt/browser';
 import {RecordingStore,type RecordingValue,type FastAppendFence,type FastAppendLimits,type FastMetadataPatch} from './recording-store';
 import {recordingSignal} from './recording-signal';
+import type {JobLease,PendingJob} from './job-engine';
 
 const store=new RecordingStore(async key=>{
   const value=(await browser.storage.local.get(key))[key];
@@ -39,3 +40,6 @@ export async function resetFastRecording(key:string,expected:FastAppendFence|nul
   if(value===null)await browser.storage.local.remove(key);
   return saved.summary;
 }
+
+/** Internal lease transition: no UI notification, counts are unchanged. */
+export const patchRecordingTaskLease=<T extends PendingJob>(key:string,session:RecordingValue,task:T,lease:JobLease|undefined,nextRequestAt?:number)=>store.patchTaskLease(key,session,task,lease,nextRequestAt);

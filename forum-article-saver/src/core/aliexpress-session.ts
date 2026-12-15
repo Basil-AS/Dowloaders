@@ -1,7 +1,7 @@
 import {claimablePending,claimPending,ownsPending,releasePending,jobGeneration,nextJobGeneration,sameJobRun,createTaskLookup,type JobLease} from './job-engine';
 import {registerJobRecovery} from './job-recovery';
 import {withMarketRequest} from './marketplace-queue';
-import {readRecording,readRecordingSummary,writeRecording} from './recording-repository';
+import {readRecording,readRecordingSummary,writeRecording,patchRecordingTaskLease} from './recording-repository';
 import {createSerialExecutor} from './serial-executor';
 import {createDrainScheduler} from './drain-scheduler';
 import {activateFullMode} from './commerce-mode';
@@ -180,7 +180,7 @@ export function installAliRecording(refreshBadge:(tabId?:number)=>Promise<void>)
           // Claim before entering the shared provider lane. The actual start
           // deadline is persisted only after that lane has granted access.
           const claim=claimPending(item,generation,owner,Date.now());
-          await write({...current,tasks:current.tasks?.map(t=>t===item?claim:t)},false);
+          await patchRecordingTaskLease('aliSession',current,item,claim.lease);
           return claim;
         });
         if(!permit)continue;
@@ -194,7 +194,7 @@ export function installAliRecording(refreshBadge:(tabId?:number)=>Promise<void>)
           const current=await getAliSession();if(!sameJobRun(current,s))return;
           const item=lookup(current.tasks,task.url);if(!item)return;
           const next=releasePending(item,permit,generation);
-          if(next!==item)await write({...current,tasks:current.tasks?.map(t=>t===item?next:t)},false);
+          if(next!==item)await patchRecordingTaskLease('aliSession',current,item,next.lease);
         });
         // Persist actual request starts, including when a monitoring check
         // has held the provider lane. Respect the shared price-watch cooldown.

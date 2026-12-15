@@ -1,6 +1,6 @@
 import {claimablePending,claimPending,ownsPending,releasePending,jobGeneration,nextJobGeneration,sameJobRun,createTaskLookup,type JobLease} from './job-engine';
 import {registerJobRecovery} from './job-recovery';
-import {readRecording,readRecordingSummary,writeRecording} from './recording-repository';
+import {readRecording,readRecordingSummary,writeRecording,patchRecordingTaskLease} from './recording-repository';
 import {createSerialExecutor} from './serial-executor';
 import {retryReadOnce} from './retry-read';
 import {withMarketRequest} from './marketplace-queue';
@@ -94,7 +94,7 @@ export function installWbRecording(refreshBadge:(tabId?:number)=>Promise<void>){
           if(!sameJobRun(now,s)||collectionMode(await androidRuntime(),now.mobileMode)==='guided')return;
           const item=now.tasks.find(t=>claimablePending(t,generation,Date.now()));if(!item)return;
           const claim=claimPending(item,generation,owner,Date.now());
-          await write({...now,tasks:now.tasks.map(t=>t===item?claim:t)},false);
+          await patchRecordingTaskLease(KEY,now,item,claim.lease);
           return claim;
         });
         if(!task)return;
@@ -106,7 +106,7 @@ export function installWbRecording(refreshBadge:(tabId?:number)=>Promise<void>){
           const now=await getWbSession();if(!sameJobRun(now,s))return;
           const current=lookup(now.tasks,task.url);if(!current)return;
           const next=releasePending(current,task,generation);
-          if(next!==current)await write({...now,tasks:now.tasks.map(t=>t===current?next:t)},false);
+          if(next!==current)await patchRecordingTaskLease(KEY,now,current,next.lease);
         });
         const item=task.kind==='product'?wbProductId(task.url):wbStoreId(task.url);
         const title=task.kind==='product'?s.products.find(p=>p.id===item)?.title:s.sellers.find(x=>x.id===item)?.name;

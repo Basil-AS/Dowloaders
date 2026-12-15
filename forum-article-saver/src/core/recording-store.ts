@@ -1,3 +1,4 @@
+import type {JobLease,PendingJob} from './job-engine';
 /** Transactional, row-addressed storage for commerce recordings. Legacy data
  * is copied atomically on first access, and is never deleted by this store. */
 export const RECORDING_DB='fas-recordings-v4';
@@ -331,6 +332,43 @@ export class RecordingStore {
     });
     if(result.changed&&(this.cache.get(namespace)?.header.revision??-1)<=result.revision)this.cache.delete(namespace);
     return result;
+  }
+  /** Address the exact cached pending task. Lease changes cannot alter
+   * identity, state or any other payload; optional pacing commits together.
+   * Keep old arrays/maps immutable for readers. Other full mutations still
+   * use commit(), which recomputes collection indexes when needed. */
+  async patchTaskLease<T extends PendingJob>(namespace:string,session:RecordingValue,task:T,lease:JobLease|undefined,nextRequestAt?:number){
+    if(namespace.startsWith('fastListing:')||task.state!=='pending'||nextRequestAt!==undefined&&!Number.isFinite(nextRequestAt))throw error('TASK_PATCH_ARGUMENT');
+    const previous=this.cache.get(namespace);
+    if(!previous||previous.value!==session||!previous.header.meta||!previous.header.summary)throw error('STALE');
+    const group=previous.groups.get('tasks');
+    if(!group)throw error('INVALID_COLLECTION');
+    const primary=JSON.stringify([identity(namespace,'tasks',task,0),0]);
+    let row=group.rows.get(primary);
+    // Duplicate legacy identities can have distinct payloads and positions.
+    if(row?.value!==task)row=[...group.rows.values()].find(item=>item.value===task);
+    if(!row||group.items[row.order]!==task)throw error('STALE_TASK');
+    const oldRow=row,updated={...task,lease},nextRow={...oldRow,value:updated};
+    const revision=previous.header.revision+1;
+    const metadata=nextRequestAt===undefined?{}:{nextRequestAt};
+    const header={...previous.header,revision,meta:{...previous.header.meta,...metadata},summary:{...previous.header.summary,revision}};
+    await transaction(await this.open(),'readwrite',async tx=>{
+      const headers=tx.objectStore('headers'),rows=tx.objectStore('rows');
+      const current=await request<Header|undefined>(headers.get(namespace));
+      if(current?.revision!==previous.header.revision||current.meta?.id!==session.id)throw error('STALE');
+      const saved=await request<Row|undefined>(rows.get([namespace,'tasks',oldRow.key]));
+      if(!saved||saved.order!==oldRow.order||JSON.stringify(saved.value)!==JSON.stringify(task))throw error('STALE_TASK');
+      rows.put(nextRow);headers.put(header,namespace);
+    });
+    // Preserve immutable snapshots and do not replace a newer read cache.
+    const cached=this.cache.get(namespace);
+    if(!cached||cached.header.revision<=previous.header.revision){
+      const items=group.items.slice();items[oldRow.order]=updated;
+      const rows=new Map(group.rows);rows.set(oldRow.key,nextRow);
+      const groups=new Map(previous.groups);groups.set('tasks',{...group,items,rows});
+      this.cache.set(namespace,{header,value:{...session,...metadata,tasks:items} as RecordingValue,groups});
+    }
+    return {revision,writes:1,visitedRows:1};
   }
   async commit(namespace:string,value:RecordingValue|null){
     // Writers must have read the current snapshot before computing their mutation.

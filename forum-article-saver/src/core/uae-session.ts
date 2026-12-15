@@ -1,6 +1,6 @@
 import {claimablePending,claimPending,ownsPending,releasePending,jobGeneration,nextJobGeneration,createTaskLookup} from './job-engine';
 import {registerJobRecovery} from './job-recovery';
-import {readRecording,readRecordingSummary,writeRecording} from './recording-repository';
+import {readRecording,readRecordingSummary,writeRecording,patchRecordingTaskLease} from './recording-repository';
 import {createSerialExecutor} from './serial-executor';
 import {activateFullMode} from './commerce-mode';
 import {browser} from 'wxt/browser';
@@ -52,7 +52,7 @@ export function installUaeRecording(){
         if(!sameUaeGeneration(now,s)||!item||!claimablePending(item,generation,Date.now()))return null;
         if((now.nextRequestAt??0)>Date.now())return null;
         const claim=claimPending(item,generation,owner,Date.now());
-        await write({...now,nextRequestAt:Date.now()+1500,tasks:now.tasks.map(t=>t===item?claim:t)},false);
+        await patchRecordingTaskLease(key(market),now,item,claim.lease,Date.now()+1500);
         return {run:now,claim};
       });
       if(!permit)return;
@@ -60,7 +60,7 @@ export function installUaeRecording(){
         const current=await get(market);if(!sameUaeGeneration(current,permit.run))return;
         const item=lookup(current.tasks,task.key);if(!item)return;
         const next=releasePending(item,permit.claim,generation);
-        if(next!==item)await write({...current,tasks:current.tasks.map(t=>t===item?next:t)},false);
+        if(next!==item)await patchRecordingTaskLease(key(market),current,item,next.lease);
       });
       try{
       let result:UaeFetchResult;let timeout:ReturnType<typeof setTimeout>|undefined;
