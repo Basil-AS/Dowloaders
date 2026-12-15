@@ -1,7 +1,7 @@
 import { detectStore } from '../../sites/stores';
 import { StorePanel } from '../../ui/StorePanel';
 import { detectMarketplace, marketplaces, type MarketId } from '../../core/marketplaces';
-import { ThemeToggle } from '../../ui/ThemeToggle';
+import {AppHeader} from '../../ui/AppHeader';
 import { androidRuntime } from '../../core/platform-runtime';
 import { openPreparedFiles } from '../../core/export-delivery';
 import { useConfirmDialog } from '../../ui/ConfirmDialog';
@@ -18,7 +18,7 @@ import { EXT, FORMAT_LABEL, FORMATS } from '../../core/format';
 import { count, type Key } from '../../core/i18n';
 import type { Action, DetectResult, Msg, RunResult, TabPhase } from '../../core/messages';
 import type { DocKind, ExtractOptions, Progress } from '../../core/types';
-import { IconCopy, IconDownload, IconGear } from '../../ui/icons';
+import { IconCopy, IconDownload } from '../../ui/icons';
 import { Radios } from '../../ui/Radios';
 import { fmtWhen, useHistory, useSettings } from '../../ui/hooks';
 import { resolveActiveWebTabId, uniqueWebTabId, webTabId, type TabCandidate } from '../../core/tab-target';
@@ -312,16 +312,7 @@ export function App() {
 
   return (
     <main class="popup" data-pane={pane} data-site-state={store ? 'store' : market?(!MarketPanel&&!panelError?'loading':marketplaces[market].state):site===undefined?'loading':site?'ready':'unsupported'}>
-      <header class="head">
-        <div class="head-top">
-          <strong class="wordmark"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M2 7 12 2l10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg>Dowloaders</strong>
-          <div class="head-actions">
-            <ThemeToggle lang={lang} theme={s.theme} onChange={theme=>patch({theme})}/>
-            <button class="icon-btn" title={tr('p_settings')} aria-label={tr('p_settings')} onClick={() => browser.runtime.openOptionsPage()}>
-              <IconGear />
-            </button>
-          </div>
-        </div>
+      <AppHeader variant="popup" lang={lang} theme={s.theme} onTheme={theme=>patch({theme})} settingsLabel={tr('p_settings')} openSettings={()=>void browser.runtime.openOptionsPage()}>
           <div class="where">
             {store ? <b>{store.name}</b> : market ? <b>{marketplaces[market].label}</b> : site ? (
               <>
@@ -334,7 +325,7 @@ export function App() {
             )}
           </div>
         {site && <h1 class="page-title" title={site.title || site.label}>{site.title || site.label}</h1>}
-      </header>
+      </AppHeader>
 
       {mobile&&<nav class="mobile-workspace" aria-label={lang==='ru'?'Разделы':'Workspace'}>
         <button class="btn" disabled={typeof tabId!=='number'} onClick={()=>void browser.tabs.update(tabId!,{active:true}).catch(()=>setRevision(v=>v+1))}>{lang==='ru'?'К странице':'Back to page'}</button>

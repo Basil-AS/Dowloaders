@@ -1,6 +1,7 @@
 import './options.css';
 import { lazy, Suspense } from 'preact/compat';
-import { ThemeToggle, AccentSelect } from '../../ui/ThemeToggle';
+import { AccentSelect } from '../../ui/ThemeToggle';
+import {AppHeader} from '../../ui/AppHeader';
 import { PromptPreview, AnalysisPromptButton } from '../../ui/AnalysisPromptButton';
 import type { AnalysisKind } from '../../core/analysis-prompt';
 import { marketplaces } from '../../core/marketplaces';
@@ -164,14 +165,8 @@ export function Options() {
   const sectionLabel = lang === 'ru' ? 'Раздел настроек' : 'Settings section';
   return (
     <main class={`opt options-workspace${monitor ? ' monitoring' : diagnostics?' diagnostics-mode':''}`}>
-      <header class="opt-head">
-        <div class="workspace-title">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M2 7 12 2l10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg>
-          <h1>Dowloaders{!extra&&!monitor&&!diagnostics&&<span class="sr"> · {tr('o_title')}</span>}</h1>
-        </div>
-        <span class={`saved${saved ? ' on' : ''}`} role="status">{saved ? tr('o_saved') : ''}</span>
-        <ThemeToggle lang={lang} theme={s.theme} onChange={theme=>set({theme})}/>
-      </header>
+      <AppHeader variant="workspace" lang={lang} theme={s.theme} onTheme={theme=>set({theme})} subtitle={!extra&&!monitor&&!diagnostics?tr('o_title'):undefined}
+        status={<span class={`saved${saved ? ' on' : ''}`} role="status">{saved ? tr('o_saved') : ''}</span>}/>
       <aside class="sidebar">
         <div class="workspace-tabs" role="navigation" aria-label={ru?'Разделы':'Workspace'}>
           {pages.map(([id,r,e,path])=><a href={'#'+id} key={id} aria-current={current===id?'page':undefined}>

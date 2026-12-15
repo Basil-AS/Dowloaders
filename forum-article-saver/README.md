@@ -12,7 +12,7 @@
 
 ![Страница интеграций с боковой навигацией](../docs/images/sidebar.webp)
 
-Снимки сделаны с собранного интерфейса в Chromium на обезличенных тестовых данных. Рабочая ветка 4.0 доступна в [PR №100](https://github.com/Basil-AS/Dowloaders/pull/100). Ссылка на релизы ведёт к последней опубликованной версии.
+Снимки сделаны с предыдущей проверенной сборки интерфейса в Chromium на обезличенных тестовых данных. Они не подтверждают визуальную приёмку каждой новой ревизии. Рабочая ветка 4.0 доступна в [PR №100](https://github.com/Basil-AS/Dowloaders/pull/100). Ссылка на релизы ведёт к последней опубликованной версии.
 
 ## Возможности
 
@@ -22,7 +22,7 @@
 | 4PDA, Discourse, XenForo | Темы, цитаты, код, обход страниц. Для 4PDA доступен локальный кэш | TXT, Markdown, JSON, HTML |
 | GitHub | Дайджест репозитория, issue, PR, обсуждение и списки. Закрытые репозитории и некоторые API требуют токен чтения | TXT, Markdown, JSON, HTML |
 | ChatGPT, Claude, Gemini, Google AI Studio | Открытый диалог. При чтении из страницы часть истории может отсутствовать | TXT, Markdown, JSON, HTML. ZIP с доступными ресурсами там, где поддерживается |
-| Ozon, Wildberries, AliExpress | Карточки, видимая выдача и запись. Мониторинг цен в Ozon и AliExpress | Markdown, JSON |
+| Ozon, Wildberries, AliExpress | Карточки, видимая выдача и запись. Мониторинг цен в Ozon, Wildberries и AliExpress | Markdown, JSON |
 | Яндекс Маркет, GGsel, Plati.market | Карточки и основная выдача. Дополнение сведений при совпадении идентификаторов предложения | Markdown, JSON |
 | Amazon.ae, noon, Jumbo, Carrefour, Virgin, Sharaf DG, Emax, Перекрёсток, ВкусВилл, Улыбка Радуги | Карточки, каталог и запись выдачи. Пересчёт иностранных цен в интерфейсе | Markdown, JSON |
 | RuStore, AppGallery, Google Play | Загрузка с карточки приложения | APK, APKS в RuStore и Google Play |
