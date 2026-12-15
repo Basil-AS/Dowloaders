@@ -1,5 +1,7 @@
 import type { Item } from '../core/types';
 import { conversationSite } from './chat-dom';
+import {discardChatResponse,readChatText} from './chat-response';
+import {checkChat} from './chat-scroll';
 
 interface Message {
   uuid:string;
@@ -59,13 +61,13 @@ export const claude=conversationSite({
       if(url.origin!==ctx.url.origin||match?.[2]!==id)continue;
       const endpoint=new URL(url.pathname,ctx.url);
       endpoint.search='tree=True&rendering_mode=messages';
-      const timeout=AbortSignal.timeout(20000);
-      const response=await ctx.fetch(endpoint.href,{credentials:'same-origin',cache:'no-store',redirect:'error',
-        signal:ctx.signal?AbortSignal.any([ctx.signal,timeout]):timeout});
-      if(!response.ok||Number(response.headers.get('content-length'))>32*1024*1024)return null;
-      const body=await response.text();
-      if(body.length>32*1024*1024)return null;
-      return claudeBranch(JSON.parse(body),id,ru);
+      checkChat(ctx);
+      const timeout=AbortSignal.timeout(20000),signal=ctx.signal?AbortSignal.any([ctx.signal,timeout]):timeout;
+      const response=await ctx.fetch(endpoint.href,{credentials:'same-origin',cache:'no-store',redirect:'error',signal});
+      if(!response.ok){discardChatResponse(response);return null;}
+      const {text}=await readChatText(response,32*1024*1024,signal);
+      checkChat(ctx);
+      return claudeBranch(JSON.parse(text),id,ru);
     }
     return null;
   },

@@ -112,3 +112,21 @@ describe('modern ChatGPT paged API completeness',()=>{
     })).toBe('Reference [Source](https://example.com)');
   });
 });
+
+it('aborts an oversized decoded continuation before reading the rest and never emits a partial archive',async()=>{
+  let pulled=0,cancelled=false,requests=0;
+  const chunk=new Uint8Array(1024*1024).fill(32);
+  const api=mockApi();
+  const ctx=context(async(input,init)=>{
+    requests++;
+    if(new URL(String(input)).searchParams.has('before'))return new Response(new ReadableStream<Uint8Array>({
+      pull(controller){pulled++;if(pulled>30)controller.close();else controller.enqueue(chunk);},
+      cancel(){cancelled=true;},
+    }),{headers:{'content-length':'1'}});
+    return api.fetcher(input,init);
+  });
+  await expect(loadCurrentChat(ctx,target)).rejects.toThrow('слишком большая');
+  expect(cancelled).toBe(true);
+  expect(pulled).toBeLessThan(30);
+  expect(requests).toBe(2);
+});

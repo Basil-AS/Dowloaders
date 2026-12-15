@@ -184,3 +184,14 @@ describe('DeepSeek conversation and shared stable-window ordering',()=>{
     expect(t.disconnected).toBe(true);
   });
 });
+
+it('Claude oversized archive cancels its response and falls back only to the opened DOM',async()=>{
+  let cancelled=false;
+  const fetcher=vi.fn(async()=>new Response(new ReadableStream<Uint8Array>({cancel(){cancelled=true;}}),{headers:{'content-length':String(33*1024*1024)}}));
+  const ctx=context('https://claude.ai/chat/abc','<main><div data-testid="user-message">Question</div><div data-testid="assistant-message">Answer</div></main>',fetcher);
+  Object.defineProperty(ctx.doc.defaultView!.performance,'getEntriesByType',{value:()=>[{name:'https://claude.ai/api/organizations/abc/chat_conversations/abc'}]});
+  const result=await claude.extract(ctx,opts,()=>{});
+  expect(fetcher).toHaveBeenCalledTimes(1);expect(cancelled).toBe(true);
+  expect(result.items.map(x=>x.text)).toEqual(['Question','Answer']);
+  expect(result.totalItems).toBeNull();expect(result.warnings.length).toBeGreaterThan(0);
+});

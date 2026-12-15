@@ -122,3 +122,5 @@ npx vitest run src/core/retail-recording-export.test.ts src/core/retail-json-exp
 ```
 
 The generic `openCollections` read view validates all requested indexed counts under one header transaction and exposes pages on that revision. Missing legacy arrays require explicit optional designation, including final revision validation for zero-row reads. `openCollection` remains a compatibility wrapper. Tests verify one header read to open the view, no payload reads during opening, and stale-view rejection after an intervening write. No database upgrade is required.
+
+- AI archives: incremental decoded-byte limits before JSON parsing; actual response bytes, not UTF-16 character count or reserialized message-array size, consume the ChatGPT pagination budget. Session response 256 KiB, per-page 16 MiB, total 64 MiB; Claude 32 MiB. Unit fixtures cover missing/incorrect length, split UTF-8, cancellation and over-budget continuations. Parsed message graphs and final serialization still require separate heap and latency measurements.
