@@ -131,7 +131,7 @@ export function Options() {
   };
 
   const version = browser.runtime.getManifest().version;
-  const sections = [
+  const sections: [string,string][] = [
     ['appearance', tr('o_appearance')], ['content', tr('o_content')], ['files', tr('o_files')],
     ['network', tr('o_network')], ['ozon', lang === 'ru' ? 'Маркетплейсы' : 'Marketplaces'],
     ['github', tr('o_github')], ['data', tr('o_data')], ['cache', tr('o_cache')], ['about', tr('o_about')],
