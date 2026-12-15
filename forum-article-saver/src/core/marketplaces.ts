@@ -1,5 +1,5 @@
 import { isOzonUrl } from './ozon';
-import { aliKind } from './aliexpress';
+import { aliKind } from './aliexpress-routes';
 import { wbKind } from './wildberries';
 import { UAE_MARKETS,uaeMarketFromUrl } from './uae-marketplaces';
 
