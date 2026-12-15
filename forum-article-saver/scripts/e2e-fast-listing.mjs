@@ -62,5 +62,13 @@ try{
   assert.equal(data.collection.detailsRequested,0);
   assert.deepEqual(data.products.map(p=>p.sku),['123456789','123456791','123456792']);
   assert.ok(data.products.every(p=>p.price===null&&p.source==='listing'));
-  console.log('Fast listing: primary scope, scroll, pause/resume, mode lock, no detail requests and JSON export');
+  await format.selectOption('md');
+  const markdownDownload=pop.waitForEvent('download',{timeout:15000});markdownDownload.catch(()=>{});
+  await pop.getByRole('button',{name:'Скачать собранное'}).click();
+  const markdown=fs.readFileSync(await (await markdownDownload).path(),'utf8');
+  assert.match(markdown,/Собрано: 3/);
+  const items=[...markdown.matchAll(/~~~json\n([\s\S]*?)\n~~~/g)].map(m=>JSON.parse(m[1]));
+  assert.deepEqual(items,data.products);
+  assert.equal(detailRequests,0);
+  console.log('Fast listing: primary scope, scroll, pause/resume, mode lock, no detail requests and paged JSON/Markdown exports');
 }finally{await ctx.close();cleanup();}

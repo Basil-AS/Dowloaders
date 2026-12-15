@@ -1,14 +1,14 @@
 import {subscribeRecording} from '../../ui/recording-subscription';
 import {useEffect,useState} from 'preact/hooks';
 import {browser} from 'wxt/browser';
-import {fastKey,formatFastSession,formatFastSessionFile,type FastSession} from '../../core/fast-listing';
-import {readRecording,readRecordingSummary} from '../../core/recording-repository';
+import {fastKey,formatFastSession,type FastSession,type FastSessionHeader,type FastRow} from '../../core/fast-listing';
+import {readRecording,readRecordingSummary,openRecordingCollection} from '../../core/recording-repository';
+import {exportFastCollection} from '../../core/fast-listing-export';
 import type {RecordingState} from '../../core/recording-store';
 import {probeFastTab} from '../../core/pipeline';
 import type {FastProbe} from '../../core/fast-listing-content';
 import {marketplaces,type MarketId} from '../../core/marketplaces';
 import {deliverExport,deliveryLabel} from '../../core/export-delivery';
-import {collectionFilename} from '../../core/collection-filename';
 import {copyTextToClipboard} from '../../core/clipboard';
 import {useConfirmDialog} from '../../ui/ConfirmDialog';
 
@@ -34,30 +34,34 @@ export function FastListingPanel({market,tabId,session,ru,format}:{market:Market
     SOURCE_CHANGED_OR_UNAVAILABLE:l('Исходная выдача недоступна.','Original listing unavailable.'),
     FINAL_SCAN_UNCONFIRMED:l('Последний проход не подтверждён; сохранена принятая часть.','Final scan unconfirmed; accepted results are retained.'),
     LISTING_ITEM_LIMIT:l('Достигнут лимит записи. Скачайте данные и начните новую.','Capture limit reached. Export and start a new capture.'),
-    LISTING_STORAGE_LIMIT:l('Достигнут лимит хранилища записи.','Capture storage limit reached.')};
-  const exportRows=async(s:FastSession,copy=false)=>{
-    if(!s.rows.length)return;
-    if(copy){await copyTextToClipboard(formatFastSession(s,format,ru,shop));setNote(l('Скопировано','Copied'));return;}
-    const data=await formatFastSessionFile(s,format,ru,shop);
-    const name=collectionFilename({site:shop,items:s.rows.map(r=>({id:r.key,title:('title' in r.product?r.product.title:r.product.name)??r.key})),startedAt:s.startedAt},format,ru);
+    LISTING_STORAGE_LIMIT:l('Достигнут лимит хранилища записи.','Capture storage limit reached.'),
+    RECORDING_STORAGE_EXPORT_CHANGED:l('Запись изменилась во время экспорта. Приостановите сбор и повторите скачивание.','Recording changed during export. Pause capture and retry.')};
+  const exportRows=async(id:string,copy=false)=>{
+    if(copy){
+      const value=await readRecording<FastSession>(fastKey(market));
+      if(!value||value.id!==id)throw Error('RECORDING_STORAGE_EXPORT_CHANGED');
+      if(!value.rows.length)return;
+      await copyTextToClipboard(formatFastSession(value,format,ru,shop));setNote(l('Скопировано','Copied'));return;
+    }
+    const view=await openRecordingCollection<FastSessionHeader,FastRow>(fastKey(market),'rows',id);
+    if(!view)throw Error('RECORDING_STORAGE_EXPORT_CHANGED');
+    if(!view.count)return;
+    const {data,name}=await exportFastCollection(view,format,ru,shop);
     setNote(deliveryLabel(await deliverExport(data,name,format),ru));
   };
   const command=async(action:string,replace=false,download=false)=>{
     setBusy(true);setNote('');
     try{
-      const response=await browser.runtime.sendMessage({type:'fas/fast-'+action,market,tabId:action==='start'||action==='resume'||action==='append'?tabId:undefined,replace}) as {session?:FastSession|null;error?:string}|undefined;
+      const response=await browser.runtime.sendMessage({type:'fas/fast-'+action,market,tabId:action==='start'||action==='resume'||action==='append'?tabId:undefined,replace}) as {summary?:RecordingState|null;error?:string}|undefined;
       if(response?.error==='CONFIRM_REPLACE'){ask(l('Заменить предыдущую запись только выдачи?','Replace the previous listing-only capture?'),()=>void command(action,true));return;}
       if(!response||response.error)throw Error(response?.error??'BACKGROUND_UNAVAILABLE');
-      if(download&&response.session)await exportRows(response.session);
+      if(download&&response.summary)await exportRows(response.summary.id);
     }catch(e){const code=String((e as Error).message??e);setNote(errors[code]??code);}
     finally{setBusy(false);}
   };
   const save=(copy=false)=>{
     if(!session)return;setBusy(true);
-    void readRecording<FastSession>(fastKey(market)).then(value=>{
-      if(!value||value.id!==session.id)throw Error(l('Запись изменилась. Откройте панель заново.','Recording changed. Reopen this panel.'));
-      return exportRows(value,copy);
-    }).catch(e=>setNote(String(e))).finally(()=>setBusy(false));
+    setNote('');void exportRows(session.id,copy).catch(e=>{const code=String((e as Error).message??e);setNote(errors[code]??code);}).finally(()=>setBusy(false));
   };
   return <section class="fast-listing-panel">
     <p class="muted small">{l('Только основные товары при прокрутке. Без запросов отдельных карточек.','Primary results while scrolling. No product-detail requests.')}</p>

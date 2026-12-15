@@ -18,7 +18,8 @@ export function formatJsonCollection<T,R extends QualityRow>(spec:JsonCollection
 const MIME='application/json;charset=utf-8';
 const CHUNK_CHARS=64*1024;
 const indent=(json:string,n:number)=>json.replace(/\n/g,'\n'+' '.repeat(n));
-class BlobWriter{
+export class BlobWriter{
+  constructor(private readonly mime:string=MIME){}
   private parts:Blob[]=[];
   private buffer='';
   append(value:string){
@@ -27,15 +28,22 @@ class BlobWriter{
     else this.buffer+=value;
   }
   private flush(){if(this.buffer){this.parts.push(new Blob([this.buffer]));this.buffer='';}}
-  finish(){this.flush();return new Blob(this.parts,{type:MIME});}
+  finish(){this.flush();return new Blob(this.parts,{type:this.mime});}
 }
 
 /** Incremental projection and serialization. Only one audited product is
  * materialized at a time; the final Blob still contains the full export.
  * No global audited array, no full JSON string, no context-based truncation.
  * The caller supplies an immutable recording snapshot. */
-export async function buildJsonCollectionBlob<T,R extends QualityRow>(spec:JsonCollectionSpec<T,R>,budget=createWorkBudget()):Promise<Blob>{
+export function buildJsonCollectionBlob<T,R extends QualityRow>(spec:JsonCollectionSpec<T,R>,budget=createWorkBudget()):Promise<Blob>{
+  return buildJsonCollectionPages({...spec,pages:[spec.rows],count:spec.rows.length},budget);
+}
+export interface JsonCollectionPages<T,R extends QualityRow>{header:Record<string,unknown>;pages:Iterable<readonly T[]>|AsyncIterable<readonly T[]>;count:number;project:(row:T,index:number)=>R}
+/** The iterable may perform short, revision-fenced IndexedDB reads. No
+ * file is returned if iteration, validation or projection fails. */
+export async function buildJsonCollectionPages<T,R extends QualityRow>(spec:JsonCollectionPages<T,R>,budget=createWorkBudget()):Promise<Blob>{
   validate(spec.header);
+  if(!Number.isSafeInteger(spec.count)||spec.count<0)throw Error('JSON_COLLECTION_COUNT');
   const writer=new BlobWriter(),coverage=createQualityCoverage();
   writer.append('{\n');
   for(const [key,value] of Object.entries(spec.header)){
@@ -44,11 +52,15 @@ export async function buildJsonCollectionBlob<T,R extends QualityRow>(spec:JsonC
     const pause=budget.checkpoint();if(pause)await pause;
   }
   writer.append('  "products": [');
-  for(let i=0;i<spec.rows.length;i++){
-    const row=spec.project(spec.rows[i]!,i);coverage.add(row);
-    writer.append((i?',\n':'\n')+'    '+indent(JSON.stringify(row,null,2),4));
-    if(i+1<spec.rows.length){const pause=budget.checkpoint();if(pause)await pause;}
+  let count=0;
+  for await(const page of spec.pages)for(const item of page){
+    if(count>=spec.count)throw Error('JSON_COLLECTION_COUNT');
+    const row=spec.project(item,count);coverage.add(row);
+    writer.append((count?',\n':'\n')+'    '+indent(JSON.stringify(row,null,2),4));
+    count++;
+    if(count<spec.count){const pause=budget.checkpoint();if(pause)await pause;}
   }
-  writer.append((spec.rows.length?'\n  ':'')+'],\n  "qualityCoverage": '+indent(JSON.stringify(coverage.finish(),null,2),2)+'\n}\n');
+  if(count!==spec.count)throw Error('JSON_COLLECTION_COUNT');
+  writer.append((count?'\n  ':'')+'],\n  "qualityCoverage": '+indent(JSON.stringify(coverage.finish(),null,2),2)+'\n}\n');
   return writer.finish();
 }

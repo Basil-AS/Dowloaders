@@ -1,0 +1,41 @@
+// @vitest-environment node
+import 'fake-indexeddb/auto';
+import {describe,it,expect} from 'vitest';
+import {RecordingStore} from './recording-store';
+import {fastKey,formatFastSession,type FastSession,type FastRow,type FastSessionHeader} from './fast-listing';
+import {exportFastCollection} from './fast-listing-export';
+import {collectionFilename} from './collection-filename';
+
+const at='2026-01-02T03:04:05.000Z',scope='https://www.ozon.ru/search/';
+function row(i:number):FastRow{
+  const sku=String(100001+i);
+  return {key:sku,product:{sku,url:'https://www.ozon.ru/product/example-'+sku+'/',title:i<4?'Example 🛒':'Different '+i,source:'listing',price:null,listingPrice:i,listingPriceLabel:i+' ₽',listingPriceBasis:'displayed',currency:'RUB',originalPrice:null,cardPrice:null,rating:null,reviewCount:null,reviewCountLabel:null,images:[],observedAt:at},
+    captureSource:{kind:'listing',sourceUrl:scope,passId:'fixture',position:i,observedAt:at}};
+}
+function fixture(n:number):FastSession{
+  return {id:'fixture',market:'ozon',active:false,paused:false,generation:1,startedAt:at,stoppedAt:at,sourceTabId:1,scopeHash:'fixture',sourceUrl:scope,rows:Array.from({length:n},(_,i)=>row(i)),lastError:null};
+}
+describe('paged listing file exports',()=>{
+  it.each([1,5,257])('preserves both full formats, order, quality coverage and filename for %i items',async(n)=>{
+    const session=fixture(n),store=new RecordingStore(async()=>session,crypto.randomUUID());
+    try{
+      const view=(await store.openCollection<FastSessionHeader,FastRow>(fastKey('ozon'),'rows',session.id,4))!;
+      for(const format of ['md','json'] as const){
+        const {data,name}=await exportFastCollection(view,format,true,'Ozon');
+        const actual=await data.text(),expected=formatFastSession(session,format,true,'Ozon');
+        if(format==='md')expect(actual).toBe(expected);
+        else expect({...JSON.parse(actual),exportedAt:null}).toEqual({...JSON.parse(expected),exportedAt:null});
+        expect(name).toBe(collectionFilename({site:'Ozon',items:session.rows.map(r=>({id:r.key,title:('title' in r.product?r.product.title:r.product.name)??r.key})),startedAt:at},format,true));
+      }
+    }finally{await store.close();}
+  });
+  it('rejects an interrupted export rather than returning a partial file',async()=>{
+    const {rows,...meta}=fixture(4);
+    for(const format of ['md','json'] as const){
+      const changed={meta,count:rows.length,revision:1,pages:async function*(){yield rows.slice(0,2);throw Error('RECORDING_STORAGE_EXPORT_CHANGED');}};
+      await expect(exportFastCollection(changed,format,true,'Ozon')).rejects.toThrow('EXPORT_CHANGED');
+      const short={meta,count:rows.length,revision:1,pages:async function*(){yield rows.slice(0,2);}};
+      await expect(exportFastCollection(short,format,true,'Ozon')).rejects.toThrow('COUNT');
+    }
+  });
+});

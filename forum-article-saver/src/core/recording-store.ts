@@ -1,7 +1,11 @@
 /** Transactional, row-addressed storage for commerce recordings. Legacy data
  * is copied atomically on first access, and is never deleted by this store. */
 export const RECORDING_DB='fas-recordings-v4';
+export const RECORDING_DB_VERSION=2;
+const ORDER_INDEX='collectionOrder';
+export const RECORDING_PAGE_SIZE=128;
 export type RecordingValue={id:string};
+export interface RecordingCollection<M extends RecordingValue,R>{meta:M;revision:number;count:number;pages:()=>AsyncGenerator<readonly R[]>}
 type Meta=Record<string,unknown>;
 export interface RecordingState {
   id:string;active:boolean;paused:boolean;lastError:string|null;revision:number;
@@ -54,6 +58,8 @@ const jsonBytes=(v:unknown)=>encoder.encode(JSON.stringify(v)).length;
 const rowBytes=(items:readonly unknown[])=>items.reduce<number>((sum,value)=>sum+jsonBytes(value),0);
 export type FastAppendFence={id:string;generation:number;revision:number};
 export type FastAppendLimits={count:number;bytes:number};
+export type FastMetadataPatch=Partial<{active:boolean;paused:boolean;generation:number;sourceTabId:number;scopeHash:string;sourceUrl:string;stoppedAt:string|null;lastError:string|null}>;
+const fastPatchKeys=new Set(['active','paused','generation','sourceTabId','scopeHash','sourceUrl','stoppedAt','lastError']);
 export interface FastAppendResult {accepted:string[];limit:boolean;summary:RecordingState|null;revision:number;writes:number;pointReads:number;changed:boolean}
 function collectionSnapshot(namespace:string,collection:string,items:unknown[]):CollectionSnapshot{
   const rows=new Map<string,Row>(),occurrences=new Map<string,number>();
@@ -124,11 +130,15 @@ export class RecordingStore {
   constructor(private legacy:(namespace:string)=>Promise<RecordingValue|null>,private name=RECORDING_DB){}
   private open(){
     if(!this.connection)this.connection=new Promise<IDBDatabase>((resolve,reject)=>{
-      const r=indexedDB.open(this.name,1);
-      r.onupgradeneeded=()=>{
-        r.result.createObjectStore('headers');
-        const rows=r.result.createObjectStore('rows',{keyPath:['namespace','collection','key']});
-        rows.createIndex('namespace','namespace');
+      const r=indexedDB.open(this.name,RECORDING_DB_VERSION);
+      r.onupgradeneeded=event=>{
+        if(event.oldVersion<1){
+          r.result.createObjectStore('headers');
+          const rows=r.result.createObjectStore('rows',{keyPath:['namespace','collection','key']});
+          rows.createIndex('namespace','namespace');
+        }
+        // Index only: existing values and the logical header schema are unchanged.
+        if(event.oldVersion<2)r.transaction!.objectStore('rows').createIndex(ORDER_INDEX,['namespace','collection','order']);
       };
       r.onsuccess=()=>{const db=r.result;const reset=()=>{db.close();this.connection=undefined;this.cache.clear();this.prepared.clear();};db.onversionchange=reset;db.onclose=reset;resolve(db);};
       r.onerror=()=>{this.connection=undefined;reject(r.error??error('OPEN'));};
@@ -185,6 +195,63 @@ export class RecordingStore {
     const cached=this.cache.get(namespace);
     if(!cached||cached.header.revision<=snapshot.header.revision)this.cache.set(namespace,snapshot);
     return snapshot.value as T|null;
+  }
+  /** A revision-fenced view with bounded ordered reads. No full snapshot is
+   * cached or reconstructed. Each page uses a short readonly transaction;
+   * if any writer changes the revision, fail rather than mix snapshots.
+   * Consumers must publish output only after the iterator finishes. */
+  async openCollection<M extends RecordingValue,R>(namespace:string,collection:string,expectedId?:string,pageSize=RECORDING_PAGE_SIZE):Promise<RecordingCollection<M,R>|null>{
+    if(!Number.isSafeInteger(pageSize)||pageSize<1||pageSize>1024)throw error('PAGE_SIZE');
+    const db=await this.ready(namespace);
+    const head=await transaction(db,'readonly',async tx=>{
+      const header=await request<Header|undefined>(tx.objectStore('headers').get(namespace));
+      if(!header)throw error('MISSING_HEADER');
+      if(!header.meta)return null;
+      if(expectedId!==undefined&&header.meta.id!==expectedId)throw error('EXPORT_CHANGED');
+      if(!header.collections.includes(collection))throw error('INVALID_COLLECTION');
+      const count=header.counts[collection];
+      if(!Number.isSafeInteger(count)||count!<0)throw error('COUNT');
+      const range=IDBKeyRange.bound([namespace,collection],[namespace,collection,[]],false,true);
+      if(await request(tx.objectStore('rows').index(ORDER_INDEX).count(range))!==count)throw error('COUNT');
+      return {meta:header.meta as unknown as M,revision:header.revision,count:count!};
+    });
+    if(!head)return null;
+    const verify=async(tx:IDBTransaction)=>{
+      const current=await request<Header|undefined>(tx.objectStore('headers').get(namespace));
+      if(!current?.meta||current.revision!==head.revision||current.meta.id!==head.meta.id)throw error('EXPORT_CHANGED');
+    };
+    return {...head,pages:async function*(){
+      for(let offset=0;offset<head.count;offset+=pageSize){
+        const size=Math.min(pageSize,head.count-offset);
+        const page=await transaction(db,'readonly',async tx=>{
+          await verify(tx);
+          const range=IDBKeyRange.bound([namespace,collection,offset],[namespace,collection,offset+size-1]);
+          const rows=await request<Row[]>(tx.objectStore('rows').index(ORDER_INDEX).getAll(range,size+1));
+          if(rows.length!==size||rows.some((row,i)=>row.order!==offset+i))throw error('COUNT');
+          return rows.map(row=>row.value as R);
+        });
+        yield page;
+      }
+      // Also validate an empty collection and changes during the last page.
+      await transaction(db,'readonly',verify);
+    }};
+  }
+  /** Control-only mutation: do not reconstruct listing rows or their maps.
+   * Fence against concurrent observations and replacement of the recording. */
+  async patchFast(namespace:string,expected:FastAppendFence,patch:FastMetadataPatch){
+    if(!namespace.startsWith('fastListing:')||Object.keys(patch).some(k=>!fastPatchKeys.has(k)))throw error('PATCH_ARGUMENT');
+    const saved=await transaction(await this.ready(namespace),'readwrite',async tx=>{
+      const headers=tx.objectStore('headers'),current=await request<Header|undefined>(headers.get(namespace));
+      if(!current?.meta||!current.summary||current.summary.id!==expected.id||current.summary.generation!==expected.generation||current.revision!==expected.revision)throw error('STALE');
+      if(!current.collections.includes('rows'))throw error('INVALID_COLLECTION');
+      const meta={...current.meta,...patch},revision=current.revision+1;
+      const summary=summarizeRecording({...meta,id:expected.id},revision)!;
+      summary.rowCount=current.counts.rows??0;
+      headers.put({...current,meta,summary,revision},namespace);
+      return {summary,revision};
+    });
+    if((this.cache.get(namespace)?.header.revision??-1)<=saved.revision)this.cache.delete(namespace);
+    return saved;
   }
   /** Admit a bounded listing batch by primary key, without loading the
    * existing product payloads. Header, byte budget and rows commit atomically.

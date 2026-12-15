@@ -116,12 +116,25 @@ export function fastFields(market:MarketId):FieldMap{
   return market==='ozon'?{...OZON_FIELDS,listingPrice:['listingPrice'],listingPriceBasis:['listingPriceBasis'],listingPriceLabel:['listingPriceLabel']}:
     market==='ali'?ALI_FIELDS:market==='wb'?WB_FIELDS:market==='yandexmarket'?YANDEX_FIELDS:market==='ggsel'||market==='plati'?DIGITAL_FIELDS:RETAIL_FIELDS;
 }
-function fastJsonSpec(s:FastSession,shop:string){
-  const fields=fastFields(s.market);
-  const collection={mode:'listing_only',sessionId:s.id,startedAt:s.startedAt,stoppedAt:s.stoppedAt,active:s.active,paused:s.paused,collectedCount:s.rows.length,
+export type FastSessionHeader=Omit<FastSession,'rows'>;
+export function fastJsonHeader(s:FastSessionHeader,count:number,shop:string){
+  const collection={mode:'listing_only',sessionId:s.id,startedAt:s.startedAt,stoppedAt:s.stoppedAt,active:s.active,paused:s.paused,collectedCount:count,
     detailsRequested:0,coverage:'observed_primary_results_only',completeCatalog:false,priceSemantics:'provider-native listing observations; payment conditions may be unconfirmed',lastError:s.lastError};
-  return {header:{schemaVersion:1,market:s.market,shop,exportedAt:new Date().toISOString(),collection},rows:s.rows,
-    project:(row:FastRow)=>withCommerceQuality({...row.product,captureSource:row.captureSource},fields,true)};
+  return {schemaVersion:1,market:s.market,shop,exportedAt:new Date().toISOString(),collection};
+}
+export function fastProject(market:MarketId){
+  const fields=fastFields(market);
+  return (row:FastRow)=>withCommerceQuality({...row.product,captureSource:row.captureSource},fields,true);
+}
+function fastJsonSpec(s:FastSession,shop:string){
+  return {header:fastJsonHeader(s,s.rows.length,shop),rows:s.rows,project:fastProject(s.market)};
+}
+export function fastMarkdownHeader(s:FastSessionHeader,count:number,ru:boolean,shop:string){
+  return ['# '+shop,ru?'Режим: только выдача (без открытия карточек)':'Mode: listing only (no detail requests)',(ru?'Собрано: ':'Collected: ')+count,
+    ru?'Охват: только наблюдавшиеся основные результаты; полнота каталога не подтверждена.':'Coverage: observed primary results only; catalog completeness unconfirmed.',...(s.lastError?[s.lastError]:[]),''].join('\n')+'\n';
+}
+export function fastMarkdownRow(p:ReturnType<ReturnType<typeof fastProject>>){
+  return ['## '+(('title' in p?p.title:p.name)??p.url),'',p.url,'','~~~json',JSON.stringify(p,null,2),'~~~',''].join('\n')+'\n';
 }
 export function formatFastSessionFile(s:FastSession,format:'json'|'md',ru:boolean,shop:string):string|Promise<Blob>{
   return format==='json'?buildJsonCollectionBlob(fastJsonSpec(s,shop)):formatFastSession(s,format,ru,shop);
@@ -129,11 +142,5 @@ export function formatFastSessionFile(s:FastSession,format:'json'|'md',ru:boolea
 export function formatFastSession(s:FastSession,format:'json'|'md',ru:boolean,shop:string){
   const spec=fastJsonSpec(s,shop);
   if(format==='json')return formatJsonCollection(spec)+'\n';
-  const products=spec.rows.map(spec.project);
-  const lines=['# '+shop,ru?'Режим: только выдача (без открытия карточек)':'Mode: listing only (no detail requests)',(ru?'Собрано: ':'Collected: ')+products.length,
-    ru?'Охват: только наблюдавшиеся основные результаты; полнота каталога не подтверждена.':'Coverage: observed primary results only; catalog completeness unconfirmed.',...(s.lastError?[s.lastError]:[]),''];
-  for(const p of products){
-    lines.push('## '+(('title' in p?p.title:p.name)??p.url),'',p.url,'','~~~json',JSON.stringify(p,null,2),'~~~','');
-  }
-  return lines.join('\n')+'\n';
+  return fastMarkdownHeader(s,s.rows.length,ru,shop)+s.rows.map(r=>fastMarkdownRow(spec.project(r))).join('');
 }

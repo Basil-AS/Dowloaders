@@ -149,7 +149,7 @@ export async function openPopup(ctx, siteUrl, viewport) {
   // production debug endpoint or mistake the preserved legacy backup for current data.
   await pop.addInitScript(()=>{
     globalThis.__fasReadRecording=key=>new Promise((resolve,reject)=>{
-      const opened=indexedDB.open('fas-recordings-v4',1);
+      const opened=indexedDB.open('fas-recordings-v4');
       opened.onupgradeneeded=()=>opened.transaction.abort();
       opened.onerror=()=>resolve(null);
       opened.onsuccess=()=>{

@@ -1,5 +1,5 @@
-import {readRecording,readRecordingSummary,writeRecording,appendFastRecordingRows} from './recording-repository';
-import type {RecordingState} from './recording-store';
+import {readRecording,readRecordingSummary,writeRecording,appendFastRecordingRows,patchFastRecording} from './recording-repository';
+import type {RecordingState,FastMetadataPatch} from './recording-store';
 import {createSerialExecutor} from './serial-executor';
 import {browser} from 'wxt/browser';
 import {marketplaces,type MarketId} from './marketplaces';
@@ -19,12 +19,13 @@ async function getFastState(market:MarketId):Promise<FastState|null>{
   return {...s,market,scopeHash:s.scopeHash,sourceTabId:s.sourceTabId,generation:s.generation};
 }
 const write=(s:FastSession)=>writeRecording(fastKey(s.market),s);
-const next=(s:FastSession)=>s.generation+1;
+const next=(s:Pick<FastSession,'generation'>)=>s.generation+1;
+const patch=(s:FastState,value:FastMetadataPatch)=>patchFastRecording(fastKey(s.market),{id:s.id,generation:s.generation,revision:s.revision},value);
 function isMarket(value:unknown):value is MarketId{return typeof value==='string'&&Object.hasOwn(marketplaces,value);}
 export function installFastListingRecording(){
   const serialize=createSerialExecutor(),command=createSerialExecutor();
   const pauseInLane=async(s:FastControl,error:string)=>{
-    const now=await getFastSession(s.market);if(now?.active&&now.id===s.id&&now.generation===s.generation)await write({...now,paused:true,generation:next(now),lastError:error});
+    const now=await getFastState(s.market);if(now?.active&&now.id===s.id&&now.generation===s.generation)await patch(now,{paused:true,generation:next(now),lastError:error});
   };
   const pause=(s:FastControl,error:string)=>serialize(()=>pauseInLane(s,error));
   const attach=async(s:FastControl)=>{
@@ -66,7 +67,7 @@ export function installFastListingRecording(){
       if(m.type==='fas/fast-start'||m.type==='fas/fast-resume'||m.type==='fas/fast-append'){
         return withCommerceModeLock(market,async()=>{
           await assertFastModeAllowed(market);
-          const old=await getFastSession(market),tabId=m.tabId??old?.sourceTabId;
+          const old=await getFastState(market),tabId=m.tabId??old?.sourceTabId;
           if(tabId==null)throw Error('OPEN_A_SUPPORTED_LISTING');
           const probe=await probeFastTab(tabId).catch(()=>null);
           if(!probe||probe.market!==market)throw Error('OPEN_A_SUPPORTED_LISTING');
@@ -79,38 +80,42 @@ export function installFastListingRecording(){
             unconfirmed=!flushed;
           }
           const s=await serialize(async()=>{
-            const previous=await getFastSession(market);
+            const previous=await getFastState(market);
             if(m.type==='fas/fast-start'){
               if(previous?.active)throw Error('RECORDING_ALREADY_ACTIVE');
-              if(previous?.rows.length&&!m.replace)throw Error('CONFIRM_REPLACE');
+              if(previous?.rowCount&&!m.replace)throw Error('CONFIRM_REPLACE');
+              // Replacing a recording is uncommon and still uses the full clear/write path.
+              await getFastSession(market);
               const value:FastSession={id:crypto.randomUUID(),market,active:true,paused:false,generation:0,startedAt:new Date().toISOString(),stoppedAt:null,sourceTabId:tabId,scopeHash:probe.scopeHash,sourceUrl:probe.sourceUrl,rows:[],lastError:null};
               await write(value);return value;
             }
             if(!previous)throw Error('NO_RECORDING');
             if(m.type!=='fas/fast-append'&&previous.scopeHash!==probe.scopeHash)throw Error('OPEN_ORIGINAL_LISTING_OR_START_NEW');
             if(previous.lastError==='LISTING_ITEM_LIMIT'||previous.lastError==='LISTING_STORAGE_LIMIT')throw Error('EXPORT_AND_START_NEW_RECORDING');
-            const value={...previous,active:true,paused:false,generation:next(previous),sourceTabId:tabId,scopeHash:probe.scopeHash,sourceUrl:probe.sourceUrl,stoppedAt:null,lastError:unconfirmed?'PREVIOUS_SCAN_UNCONFIRMED':null};await write(value);return value;
+            await patch(previous,{active:true,paused:false,generation:next(previous),sourceTabId:tabId,scopeHash:probe.scopeHash,sourceUrl:probe.sourceUrl,stoppedAt:null,lastError:unconfirmed?'PREVIOUS_SCAN_UNCONFIRMED':null});
+            const updated=await getFastState(market);if(!updated)throw Error('NO_RECORDING');return updated;
           });
           await attach(s);return {summary:await getFastState(market)};
         });
       }
-      const s=await getFastSession(market);if(!s)return {session:null};
+      const s=await getFastState(market);if(!s)return {summary:null};
       if((m.type==='fas/fast-stop'||m.type==='fas/fast-pause')&&s.active&&!s.paused){
         // Flush the currently loaded DOM before stopping/pausing. Never hold
         // the storage lock: acknowledgement writes need that same lock.
         let timer:ReturnType<typeof setTimeout>|undefined;
         const flushed=await Promise.race([flushFastTab(s.sourceTabId).catch(()=>false),new Promise<boolean>(resolve=>{timer=setTimeout(()=>resolve(false),10000);})]).finally(()=>clearTimeout(timer));
         await serialize(async()=>{
-          const now=await getFastSession(market);if(now?.id!==s.id||!now.active)return;
+          const now=await getFastState(market);if(now?.id!==s.id||!now.active)return;
           const paused=m.type==='fas/fast-pause';
-          await write({...now,active:paused,paused,generation:next(now),stoppedAt:paused?null:new Date().toISOString(),lastError:now.lastError??(flushed?null:'FINAL_SCAN_UNCONFIRMED')});
+          await patch(now,{active:paused,paused,generation:next(now),stoppedAt:paused?null:new Date().toISOString(),lastError:now.lastError??(flushed?null:'FINAL_SCAN_UNCONFIRMED')});
         });
       }else await serialize(async()=>{
-        const now=await getFastSession(market);if(!now)return;
-        if(m.type==='fas/fast-clear'){if(now.active)throw Error('STOP_RECORDING_FIRST');await writeRecording(fastKey(market),null);}
-        else if(m.type==='fas/fast-stop'&&now.active)await write({...now,active:false,paused:false,generation:next(now),stoppedAt:new Date().toISOString()});
+        const now=await getFastState(market);if(!now)return;
+        if(m.type==='fas/fast-clear'){if(now.active)throw Error('STOP_RECORDING_FIRST');await getFastSession(market);await writeRecording(fastKey(market),null);}
+        else if(m.type==='fas/fast-stop'&&now.active)await patch(now,{active:false,paused:false,generation:next(now),stoppedAt:new Date().toISOString()});
       });
-      return m.type==='fas/fast-stop'?{session:await getFastSession(market)}:{summary:await getFastState(market)};
+      // Do not clone the full collection through runtime messaging on stop.
+      return {summary:await getFastState(market)};
     };
     void command(run).then(reply,e=>reply({error:String((e as Error).message??e)}));return true;
   });

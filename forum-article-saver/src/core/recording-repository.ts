@@ -1,5 +1,5 @@
 import {browser} from 'wxt/browser';
-import {RecordingStore,type RecordingValue,type FastAppendFence,type FastAppendLimits} from './recording-store';
+import {RecordingStore,type RecordingValue,type FastAppendFence,type FastAppendLimits,type FastMetadataPatch} from './recording-store';
 import {recordingSignal} from './recording-signal';
 
 const store=new RecordingStore(async key=>{
@@ -10,6 +10,7 @@ const store=new RecordingStore(async key=>{
 });
 export const readRecording=<T extends RecordingValue>(key:string)=>store.read<T>(key);
 export const readRecordingSummary=(key:string)=>store.summary(key);
+export const openRecordingCollection=<M extends RecordingValue,R>(key:string,collection:string,id?:string)=>store.openCollection<M,R>(key,collection,id);
 /** Only compact notifications leave IndexedDB. A failed notification cannot
  * roll back a successful durable commit; a fresh read always uses IndexedDB. */
 export async function writeRecording(key:string,value:RecordingValue|null,notify=true):Promise<void>{
@@ -24,4 +25,10 @@ export async function appendFastRecordingRows(key:string,expected:FastAppendFenc
   const saved=await store.appendFast(key,expected,rows,limits);
   if(saved.changed)await browser.storage.local.set({[recordingSignal(key)]:saved.summary??{revision:saved.revision,active:false}}).catch(()=>{});
   return {accepted:saved.accepted,limit:saved.limit};
+}
+
+export async function patchFastRecording(key:string,expected:FastAppendFence,patch:FastMetadataPatch){
+  const saved=await store.patchFast(key,expected,patch);
+  await browser.storage.local.set({[recordingSignal(key)]:saved.summary}).catch(()=>{});
+  return saved.summary;
 }

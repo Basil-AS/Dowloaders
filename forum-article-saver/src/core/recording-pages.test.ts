@@ -1,0 +1,98 @@
+// @vitest-environment node
+import 'fake-indexeddb/auto';
+import {describe,it,expect,vi} from 'vitest';
+import {RecordingStore,summarizeRecording,RECORDING_DB_VERSION} from './recording-store';
+const namespace='fastListing:ozon';
+const row=(i:number)=>({key:String(100000+i),product:{name:'Example '+i,price:i}});
+type Row=ReturnType<typeof row>;
+const fixture=(n:number)=>({id:'s',active:true,paused:false,generation:1,scopeHash:'hash',sourceTabId:1,rows:Array.from({length:n},(_,i)=>row(i))});
+type Fixture=ReturnType<typeof fixture>;
+type Meta=Omit<Fixture,'rows'>;
+const fence=async(store:RecordingStore)=>{const s=(await store.summary(namespace))!;return {id:s.id,generation:s.generation!,revision:s.revision};};
+const limits={count:20000,bytes:100*1024*1024};
+const readPages=async<T>(pages:AsyncIterable<readonly T[]>)=>{const out:T[]=[];for await(const page of pages)out.push(...page);return out;};
+
+describe('bounded ordered recording reads',()=>{
+  it.each([0,100,1000,10000])('reads %i rows in bounded pages without reconstructing the session',async(n)=>{
+    const source=fixture(n),store=new RecordingStore(async()=>source,crypto.randomUUID());
+    try{
+      await store.summary(namespace); // complete import before measuring
+      const getAll=vi.spyOn(IDBIndex.prototype,'getAll'),full=vi.spyOn(store,'read');
+      try{
+        const view=(await store.openCollection<Meta,Row>(namespace,'rows',source.id,128))!;
+        expect(view.count).toBe(n);expect(view.meta).not.toHaveProperty('rows');
+        let offset=0;
+        for await(const page of view.pages()){
+          expect(page.length).toBeLessThanOrEqual(128);
+          expect(page).toEqual(source.rows.slice(offset,offset+page.length));offset+=page.length;
+        }
+        expect(offset).toBe(n);
+        expect(full).not.toHaveBeenCalled();
+        expect(getAll).toHaveBeenCalledTimes(Math.ceil(n/128));
+        expect(getAll.mock.calls.every(([range,limit])=>range instanceof IDBKeyRange&&typeof limit==='number'&&limit<=129)).toBe(true);
+      }finally{getAll.mockRestore();full.mockRestore();}
+    }finally{await store.close();}
+  },30000);
+  it('rejects concurrent append, deletion and stale recording identity',async()=>{
+    const source=fixture(4),store=new RecordingStore(async()=>source,crypto.randomUUID());
+    try{
+      await expect(store.openCollection(namespace,'rows','other')).rejects.toThrow('EXPORT_CHANGED');
+      const view=(await store.openCollection<Meta,Row>(namespace,'rows','s',2))!,pages=view.pages();
+      expect((await pages.next()).value).toEqual(source.rows.slice(0,2));
+      await store.appendFast(namespace,await fence(store),[row(4)],limits);
+      await expect(pages.next()).rejects.toThrow('EXPORT_CHANGED');
+      const updated=(await store.openCollection<Meta,Row>(namespace,'rows'))!;
+      expect(await readPages(updated.pages())).toEqual([...source.rows,row(4)]);
+      const last=updated.pages();await last.next();
+      await store.read(namespace);await store.commit(namespace,null);
+      await expect(last.next()).rejects.toThrow('EXPORT_CHANGED');
+      expect(await store.openCollection(namespace,'rows')).toBeNull();
+    }finally{await store.close();}
+  });
+  it('patches controls without accessing product rows and fences a previous export',async()=>{
+    const source=fixture(1000),store=new RecordingStore(async()=>source,crypto.randomUUID());
+    try{
+      const view=(await store.openCollection<Meta,Row>(namespace,'rows'))!;
+      const expected=await fence(store),getAll=vi.spyOn(IDBIndex.prototype,'getAll'),get=vi.spyOn(IDBObjectStore.prototype,'get'),put=vi.spyOn(IDBObjectStore.prototype,'put');
+      try{
+        const paused=await store.patchFast(namespace,expected,{paused:true,generation:2});
+        expect(paused.summary).toMatchObject({paused:true,generation:2,rowCount:1000,revision:expected.revision+1});
+        expect(getAll).not.toHaveBeenCalled();expect(get).toHaveBeenCalledTimes(1);expect(put).toHaveBeenCalledTimes(1);
+      }finally{getAll.mockRestore();get.mockRestore();put.mockRestore();}
+      await expect(view.pages().next()).rejects.toThrow('EXPORT_CHANGED');
+      await expect(store.patchFast(namespace,expected,{paused:false})).rejects.toThrow('STALE');
+      await store.patchFast(namespace,await fence(store),{paused:false,generation:3});
+      expect((await store.read<Fixture>(namespace))?.rows).toEqual(source.rows);
+    }finally{await store.close();}
+  });
+  it('upgrades the prior physical V1 database in place without reimporting, losing duplicate keys or reordering',async()=>{
+    const name=crypto.randomUUID(),source={...fixture(3),rows:[row(4),row(1),{...row(4),product:{name:'Different observation',price:99}}]};
+    const {rows,...meta}=source;
+    const db=await new Promise<IDBDatabase>((resolve,reject)=>{
+      const r=indexedDB.open(name,1);
+      r.onupgradeneeded=()=>{
+        r.result.createObjectStore('headers');
+        const records=r.result.createObjectStore('rows',{keyPath:['namespace','collection','key']});
+        records.createIndex('namespace','namespace');
+      };
+      r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);
+    });
+    try{
+      await new Promise<void>((resolve,reject)=>{
+        const tx=db.transaction(['headers','rows'],'readwrite'),seen=new Map<string,number>();
+        tx.oncomplete=()=>resolve();tx.onabort=()=>reject(tx.error);
+        tx.objectStore('headers').put({version:1,revision:7,meta,collections:['rows'],counts:{rows:rows.length},summary:summarizeRecording(source,7)},namespace);
+        rows.forEach((value,order)=>{const occurrence=seen.get(value.key)??0;seen.set(value.key,occurrence+1);tx.objectStore('rows').add({namespace,collection:'rows',key:JSON.stringify([value.key,occurrence]),order,value});});
+      });
+    }finally{db.close();}
+    const legacy=vi.fn(async()=>null),store=new RecordingStore(legacy,name);
+    try{
+      const view=(await store.openCollection<Meta,Row>(namespace,'rows','s',1))!;
+      expect(view.revision).toBe(7);expect(await readPages(view.pages())).toEqual(rows);
+      expect(legacy).not.toHaveBeenCalled();
+      expect(await store.read(namespace)).toEqual(source);
+      const databases=await indexedDB.databases();
+      expect(databases.find(v=>v.name===name)?.version).toBe(RECORDING_DB_VERSION);
+    }finally{await store.close();}
+  });
+});
