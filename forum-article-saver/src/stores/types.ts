@@ -10,4 +10,6 @@ export interface StoreFile {
   version?:string;
   sha256?:string;
   hashMatched?:boolean;
+  /** CRX developer-key identity and signatures, not store publisher trust. */
+  identitySignatureVerified?:boolean;
 }
