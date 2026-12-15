@@ -9,16 +9,21 @@ export function priceLabel(p:UaeProduct,ru:boolean,currency:string){
   if(p.displayedPrice!=null)return (p.displayedPriceBasis==='minimum'?(ru?'от ':'from '):'')+p.displayedPrice.toLocaleString(ru?'ru-RU':'en-GB')+' '+currency+(p.displayedPriceBasis==='ya_pay'?(ru?' с Пэй':' with Pay'):p.displayedPriceBasis==='selected_option'?(ru?' (выбранный вариант)':' (selected option)'):p.displayedPriceBasis==='minimum'?'':(ru?' (условия неизвестны)':' (basis unknown)'));
   return '—';
 }
-export function renderRetailExport(p:UaePageCapture,format:'md'|'json',ru:boolean){
-  const currency=(UAE_MARKETS[p.market] as {currency?:string}).currency??'AED';
-  if(format==='json')return formatJsonCollection(retailJsonSpec(p))+'\n';
-  const rows=p.products.map((x:UaeProduct)=>[
+export function retailMarkdownRow(x:UaeProduct,market:UaePageCapture['market'],ru:boolean){
+  const currency=(UAE_MARKETS[market] as {currency?:string}).currency??'AED';
+  return [
     `## ${x.name}`,``,x.sku?`- SKU: ${x.sku}`:'',`- ${ru?'Цена':'Price'}: ${priceLabel(x,ru,x.currency??currency)}`,
     x.payPrice!=null?`- ${ru?'С Пэй':'With Pay'}: ${x.payPrice} RUB`:'',x.discountPrice!=null?`- ${ru?'Цена со скидкой (условия отдельно)':'Discounted price (separate conditions)'}: ${x.discountPrice} RUB`:'',x.basePrice!=null?`- ${ru?'Базовая цена виджета':'Widget base price'}: ${x.basePrice} RUB`:'',x.sellerName?`- ${ru?'Продавец':'Seller'}: ${x.sellerName}`:'',x.sellerRating!=null?`- ${ru?'Рейтинг продавца':'Seller rating'}: ${x.sellerRating}`:'',x.sellerTenureLabel?`- ${ru?'Срок работы продавца':'Seller tenure'}: ${x.sellerTenureLabel}`:'',x.sellerOrdersLabel?`- ${ru?'Заказы продавца':'Seller orders'}: ${x.sellerOrdersLabel}`:'',x.purchasesCount!=null?`- ${ru?'Покупок':'Purchases'}: ${x.purchasesCount}`:x.purchasesLabel?`- ${ru?'Покупки (как на сайте)':'Purchases (as displayed)'}: ${x.purchasesLabel}`:'',x.questionsCount!=null?`- ${ru?'Вопросов':'Questions'}: ${x.questionsCount}`:'',...(x.couponLabels??[]).map(v=>`- ${ru?'Метка акции (условия неизвестны)':'Promotion label (terms unknown)'}: ${v}`),...(x.deliveries??[]).map(d=>`- ${ru?'Доставка':'Delivery'} (${d.type}): ${d.dateFrom??'—'} – ${d.dateTo??'—'}`),x.originalPrice!=null?`- ${ru?'Старая цена':'Original price'}: ${x.originalPrice} ${x.currency??currency}`:'',x.brand?`- ${ru?'Бренд':'Brand'}: ${x.brand}`:'',
     x.availability?`- ${ru?'Наличие':'Availability'}: ${x.availability}`:'',x.rating!=null?`- ${ru?'Рейтинг':'Rating'}: ${x.rating}${x.reviewCount!=null?` (${x.reviewCount})`:''}${x.ratingScope==='unknown'?(ru?' (охват не подтверждён)':' (scope unconfirmed)'):''}`:'',
     ...(x.optionGroups??[]).flatMap(g=>g.options.map(o=>`- ${g.name??(ru?'Вариант':'Option')}: ${o.label}${o.selected?(ru?' (выбран)':' (selected)'):''}`)),x.reviewCountLabel?`- ${ru?'Отзывы (как на сайте)':'Reviews (as displayed)'}: ${x.reviewCountLabel}`:'',x.description?`- ${ru?'Описание':'Description'}: ${x.description}`:'',x.composition?`- ${ru?'Состав':'Ingredients'}: ${x.composition}`:'',...(x.images??(x.image?[x.image]:[])).map(url=>`- ${ru?'Фото':'Image'}: ${url}`),x.ratingCount!=null?`- ${ru?'Оценок':'Ratings'}: ${x.ratingCount}`:'',...Object.entries(x.specifications).map(([k,v])=>`- ${k}: ${v}`),x.sourceUrl?`- ${ru?'Источник выдачи':'Listing source'}: ${x.sourceUrl}`:'',`- URL: ${x.url}`
-  ].filter(Boolean).join('\n'));
-  return [`# ${p.shop} · ${p.title}`,``,`${ru?'Тип страницы':'Page type'}: ${p.pageType}`,`${ru?'Собрано':'Collected'}: ${p.observedAt}`,`${ru?'Товаров на открытой странице':'Products on the open page'}: ${p.products.length}`,``,...rows].join('\n')+'\n';
+  ].filter(Boolean).join('\n');
+}
+export function retailMarkdownHeader(p:Pick<UaePageCapture,'shop'|'title'|'pageType'|'observedAt'>,count:number,ru:boolean){
+  return [`# ${p.shop} · ${p.title}`,``,`${ru?'Тип страницы':'Page type'}: ${p.pageType}`,`${ru?'Собрано':'Collected'}: ${p.observedAt}`,`${ru?'Товаров на открытой странице':'Products on the open page'}: ${count}`,``].join('\n')+'\n';
+}
+export function renderRetailExport(p:UaePageCapture,format:'md'|'json',ru:boolean){
+  if(format==='json')return formatJsonCollection(retailJsonSpec(p))+'\n';
+  return retailMarkdownHeader(p,p.products.length,ru)+p.products.map(x=>retailMarkdownRow(x,p.market,ru)+'\n').join('');
 }
 
 export function retailRecordingCapture(s:UaeSession,title?:string):UaePageCapture|null{

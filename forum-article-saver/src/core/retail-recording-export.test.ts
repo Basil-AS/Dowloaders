@@ -1,0 +1,81 @@
+// @vitest-environment node
+import 'fake-indexeddb/auto';
+import {describe,it,expect,vi} from 'vitest';
+import {RecordingStore} from './recording-store';
+import type {UaeProduct} from './uae-marketplaces';
+import type {UaeSession,UaeTask} from './uae-session-model';
+import type {RetailRecordingMeta} from './retail-json-export';
+import {exportRetailRecordingPages} from './retail-recording-export';
+import {retailRecordingCapture,prepareRetailExport} from './retail-export';
+
+const key='uaeSession:emax',stamp='2026-01-01T00:00:00Z';
+const product=(i:number):UaeProduct=>({
+  sku:String(100000+i),name:'Example '+(i%3),url:'https://example.test/product/'+i,price:i,currency:'AED',
+  originalPrice:null,availability:null,brand:null,description:i%2?'Example details':null,
+  image:null,rating:null,reviewCount:null,specifications:{Color:'Blue'},source:i%2?'product':'listing',
+});
+const fixture=(n:number):UaeSession=>({id:'retail-fixture',market:'emax',active:false,paused:false,
+  startedAt:stamp,stoppedAt:stamp,sourceTabId:1,sourceUrl:'https://example.test/list',products:Array.from({length:n},(_,i)=>product(i)),
+  tasks:Array.from({length:Math.min(n,257)},(_,i)=>({key:String(i),url:product(i).url,title:'Example '+i,
+    state:i%3===0?'pending':i%3===1?'done':'failed',discoveredAt:stamp,...(i%3===2?{error:'DETAILS_MISSING'}:{})})),
+  nextRequestAt:0,consecutiveFailures:0,lastError:null});
+const open=async(store:RecordingStore,source:UaeSession)=>{
+  const products=(await store.openCollection<RetailRecordingMeta,UaeProduct>(key,'products',source.id))!;
+  const tasks=(await store.openCollection<RetailRecordingMeta,UaeTask>(key,'tasks',source.id))!;
+  return {products,tasks};
+};
+
+describe('paged full retail exports',()=>{
+  it.each([100,1000,10000])('preserves %i products, full coverage, task errors and filename with bounded IndexedDB reads',async(n)=>{
+    const source=fixture(n),store=new RecordingStore(async()=>source,crypto.randomUUID());
+    try{
+      await store.summary(key); // legacy import is not part of this read bound
+      const {products,tasks}=await open(store,source);
+      const full=vi.spyOn(store,'read'),getAll=vi.spyOn(IDBIndex.prototype,'getAll');
+      try{
+        const result=await exportRetailRecordingPages(products,tasks,'json',true);
+        const expected=await prepareRetailExport(retailRecordingCapture(source)!,'json',true,source);
+        const actual=JSON.parse(await result.data.text());
+        expect(actual).toEqual(JSON.parse(await (expected.data as Blob).text()));
+        expect(result.name).toBe(expected.name);
+        expect(actual.products).toHaveLength(n);
+        expect(actual).not.toHaveProperty('sourceTabId');
+        expect(full).not.toHaveBeenCalled();
+        expect(getAll).toHaveBeenCalledTimes(Math.ceil(n/128)+Math.ceil(source.tasks.length/128));
+        expect(getAll.mock.calls.every(([range,limit])=>range instanceof IDBKeyRange&&typeof limit==='number'&&limit<=129)).toBe(true);
+      }finally{full.mockRestore();getAll.mockRestore();}
+    }finally{await store.close();}
+  },30000);
+  it.each([true,false])('keeps the existing Markdown bytes and filename (ru=%s)',async(ru)=>{
+    const source=fixture(259),store=new RecordingStore(async()=>source,crypto.randomUUID());
+    try{
+      const {products,tasks}=await open(store,source);
+      const result=await exportRetailRecordingPages(products,tasks,'md',ru);
+      const expected=await prepareRetailExport(retailRecordingCapture(source)!,'md',ru,source);
+      expect(await result.data.text()).toBe(expected.data);
+      expect(result.name).toBe(expected.name);
+    }finally{await store.close();}
+  });
+  it('rejects mixed revisions, changes during iteration and empty data',async()=>{
+    const source=fixture(259),store=new RecordingStore(async()=>source,crypto.randomUUID());
+    try{
+      const old=await open(store,source);
+      const current=(await store.read<UaeSession>(key))!;
+      await store.commit(key,{...current,paused:true});
+      const next=await open(store,source);
+      await expect(exportRetailRecordingPages(old.products,next.tasks,'json',true)).rejects.toThrow('EXPORT_CHANGED');
+      const changing={...next.products,pages:async function*(){
+        for await(const page of next.products.pages()){
+          yield page;
+          const saved=(await store.read<UaeSession>(key))!;
+          await store.commit(key,{...saved,paused:!saved.paused});
+        }
+      }};
+      await expect(exportRetailRecordingPages(changing,next.tasks,'md',true)).rejects.toThrow('EXPORT_CHANGED');
+      const latest=(await store.read<UaeSession>(key))!;
+      await store.commit(key,{...latest,products:[],tasks:[]});
+      const empty=await open(store,source);
+      await expect(exportRetailRecordingPages(empty.products,empty.tasks,'json',true)).rejects.toThrow('EMPTY_RECORDING');
+    }finally{await store.close();}
+  });
+});

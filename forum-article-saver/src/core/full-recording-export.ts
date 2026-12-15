@@ -1,7 +1,6 @@
 import type {MarketId} from './marketplaces';
 import type {AliSession} from './aliexpress-session';
 import type {WbSession} from './wildberries-session';
-import type {UaeSession} from './uae-session-model';
 import type {RecordingValue} from './recording-store';
 
 /** Only the selected, atomically read recording is exported. A replacement
@@ -25,10 +24,6 @@ export async function prepareFullRecording(market:MarketId,id:string,format:'jso
     const {prepareWbExport}=await import('./wb-export');
     return prepareWbExport(requireRecording(await readRecording<WbSession>('wbSession'),id),format,ru);
   }
-  const {retailRecordingCapture,prepareRetailExport}=await import('./retail-export');
-  const session=requireRecording(await readRecording<UaeSession>('uaeSession:'+market),id);
-  if(session.market!==market)throw Error('RECORDING_STORAGE_EXPORT_CHANGED');
-  const capture=retailRecordingCapture(session);
-  if(!capture)throw Error('EMPTY_RECORDING');
-  return prepareRetailExport(capture,format,ru,session);
+  const {preparePagedRetailRecording}=await import('./retail-recording-export');
+  return preparePagedRetailRecording(market,id,format,ru);
 }

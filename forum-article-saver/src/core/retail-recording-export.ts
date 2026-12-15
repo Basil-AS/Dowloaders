@@ -1,0 +1,70 @@
+import type {RecordingCollection} from './recording-store';
+import {openRecordingCollection} from './recording-repository';
+import {UAE_MARKETS,type UaeMarketId,type UaeProduct} from './uae-marketplaces';
+import type {UaeTask} from './uae-session-model';
+import {addRetailTask,emptyRetailTaskSummary,retailProject,retailRecordingHeader,type RetailRecordingMeta} from './retail-json-export';
+import {retailMarkdownHeader,retailMarkdownRow} from './retail-export';
+import {BlobWriter,buildJsonCollectionPages} from './json-collection';
+import {listingCollectionFilename,type ExportItem} from './collection-filename';
+import {createWorkBudget} from './cooperative-work';
+
+type Products=RecordingCollection<RetailRecordingMeta,UaeProduct>;
+type Tasks=RecordingCollection<RetailRecordingMeta,UaeTask>;
+
+/** The two collections must come from the same authoritative revision.
+ * Each iterator verifies the header before every page and at completion.
+ * A changed recording never produces a partial or mixed-revision file. */
+export async function exportRetailRecordingPages(products:Products,tasks:Tasks,format:'json'|'md',ru:boolean){
+  const {meta,count}=products;
+  if(meta.id!==tasks.meta.id||meta.market!==tasks.meta.market||products.revision!==tasks.revision)
+    throw Error('RECORDING_STORAGE_EXPORT_CHANGED');
+  if(!count)throw Error('EMPTY_RECORDING');
+  const shop=UAE_MARKETS[meta.market].label,budget=createWorkBudget();
+  const summary=emptyRetailTaskSummary();
+  let visited=0;
+  for await(const page of tasks.pages())for(const task of page){
+    if(visited++>=tasks.count)throw Error('JSON_COLLECTION_COUNT');
+    addRetailTask(summary,task);
+    const pause=budget.checkpoint();if(pause)await pause;
+  }
+  if(visited!==tasks.count)throw Error('JSON_COLLECTION_COUNT');
+
+  let first:ExportItem|undefined;
+  const titles:string[]=[];
+  async function* pages(){
+    for await(const page of products.pages()){
+      for(const row of page){
+        first??={id:row.sku??row.url,title:row.name};
+        if(titles.length<2&&row.name&&!titles.includes(row.name))titles.push(row.name);
+      }
+      yield page;
+    }
+  }
+  let data:Blob;
+  if(format==='json')data=await buildJsonCollectionPages({
+    header:retailRecordingHeader(meta,shop,count,summary),count,pages:pages(),project:retailProject(meta.market),
+  },budget);
+  else{
+    const writer=new BlobWriter('text/markdown;charset=utf-8');
+    writer.append(retailMarkdownHeader({shop,title:shop,pageType:'listing',observedAt:meta.startedAt},count,ru));
+    let seen=0;
+    for await(const page of pages())for(const row of page){
+      if(seen++>=count)throw Error('JSON_COLLECTION_COUNT');
+      writer.append(retailMarkdownRow(row,meta.market,ru)+'\n');
+      const pause=budget.checkpoint();if(pause)await pause;
+    }
+    if(seen!==count)throw Error('JSON_COLLECTION_COUNT');
+    data=writer.finish();
+  }
+  return {data,name:listingCollectionFilename(shop,count,first,titles,meta.startedAt,format,ru)};
+}
+
+export async function preparePagedRetailRecording(market:UaeMarketId,id:string,format:'json'|'md',ru:boolean){
+  const key='uaeSession:'+market;
+  const products=await openRecordingCollection<RetailRecordingMeta,UaeProduct>(key,'products',id);
+  if(!products||products.meta.market!==market)throw Error('RECORDING_STORAGE_EXPORT_CHANGED');
+  if(!products.count)throw Error('EMPTY_RECORDING');
+  const tasks=await openRecordingCollection<RetailRecordingMeta,UaeTask>(key,'tasks',id);
+  if(!tasks)throw Error('RECORDING_STORAGE_EXPORT_CHANGED');
+  return exportRetailRecordingPages(products,tasks,format,ru);
+}

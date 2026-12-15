@@ -112,3 +112,11 @@ npx vitest run src/core/recording-pages.test.ts src/core/fast-listing-export.tes
 - Fast collection export from the workspace reuses the paged serializer and exact session-ID/revision fence. The background sends only summary records for all fast captures, independently of badge mode. This is not a full-collection streaming migration.
 
 - Full collection export: one metadata selection UI, independent of badge mode, with provider-specific serializers shared with the popup. Counts come from existing store headers, without fetching payload rows for the list. Full export still reconstructs a single selected atomic snapshot; it is not bounded-memory streaming. Existing fast collection export retains paged revision fencing.
+
+### Paged retail workspace export
+
+The shared retail adapter reads indexed product and task pages (128 rows, limit 129 for validation) on one recording revision. After migration, a collection of 100 / 1,000 / 10,000 products requires 1 / 8 / 79 product-page reads plus task pages, header checks and final revision checks. Tests assert bounded reads, no full session reconstruction, identical JSON coverage/fields/filename and identical Markdown content, including failed tasks and incomplete listing rows. Cross-collection revision mismatches and mutations abort export. Final Blob bytes and the legacy JSON error array remain proportional to output size; this is a structural read bound, not a measured browser RSS or latency improvement. Popup full export, Ozon/Ali/WB paging and first legacy import still require separate acceptance.
+
+```bash
+npx vitest run src/core/retail-recording-export.test.ts src/core/retail-json-export.test.ts src/core/recording-pages.test.ts
+```
