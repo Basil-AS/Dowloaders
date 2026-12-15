@@ -1,5 +1,5 @@
 import { browser } from 'wxt/browser';
-import { runHelperTask,markPriceHelper,forgetPriceHelper } from './price-helper-tabs';
+import { runHelperTask,markPriceHelper,forgetPriceHelper,waitForBlankHelper } from './price-helper-tabs';
 import { wbKind,wbPageKey,wbProductId,wbStoreId,wbFullDetails } from './wildberries';
 import { readWbTab } from './pipeline';
 import type { WbReadResult } from './wildberries-content';
@@ -32,6 +32,9 @@ async function render(url:string,allowed:()=>Promise<boolean>,expand:boolean):Pr
     const tab=await browser.tabs.create({active:false,url:'about:blank'});
     id=tab.id;if(id==null)return {error:'TAB_UNAVAILABLE'};
     helpers.add(id);markPriceHelper(id);
+    const helperId=id;
+    const blankError=await waitForBlankHelper(()=>browser.tabs.get(helperId),allowed);
+    if(blankError)return {error:blankError};
     if(!await allowed())return {error:'CANCELLED'};
     await browser.tabs.update(id,{url:target.href});
     const deadline=Date.now()+24000;
@@ -81,7 +84,7 @@ async function render(url:string,allowed:()=>Promise<boolean>,expand:boolean):Pr
       await wait(350);
     }
     return best??{error:!expand&&seenPrice?'PRICE_UNSTABLE':last.error??'DETAILS_MISSING'};
-  }catch{return {error:'TAB_UNAVAILABLE'};}
+  }catch(e){return {error:e instanceof Error&&e.message==='TIMEOUT'?'TIMEOUT':'TAB_UNAVAILABLE'};}
   finally{
     if(id!=null){
       try{const tab=await browser.tabs.get(id);if(!tab.active)await browser.tabs.remove(id);}catch{/* already closed */}

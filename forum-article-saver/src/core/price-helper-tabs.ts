@@ -18,3 +18,20 @@ export async function boundedRead<T>(work:Promise<T>,ms:number):Promise<T>{
   try{return await Promise.race([work,new Promise<T>((_,reject)=>{timer=setTimeout(()=>reject(Error('TIMEOUT')),Math.max(1,ms));})]);}
   finally{clearTimeout(timer);}
 }
+
+// Both rendered readers must finish the initial blank navigation before
+// issuing a product navigation. Chromium may otherwise cancel that navigation.
+type BlankHelperTab={active?:boolean;discarded?:boolean;url?:string;pendingUrl?:string;status?:string};
+export async function waitForBlankHelper(
+  getTab:()=>Promise<BlankHelperTab>,allowed:()=>Promise<boolean>,timeoutMs=5000,
+):Promise<'CANCELLED'|'TAB_UNAVAILABLE'|'TIMEOUT'|null>{
+  const deadline=Date.now()+timeoutMs;
+  while(Date.now()<deadline){
+    if(!await allowed())return 'CANCELLED';
+    const tab=await boundedRead(getTab(),deadline-Date.now());
+    if(tab.active||tab.discarded||tab.url&&tab.url!=='about:blank'||tab.pendingUrl&&tab.pendingUrl!=='about:blank')return 'TAB_UNAVAILABLE';
+    if(tab.status==='complete')return await allowed()?null:'CANCELLED';
+    await new Promise<void>(resolve=>setTimeout(resolve,Math.min(100,Math.max(1,deadline-Date.now()))));
+  }
+  return 'TIMEOUT';
+}

@@ -6,7 +6,7 @@ const oz='https://www.ozon.ru/product/watch-123456/',record='https://www.ozon.ru
 const ali='https://aliexpress.ru/item/5550000000001.html?sku_id=5550000000002';
 const wb='https://www.wildberries.ru/catalog/500000101/detail.aspx';
 const keys=['priceWatch:ozon:123456','priceWatch:ali:5550000000001:5550000000002','priceWatch:wb:500000101'];
-let values=[1000,2000,3000],monitoring=false,blocked=false;
+let values=[1000,2000,3000],monitoring=false,blocked=false,opt;
 const requests=[];
 const html=body=>({status:200,headers:{'cache-control':'no-store'},body:'<!doctype html><html><head><title>Fixture</title></head><body>'+body+'</body></html>'});
 const ozCard=(id,price)=>'<script type="application/ld+json">'+JSON.stringify({'@type':'Product',sku:id,name:'Ozon '+id,offers:{price,priceCurrency:'RUB'}})+'</script>';
@@ -33,7 +33,7 @@ try{
  const rec=await openPopup(ctx,record);
  await rec.pop.getByRole('button',{name:'Начать запись'}).click();
  await waitForValue(rec.pop,async()=> (await chrome.runtime.sendMessage({type:'fas/ozon-snapshot'}))?.products.some(p=>p.sku==='123457'));
- const opt=await ctx.newPage();await opt.goto(optionsUrl+'#monitor');
+ opt=await ctx.newPage();await opt.goto(optionsUrl+'#monitor');
  const due=()=>opt.evaluate(async keys=>{
    for(const k of keys)await globalThis.__fasPatchWatch(k,{next:0});await chrome.alarms.create('price-watch',{when:Date.now()+100});
  },keys);
@@ -70,5 +70,18 @@ try{
  assert.equal(layout.viewport,1236,'Browser must actually use requested viewport');
  assert.ok(layout.width>=950&&layout.overflow<=layout.client+1,JSON.stringify(layout));
  console.log('OK: three-market monitoring, manual snapshot, recording isolation, all chart series, independent HTTP 429 and full-width diagnostics');
-}catch(error){console.error('Three-market fixtures:',requests);throw error;}
+}catch(error){
+ console.error('Three-market fixtures:',requests);
+ // Synthetic fixture state only. Identify the failed provider without
+ // dumping storage, browser URLs, credentials, or unrelated records.
+ if(opt)try{
+   const summary=await opt.evaluate(async keys=>{
+     const state=await globalThis.__fasWatchState(keys);
+     return keys.map(k=>({market:k.split(':')[1],present:!!state[k],checking:!!state[k]?.checkingAt,
+       error:state[k]?.error,failures:state[k]?.failures,points:state[k]?.points.map(p=>({source:p.source,price:p.price}))}));
+   },keys);
+   console.error('Synthetic monitoring state:',JSON.stringify(summary));
+ }catch{console.error('Synthetic monitoring state unavailable');}
+ throw error;
+}
 finally{await close();cleanup();}
