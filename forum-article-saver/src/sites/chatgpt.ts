@@ -78,6 +78,7 @@ export const publicMessageTree = archiveChatConversation;
 
 export const chatgpt:SiteAdapter={
   id:'chatgpt',name:'ChatGPT',kind:'conversation',paged:false,hasComments:false,
+  owns:({url})=>url.origin==='https://chatgpt.com'||url.origin==='https://chat.openai.com',
   detect:({url})=>!!chatTarget(url),
   pageTitle:({doc})=>doc.title.replace(/\s*[-|·]\s*ChatGPT.*$/i,'').trim()||'ChatGPT',
   async extract(ctx,o,progress):Promise<ParsedDoc>{
@@ -139,7 +140,7 @@ export const chatgpt:SiteAdapter={
       id: target.id, site: 'chatgpt.com', kind: 'conversation',
       title: chatgpt.pageTitle!(ctx) ?? 'ChatGPT',
       url: ctx.url.origin+ctx.url.pathname, meta, body: '', items,
-      itemsTitle: o.lang==='ru'?'Сообщения':'Messages', totalItems: items.length,
+      itemsTitle: o.lang==='ru'?'Сообщения':'Messages', totalItems: source==='DOM'?null:items.length,
       warnings,
     };
   }

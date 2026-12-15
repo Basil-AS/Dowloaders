@@ -170,7 +170,7 @@ export function Options() {
   const catalog=[
     ...Object.values(marketplaces).map(m=>[m.label,ru?'Товары':'Products']),
     ...['RuStore','AppGallery','Google Play','Chrome Web Store','Firefox Add-ons','Edge Add-ons'].map(n=>[n,ru?'Приложения':'Apps']),
-    ...['ChatGPT','Claude','Google AI Studio','Gemini'].map(n=>[n,ru?'Диалоги':'Chats']),
+    ...['ChatGPT','Claude','Google AI Studio','Gemini','DeepSeek'].map(n=>[n,ru?'Диалоги':'Chats']),
     ...SITE_ROWS, ['GitHub','github.com'], ['XenForo','xdaforums.com']
   ].filter(row=>row.join(' ').toLowerCase().includes(filter.trim().toLowerCase()));
   return (

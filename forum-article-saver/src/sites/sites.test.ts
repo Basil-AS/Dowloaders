@@ -31,6 +31,9 @@ describe('определение площадки', () => {
     expect(id('https://ntc.party/t/slug/18333/178', '<html><head><meta name="generator" content="Discourse 3.3"></head><body></body></html>')).toBe('discourse');
     expect(id('https://ntc.party/t/slug/18333')).toBeUndefined(); // нет признаков Discourse
     expect(id('https://example.com/')).toBeUndefined();
+    expect(id('https://chat.deepseek.com/a/chat/s/example')).toBe('deepseek');
+    expect(id('https://chat.deepseek.com/share/example')).toBe('deepseek');
+    expect(pickAdapter(ADAPTERS,mkCtx('https://chat.deepseek.com/','<article>'+('Example non-chat content. '.repeat(200))+'</article>'),{fallback:true})).toBeUndefined();
   });
 });
 

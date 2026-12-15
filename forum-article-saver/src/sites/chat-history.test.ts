@@ -7,6 +7,7 @@ import { chatgpt,visibleMessages } from './chatgpt';
 import { loadCurrentChat,IncompleteChatError } from './chatgpt-api';
 import { claude,claudeBranch } from './claude';
 import { gemini } from './gemini';
+import { deepseek } from './deepseek';
 import { sweepChat,transcript } from './chat-scroll';
 
 const opts=toExtractOptions({...DEFAULT_SETTINGS,lang:'en',format:'html'});
@@ -126,5 +127,60 @@ describe('Chat history',()=>{
     expect(result.items.map(m=>m.text)).toEqual(['question','answer']);
     expect(result.warnings.length).toBe(1);
     expect(JSON.stringify(result)).not.toContain('hidden');
+  });
+});
+
+describe('DeepSeek conversation and shared stable-window ordering',()=>{
+  it.each(['https://chat.deepseek.com/','https://chat.deepseek.com/a/chat/s','https://chat.deepseek.com/share/','https://chat.deepseek.com.example.test/a/chat/s/example','http://chat.deepseek.com/a/chat/s/example','https://chat.deepseek.com:8443/share/example'])('does not match unsupported URL %s',url=>{
+    expect(deepseek.detect(context(url))).toBe(false);
+  });
+  const fixtures='<div class="ds-virtual-list"><div data-virtual-list-item-key="1" class="ds-message"><div class="fbb737a4"><div class="ds-collapsible-text">Question</div><div class="ds-collapsible-text-toggle-button">PRIVATE_CONTROL</div></div></div>'+
+    '<div data-virtual-list-item-key="2" class="ds-message"><div class="ds-think-content"><div class="ds-markdown ds-assistant-message-main-content">PRIVATE_THINK</div></div><div class="ds-markdown ds-assistant-message-main-content"><p>Answer</p><pre><code class="language-js">const x = 1;</code></pre><button>PRIVATE_CONTROL</button></div></div>'+
+    '<div data-virtual-list-item-key="3" class="ds-message"><div class="fbb737a4">Question</div></div>'+
+    '<div data-virtual-list-item-key="4" class="ds-message"><div class="ds-markdown ds-assistant-message-main-content">Final answer</div></div></div>';
+  it.each(['txt','md','json','html'] as const)('captures the opened conversation in %s without duplicate previews or private thinking',async format=>{
+    const ctx=context('https://chat.deepseek.com/a/chat/s/example?unused=PRIVATE_QUERY','<aside>'+fixtures+'</aside><main>'+fixtures+'</main><div class="fbb737a4">PRIVATE_OUTSIDE</div>');
+    expect(deepseek.detect(ctx)).toBe(true);
+    const result=await deepseek.extract(ctx,{...opts,format},()=>{});
+    expect(result.items.map(x=>x.id)).toEqual(['user-1','assistant-2','user-3','assistant-4']);
+    expect(result.items.map(x=>x.role)).toEqual(['user','assistant','user','assistant']);
+    expect(result.items.map(x=>x.parentId)).toEqual([undefined,'user-1','assistant-2','user-3']);
+    expect(result.items[0]?.text).toBe('Question');
+    expect(result.items[1]?.text).toContain('const x = 1;');
+    expect(result.items[2]?.text).toBe('Question');
+    expect(result.items[3]?.text).toBe('Final answer');
+    expect(result.totalItems).toBeNull();
+    expect(result.warnings.length).toBeGreaterThan(0);
+    expect(JSON.stringify(result)).not.toContain('PRIVATE_');
+    expect(ctx.fetch).not.toHaveBeenCalled();
+  });
+  it('accepts a public share using older rendered message selectors',async()=>{
+    const ctx=context('https://chat.deepseek.com/share/example','<main><div class="ds-message"><div class="_9663006">Prompt</div></div><div class="ds-message"><div class="ds-think-content"><div class="ds-markdown">PRIVATE_THINK</div></div><div class="ds-markdown">Response</div></div></main>');
+    const result=await deepseek.extract(ctx,opts,()=>{});
+    expect(result.items.map(m=>m.text)).toEqual(['Prompt','Response']);
+    expect(result.totalItems).toBeNull();expect(ctx.fetch).not.toHaveBeenCalled();
+  });
+  it('inserts newly loaded messages between stable anchors and preserves repeated prompts at different IDs',()=>{
+    const t=transcript();
+    t.merge([row(1),row(3),row(5)],false);
+    t.merge([row(1),row(2),row(3),row(4),row(5)],true);
+    expect(t.rows.map(x=>x.id)).toEqual(['1','2','3','4','5']);
+    expect(t.disconnected).toBe(false);
+    t.merge([row(5),row(6)],false);
+    t.merge([row(0),row(1)],true);
+    expect(t.rows.map(x=>x.id)).toEqual(['0','1','2','3','4','5','6']);
+    expect(t.disconnected).toBe(false);
+  });
+  it('reports uncertainty when stable IDs reorder or a previously captured message is edited',()=>{
+    const t=transcript();t.merge([row(1),row(2),row(3)],false);
+    t.merge([{...row(2),text:'edited'},row(1)],false);
+    expect(t.disconnected).toBe(true);
+    expect(t.rows.map(x=>x.id)).toEqual(['1','2','3']);
+    expect(t.rows[1]?.text).toBe('edited');
+  });
+  it('marks duplicate stable IDs instead of claiming complete history',()=>{
+    const t=transcript();t.merge([row(1),row(1),row(2)],false);
+    expect(t.rows.map(x=>x.id)).toEqual(['1','2']);
+    expect(t.disconnected).toBe(true);
   });
 });

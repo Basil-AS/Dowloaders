@@ -90,12 +90,13 @@ try{
     ['Claude','https://claude.ai/share/abc123','data-testid="user-message"','data-testid="assistant-message"'],
     ['Gemini','https://gemini.google.com/app/abc123','class="user-query-container"','class="response-content"'],
     ['Google AI Studio','https://aistudio.google.com/prompts/example','data-turn-role="User"','data-turn-role="Model"'],
+    ['DeepSeek','https://chat.deepseek.com/a/chat/s/example','class="fbb737a4 ds-message"','class="ds-markdown ds-assistant-message-main-content ds-message"'],
   ]){
     await ctx.route(address,r=>r.fulfill({contentType:'text/html; charset=utf-8',body:`
       <title>Sample - ${site}</title>
       <main style="height:150px;overflow-y:auto">
         <div ${userTag} style="height:300px">Middle question</div>
-        <div ${answerTag}>Last answer<button>ignored control</button></div>
+        <div ${answerTag}>Last answer<button>ignored control</button>${site==='DeepSeek'?'<div class="ds-think-content"><div class="ds-markdown">PRIVATE_THINK</div></div>':''}</div>
       </main>
       <script>
         const box=document.querySelector('main');
@@ -115,7 +116,7 @@ try{
     const text=fs.readFileSync(await (await pending).path(),'utf8');
     assert.match(text,/First question[\s\S]*Middle question[\s\S]*Last answer/);
     assert.equal(text.split('Middle question').length,2);
-    assert.doesNotMatch(text,/ignored control/);
+    assert.doesNotMatch(text,/ignored control|PRIVATE_THINK/);
     console.log('✓ '+site+' lazy history and message order');
   }
 }finally{await ctx.close();cleanup();}
