@@ -1,19 +1,19 @@
 import {CommerceCardActions} from '../../ui/CommerceCardActions';
 import {subscribeRecording} from '../../ui/recording-subscription';
-import { exportMarket } from '../../core/market-export';
+import { prepareWbExport } from '../../core/wb-export';
 import { exportRate } from '../../core/customs-export-rate';
 import { MobileQueue } from './MobileQueue';
 import { androidRuntime } from '../../core/platform-runtime';
 import { collectionMode,type QueueMode } from '../../core/mobile-queue';
 import { useEffect,useMemo,useState } from 'preact/hooks';
 import { browser } from 'wxt/browser';
-import { WB_ORIGINS,formatWb,formatWbFile,type WbCapture } from '../../core/wildberries';
+import { WB_ORIGINS,formatWb,type WbCapture } from '../../core/wildberries';
 import { getWbSession,summarizeWb,type WbSession } from '../../core/wildberries-session';
 import { readWbTab } from '../../core/pipeline';
 import { WatchButton } from '../../ui/WatchButton';
 import { CustomsPreview } from '../../ui/CustomsPreview';
 import { useConfirmDialog } from '../../ui/ConfirmDialog';
-import { deliveryLabel } from '../../core/export-delivery';
+import { deliverExport,deliveryLabel } from '../../core/export-delivery';
 import { copyTextToClipboard } from '../../core/clipboard';
 import { formatCompactProduct, formatCompactProductForAi } from '../../core/compact-product';
 import type { Lang } from '../../core/types';
@@ -41,8 +41,7 @@ export function WbPanel({tabId,lang,format,onFormat}:Props){
   const p=page?.kind==='product'?page.products[0]:undefined,seller=page?.sellers[0];
   const progress=useMemo(()=>session?summarizeWb(session):null,[session]);
   const download=(value:WbCapture|WbSession)=>{
-    void exportMarket('Wildberries',value,format,ru,item=>({title:item.title,id:item.id,categories:item.categories?.map(c=>c.name)}),
-      rate=>formatWbFile(value.products,value.sellers,format,'active' in value?summarizeWb(value):undefined,rate)).then(result=>setStatus(deliveryLabel(result,ru)),e=>setStatus(String(e)));
+    void prepareWbExport(value,format,ru).then(({data,name})=>deliverExport(data,name,format)).then(result=>setStatus(deliveryLabel(result,ru)),e=>setStatus(String(e)));
   };
   const mobileTasks=useMemo(()=>{if(!mobile||!session?.active)return [];const titles=new Map(session.products.map(p=>[p.url,p.title]));return session.tasks.map(t=>({...t,title:titles.get(t.url)}));},[mobile,session]);
   const copyCurrent=async(forAi=false)=>{

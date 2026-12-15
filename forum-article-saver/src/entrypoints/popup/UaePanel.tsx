@@ -4,34 +4,17 @@ import { useEffect,useMemo,useState } from 'preact/hooks';
 import { browser } from 'wxt/browser';
 import { useConfirmDialog } from '../../ui/ConfirmDialog';
 import { readUaeTab } from '../../core/pipeline';
-import { UAE_MARKETS,uaeListingMarket,type UaeMarketId,type UaePageCapture,type UaeProduct } from '../../core/uae-marketplaces';
+import { UAE_MARKETS,uaeListingMarket,type UaeMarketId,type UaePageCapture } from '../../core/uae-marketplaces';
 import { getUaeSession } from '../../core/uae-session';
 import type { UaeSession } from '../../core/uae-session-model';
 import { deliverExport,deliveryLabel } from '../../core/export-delivery';
-import { collectionFilename } from '../../core/collection-filename';
+import { priceLabel,renderRetailExport,retailRecordingCapture,prepareRetailExport } from '../../core/retail-export';
 import { copyTextToClipboard } from '../../core/clipboard';
 import { formatCompactProduct, formatCompactProductForAi } from '../../core/compact-product';
 import type { Lang } from '../../core/types';
-import {retailFields,retailJsonSpec} from '../../core/retail-json-export';
-import {buildJsonCollectionBlob,formatJsonCollection} from '../../core/json-collection';
+import {retailFields} from '../../core/retail-json-export';
 import {foreignCurrencies,useExchangeRates,RubleEquivalent,ExchangeRateNote} from '../../ui/CurrencyPreview';
 
-function priceLabel(p:UaeProduct,ru:boolean,currency:string){
-  if(p.price!=null)return (p.priceBasis==='range_minimum'?(ru?'от ':'from '):'')+p.price.toLocaleString(ru?'ru-RU':'en-GB')+' '+currency;
-  if(p.displayedPrice!=null)return (p.displayedPriceBasis==='minimum'?(ru?'от ':'from '):'')+p.displayedPrice.toLocaleString(ru?'ru-RU':'en-GB')+' '+currency+(p.displayedPriceBasis==='ya_pay'?(ru?' с Пэй':' with Pay'):p.displayedPriceBasis==='selected_option'?(ru?' (выбранный вариант)':' (selected option)'):p.displayedPriceBasis==='minimum'?'':(ru?' (условия неизвестны)':' (basis unknown)'));
-  return '—';
-}
-function render(p:UaePageCapture,format:'md'|'json',ru:boolean){
-  const currency=(UAE_MARKETS[p.market] as {currency?:string}).currency??'AED';
-  if(format==='json')return formatJsonCollection(retailJsonSpec(p))+'\n';
-  const rows=p.products.map((x:UaeProduct)=>[
-    `## ${x.name}`,``,x.sku?`- SKU: ${x.sku}`:'',`- ${ru?'Цена':'Price'}: ${priceLabel(x,ru,x.currency??currency)}`,
-    x.payPrice!=null?`- ${ru?'С Пэй':'With Pay'}: ${x.payPrice} RUB`:'',x.discountPrice!=null?`- ${ru?'Цена со скидкой (условия отдельно)':'Discounted price (separate conditions)'}: ${x.discountPrice} RUB`:'',x.basePrice!=null?`- ${ru?'Базовая цена виджета':'Widget base price'}: ${x.basePrice} RUB`:'',x.sellerName?`- ${ru?'Продавец':'Seller'}: ${x.sellerName}`:'',x.sellerRating!=null?`- ${ru?'Рейтинг продавца':'Seller rating'}: ${x.sellerRating}`:'',x.sellerTenureLabel?`- ${ru?'Срок работы продавца':'Seller tenure'}: ${x.sellerTenureLabel}`:'',x.sellerOrdersLabel?`- ${ru?'Заказы продавца':'Seller orders'}: ${x.sellerOrdersLabel}`:'',x.purchasesCount!=null?`- ${ru?'Покупок':'Purchases'}: ${x.purchasesCount}`:x.purchasesLabel?`- ${ru?'Покупки (как на сайте)':'Purchases (as displayed)'}: ${x.purchasesLabel}`:'',x.questionsCount!=null?`- ${ru?'Вопросов':'Questions'}: ${x.questionsCount}`:'',...(x.couponLabels??[]).map(v=>`- ${ru?'Метка акции (условия неизвестны)':'Promotion label (terms unknown)'}: ${v}`),...(x.deliveries??[]).map(d=>`- ${ru?'Доставка':'Delivery'} (${d.type}): ${d.dateFrom??'—'} – ${d.dateTo??'—'}`),x.originalPrice!=null?`- ${ru?'Старая цена':'Original price'}: ${x.originalPrice} ${x.currency??currency}`:'',x.brand?`- ${ru?'Бренд':'Brand'}: ${x.brand}`:'',
-    x.availability?`- ${ru?'Наличие':'Availability'}: ${x.availability}`:'',x.rating!=null?`- ${ru?'Рейтинг':'Rating'}: ${x.rating}${x.reviewCount!=null?` (${x.reviewCount})`:''}${x.ratingScope==='unknown'?(ru?' (охват не подтверждён)':' (scope unconfirmed)'):''}`:'',
-    ...(x.optionGroups??[]).flatMap(g=>g.options.map(o=>`- ${g.name??(ru?'Вариант':'Option')}: ${o.label}${o.selected?(ru?' (выбран)':' (selected)'):''}`)),x.reviewCountLabel?`- ${ru?'Отзывы (как на сайте)':'Reviews (as displayed)'}: ${x.reviewCountLabel}`:'',x.description?`- ${ru?'Описание':'Description'}: ${x.description}`:'',x.composition?`- ${ru?'Состав':'Ingredients'}: ${x.composition}`:'',...(x.images??(x.image?[x.image]:[])).map(url=>`- ${ru?'Фото':'Image'}: ${url}`),x.ratingCount!=null?`- ${ru?'Оценок':'Ratings'}: ${x.ratingCount}`:'',...Object.entries(x.specifications).map(([k,v])=>`- ${k}: ${v}`),x.sourceUrl?`- ${ru?'Источник выдачи':'Listing source'}: ${x.sourceUrl}`:'',`- URL: ${x.url}`
-  ].filter(Boolean).join('\n'));
-  return [`# ${p.shop} · ${p.title}`,``,`${ru?'Тип страницы':'Page type'}: ${p.pageType}`,`${ru?'Собрано':'Collected'}: ${p.observedAt}`,`${ru?'Товаров на открытой странице':'Products on the open page'}: ${p.products.length}`,``,...rows].join('\n')+'\n';
-}
 export function UaePanel({market,tabId,lang,format}:{market:UaeMarketId;tabId:number|null|undefined;lang:Lang;format:'md'|'json'}){
   const ru=lang==='ru',l=(r:string,e:string)=>ru?r:e;
   const ask=useConfirmDialog();
@@ -44,23 +27,13 @@ export function UaePanel({market,tabId,lang,format}:{market:UaeMarketId;tabId:nu
   const currencies=foreignCurrencies(visibleProducts),exchangeRates=useExchangeRates(currencies);
   const sourceUrl=page?.sourceUrl??'';
   const canRecord=uaeListingMarket(sourceUrl)===market;
-  const capture=(s?:UaeSession):UaePageCapture|null=>{
-    if(!s)return page?.products.length?page:null;
-    const products=s.products;if(!products.length)return null;
-    return {market,shop:UAE_MARKETS[market].label,pageType:'listing',sourceUrl:s?.sourceUrl??page?.sourceUrl??'',title:page?.title??UAE_MARKETS[market].label,observedAt:s?.startedAt??page?.observedAt??new Date().toISOString(),products,
-      warnings:s?.tasks.some(t=>t.state==='failed')?[`${s.tasks.filter(t=>t.state==='failed').length} product detail requests failed.`]:[]};
-  };
-  const exportTarget=(s?:UaeSession)=>{
-    const value=capture(s);if(!value)return null;
-    const name=collectionFilename({site:UAE_MARKETS[market].label,items:value.products.map(p=>({title:p.name,id:p.sku??p.url})),startedAt:s?.startedAt??value.observedAt},format,ru);
-    return {value,name};
-  };
+  const capture=(s?:UaeSession):UaePageCapture|null=>s?retailRecordingCapture(s,page?.title):page?.products.length?page:null;
   const downloadCapture=async(s?:UaeSession)=>{
-    const target=exportTarget(s);if(!target)return;
+    const value=capture(s);if(!value)return;
     setBusy(true);
     try{
-      const data=format==='json'?await buildJsonCollectionBlob(retailJsonSpec(target.value,s)):render(target.value,format,ru);
-      setStatus(deliveryLabel(await deliverExport(data,target.name,format),ru));
+      const {data,name}=await prepareRetailExport(value,format,ru,s);
+      setStatus(deliveryLabel(await deliverExport(data,name,format),ru));
     }catch(e){setStatus(String(e));}finally{setBusy(false);}
   };
   const download=()=>void downloadCapture();
@@ -68,7 +41,7 @@ export function UaePanel({market,tabId,lang,format}:{market:UaeMarketId;tabId:nu
   const single=page?.pageType==='product'&&page.products.length===1?page.products[0]:undefined;
   const copy=(forAi=false)=>{
     const value=capture();if(!value)return;
-    const text=single?(forAi?formatCompactProductForAi:formatCompactProduct)(single,{ru,fields:retailFields(market),rates:exchangeRates}):render(value,format,ru);
+    const text=single?(forAi?formatCompactProductForAi:formatCompactProduct)(single,{ru,fields:retailFields(market),rates:exchangeRates}):renderRetailExport(value,format,ru);
     setBusy(true);void copyTextToClipboard(text).then(()=>setStatus(l('Скопировано','Copied')),e=>setStatus(String(e))).finally(()=>setBusy(false));
   };
   const command=async(type:'fas/uae-start'|'fas/uae-add'|'fas/uae-stop'|'fas/uae-pause'|'fas/uae-resume'|'fas/uae-clear'|'fas/uae-listing-mode'|'fas/uae-queue-clear',replace=false,enabled?:boolean)=>{

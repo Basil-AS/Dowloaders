@@ -1,6 +1,7 @@
 import {CommerceCardActions} from '../../ui/CommerceCardActions';
 import {summarizeOzonSources} from '../../core/ozon-session-model';
 import { exportMarket } from '../../core/market-export';
+import {describeOzon,prepareOzonRecording} from '../../core/ozon-export';
 import { MobileQueue } from './MobileQueue';
 import { androidRuntime } from '../../core/platform-runtime';
 import { collectionMode,type QueueMode } from '../../core/mobile-queue';
@@ -13,7 +14,7 @@ import { getOzonSession, type OzonSession } from '../../core/ozon-session';
 import { OzonBackgroundUnavailable, sendOzonControl } from '../../core/ozon-background';
 import { ozonListingType, type OzonListingType } from '../../core/ozon-listing';
 import { readPageContext,readOzonSellerTab, readOzonTab, revealOzonDetails } from '../../core/pipeline';
-import { deliveryLabel } from '../../core/export-delivery';
+import { deliverExport,deliveryLabel } from '../../core/export-delivery';
 import { copyTextToClipboard } from '../../core/clipboard';
 import { formatCompactProduct, formatCompactProductForAi } from '../../core/compact-product';
 import { isFirefoxAndroid } from '../../core/platform';
@@ -97,14 +98,10 @@ export function OzonPanel({ tabId, lang, format, onFormat }: Props) {
   const sourceGroups=session?summarizeOzonSources(session.products,session.listingQueue??[],session.mobileCandidates??[]):[];
   const sourceLabel=(value:string)=>{try{const u=new URL(value);return (u.searchParams.get('text')??decodeURIComponent(u.pathname)).slice(0,120);}catch{return value.slice(0,120);}};
   const money = (v: number | null) => v === null ? '—' : v.toLocaleString(lang === 'ru' ? 'ru-RU' : 'en-US') + (product?.currency === 'RUB' ? ' ₽' : product?.currency ? ' ' + product.currency : '');
-  const describeOzon = (p:OzonProduct) => ({
-    title:p.title, id:p.sku, categories:p.breadcrumbs?.length
-      ? p.breadcrumbs.filter(c=>c.kind==='category').map(c=>c.name) : p.categoryPath,
-  });
-  const exportSession = (s: OzonSession) => {
-    if (!s.products.length && !(s.sellers?.length)) { setStatus(l('Нет собранных данных', 'No recorded data')); return; }
-    void exportMarket('Ozon',s,format,ru,describeOzon,rate=>formatOzonProductsFile(s.products,format,s.sellers,rate,{discovered:s.listingStats?.discovered??null,attempted:s.listingStats?.attempted??null,failed:s.listingStats?.failed??null,pending:new Set([...(s.listingQueue??[]).map(t=>t.sku),...(s.mobileCandidates??[]).map(t=>t.sku)]).size,active:s.active,listingEnabled:!!s.listingEnabled,paused:!!s.paused,scope:'observed-listings-and-open-cards',recordingScope:s.recordingScope,sessionId:s.id,startedAt:s.startedAt,stoppedAt:s.stoppedAt,failedSkus:s.listingFailedSkus,pendingSkus:[...new Set([...(s.listingQueue??[]).map(t=>t.sku),...(s.mobileCandidates??[]).map(t=>t.sku)])],lastError:s.lastError}))
-      .then(result=>setStatus(deliveryLabel(result,lang==='ru')),e=>setStatus(String(e)));
+  const exportSession = (s:OzonSession) => {
+    if(!s.products.length&&!s.sellers?.length){setStatus(l('Нет собранных данных','No recorded data'));return;}
+    void prepareOzonRecording(s,format,ru).then(({data,name})=>deliverExport(data,name,format))
+      .then(result=>setStatus(deliveryLabel(result,ru)),e=>setStatus(String(e)));
   };
   const run = async (type: 'fas/ozon-start' | 'fas/ozon-stop' | 'fas/ozon-add' | 'fas/ozon-clear' | 'fas/ozon-queue-clear' | 'fas/ozon-listing-mode' | 'fas/ozon-listing-rescan' | 'fas/ozon-listing-enrich' | 'fas/ozon-mode' | 'fas/ozon-resume' | 'fas/ozon-pause', replace = false, enabled = wantListing,mode=mobileMode) => {
     setBusy(true); setStatus(''); setBackgroundUnavailable(false);

@@ -38,6 +38,23 @@ async function checkFocus(page, selector) {
   assert.ok(await controls.nth(1).evaluate(el => el.matches(':focus-visible') && parseFloat(getComputedStyle(el).outlineWidth) >= 1), `Visible keyboard focus on ${selector}`);
 }
 
+// Validate the real prepared-file tab sequence, including the new utility
+// links, search and format filter. Do not skip intermediate controls.
+async function checkPreparedFocus(page) {
+  await page.bringToFront();
+  await page.locator('.prepared-item a[download]').waitFor();
+  await page.locator('.prepared-item .actions button.btn').first().waitFor();
+  const controls=page.locator('.utility-nav a, .utility-nav button, .prepared-heading button, .prepared-filters input, .prepared-filters select, .prepared-item .actions a, .prepared-item .actions button, footer a');
+  const count=await controls.count();
+  assert.ok(count>=9,'All prepared-file navigation, filters and actions must be present');
+  await controls.first().focus();
+  for(let i=1;i<count;i++){
+    await page.keyboard.press('Tab');
+    const focused=await controls.nth(i).evaluate(el=>({focused:document.activeElement===el,visible:el.matches(':focus-visible'),outline:getComputedStyle(el).outlineStyle,width:parseFloat(getComputedStyle(el).outlineWidth)}));
+    assert.ok(focused.focused&&focused.visible&&focused.outline!=='none'&&focused.width>=1,'Prepared file keyboard focus step '+i+': '+JSON.stringify(focused));
+  }
+}
+
 async function checkPreferences(page, lang, theme) {
   await page.waitForFunction(expected => document.documentElement.lang === expected, lang);
   const colors = await page.evaluate(() => {
@@ -106,7 +123,7 @@ async function run(theme, locale) {
       await checkControls(options, '.workspace-tabs a, #appearance .seg label, #o-lang', `Settings ${locale} ${width}px`);
       await checkControls(pop, '.head button, .article-export .seg label, .save .actions button:visible', `Popup ${locale} ${width}px`);
       await assertPopupSurface(pop,'.article-export');
-      await checkControls(files, 'header button, .prepared-item .actions .btn, footer a', `Files ${locale} ${width}px`);
+      await checkControls(files, '.utility-nav a, .utility-nav button, .prepared-heading button, .prepared-filters input, .prepared-filters select, .prepared-item .actions a, .prepared-item .actions button, footer a', `Files ${locale} ${width}px`);
       const overflow = await files.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1);
       assert.equal(overflow, false, `Prepared file name overflows at ${width}px`);
       for (const section of ['content', 'files', 'network', 'ozon', 'github', 'data', 'cache', 'about']) {
@@ -218,7 +235,7 @@ async function run(theme, locale) {
     }
     await checkFocus(options, '.workspace-tabs a');
     await checkFocus(pop, '.head button');
-    await checkFocus(files, 'header button, .prepared-item .actions .btn');
+    await checkPreparedFocus(files);
   } finally { await ctx.close(); }
 }
 

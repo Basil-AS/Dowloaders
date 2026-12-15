@@ -1,6 +1,6 @@
 import {CommerceCardActions} from '../../ui/CommerceCardActions';
 import {subscribeRecording} from '../../ui/recording-subscription';
-import { exportMarket } from '../../core/market-export';
+import { prepareAliExport } from '../../core/ali-export';
 import { MobileQueue } from './MobileQueue';
 import { androidRuntime } from '../../core/platform-runtime';
 import { collectionMode,type QueueMode } from '../../core/mobile-queue';
@@ -9,10 +9,10 @@ import { CustomsPreview } from '../../ui/CustomsPreview';
 import { WatchButton } from '../../ui/WatchButton';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { browser } from 'wxt/browser';
-import { ALI_ORIGINS, aliListingSource, formatAliFile, completeAliProduct, type AliCapture, type AliFormat } from '../../core/aliexpress';
+import { ALI_ORIGINS, aliListingSource, completeAliProduct, type AliCapture, type AliFormat } from '../../core/aliexpress';
 import { getAliSession, summarizeAli, type AliSession } from '../../core/aliexpress-session';
 import { readAliTab, revealAliDetails } from '../../core/pipeline';
-import { deliveryLabel } from '../../core/export-delivery';
+import { deliverExport,deliveryLabel } from '../../core/export-delivery';
 import { copyTextToClipboard } from '../../core/clipboard';
 import { formatCompactProduct, formatCompactProductForAi } from '../../core/compact-product';
 import type { Lang } from '../../core/types';
@@ -38,8 +38,7 @@ export function AliPanel({tabId,lang,format,onFormat}:Props){
   },[tabId]);
   useEffect(()=>subscribeRecording('aliSession',getAliSession,s=>{setSession(s);if(s?.active)setIncludeListing(s.includeListing);},()=>setStatus(l('Не удалось прочитать запись','Could not read recording'))),[]);
   const download=(p:AliCapture|AliSession)=>{
-    void exportMarket('AliExpress',p,format,ru,item=>({title:item.title,id:item.id,categories:item.breadcrumbs}),
-      rate=>formatAliFile(p.products,p.sellers,format,'active' in p?summarizeAli(p as AliSession):undefined,rate))
+    void prepareAliExport(p,format,ru).then(({data,name})=>deliverExport(data,name,format))
       .then(result=>setStatus(deliveryLabel(result,ru)),e=>setStatus(String(e)));
   };
   const command=async(type:string,extra:Record<string,unknown>={})=>{
