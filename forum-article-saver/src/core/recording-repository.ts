@@ -12,9 +12,9 @@ export const readRecording=<T extends RecordingValue>(key:string)=>store.read<T>
 export const readRecordingSummary=(key:string)=>store.summary(key);
 /** Only compact notifications leave IndexedDB. A failed notification cannot
  * roll back a successful durable commit; a fresh read always uses IndexedDB. */
-export async function writeRecording(key:string,value:RecordingValue|null):Promise<void>{
+export async function writeRecording(key:string,value:RecordingValue|null,notify=true):Promise<void>{
   const saved=await store.commit(key,value);
-  await browser.storage.local.set({[recordingSignal(key)]:saved.summary??{revision:saved.revision,active:false}}).catch(()=>{});
+  if(notify||value===null)await browser.storage.local.set({[recordingSignal(key)]:saved.summary??{revision:saved.revision,active:false}}).catch(()=>{});
   // An explicit clear is different from automatic migration: it must also
   // remove the retained legacy snapshot. The tombstone remains authoritative.
   if(value===null)await browser.storage.local.remove(key);

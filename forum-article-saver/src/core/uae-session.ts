@@ -1,9 +1,11 @@
-import {readRecording,writeRecording} from './recording-repository';
+import {claimablePending,claimPending,ownsPending,releasePending,jobGeneration,nextJobGeneration,createTaskLookup} from './job-engine';
+import {registerJobRecovery} from './job-recovery';
+import {readRecording,readRecordingSummary,writeRecording} from './recording-repository';
 import {createSerialExecutor} from './serial-executor';
 import {activateFullMode} from './commerce-mode';
 import {browser} from 'wxt/browser';
 import {createDrainScheduler} from './drain-scheduler';
-import {changeUaeListing,completeUaeTask,mergeUaeCandidates,retailDetailMatches,sameUaeGeneration,uaeSourceCompatible,type UaeSession} from './uae-session-model';
+import {changeUaeListing,completeUaeTask,mergeUaeCandidates,retailDetailMatches,sameUaeGeneration,uaeSourceCompatible,type UaeSession,type UaeTask} from './uae-session-model';
 import {UAE_MARKETS,uaeListingMarket,type UaeMarketId,type UaeProduct} from './uae-marketplaces';
 import {fetchUaeTab,watchUaeListingTab} from './pipeline';
 import type {UaeFetchResult} from './uae-listing-content';
@@ -13,11 +15,11 @@ const markets=Object.keys(UAE_MARKETS) as UaeMarketId[];
 export const getUaeSession=(market:UaeMarketId)=>readRecording<UaeSession>(key(market));
 export function summarizeUae(s:UaeSession){return {products:s.products.length,details:s.products.filter(p=>p.source==='product').length,pending:s.tasks.filter(t=>t.state==='pending').length,failed:s.tasks.filter(t=>t.state==='failed').length};}
 const sourcePath=(url:string)=>{const u=new URL(url);return u.origin+u.pathname;};
-const nextGeneration=(s:UaeSession)=>(s.generation??0)+1;
+const nextGeneration=nextJobGeneration;
 
 export function installUaeRecording(){
-  const serialize=createSerialExecutor();
-  const write=(s:UaeSession)=>writeRecording(key(s.market),s);
+  const serialize=createSerialExecutor(),owner=crypto.randomUUID(),lookup=createTaskLookup<UaeTask>(t=>t.key);
+  const write=(s:UaeSession,notify=true)=>writeRecording(key(s.market),s,notify);
   const get=getUaeSession;
   const pauseSource=(s:UaeSession,error:string)=>serialize(async()=>{
     const current=await get(s.market);
@@ -38,34 +40,47 @@ export function installUaeRecording(){
   async function drain(market:UaeMarketId){
     while(true){
       const s=await get(market);if(!s?.active||s.paused||s.listingEnabled===false)return;
-      const task=s.tasks.find(t=>t.state==='pending');if(!task)return;
+      const generation=jobGeneration(s);
+      const at=Date.now(),task=s.tasks.find(t=>claimablePending(t,generation,at));if(!task)return;
       const tab=await browser.tabs.get(s.sourceTabId).catch(()=>undefined);
       if(!tab?.url||tab.discarded){await pauseSource(s,'SOURCE_TAB_CLOSED');return;}
       if(!uaeSourceCompatible(s,tab.url)){await pauseSource(s,'OPEN_A_STORE_LISTING_TO_CONTINUE');return;}
       const waitMs=(s.nextRequestAt??0)-Date.now();if(waitMs>0)await new Promise(r=>setTimeout(r,Math.min(waitMs,1500)));
       const permit=await serialize(async()=>{
         const now=await get(market);
-        if(!sameUaeGeneration(now,s)||now.tasks.find(t=>t.key===task.key)?.state!=='pending')return null;
-        await write({...now,nextRequestAt:Date.now()+1500});return now;
+        const item=lookup(now?.tasks,task.key);
+        if(!sameUaeGeneration(now,s)||!item||!claimablePending(item,generation,Date.now()))return null;
+        if((now.nextRequestAt??0)>Date.now())return null;
+        const claim=claimPending(item,generation,owner,Date.now());
+        await write({...now,nextRequestAt:Date.now()+1500,tasks:now.tasks.map(t=>t===item?claim:t)},false);
+        return {run:now,claim};
       });
       if(!permit)return;
+      const release=()=>serialize(async()=>{
+        const current=await get(market);if(!sameUaeGeneration(current,permit.run))return;
+        const item=lookup(current.tasks,task.key);if(!item)return;
+        const next=releasePending(item,permit.claim,generation);
+        if(next!==item)await write({...current,tasks:current.tasks.map(t=>t===item?next:t)},false);
+      });
+      try{
       let result:UaeFetchResult;let timeout:ReturnType<typeof setTimeout>|undefined;
       try{
-        result=await Promise.race([fetchUaeTab(permit.sourceTabId,market,task.url),new Promise<UaeFetchResult>(resolve=>{timeout=setTimeout(()=>resolve({error:'SOURCE_TAB_UNAVAILABLE'}),20000);})]);
+        result=await Promise.race([fetchUaeTab(permit.run.sourceTabId,market,task.url),new Promise<UaeFetchResult>(resolve=>{timeout=setTimeout(()=>resolve({error:'SOURCE_TAB_UNAVAILABLE'}),20000);})]);
       }catch{result={error:'SOURCE_TAB_UNAVAILABLE'};}
       finally{clearTimeout(timeout);}
-      const product=result?.product,valid=!!product&&retailDetailMatches(permit,task.key,product);
+      const product=result?.product,valid=!!product&&retailDetailMatches(permit.run,task.key,product);
       await serialize(async()=>{
         const current=await get(market);
         // A stopped, paused, replaced or moved recording must not be changed by an old reply.
-        if(!sameUaeGeneration(current,permit)||current.tasks.find(t=>t.key===task.key)?.state!=='pending')return;
+        if(!sameUaeGeneration(current,permit.run)||!ownsPending(lookup(current.tasks,task.key),permit.claim,generation,Date.now()))return;
         if(valid){await write(completeUaeTask(current,task.url,product!));return;}
         const error=result?.error??(product?'IDENTITY_MISMATCH':'DETAILS_MISSING'),failures=current.consecutiveFailures+1,blocked=!!result?.blocked||result?.status===403||result?.status===429||error==='SOURCE_TAB_UNAVAILABLE'||error==='ORIGIN_MISMATCH';
         const paused=blocked||failures>=4;
         await write({...current,consecutiveFailures:failures,lastError:error,paused,generation:paused?nextGeneration(current):current.generation,
-          tasks:current.tasks.map(t=>t.key===task.key?{...t,state:'failed' as const,error}:t)});
+          tasks:current.tasks.map(t=>t.key===task.key?{...t,state:'failed' as const,error,lease:undefined}:t)});
       });
-      if(!sameUaeGeneration(await get(market),permit))return;
+      if(!sameUaeGeneration(await get(market),permit.run))return;
+      }finally{await release();}
     }
   }
   const drains=new Map<UaeMarketId,ReturnType<typeof createDrainScheduler>>();
@@ -134,7 +149,7 @@ export function installUaeRecording(){
           if(m.type==='fas/uae-add'&&!old.active)throw Error('START_RECORDING_FIRST');
           const resume=m.type==='fas/uae-resume';
           next={...old,sourceTabId:tabId!,sourceUrl:uaeListingMarket(tab.url)===market?sourcePath(tab.url):old.sourceUrl,generation:nextGeneration(old),
-            ...(resume?{active:true,paused:false,listingEnabled:old.active?old.listingEnabled:true,stoppedAt:null,consecutiveFailures:0,lastError:null,tasks:old.tasks.map(t=>t.state==='failed'?{...t,state:'pending' as const,error:undefined}:t)}:{})};
+            ...(resume?{active:true,paused:false,listingEnabled:old.active?old.listingEnabled:true,stoppedAt:null,consecutiveFailures:0,lastError:null,tasks:old.tasks.map(t=>t.state==='failed'?{...t,state:'pending' as const,error:undefined,lease:undefined}:t)}:{})};
           reattach=next.active&&!next.paused&&next.listingEnabled!==false;stop=old.sourceTabId!==next.sourceTabId;
         }else if(m.type==='fas/uae-pause'&&old.active){
           next={...old,paused:true,lastError:null,generation:nextGeneration(old)};stop=true;
@@ -162,4 +177,5 @@ export function installUaeRecording(){
     if(change.status==='complete')void visitSources(tabId).catch(()=>{});
   });
   void visitSources().catch(()=>{});
+  registerJobRecovery(async()=>{await Promise.all(markets.map(async market=>{const s=await readRecordingSummary(key(market));if(s?.active&&!s.paused&&s.listingEnabled!==false&&s.pending)kick(market);}));});
 }

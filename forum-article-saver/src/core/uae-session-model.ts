@@ -1,6 +1,7 @@
+import {sameJobRun,type JobLease} from './job-engine';
 import { uaeListingMarket,uaeProductKey,type UaeMarketId,type UaeProduct } from './uae-marketplaces';
 
-export interface UaeTask {url:string;key:string;title:string;state:'pending'|'done'|'failed';error?:string;discoveredAt:string}
+export interface UaeTask {url:string;key:string;title:string;state:'pending'|'done'|'failed';error?:string;discoveredAt:string;lease?:JobLease}
 export interface UaeSession {
   id:string;market:UaeMarketId;active:boolean;paused:boolean;startedAt:string;stoppedAt:string|null;sourceTabId:number;sourceUrl:string;
   /** Legacy recordings continue scanning until explicitly switched off. */
@@ -73,7 +74,7 @@ export function mergeUaeCandidates(session:UaeSession,candidates:readonly UaePro
 }
 export function completeUaeTask(session:UaeSession,url:string,product:UaeProduct):UaeSession{
   const key=uaeProductKey(url,session.market);if(!key||!retailDetailMatches(session,key,product))return session;
-  return {...session,products:mergeUaeProducts(session.products,[product]),tasks:session.tasks.map(t=>t.key===key?{...t,state:'done',error:undefined}:t),consecutiveFailures:0,lastError:null};
+  return {...session,products:mergeUaeProducts(session.products,[product]),tasks:session.tasks.map(t=>t.key===key?{...t,state:'done',error:undefined,lease:undefined}:t),consecutiveFailures:0,lastError:null};
 }
 
 /** Source changes must not turn a same-origin queue into cross-origin requests. */
@@ -82,5 +83,5 @@ export function uaeSourceCompatible(session:UaeSession,url:string):boolean{
   try{return new URL(url).origin===new URL(session.sourceUrl).origin;}catch{return false;}
 }
 export function sameUaeGeneration(current:UaeSession|null,previous:UaeSession):current is UaeSession{
-  return !!current&&current.active&&!current.paused&&current.listingEnabled!==false&&current.id===previous.id&&current.sourceTabId===previous.sourceTabId&&(current.generation??0)===(previous.generation??0);
+  return sameJobRun(current,previous)&&current.listingEnabled!==false&&current.sourceTabId===previous.sourceTabId;
 }
