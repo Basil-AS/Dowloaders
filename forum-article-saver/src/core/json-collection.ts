@@ -1,4 +1,5 @@
 import {createQualityCoverage,qualityCoverage,type QualityRow} from './commerce-quality';
+import {createWorkBudget} from './cooperative-work';
 
 export interface JsonCollectionSpec<T,R extends QualityRow>{
   header:Record<string,unknown>;
@@ -28,28 +29,25 @@ class BlobWriter{
   private flush(){if(this.buffer){this.parts.push(new Blob([this.buffer]));this.buffer='';}}
   finish(){this.flush();return new Blob(this.parts,{type:MIME});}
 }
-const yieldToUi=()=>new Promise<void>(resolve=>setTimeout(resolve,0));
 
 /** Incremental projection and serialization. Only one audited product is
  * materialized at a time; the final Blob still contains the full export.
  * No global audited array, no full JSON string, no context-based truncation.
  * The caller supplies an immutable recording snapshot. */
-export async function buildJsonCollectionBlob<T,R extends QualityRow>(spec:JsonCollectionSpec<T,R>):Promise<Blob>{
+export async function buildJsonCollectionBlob<T,R extends QualityRow>(spec:JsonCollectionSpec<T,R>,budget=createWorkBudget()):Promise<Blob>{
   validate(spec.header);
   const writer=new BlobWriter(),coverage=createQualityCoverage();
   writer.append('{\n');
   for(const [key,value] of Object.entries(spec.header)){
     const json=JSON.stringify(value,null,2);if(json===undefined)continue;
     writer.append('  '+JSON.stringify(key)+': '+indent(json,2)+',\n');
+    const pause=budget.checkpoint();if(pause)await pause;
   }
   writer.append('  "products": [');
-  let budgetStart=performance.now();
   for(let i=0;i<spec.rows.length;i++){
     const row=spec.project(spec.rows[i]!,i);coverage.add(row);
     writer.append((i?',\n':'\n')+'    '+indent(JSON.stringify(row,null,2),4));
-    if((i+1)%64===0||performance.now()-budgetStart>=12){
-      await yieldToUi();budgetStart=performance.now();
-    }
+    if(i+1<spec.rows.length){const pause=budget.checkpoint();if(pause)await pause;}
   }
   writer.append((spec.rows.length?'\n  ':'')+'],\n  "qualityCoverage": '+indent(JSON.stringify(coverage.finish(),null,2),2)+'\n}\n');
   return writer.finish();

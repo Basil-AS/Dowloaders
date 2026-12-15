@@ -12,7 +12,7 @@ export function PriceChart({points,ru}:{points:PricePoint[];ru:boolean}){
   const [days,setDays]=useState(0),[choice,setChoice]=useState(''),[selection,setSelection]=useState<string|null>(null);
   const [hover,setHover]=useState<string|null>(null),[width,setWidth]=useState(640),[regularVisible,setRegularVisible]=useState(true);
   const plot=useRef<HTMLDivElement>(null);
-  const hasData=points.some(p=>Number.isFinite(p.at)&&totalPricing(p).amount!=null);
+  const hasData=useMemo(()=>points.some(p=>Number.isFinite(p.at)&&totalPricing(p).amount!=null),[points]);
   useEffect(()=>{
     const el=plot.current;if(!el)return;
     const measure=()=>{const n=Math.floor(el.getBoundingClientRect().width);if(n>0)setWidth(n);};
@@ -29,7 +29,10 @@ export function PriceChart({points,ru}:{points:PricePoint[];ru:boolean}){
   const currency=(key?groups.get(key):newest)?.currency??null;
   const rows=useMemo(()=>chartHistory(points,currency,key,days),[points,currency,key,days]);
   const series=useMemo(()=>groupedHistory(rows),[rows]);
-  const color=(k:string)=>seriesColors[Math.max(0,[...groups.keys()].indexOf(k))%seriesColors.length]!;
+  const colors=useMemo(()=>new Map([...groups.keys()].map((k,i)=>[k,seriesColors[i%seriesColors.length]!])),[groups]);
+  const color=(k:string)=>colors.get(k)??seriesColors[0]!;
+  const atTime=useMemo(()=>{const map=new Map<number,typeof rows>();for(const row of rows){const group=map.get(row.point.at)??[];group.push(row);map.set(row.point.at,group);}return map;},[rows]);
+  const segments=useMemo(()=>series.flatMap(([k,rs])=>primarySegments(rs).map((group,i)=>({k,group,i}))),[series]);
   if(!rows.length)return <p class="muted small">{l('Нет замеров с ценой','No price observations')}</p>;
   const latest=rows.at(-1)!,current=selectedObservation(rows,hover??selection)!,pinned=selectedObservation(rows,selection)!;
   const historical=!!newest&&observationKey(current.point)!==observationKey(newest);
@@ -63,8 +66,8 @@ export function PriceChart({points,ru}:{points:PricePoint[];ru:boolean}){
     const at=first+(last-first)*Math.max(0,Math.min(1,(px-left)/(right-left)));
     const nearest=nearestObservation(rows,at);if(!nearest)return;
     const py=(event.clientY-rect.top)*h/Math.max(1,rect.height);
-    const row=rows.filter(r=>r.point.at===nearest.point.at).reduce((best,r)=>Math.abs(y(r.pricing.amount!)-py)<Math.abs(y(best.pricing.amount!)-py)?r:best,nearest);
-    const selected=observationKey(row.point);
+    const row=(atTime.get(nearest.point.at)??[nearest]).reduce((best,r)=>Math.abs(y(r.pricing.amount!)-py)<Math.abs(y(best.pricing.amount!)-py)?r:best,nearest);
+    const selected=observationKey(row.point,row.pricing);
     if(pin){setSelection(selected);setHover(null);}else setHover(previous=>previous===selected?previous:selected);
   };
   const keyboard=(event:KeyboardEvent)=>{
@@ -82,10 +85,10 @@ export function PriceChart({points,ru}:{points:PricePoint[];ru:boolean}){
     <div class="price-plot-wrap" ref={plot}><svg class="watch-trend price-plot" viewBox={'0 0 '+w+' '+h} style={{height:h+'px'}} role="group" tabIndex={0} aria-label={l('График цен: наведите курсор или используйте стрелки, нажмите для фиксации замера','Price chart: hover or use arrow keys; click to pin an observation')} onKeyDown={keyboard} onPointerMove={e=>pick(e,e.pointerType!=='touch'&&e.buttons===1)} onPointerLeave={()=>setHover(null)} onPointerDown={e=>pick(e,true)}>
       {[0,1,2,3].map(i=>{const n=hi-(hi-lo)*i/3,yy=y(n);return <g key={i}><line x1={left} x2={right} y1={yy} y2={yy} stroke="var(--line)"/><text x={left-8} y={yy+4} text-anchor="end" fill="var(--fg-2)" font-size="11">{axisLabels[i]}</text></g>;})}
       {regularVisible&&regular.map(({k,group},i)=><polyline key={i} points={group.map(r=>x(r.point.at)+','+y(r.point.price!)).join(' ')} stroke={color(k)} stroke-dasharray="3 4" stroke-width="1.5" fill="none"/>)}
-      {series.flatMap(([k,rs])=>primarySegments(rs).map((group,i)=>{
+      {segments.map(({k,group,i})=>{
         return <g key={k+':'+i}><polyline points={group.map(r=>x(r.point.at)+','+y(r.pricing.amount!)).join(' ')} stroke={color(k)} stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
           {group.map((r,j)=><circle key={j} cx={x(r.point.at)} cy={y(r.pricing.amount!)} class="price-observation" r={rows.length>40?1.5:2.7} fill={color(k)} stroke={color(k)}><title>{date(r.point.at)} · {l('Цена оплаты','Payment price')}: {money(r.pricing.amount)}</title></circle>)}</g>;
-      }))}
+      })}
       <line x1={x(current.point.at)} x2={x(current.point.at)} y1={top} y2={bottom} stroke="var(--fg-2)" stroke-dasharray="3 3" opacity=".65" pointer-events="none"/>
       <circle pointer-events="none" class="price-current" cx={x(current.point.at)} cy={y(current.pricing.amount!)} r="4.5" stroke="var(--surface)" stroke-width="2" fill={color(priceSeriesKey(current.point))}/>
       {timeTicks.map((at,i)=><text key={i} x={x(at)} y={h-7} text-anchor={timeTicks.length===1?'middle':i===0?'start':i===timeTicks.length-1?'end':'middle'} fill="var(--fg-2)" font-size="11">{shortDate(at)}</text>)}

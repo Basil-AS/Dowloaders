@@ -3,6 +3,7 @@ import 'fake-indexeddb/auto';
 import {it,expect} from 'vitest';
 import {RecordingStore} from './recording-store';
 import {buildJsonCollectionBlob,formatJsonCollection} from './json-collection';
+import {createWorkBudget} from './cooperative-work';
 import {withCommerceQuality,RETAIL_FIELDS} from './commerce-quality';
 const product=(i:number)=>({id:String(i),name:'Synthetic item '+i,url:'https://example.test/product/'+i,currency:'RUB',price:100+i,description:'Synthetic description',specifications:{Volume:'100 ml'},source:'product'});
 const rounded=(n:number)=>Math.round(n*100)/100;
@@ -33,11 +34,12 @@ benchmark.each([100,1000,10000])('reports reproducible synthetic collection metr
     }
     const spec={header:{schemaVersion:1},rows:current.products,project:(p:ReturnType<typeof product>)=>withCommerceQuality(p,RETAIL_FIELDS)};
     const legacy=usage(()=>formatJsonCollection(spec));
-    const incremental=await asyncUsage(()=>buildJsonCollectionBlob(spec));
+    const budget=createWorkBudget();
+    const incremental=await asyncUsage(()=>buildJsonCollectionBlob(spec,budget));
     expect(JSON.parse(await incremental.value.text())).toEqual(JSON.parse(legacy.value));
     const {value:_old,...oldMetrics}=legacy,{value:_new,...newMetrics}=incremental;
     console.log('FAS_COLLECTION_BENCH',JSON.stringify({n,migrateMs:migrated.wallMs,metadataMedianMs:rounded(percent(times,.5)),metadataP95Ms:rounded(percent(times,.95)),
       metadataVisitedRows:0,metadataWrites:0,legacyJsonBytes:new TextEncoder().encode(legacy.value).length,blobBytes:incremental.value.size,
-      sync:oldMetrics,incremental:newMetrics}));
+      sync:oldMetrics,incremental:{...newMetrics,yields:budget.yields}}));
   }finally{await store.close();}
 },30000);
