@@ -9,7 +9,7 @@ import { WatchButton } from '../../ui/WatchButton';
 import { useEffect, useState } from 'preact/hooks';
 import { browser } from 'wxt/browser';
 import { OZON_ORIGINS, formatOzonProducts, missingFields, type OzonFormat, type OzonProduct, type OzonSeller } from '../../core/ozon';
-import { getOzonSession, type OzonSession } from '../../core/ozon-session';
+import { getOzonSession, normalizeOzonSession, type OzonSession } from '../../core/ozon-session';
 import { OzonBackgroundUnavailable, sendOzonControl } from '../../core/ozon-background';
 import { ozonListingType, type OzonListingType } from '../../core/ozon-listing';
 import { readPageContext,readOzonSellerTab, readOzonTab, revealOzonDetails } from '../../core/pipeline';
@@ -59,7 +59,7 @@ export function OzonPanel({ tabId, lang, format, onFormat }: Props) {
     let timer: ReturnType<typeof setTimeout> | null = null;
     const apply = (value: OzonSession | null) => {
       if (!alive) return;
-      setSession(value);
+      setSession(value?normalizeOzonSession(value):null);
       if (value?.active) setWantListing(!!value.listingEnabled);
     };
     const changed = (changes: Record<string, { newValue?: unknown }>, area: string) => {
@@ -287,3 +287,4 @@ export function OzonPanel({ tabId, lang, format, onFormat }: Props) {
     </button>}
   </>;
 }
+

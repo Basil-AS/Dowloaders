@@ -145,3 +145,7 @@
   .options-workspace .kv { grid-template-columns: minmax(0,1fr); gap: 2px; }
   .options-workspace .kv dd { margin-bottom: 10px; overflow-wrap: anywhere; }
 }
+
+/* Recovery actions must wrap within the narrow settings card. */
+.options-workspace #recovery .btn { max-width: 100%; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+

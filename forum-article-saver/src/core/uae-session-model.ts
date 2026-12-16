@@ -1,4 +1,4 @@
-import { uaeListingMarket,uaeProductKey,type UaeMarketId,type UaeProduct } from './uae-marketplaces';
+import { uaeListingMarket,uaeCardIdentity,uaeProductKey,type UaeMarketId,type UaeProduct } from './uae-marketplaces';
 
 export interface UaeTask {url:string;key:string;title:string;state:'pending'|'done'|'failed';error?:string;discoveredAt:string}
 export type UaeCaptureMode='auto'|'manual';
@@ -11,22 +11,24 @@ export interface UaeSession {
 /** Yandex card IDs and marketplace SKU are distinct; a redirected or
  * changed seller must not enrich a different observed offer. */
 export function retailDetailMatches(session:UaeSession,key:string,product:UaeProduct):boolean{
-  if(product.source!=='product'||uaeProductKey(product.url,session.market)!==key)return false;
+  const identity=uaeCardIdentity(key,session.market);
+  if(!identity||product.source!=='product'||uaeCardIdentity(product.url,session.market)!==identity)return false;
   if(session.market==='lavka'){
-    const listing=session.products.find(p=>uaeProductKey(p.url,session.market)===key);
+    const listing=session.products.find(p=>uaeCardIdentity(p.url,session.market)===uaeCardIdentity(key,session.market));
     return !!listing&&(!listing.sku||!product.sku||listing.sku===product.sku);
   }
   if(session.market==='ggsel'||session.market==='plati'){
-    const listing=session.products.find(p=>uaeProductKey(p.url,session.market)===key);
+    const listing=session.products.find(p=>uaeCardIdentity(p.url,session.market)===uaeCardIdentity(key,session.market));
     return !!listing&&!!listing.sku&&listing.sku===product.sku&&(!listing.sellerId||listing.sellerId===product.sellerId)&&(!listing.sellerName||listing.sellerName===product.sellerName);
   }
   if(session.market!=='yandexmarket')return true;
-  const listing=session.products.find(p=>uaeProductKey(p.url,session.market)===key);
+  const listing=session.products.find(p=>uaeCardIdentity(p.url,session.market)===uaeCardIdentity(key,session.market));
   return !!listing&&!!listing.sku&&listing.sku===product.sku&&!!listing.marketSku&&listing.marketSku===product.marketSku&&!!listing.sellerId&&listing.sellerId===product.sellerId;
 }
 export function mergeUaeProducts(current:readonly UaeProduct[],incoming:readonly UaeProduct[]):UaeProduct[]{
-  const map=new Map(current.map(p=>[uaeProductKey(p.url)??p.url,p]));
-  for(const p of incoming){const key=uaeProductKey(p.url)??p.url,old=map.get(key);
+  const map=new Map<string,UaeProduct>();
+  for(const p of [...current,...incoming]){const key=uaeCardIdentity(p.url)??p.url,old=map.get(key);
+    if(old&&old.source==='product'&&p.source==='listing')continue;
     if(old&&p.parserVersion?.startsWith('lavka/')){
       if(old.sku&&p.sku&&old.sku!==p.sku)continue;
       if(old.source==='product'&&p.source==='listing')continue;
@@ -54,27 +56,47 @@ export function mergeUaeProducts(current:readonly UaeProduct[],incoming:readonly
   }:p);}
   return [...map.values()];
 }
+const taskIdentity=(t:UaeTask)=>uaeCardIdentity(t.url)??t.key;
+function retailTaskMap(tasks:readonly UaeTask[]){
+  const map=new Map<string,UaeTask>();
+  const priority=(t:UaeTask)=>t.state==='done'?2:t.state==='failed'?1:0;
+  for(const t of tasks){const key=taskIdentity(t),old=map.get(key);if(!old||priority(t)>priority(old))map.set(key,t);}
+  return map;
+}
+/** Read old recordings with the same identity rules as new observations. */
+export function normalizeUaeSession(s:UaeSession):UaeSession{
+  const products=mergeUaeProducts(s.products,[]),map=retailTaskMap(s.tasks);
+  const detailed=new Set(products.filter(p=>p.source==='product').map(p=>uaeCardIdentity(p.url,s.market)));
+  const tasks=[...map.values()].map(t=>t.state==='pending'&&detailed.has(uaeCardIdentity(t.url,s.market))?{...t,state:'done' as const,error:undefined}:t);
+  if(products.length===s.products.length&&tasks.length===s.tasks.length&&tasks.every((t,i)=>t===s.tasks[i]))return s;
+  return {...s,products,tasks};
+}
 export function mergeUaeCandidates(session:UaeSession,candidates:readonly UaeProduct[],sourceUrl:string,now=new Date(),maxPending=500):{session:UaeSession;accepted:string[]}{
   if(session.mode==='manual'||uaeListingMarket(sourceUrl)!==session.market||new URL(sourceUrl).origin!==new URL(session.sourceUrl).origin)return {session,accepted:[]};
-  const map=new Map(session.tasks.map(t=>[t.key,t])),accepted:string[]=[],acceptedSet=new Set<string>();
+  session=normalizeUaeSession(session);
+  const map=retailTaskMap(session.tasks),accepted:string[]=[],acceptedSet=new Set<string>();
+  const saved=new Map(session.products.map(p=>[uaeCardIdentity(p.url,session.market),p]));
   const added:UaeProduct[]=[];
   let capacity=Math.max(0,maxPending-session.tasks.filter(t=>t.state==='pending').length);
   for(const candidate of candidates){
     if(candidate.source!=='listing')continue;
     const key=uaeProductKey(candidate.url,session.market);if(!key||!key.startsWith(new URL(sourceUrl).origin+'/'))continue;
     if(acceptedSet.has(key))continue;
-    const previous=map.get(key);
+    const identity=uaeCardIdentity(key,session.market)!;
+    const previous=map.get(identity);
     // Acknowledge terminal tasks too: a restarted watcher must advance past them.
     if(previous){accepted.push(key);acceptedSet.add(key);continue;}
-    if(capacity<=0)continue;
-    capacity--;map.set(key,{url:key,key,title:candidate.name,state:'pending',discoveredAt:now.toISOString()});
-    accepted.push(key);acceptedSet.add(key);added.push({...candidate,url:key,sourceUrl:new URL(sourceUrl).origin+new URL(sourceUrl).pathname});
+    const alreadySaved=saved.get(identity)?.source==='product';
+    if(!alreadySaved&&capacity<=0)continue;
+    if(!alreadySaved)capacity--;
+    map.set(identity,{url:key,key,title:candidate.name,state:alreadySaved?'done':'pending',discoveredAt:now.toISOString()});
+    accepted.push(key);acceptedSet.add(key);if(!alreadySaved)added.push({...candidate,url:key,sourceUrl:new URL(sourceUrl).origin+new URL(sourceUrl).pathname});
   }
-  return {session:{...session,products:mergeUaeProducts(session.products,added),tasks:[...map.values()]},accepted};
+  return {session:map.size===session.tasks.length?session:{...session,products:mergeUaeProducts(session.products,added),tasks:[...map.values()]},accepted};
 }
 export function completeUaeTask(session:UaeSession,url:string,product:UaeProduct):UaeSession{
   const key=uaeProductKey(url,session.market);if(!key||!retailDetailMatches(session,key,product))return session;
-  return {...session,products:mergeUaeProducts(session.products,[product]),tasks:session.tasks.map(t=>t.key===key?{...t,state:'done',error:undefined}:t),consecutiveFailures:0,lastError:null};
+  return {...session,products:mergeUaeProducts(session.products,[product]),tasks:session.tasks.map(t=>taskIdentity(t)===uaeCardIdentity(key,session.market)?{...t,state:'done',error:undefined}:t),consecutiveFailures:0,lastError:null};
 }
 
 /** Source changes must not turn a same-origin queue into cross-origin requests. */
@@ -91,10 +113,11 @@ export function recordUaeVisit(session:UaeSession,product:UaeProduct,now=new Dat
   if(session.market!=='lavka'||!session.active||session.paused||product.source!=='product')return session;
   const key=uaeProductKey(product.url,session.market);
   if(!key||!uaeSourceCompatible(session,key))return session;
-  const old=session.products.find(p=>uaeProductKey(p.url,session.market)===key);
+  const old=session.products.find(p=>uaeCardIdentity(p.url,session.market)===uaeCardIdentity(key,session.market));
   if(old?.sku&&product.sku&&old.sku!==product.sku)return session;
-  const tasks=session.tasks.some(t=>t.key===key)?
-    session.tasks.map(t=>t.key===key?{...t,state:'done' as const,error:undefined}:t):
+  const tasks=session.tasks.some(t=>taskIdentity(t)===uaeCardIdentity(key,session.market))?
+    session.tasks.map(t=>taskIdentity(t)===uaeCardIdentity(key,session.market)?{...t,state:'done' as const,error:undefined}:t):
     [...session.tasks,{key,url:key,title:product.name,state:'done' as const,discoveredAt:now.toISOString()}];
   return {...session,products:mergeUaeProducts(session.products,[product]),tasks,lastError:null,consecutiveFailures:0};
 }
+

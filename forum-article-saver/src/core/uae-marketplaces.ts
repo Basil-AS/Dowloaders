@@ -72,6 +72,16 @@ export function uaeProductKey(value:string|URL,market?:UaeMarketId):string|null{
     return u.href;
   }catch{return null;}
 }
+/** Stable product identity for deduplication, separate from the fetch URL.
+ * Only use numeric IDs where the provider's route defines a product ID. */
+export function uaeCardIdentity(value:string|URL,market?:UaeMarketId):string|null{
+  const key=uaeProductKey(value,market);if(!key)return null;
+  const u=new URL(key),id=market??marketFromUrl(u);
+  const path=u.pathname.replace(/\/$/,'');
+  const native=id==='yandexmarket'||id==='ggsel'||id==='plati'||id==='perekrestok'||id==='vkusvill'
+    ?path.match(/[-/](\d+)$/)?.[1]:id==='amazon'?path.match(/\/dp\/([A-Z0-9]{10})$/)?.[1]:id==='ulybka'?path.match(/\/goods\/[^/]+\/(\d+)$/)?.[1]:undefined;
+  return native?id+':'+native:id+':'+path;
+}
 export function uaeListingMarket(value:string|URL):UaeMarketId|null{
   try{const u=new URL(String(value)),id=marketFromUrl(u);return id&&!UAE_MARKETS[id].productPath.test(u.pathname)&&UAE_MARKETS[id].listingPath.test(u.pathname)?id:null;}catch{return null;}
 }
@@ -205,3 +215,4 @@ export function readUaePage(doc:Document,value:string|URL):UaePageCapture|null{
   const pageType:UaePageCapture['pageType']=detail?'product':isListing?'listing':'other';
   return {market,shop:UAE_MARKETS[market].label,pageType,sourceUrl:url.origin+url.pathname,title:clean(doc.title,300)??UAE_MARKETS[market].label,observedAt:new Date().toISOString(),products,warnings:pageType==='listing'&&products.length===0?['No product cards were recognized in the currently rendered page.']:(market==='lavka'||market==='yandexmarket'||market==='ggsel'||market==='plati')&&detail?['Полнота характеристик и состава не подтверждена; выгружаются только доступные данные выбранной карточки. / Detail coverage unconfirmed; only observed fields are exported.']:[]};
 }
+

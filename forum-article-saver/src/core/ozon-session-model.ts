@@ -2,14 +2,26 @@ import { mergeOzonProduct,ozonSnapshotFingerprint,type OzonProduct } from './ozo
 
 /** Structural sharing avoids a full browser.storage write on repeated identical observations. */
 export function upsertOzonProduct(list: readonly OzonProduct[], product: OzonProduct): OzonProduct[] {
+  list=normalizeOzonProducts(list as OzonProduct[]);
   const idx = list.findIndex(p => p.sku === product.sku);
   if (idx === -1) return [...list, product];
   const old = list[idx]!;
-  const merged = mergeOzonProduct(old, product);
+  const snapshot = mergeOzonProduct(old, product);
+  const merged=old.captureSource?{...snapshot,captureSource:old.captureSource}:snapshot;
   if (ozonSnapshotFingerprint(old) === ozonSnapshotFingerprint(merged)) return list as OzonProduct[];
   const result = list.slice();
   result[idx] = merged;
   return result;
+}
+
+/** Collapse legacy duplicate SKUs without letting a later brief capture discard enrichment. */
+export function normalizeOzonProducts(list: OzonProduct[]): OzonProduct[] {
+  const map=new Map<string,OzonProduct>();
+  for(const p of list){
+    const old=map.get(p.sku);
+    map.set(p.sku,old?{...mergeOzonProduct(old,p),captureSource:old.captureSource??p.captureSource}:p);
+  }
+  return map.size===list.length?list:[...map.values()];
 }
 
 /** Scope is independent of the listing scanner's on/off switch. */
@@ -44,3 +56,4 @@ export function summarizeOzonSources(products:readonly OzonProduct[],queue:reado
   }
   return [...groups.values()];
 }
+

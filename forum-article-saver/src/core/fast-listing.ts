@@ -3,7 +3,7 @@ import {wbCatalog,wbPageKey,wbProductId,parseWbListing,type WbProduct} from './w
 import {ozonSku} from './ozon';
 import {digitalProductId} from './digital-market';
 import {safeOzonListingUrl,scanOzonListing} from './ozon-listing';
-import {uaeListingMarket,uaeProductKey,scanUaeListing,type UaeProduct} from './uae-marketplaces';
+import {uaeListingMarket,uaeCardIdentity,uaeProductKey,scanUaeListing,type UaeProduct} from './uae-marketplaces';
 import {OZON_FIELDS,ALI_FIELDS,WB_FIELDS,RETAIL_FIELDS,YANDEX_FIELDS,DIGITAL_FIELDS,withCommerceQuality,qualityCoverage,type FieldMap} from './commerce-quality';
 import type {MarketId} from './marketplaces';
 
@@ -52,6 +52,9 @@ export function fastProductKey(p:FastProduct,market:MarketId):string|null{
   if(market==='ggsel'||market==='plati'){const id=digitalProductId(p.url,market);return id&&'sku' in p&&p.sku===id?id:null;}
   return uaeProductKey(p.url,market);
 }
+// Keep protocol row keys backward compatible, but compare stable card identities.
+const fastIdentity=(row:FastRow,market:MarketId)=>market==='ozon'||market==='wb'||market==='ali'
+  ?fastProductKey(row.product,market)??row.key:uaeCardIdentity(row.product.url)??row.key;
 const clean=(s:unknown,max=500):string|null=>typeof s==='string'&&s.trim()?s.replace(/[\u200b\u200e\u200f]/g,'').replace(/\s+/g,' ').trim().slice(0,max):null;
 const money=(s:string|null):number|null=>{
   const match=s?.match(/^(?:от\s+|from\s+)?([\d\s]+(?:[.,]\d{1,2})?)\s*₽$/i);
@@ -99,15 +102,29 @@ export function validFastRow(row:FastRow,market:MarketId,sourceUrl:string):boole
     typeof row.captureSource.passId==='string'&&/^[\da-f-]{36}$/i.test(row.captureSource.passId)&&Number.isSafeInteger(row.captureSource.position)&&row.captureSource.position>0&&row.captureSource.position<=FAST_LIMIT&&
     typeof row.captureSource.observedAt==='string'&&Number.isFinite(Date.parse(row.captureSource.observedAt));
 }
+/** Recompute stored keys and keep the first observation, including legacy rows. */
+export function normalizeFastSession(s:FastSession):FastSession{
+  const map=new Map<string,FastRow>();let changed=false;
+  for(const row of s.rows){
+    const key=fastProductKey(row.product,s.market)??row.key;
+    const identity=fastIdentity(row,s.market);
+    if(map.has(identity)){changed=true;continue;}
+    if(key!==row.key)changed=true;
+    map.set(identity,key===row.key?row:{...row,key});
+  }
+  return changed?{...s,rows:[...map.values()]}:s;
+}
 export function mergeFastRows(s:FastSession,rows:readonly FastRow[],sourceUrl:string){
-  const map=new Map(s.rows.map(row=>[row.key,row])),accepted:string[]=[];let changed=false,limit=false;
+  const normalized=normalizeFastSession(s);
+  const map=new Map(normalized.rows.map(row=>[fastIdentity(row,s.market),row])),accepted:string[]=[];let changed=normalized!==s,limit=false;
   // First observation wins. Repeated rendered tiles/SPA mutations do not
   // silently overwrite the observed price or inflate the recording count.
   for(const row of rows){
     if(!validFastRow(row,s.market,sourceUrl))continue;
-    if(map.has(row.key)){accepted.push(row.key);continue;}
+    const identity=fastIdentity(row,s.market);
+    if(map.has(identity)){accepted.push(row.key);continue;}
     if(map.size>=FAST_LIMIT){limit=true;continue;}
-    map.set(row.key,row);accepted.push(row.key);changed=true;
+    map.set(identity,row);accepted.push(row.key);changed=true;
   }
   return {session:changed?{...s,rows:[...map.values()]}:s,accepted,limit:limit||map.size>=FAST_LIMIT};
 }
@@ -116,7 +133,7 @@ export function fastFields(market:MarketId):FieldMap{
     market==='ali'?ALI_FIELDS:market==='wb'?WB_FIELDS:market==='yandexmarket'?YANDEX_FIELDS:market==='ggsel'||market==='plati'?DIGITAL_FIELDS:RETAIL_FIELDS;
 }
 export function formatFastSession(s:FastSession,format:'json'|'md',ru:boolean,shop:string){
-  const products=s.rows.map(row=>withCommerceQuality({...row.product,captureSource:row.captureSource},fastFields(s.market),true));
+  const products=normalizeFastSession(s).rows.map(row=>withCommerceQuality({...row.product,captureSource:row.captureSource},fastFields(s.market),true));
   const collection={mode:'listing_only',sessionId:s.id,startedAt:s.startedAt,stoppedAt:s.stoppedAt,active:s.active,paused:s.paused,collectedCount:products.length,
     detailsRequested:0,coverage:'observed_primary_results_only',completeCatalog:false,priceSemantics:'provider-native listing observations; payment conditions may be unconfirmed',lastError:s.lastError};
   if(format==='json')return JSON.stringify({schemaVersion:1,market:s.market,shop,exportedAt:new Date().toISOString(),collection,products,qualityCoverage:qualityCoverage(products)},null,2)+'\n';
@@ -127,3 +144,4 @@ export function formatFastSession(s:FastSession,format:'json'|'md',ru:boolean,sh
   }
   return lines.join('\n')+'\n';
 }
+

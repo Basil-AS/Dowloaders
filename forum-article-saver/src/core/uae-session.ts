@@ -2,14 +2,14 @@ import {waitForRecovery} from './recovery-runtime';
 import {activateFullMode} from './commerce-mode';
 import {browser} from 'wxt/browser';
 import {createDrainScheduler} from './drain-scheduler';
-import {completeUaeTask,mergeUaeCandidates,recordUaeVisit,retailDetailMatches,sameUaeGeneration,uaeSourceCompatible,type UaeSession,type UaeCaptureMode} from './uae-session-model';
+import {completeUaeTask,mergeUaeCandidates,normalizeUaeSession,recordUaeVisit,retailDetailMatches,sameUaeGeneration,uaeSourceCompatible,type UaeSession,type UaeCaptureMode} from './uae-session-model';
 import {UAE_MARKETS,uaeListingMarket,uaeProductKey,type UaeMarketId,type UaeProduct} from './uae-marketplaces';
 import {fetchUaeTab,watchUaeListingTab} from './pipeline';
 import type {UaeFetchResult} from './uae-listing-content';
 
 const key=(market:UaeMarketId)=>'uaeSession:'+market;
 const markets=Object.keys(UAE_MARKETS) as UaeMarketId[];
-export const getUaeSession=async(market:UaeMarketId)=>{await waitForRecovery();return ((await browser.storage.local.get(key(market)))[key(market)] as UaeSession|undefined)??null;};
+export const getUaeSession=async(market:UaeMarketId)=>{await waitForRecovery();const s=(await browser.storage.local.get(key(market)))[key(market)] as UaeSession|undefined;return s?normalizeUaeSession(s):null;};
 export function summarizeUae(s:UaeSession){return {products:s.products.length,details:s.products.filter(p=>p.source==='product').length,pending:s.tasks.filter(t=>t.state==='pending').length,failed:s.tasks.filter(t=>t.state==='failed').length};}
 const sourcePath=(url:string)=>{const u=new URL(url);return u.origin+u.pathname;};
 const nextGeneration=(s:UaeSession)=>(s.generation??0)+1;
@@ -17,7 +17,7 @@ const nextGeneration=(s:UaeSession)=>(s.generation??0)+1;
 export function installUaeRecording(){
   let serial:Promise<unknown>=Promise.resolve();
   const serialize=<T>(fn:()=>Promise<T>)=>{const job=serial.then(fn);serial=job.catch(()=>{});return job;};
-  const write=(s:UaeSession)=>browser.storage.local.set({[key(s.market)]:s});
+  const write=(s:UaeSession)=>browser.storage.local.set({[key(s.market)]:normalizeUaeSession(s)});
   const get=getUaeSession;
   const pauseSource=(s:UaeSession,error:string)=>serialize(async()=>{
     const current=await get(s.market);
@@ -97,7 +97,7 @@ export function installUaeRecording(){
       void serialize(async()=>{
         const s=await get(market);if(!s?.active||s.paused||s.mode==='manual'||s.id!==m.sessionId||s.sourceTabId!==sender.tab!.id||!uaeSourceCompatible(s,sender.url!))return {accepted:[] as string[]};
         const merged=mergeUaeCandidates(s,m.candidates!.slice(0,200),sourcePath(sender.url!));
-        if(merged.session.tasks.length!==s.tasks.length)await write(merged.session);
+        if(merged.session!==s)await write(merged.session);
         if(merged.session.tasks.some(t=>t.state==='pending'))kick(market);
         return {accepted:merged.accepted};
       }).then(reply,()=>reply({accepted:[]}));return true;
@@ -160,3 +160,4 @@ export function installUaeRecording(){
   });
   void visitSources().catch(()=>{});
 }
+

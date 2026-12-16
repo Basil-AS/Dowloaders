@@ -60,3 +60,12 @@ it('reports pending jobs by original source instead of their current transport t
   const saved={...product('101'),captureSource:{kind:'listing' as const,listingType:'search' as const,listingUrl:a,position:1,observedAt:'2026-01-01'}};
   expect(summarizeOzonSources([saved],[{sku:'102',listingUrl:a},{sku:'103',listingUrl:b}],[{sku:'102',listingUrl:a}])).toEqual([{url:a,saved:1,pending:1},{url:b,saved:0,pending:1}]);
 });
+
+it('repairs old duplicate products and preserves separate SKU variants and manual updates',()=>{
+  const first=product('101','2026-01-01','Full details');
+  const duplicate={...product('101','2026-01-02'),url:'https://ozon.ru/product/renamed-101/',price:150};
+  const fixed=upsertOzonProduct([first,duplicate,product('102')],{...duplicate,price:160});
+  expect(fixed.map(p=>p.sku)).toEqual(['101','102']);
+  expect(fixed[0]).toMatchObject({description:'Full details',price:160});
+});
+

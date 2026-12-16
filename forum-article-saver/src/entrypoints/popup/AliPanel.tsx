@@ -9,7 +9,7 @@ import { WatchButton } from '../../ui/WatchButton';
 import { useEffect, useState } from 'preact/hooks';
 import { browser } from 'wxt/browser';
 import { ALI_ORIGINS, aliListingSource, formatAli, completeAliProduct, type AliCapture, type AliFormat } from '../../core/aliexpress';
-import { getAliSession, summarizeAli, type AliSession } from '../../core/aliexpress-session';
+import { getAliSession, normalizeAliSession, summarizeAli, type AliSession } from '../../core/aliexpress-session';
 import { readAliTab, revealAliDetails } from '../../core/pipeline';
 import { deliveryLabel } from '../../core/export-delivery';
 import { copyTextToClipboard } from '../../core/clipboard';
@@ -36,7 +36,7 @@ export function AliPanel({tabId,lang,format,onFormat}:Props){
   },[tabId]);
   useEffect(()=>{
     let alive=true;
-    const apply=(s:AliSession|null)=>{if(alive){setSession(s);if(s?.active)setIncludeListing(s.includeListing);}};
+    const apply=(s:AliSession|null)=>{if(alive){setSession(s?normalizeAliSession(s):null);if(s?.active)setIncludeListing(s.includeListing);}};
     void getAliSession().then(apply,()=>{});
     const changed=(changes:Record<string,{newValue?:unknown}>,area:string)=>{if(area==='local'&&changes.aliSession)apply((changes.aliSession.newValue as AliSession|undefined)??null);};
     browser.storage.onChanged.addListener(changed);
@@ -153,3 +153,4 @@ export function AliPanel({tabId,lang,format,onFormat}:Props){
     {status&&<p class="muted small" role="status">{status}</p>}
   </>;
 }
+

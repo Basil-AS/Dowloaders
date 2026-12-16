@@ -6,7 +6,7 @@ import { collectionMode,type QueueMode } from '../../core/mobile-queue';
 import { useEffect,useState } from 'preact/hooks';
 import { browser } from 'wxt/browser';
 import { WB_ORIGINS,formatWb,type WbCapture } from '../../core/wildberries';
-import { getWbSession,summarizeWb,type WbSession } from '../../core/wildberries-session';
+import { getWbSession,normalizeWbSession,summarizeWb,type WbSession } from '../../core/wildberries-session';
 import { readWbTab } from '../../core/pipeline';
 import { WatchButton } from '../../ui/WatchButton';
 import { CustomsPreview } from '../../ui/CustomsPreview';
@@ -36,7 +36,7 @@ export function WbPanel({tabId,lang,format,onFormat}:Props){
   },[tabId]);
   useEffect(()=>{
     let live=true;
-    const apply=(s:WbSession|null)=>{if(live){setSession(s);if(s?.active)setListing(s.includeListing);}};
+    const apply=(s:WbSession|null)=>{if(live){setSession(s?normalizeWbSession(s):null);if(s?.active)setListing(s.includeListing);}};
     void getWbSession().then(apply,()=>{});
     const changed=(changes:Record<string,{newValue?:unknown}>,area:string)=>{if(area==='local'&&changes.wbSession)apply((changes.wbSession.newValue as WbSession|undefined)??null);};
     browser.storage.onChanged.addListener(changed);
@@ -109,3 +109,4 @@ export function WbPanel({tabId,lang,format,onFormat}:Props){
     {status&&<p class="small muted" role="status">{status}</p>}
   </>;
 }
+

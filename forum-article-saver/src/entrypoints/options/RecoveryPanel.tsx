@@ -20,6 +20,8 @@ export function RecoveryPanel({ru}:{ru:boolean}){
     },()=>{if(live)setError(l('Не удалось прочитать состояние восстановления.','Could not read recovery state.'));});
     const changed=(changes:Record<string,unknown>,area:string)=>{if(area==='local'&&(RECOVERY_REQUEST in changes||RECOVERY_RESULT in changes))void read();};
     browser.storage.onChanged.addListener(changed);void read();
+    // Opening Settings wakes the background after a cold MV3 restart.
+    void browser.runtime.sendMessage({type:'fas/recovery-status'}).then(()=>read(),()=>{});
     return()=>{live=false;browser.storage.onChanged.removeListener(changed);};
   },[ru]);
   const run=async(action:RecoveryAction,target:RecoveryScope='all')=>{
@@ -62,3 +64,4 @@ export function RecoveryPanel({ru}:{ru:boolean}){
     {error&&<p role="status" class="warn small">{error}</p>}
   </section>;
 }
+

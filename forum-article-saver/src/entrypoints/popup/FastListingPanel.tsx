@@ -1,6 +1,6 @@
 import {useEffect,useState} from 'preact/hooks';
 import {browser} from 'wxt/browser';
-import {fastKey,formatFastSession,type FastSession} from '../../core/fast-listing';
+import {fastKey,formatFastSession,normalizeFastSession,type FastSession} from '../../core/fast-listing';
 import {probeFastTab} from '../../core/pipeline';
 import type {FastProbe} from '../../core/fast-listing-content';
 import {marketplaces,type MarketId} from '../../core/marketplaces';
@@ -14,10 +14,10 @@ export function useFastSession(market:MarketId){
   useEffect(()=>{
     let alive=true,changed=false;const key=fastKey(market);setSession(undefined);
     const onChanged=(changes:Record<string,{newValue?:unknown}>,area:string)=>{
-      if(area==='local'&&Object.hasOwn(changes,key)&&alive){changed=true;setSession((changes[key]?.newValue as FastSession|undefined)??null);}
+      if(area==='local'&&Object.hasOwn(changes,key)&&alive){changed=true;setSession(changes[key]?.newValue?normalizeFastSession(changes[key]!.newValue as FastSession):null);}
     };
     browser.storage.onChanged.addListener(onChanged);
-    void browser.storage.local.get(key).then(r=>{if(alive&&!changed)setSession((r[key] as FastSession|undefined)??null);},()=>{if(alive&&!changed)setSession(null);});
+    void browser.storage.local.get(key).then(r=>{if(alive&&!changed)setSession(r[key]?normalizeFastSession(r[key] as FastSession):null);},()=>{if(alive&&!changed)setSession(null);});
     return()=>{alive=false;browser.storage.onChanged.removeListener(onChanged);};
   },[market]);
   return session;
@@ -74,3 +74,4 @@ export function FastListingPanel({market,tabId,session,ru,format}:{market:Market
     {note&&<p role="status" class="muted small">{note}</p>}
   </section>;
 }
+

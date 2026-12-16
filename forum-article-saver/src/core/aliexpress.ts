@@ -430,9 +430,9 @@ export function captureAli(doc:Document,url:URL,includeListing=false,now=new Dat
 }
 const productKey=(p:AliProduct)=>p.id+':'+(p.skuId??'');
 export function mergeAliProducts(previous:AliProduct[], incoming:AliProduct[]):AliProduct[]{
-  const map=new Map(previous.map(p=>[productKey(p),p]));
-  const fullIds=new Set(previous.filter(p=>p.source==='product').map(p=>p.id));
-  for(const p of incoming){
+  const map=new Map<string,AliProduct>();
+  const fullIds=new Set<string>();
+  for(const p of [...previous,...incoming]){
     const key=productKey(p),old=map.get(key);
     if(old?.source==='product'&&p.source==='listing')continue;
     if(p.source==='listing'&&!p.skuId&&fullIds.has(p.id))continue;
@@ -573,3 +573,4 @@ export function formatAli(products:AliProduct[],sellers:AliSeller[],format:AliFo
     '','#### Описание','',p.description??'Нет данных','','---','');
   return out.join('\n');
 }
+

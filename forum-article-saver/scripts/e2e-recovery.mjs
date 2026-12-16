@@ -7,20 +7,23 @@ let page;
 async function reopen(previousId){
   // runtime.reload can unload the old extension document before the
   // background starts. Reopen using the known unpacked extension ID.
-  for(let i=0;i<20;i++){
+  let lastError;const deadline=Date.now()+45000;
+  while(Date.now()<deadline){
     const p=await ctx.newPage();
     try{
       await p.goto(url,{timeout:5000});
       await p.locator('#recovery').waitFor({timeout:5000});
+      // A reopened extension page must wake a suspended MV3 worker.
+      await p.evaluate(()=>chrome.runtime.sendMessage({type:'fas/recovery-status'}).catch(()=>{}));
       await waitForValue(p,async previousId=>{
         const values=await chrome.storage.local.get(['fasRecoveryRequest','fasRecoveryResult']);
         const result=values.fasRecoveryResult;
         return !values.fasRecoveryRequest&&result?.status==='done'&&result.id!==previousId;
       },previousId,{timeout:8000});
       return p;
-    }catch{await p.close().catch(()=>{});await pause(250);}
+    }catch(error){lastError=error;await p.close().catch(()=>{});await pause(500);}
   }
-  throw Error('Recovery did not complete after extension reload');
+  throw Error('Recovery did not complete after extension reload',{cause:lastError});
 }
 const local=(page,keys)=>page.evaluate(keys=>chrome.storage.local.get(keys),keys);
 async function perform(button,confirm){
@@ -101,3 +104,4 @@ try{
   assert.deepEqual(empty,[0,0]);assert.equal(website.isClosed(),false);
   console.log('PASS recovery confirmation, cold reload, preserved queues and cooldowns, scoped malformed state deletion, local data and database reset');
 }finally{await ctx.close();cleanup();}
+

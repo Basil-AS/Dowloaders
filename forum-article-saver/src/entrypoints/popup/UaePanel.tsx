@@ -3,6 +3,7 @@ import { browser } from 'wxt/browser';
 import { useConfirmDialog } from '../../ui/ConfirmDialog';
 import { readUaeTab } from '../../core/pipeline';
 import { UAE_MARKETS,uaeListingMarket,type UaeMarketId,type UaePageCapture,type UaeProduct } from '../../core/uae-marketplaces';
+import {normalizeUaeSession} from '../../core/uae-session-model';
 import { getUaeSession } from '../../core/uae-session';
 import type { UaeSession,UaeCaptureMode } from '../../core/uae-session-model';
 import { deliverExport,deliveryLabel } from '../../core/export-delivery';
@@ -35,7 +36,7 @@ export function UaePanel({market,tabId,lang,format}:{market:UaeMarketId;tabId:nu
   const [page,setPage]=useState<UaePageCapture|null|undefined>(undefined),[session,setSession]=useState<UaeSession|null>(null),[busy,setBusy]=useState(false),[status,setStatus]=useState('');
   const read=async()=>{if(typeof tabId!=='number')return null;const p=await readUaeTab(tabId);if(!p)throw Error(l('Не удалось прочитать страницу','Could not read this page'));return p;};
   useEffect(()=>{let live=true;setPage(undefined);setStatus('');void read().then(p=>{if(live)setPage(p);},e=>{if(live){setPage(null);setStatus(String(e?.message??e));}});return()=>{live=false;};},[tabId,market]);
-  useEffect(()=>{let live=true;const storageKey='uaeSession:'+market;const apply=(value:UaeSession|null)=>{if(live)setSession(value);};void getUaeSession(market).then(apply,()=>{});const changed=(changes:Record<string,{newValue?:unknown}>,area:string)=>{const change=changes[storageKey];if(area==='local'&&change)apply((change.newValue as UaeSession|undefined)??null);};browser.storage.onChanged.addListener(changed);return()=>{live=false;browser.storage.onChanged.removeListener(changed);};},[market]);
+  useEffect(()=>{let live=true;const storageKey='uaeSession:'+market;const apply=(value:UaeSession|null)=>{if(live)setSession(value?normalizeUaeSession(value):null);};void getUaeSession(market).then(apply,()=>{});const changed=(changes:Record<string,{newValue?:unknown}>,area:string)=>{const change=changes[storageKey];if(area==='local'&&change)apply((change.newValue as UaeSession|undefined)??null);};browser.storage.onChanged.addListener(changed);return()=>{live=false;browser.storage.onChanged.removeListener(changed);};},[market]);
   const visibleProducts=page?.products.slice(0,8)??[];
   const currencies=foreignCurrencies(visibleProducts),exchangeRates=useExchangeRates(currencies.length>0);
   const sourceUrl=page?.sourceUrl??'';
@@ -96,3 +97,4 @@ export function UaePanel({market,tabId,lang,format}:{market:UaeMarketId;tabId:nu
     {status&&<p class="small muted" role="status">{status}</p>}
   </>;
 }
+

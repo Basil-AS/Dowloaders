@@ -229,3 +229,12 @@ it('marks price-only captures partial and reads bounded inert widget text withou
   expect(full.diagnostic?.code).toBe('OK');
   expect(full.capture?.products[0]).toMatchObject({description:'Safe details',characteristics:[{name:'Вес с упаковкой, г',value:'750'}]});
 });
+
+it('repairs stored duplicates without dropping distinct SKU variants or richer metadata',()=>{
+  const p=captureAli(product(),url)!.products[0]!;
+  const second={...p,skuId:'5550000000009',url:'https://aliexpress.ru/item/'+p.id+'.html?sku_id=5550000000009'};
+  const repeat={...p,source:'listing' as const,description:null};
+  expect(mergeAliProducts([p,repeat,second],[])).toEqual([p,second]);
+  expect(mergeAliProducts([p,second],[{...p,price:123}]).map(x=>[x.skuId,x.price])).toEqual([[p.skuId,123],[second.skuId,second.price]]);
+});
+

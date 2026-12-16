@@ -43,3 +43,14 @@ describe('universal listing-only capture',()=>{
     expect(rows).toHaveLength(1);expect(rows[0]?.product).toMatchObject({id:'123456789',price:null,listingPrice:123,listingPriceBasis:'minimum'});
   });
 });
+
+it('repairs legacy rows and acknowledges replay after filter append with first observation intact',()=>{
+  const rows=scanFastListing(doc('<div data-widget="searchResultsV2">'+tile('123456789')+tile('123456790')+'</div>'),url,pass,now);
+  const first=rows[0]!,variant=rows[1]!;
+  const duplicate={...first,key:'legacy:'+first.key,product:{...first.product,url:'https://www.ozon.ru/product/renamed-123456789/'}};
+  const old=base({rows:[first,duplicate,variant]});
+  const merged=mergeFastRows(old,[first],base().sourceUrl);
+  expect(merged.session.rows).toEqual([first,variant]);expect(merged.accepted).toEqual([first.key]);
+  expect(JSON.parse(formatFastSession(old,'json',true,'Ozon')).products).toHaveLength(2);
+});
+

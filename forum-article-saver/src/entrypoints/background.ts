@@ -204,6 +204,10 @@ export default defineBackground(() => {
   // прогресс из content-скрипта → бейдж иконки
   browser.runtime.onMessage.addListener((raw: unknown, sender, sendResponse) => {
     if(!raw||typeof raw!=='object')return;
+    if((raw as {type?:unknown}).type==='fas/recovery-status'){
+      if(!sender.url?.startsWith(browser.runtime.getURL('/')))return;
+      void recoveryStartup.then(result=>sendResponse({result:result??null}),()=>sendResponse({result:null}));return true;
+    }
     const msg = raw as Msg;
     if(msg.type==='fas/exchange-rates'){
       if(!sender.url?.startsWith(browser.runtime.getURL('/')))return;
@@ -355,3 +359,4 @@ export default defineBackground(() => {
     }
   });
 });
+
