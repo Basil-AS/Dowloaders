@@ -1,7 +1,8 @@
 import type {UaeProduct,RetailPriceObservation} from './uae-marketplaces';
-import {LAVKA_CARD_PATH,LAVKA_LISTING_PATH} from './retail-routes';
 
 /** Only the Russian public storefront; never retain session or address parameters. */
+export const LAVKA_CARD_PATH=/^\/good\/[a-z0-9][a-z0-9_-]*\/?$/i;
+export const LAVKA_LISTING_PATH=/^\/(?:$|search\/?$|catalog(?:\/|$))/i;
 const HOST='lavka.yandex.ru',VERSION='lavka/1',MAX_STATE=5*1024*1024;
 type Obj=Record<string,unknown>;
 const obj=(x:unknown):Obj=>x&&typeof x==='object'&&!Array.isArray(x)?x as Obj:{};

@@ -11,6 +11,7 @@ import { getExchangeRates } from '../background/customs-rate';
 import { installAliRecording } from '../core/aliexpress-session';
 import { aliKind } from '../core/aliexpress';
 import { installPageCache } from '../core/page-cache-handler';
+import { initializeRecovery } from '../core/recovery-runtime';
 import { browser } from 'wxt/browser';
 import { copyAliTab, copyOzonTab, copyWbTab, runOnTab } from '../core/pipeline';
 import { badgeCount, badgeProgress, installBadge, recordingCounts, recordingPauses, recordingSessions, recordingFastCollections, recordingFullCollections, setBadge, setExportBadge, clearExportBadge, syncRecordingBadge } from '../core/badge';
@@ -57,7 +58,9 @@ const diagnosticProgress=new Map<number,{at:number;stage?:string;failed?:number}
 const lastProbe=new Map<number,number>();
 let recentWebTab: { id: number; at: number } | null = null;
 const store = (browser.storage as unknown as { session?: typeof browser.storage.local }).session;
+const recoveryStartup = initializeRecovery();
 const ready = (async () => {
+  await recoveryStartup;
   try {
     const r = (await store?.get(['fasBans', 'fasPhases', 'fasRecentWebTab'])) as { fasBans?: ReturnType<HostGate['dump']>; fasPhases?: Record<string, TabPhase>; fasRecentWebTab?: { id: number; at: number } } | undefined;
     gate.load(r?.fasBans);
@@ -197,6 +200,10 @@ export default defineBackground(() => {
   // прогресс из content-скрипта → бейдж иконки
   browser.runtime.onMessage.addListener((raw: unknown, sender, sendResponse) => {
     if(!raw||typeof raw!=='object')return;
+    if((raw as {type?:unknown}).type==='fas/recovery-status'){
+      if(!sender.url?.startsWith(browser.runtime.getURL('/')))return;
+      void recoveryStartup.then(result=>sendResponse({result:result??null}),()=>sendResponse({result:null}));return true;
+    }
     const msg = raw as Msg;
     if(msg.type==='fas/exchange-rates'){
       if(!sender.url?.startsWith(browser.runtime.getURL('/')))return;

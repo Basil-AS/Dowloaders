@@ -3,7 +3,7 @@ import {lavkaListingProducts,lavkaProductPage} from './yandex-lavka';
 import {digitalListingProducts,digitalProductPage} from './digital-market';
 import {yandexListingProducts,yandexProductPage} from './yandex-market';
 import {UAE_MARKETS,uaeMarketFromUrl as marketFromUrl,uaeProductKey,uaeListingMarket,type UaeMarketId} from './retail-routes';
-export {UAE_MARKETS,uaeMarketFromUrl,uaeProductKey,uaeListingMarket,type UaeMarketId} from './retail-routes';
+export {UAE_MARKETS,uaeMarketFromUrl,uaeProductKey,uaeListingMarket,uaeCardIdentity,type UaeMarketId} from './retail-routes';
 export interface RetailPriceObservation{kind:'displayed'|'base'|'pay'|'discount'|'old'|'structured_offer';amount:number;currency:string;source:'listing'|'product';evidence:string;observedAt:string}
 export interface RetailDeliveryEstimate{type:string;dateFrom:string|null;dateTo:string|null}
 export interface UaeProduct{
@@ -49,18 +49,16 @@ function safeProductUrl(raw:unknown,base:URL,market:UaeMarketId):string|null{
 function productNode(raw:unknown,base:URL,market:UaeMarketId,source:UaeProduct['source']):UaeProduct|null{
   const p=obj(raw),type=arr(p['@type']).map(String);
   if(!type.some(x=>x.toLowerCase()==='product'))return null;
-  const rawUrl=clean(p.url??p['@id'],2000),normalizedUrl=rawUrl&&market==='citilink'&&/^(?:www\.)?citilink\.ru\//i.test(rawUrl)?`https://${rawUrl}`:rawUrl;
-  const name=clean(p.name);const url=safeProductUrl(normalizedUrl,base,market);
-  if(!name||!url||!UAE_MARKETS[market].productPath.test(new URL(url).pathname))return null;
+  const name=clean(p.name);const url=safeProductUrl(p.url??p['@id'],base,market);
+  if(!name||!url)return null;
   const offer=Array.isArray(p.offers)?obj(p.offers[0]):obj(p.offers);
-  const aggregate=obj(p.aggregateRating),brand=obj(p.brand),priceSpec=obj(offer.priceSpecification),seller=obj(offer.seller);
-  const currentPrice=numeric(offer.price??offer.lowPrice),structuredOriginal=/(?:strikethrough|listprice|reference)/i.test(String(priceSpec.priceType??''))?numeric(priceSpec.price):null;
+  const aggregate=obj(p.aggregateRating),brand=obj(p.brand);
   const images=[...new Set(arr(p.image).map(v=>safeImage(typeof v==='string'?v:obj(v).contentUrl??obj(v).url,base,market)).filter((v):v is string=>!!v))];
   const low=numeric(offer.lowPrice),high=numeric(offer.highPrice);
   const priceRange=low!=null&&high!=null&&low<=high?{low,high}:null;
   const spec:Record<string,string>={};
   for(const rawProp of arr(p.additionalProperty)){const x=obj(rawProp),k=clean(x.name,100),v=clean(x.value,300);if(k&&v)spec[k]=v;}
-  return {sku:identifier(p.sku??p.mpn??p.productID),name,url,price:currentPrice,currency:clean(offer.priceCurrency,8),originalPrice:structuredOriginal!=null&&currentPrice!=null&&structuredOriginal>currentPrice?structuredOriginal:null,priceRange,priceBasis:numeric(offer.price)!=null?'listed':priceRange?'range_minimum':undefined,availability:clean(offer.availability,100),brand:clean(brand.name??brand,150),sellerName:clean(seller.name,200),description:clean(p.description),composition:clean(p.ingredients??p.composition,12000)??Object.entries(spec).find(([k])=>/^(состав|ингредиенты|composition|ingredients|inci)$/i.test(k))?.[1]??labelledComposition(clean(p.description)),image:images[0]??null,images,rating:numeric(aggregate.ratingValue),reviewCount:numeric(aggregate.reviewCount),ratingCount:numeric(aggregate.ratingCount),specifications:spec,source};
+  return {sku:identifier(p.sku??p.mpn??p.productID),name,url,price:numeric(offer.price??offer.lowPrice),currency:clean(offer.priceCurrency,8),originalPrice:null,priceRange,priceBasis:numeric(offer.price)!=null?'listed':priceRange?'range_minimum':undefined,availability:clean(offer.availability,100),brand:clean(brand.name??brand,150),description:clean(p.description),composition:clean(p.ingredients??p.composition,12000)??Object.entries(spec).find(([k])=>/^(состав|ингредиенты|composition|ingredients|inci)$/i.test(k))?.[1]??labelledComposition(clean(p.description)),image:images[0]??null,images,rating:numeric(aggregate.ratingValue),reviewCount:numeric(aggregate.reviewCount),ratingCount:numeric(aggregate.ratingCount),specifications:spec,source};
 }
 function safeImage(raw:unknown,base:URL,market:UaeMarketId):string|null{
   if(typeof raw!=='string'||!raw.trim())return null;
@@ -93,7 +91,7 @@ function productPage(doc:Document,url:URL,market:UaeMarketId):UaeProduct|null{
   dom.images=dom.image?[dom.image]:[];
   if(!structured)return dom;
   return {...dom,...structured,sku:structured.sku??dom.sku,price:structured.price??dom.price,currency:structured.currency??dom.currency,
-    originalPrice:dom.originalPrice??structured.originalPrice,priceBasis:structured.price!=null?structured.priceBasis:undefined,brand:structured.brand??dom.brand,availability:structured.availability??dom.availability,
+    originalPrice:dom.originalPrice,priceBasis:structured.price!=null?structured.priceBasis:undefined,brand:structured.brand??dom.brand,availability:structured.availability??dom.availability,
     description:structured.description??dom.description,composition:structured.composition??dom.composition,
     image:structured.image??dom.image,images:[...new Set([...(structured.images??[]),...(dom.images??[])])],
     rating:structured.rating??dom.rating,reviewCount:structured.reviewCount??dom.reviewCount,specifications:{...dom.specifications,...structured.specifications}};
@@ -187,12 +185,12 @@ function listingProducts(doc:Document,url:URL,market:UaeMarketId):UaeProduct[]{
     }
     return out;
   }
-  const providerPriceSelectors:Partial<Record<UaeMarketId,string[]>>={citilink:['[data-meta-name="Snippet__price"]','[data-meta-price]'],dns:['.catalog-product__price']};
   for(const selector of config.cards){for(const card of main.querySelectorAll(selector)){
     if(card.closest('[class*="recommend" i],[class*="synerise-slide" i],[data-testid*="recommend" i],[aria-label*="recommend" i],[class*="ProductCardRecommendations" i],[data-qa="promo-listing-carousel"]'))continue;
     const anchor=[...card.querySelectorAll('a[href]')].find(a=>{try{return config.url.test(new URL(a.getAttribute('href')??'',url).pathname);}catch{return false;}});if(!anchor)continue;const productUrl=safeProductUrl(anchor.getAttribute('href'),url,market);if(!productUrl)continue;
     const imageEl=card.querySelector('img'),name=text(card,['[itemprop="name"]','[data-testid*="title"]','.js-datalayer-catalog-list-name','h2','h3','.product-card__title','.ProductCard__name','.ProductCard__title','[class*="title"]','[class*="name"]'])??clean(anchor.getAttribute('title'))??clean(imageEl?.getAttribute('alt'))??clean(anchor.getAttribute('aria-label'));if(!name)continue;
-    const priceRaw=card.querySelector('[itemprop="price"]')?.getAttribute('content')??text(card,providerPriceSelectors[market]??['[data-testid*="price"]','.ProductCard__price','.product-card__price-value','[class*="product-card__price"]','[class*="ProductCard__price"]','[class*="price"]'])??clean(card.textContent,3000)?.match(/[\d][\d\s\u00a0.,]*\s*(?:₽|руб(?:\.|лей|ля|лями)?)/i)?.[0]??null;
+    const marketPriceSelectors:Partial<Record<UaeMarketId,string[]>>={citilink:['[data-meta-name="Snippet__price"]','[data-meta-price]'],dns:['.product-buy__price','.catalog-product__price']};
+    const priceRaw=card.querySelector('[itemprop="price"]')?.getAttribute('content')??text(card,marketPriceSelectors[market]??['[data-testid*="price"]','.ProductCard__price','.product-card__price-value','[class*="product-card__price"]','[class*="ProductCard__price"]','[class*="price"]'])??clean(card.textContent,3000)?.match(/[\d][\d\s\u00a0.,]*\s*(?:₽|руб(?:\.|лей|ля|лями)?)/i)?.[0]??null;
     const providerSku=market==='dns'?card.getAttribute('data-code'):market==='citilink'?card.getAttribute('data-meta-product-id'):null;
     const sku=identifier(providerSku??card.getAttribute('data-product-id')??card.getAttribute('data-sku')??card.getAttribute('data-id')??card.id.match(/product_card_(.+)/)?.[1],150)??(market==='perekrestok'?productUrl.match(/--(\d+)(?:\/|$)/)?.[1]:market==='vkusvill'?productUrl.match(/-(\d+)\/$/)?.[1]:market==='ulybka'?productUrl.match(/\/([^/]+)\/$/)?.[1]:null)??null;
     const image=imageEl?.getAttribute('src')??imageEl?.getAttribute('data-src')??imageEl?.getAttribute('srcset')?.split(',')[0]?.trim().split(/\s+/)[0];

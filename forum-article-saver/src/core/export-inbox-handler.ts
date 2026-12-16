@@ -1,3 +1,4 @@
+import {waitForRecovery} from './recovery-runtime';
 import { browser } from 'wxt/browser';
 import { writePrepared } from './export-inbox';
 export function installExportInbox(){
@@ -10,7 +11,7 @@ export function installExportInbox(){
     const own=sender.url?.startsWith(browser.runtime.getURL('/'));
     const page=sender.tab?.id!=null&&sender.frameId===0&&/^https?:\/\//i.test(sender.url??'');
     if((!own&&!page)||sender.tab?.incognito){reply({error:'INBOX_PRIVATE'});return;}
-    void writePrepared(m.filename,m.data).then(meta=>reply({meta}),()=>reply({error:'INBOX_UNAVAILABLE'}));
+    void waitForRecovery().then(()=>writePrepared(m.filename,m.data)).then(meta=>reply({meta}),()=>reply({error:'INBOX_UNAVAILABLE'}));
     return true;
   });
 }

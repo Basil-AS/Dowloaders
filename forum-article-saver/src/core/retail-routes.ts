@@ -1,12 +1,11 @@
 /** Shared provider route metadata. Importing it never loads a parser. */
+import {LAVKA_CARD_PATH,LAVKA_LISTING_PATH} from './yandex-lavka';
 export const GGSEL_PRODUCT_PATH=/^\/catalog\/product\/[^/]+-\d{3,15}\/?$/;
 export const GGSEL_LISTING_PATH=/^\/catalog\/(?!product(?:\/|$))[^/]+(?:\/[^/]+)*\/?$/;
 export const PLATI_PRODUCT_PATH=/^\/itm\/(?:[^/]+\/)?\d{3,15}\/?$/;
 export const PLATI_LISTING_PATH=/^\/games\/[^/]+\/\d{1,15}\/?$/;
 export const YANDEX_CARD_PATH=/^\/card\/[^/]+\/\d{3,24}\/?$/;
 export const YANDEX_LISTING_PATH=/^\/(?:search\/?|category\/[^/]+(?:\/[^/]+)*\/?|catalog--[^/]+\/\d+\/?)$/;
-export const LAVKA_CARD_PATH=/^\/good\/[a-z0-9][a-z0-9_-]*\/?$/i;
-export const LAVKA_LISTING_PATH=/^\/(?:$|search\/?$|catalog(?:\/|$))/i;
 export const UAE_MARKETS={
   lavka:{label:'Яндекс Лавка',hosts:['lavka.yandex.ru'],cards:['main [data-testid="product-card"]'],url:LAVKA_CARD_PATH,productPath:LAVKA_CARD_PATH,listingPath:LAVKA_LISTING_PATH,currency:'RUB'},
   ggsel:{label:'GGsel',hosts:['ggsel.net'],cards:['[data-testid="product-content"] [class*="_productList"] [data-testid="card"]'],url:GGSEL_PRODUCT_PATH,productPath:GGSEL_PRODUCT_PATH,listingPath:GGSEL_LISTING_PATH,currency:'RUB'},
@@ -41,6 +40,12 @@ export function uaeProductKey(value:string|URL,market?:UaeMarketId):string|null{
     if(id==='amazon'){const asin=u.pathname.match(/\/(?:dp|gp\/product|gp\/aw\/d)\/([a-z0-9]{10})(?:\/|$)/i)?.[1];if(asin)u.pathname=`/dp/${asin.toUpperCase()}/`;}
     return u.href;
   }catch{return null;}
+}
+export function uaeCardIdentity(value:string|URL,market?:UaeMarketId):string|null{
+  const key=uaeProductKey(value,market);if(!key)return null;
+  const u=new URL(key),id=market??marketFromUrl(u),path=u.pathname.replace(/\/$/,'');
+  const native=id==='yandexmarket'||id==='ggsel'||id==='plati'||id==='perekrestok'||id==='vkusvill'?path.match(/[-/](\d+)$/)?.[1]:id==='amazon'?path.match(/\/dp\/([A-Z0-9]{10})$/)?.[1]:id==='ulybka'?path.match(/\/goods\/[^/]+\/(\d+)$/)?.[1]:undefined;
+  return native?id+':'+native:id+':'+path;
 }
 export function uaeListingMarket(value:string|URL):UaeMarketId|null{
   try{const u=new URL(String(value)),id=marketFromUrl(u);return id&&!UAE_MARKETS[id].productPath.test(u.pathname)&&UAE_MARKETS[id].listingPath.test(u.pathname)?id:null;}catch{return null;}

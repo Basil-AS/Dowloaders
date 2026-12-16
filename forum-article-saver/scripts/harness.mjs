@@ -118,24 +118,29 @@ await ctx.route('**/*', r => {
 
 return ctx;
 }
+// Chrome Testing's unpacked-extension runtime.reload unloads the test extension
+// without reloading it into the running Playwright profile. Reopening its page
+// is blocked until Chromium starts again with --load-extension. Keep the same
+// persistent test profile so extension storage survives this browser restart.
+export async function restart(ctx,options={}){
+  await ctx.close();
+  return launch(options);
+}
 export { extId, SITES };
 
-// Seed the actual persistent test profile through a test-only extension page.
+// Seed the actual persistent test profile using a minimal legacy extension
+// at the same unpacked path/ID. No current worker runs before the seed exists.
 export async function seedLegacyPriceProfile(values){
   const manifestPath=path.join(extPath,'manifest.json'),original=fs.readFileSync(manifestPath,'utf8');
-  const seedPath=path.join(extPath,'legacy-fixture.html');
   let ctx;
   try{
-    const manifest=JSON.parse(original);
-    manifest.version='3.0.0';
-    manifest.web_accessible_resources=[...(manifest.web_accessible_resources??[]),{resources:['legacy-fixture.html'],matches:['<all_urls>']}];
+    const manifest=JSON.parse(original);manifest.version='3.0.0';manifest.permissions=['storage'];
     fs.writeFileSync(manifestPath,JSON.stringify(manifest));
-    fs.writeFileSync(seedPath,'<!doctype html><meta charset="utf-8"><title>Legacy storage fixture</title>');
     ctx=await launch();
-    const page=await ctx.newPage();await page.goto('chrome-extension://'+extId+'/legacy-fixture.html');
+    const page=await ctx.newPage();await page.goto('chrome-extension://'+extId+'/popup.html');
     await page.evaluate(data=>chrome.storage.local.set(data),values);
   }finally{
-    try{await ctx?.close();}finally{fs.writeFileSync(manifestPath,original);fs.rmSync(seedPath,{force:true});}
+    try{await ctx?.close();}finally{fs.writeFileSync(manifestPath,original);}
   }
 }
 

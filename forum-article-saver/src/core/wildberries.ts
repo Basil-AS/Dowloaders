@@ -244,8 +244,8 @@ export function captureWb(doc:Document,u:URL,includeListing=true):WbCapture|null
   return {kind,pageKey,catalog:wbCatalog(u),products:includeListing?parseWbListing(doc,u):[],sellers:seller?[seller]:[]};
 }
 export function mergeWbProducts(before:WbProduct[],next:WbProduct[]):WbProduct[]{
-  const map=new Map(before.map(p=>[p.id,p]));
-  for(const p of next){
+  const map=new Map<string,WbProduct>();
+  for(const p of [...before,...next]){
     const old=map.get(p.id);
     if(!old){map.set(p.id,p);continue;}
     if(old.source==='product'&&p.source==='listing')continue;
