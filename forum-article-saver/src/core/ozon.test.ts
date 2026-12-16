@@ -301,7 +301,7 @@ describe('Ozon source and quality diagnostics',()=>{
   it('recognizes Ozon Express only in the current seller widget without inventing a numeric ID',()=>{
     const {doc,url,state}=fixture();
     doc.querySelector('[id^="state-webCurrentSeller-"]')?.remove();
-    state('webCurrentSeller',{sellerCell:{centerBlock:{title:{text:'Ozon Express'}},common:{action:{link:'/highlight/express/?tracking=private'}}}}); 
+    state('webCurrentSeller',{sellerCell:{centerBlock:{title:{text:'Ozon Express'}},common:{action:{link:'/highlight/express/?tracking=private'}}}});
     const p=parseOzonProduct(doc,url)!;
     expect(p.sellerIdentityIssue).toBeUndefined();
     expect(p.seller).toMatchObject({name:'Ozon Express',url:null,sellerId:null,sellerType:'platform_storefront',storefrontUrl:'https://www.ozon.ru/highlight/express/',identityEvidence:'current-seller-express'});
