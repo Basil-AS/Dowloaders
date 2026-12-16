@@ -92,7 +92,7 @@ async function applyPendingRecovery():Promise<RecoveryResult|undefined>{
     return failed;
   }
 }
-let startup:Promise<RecoveryResult|undefined>=Promise.resolve();
+let startup:Promise<RecoveryResult|undefined>=Promise.resolve(undefined);
 /** Called only from the background entrypoint, before any provider starts.
  * Listeners remain registered synchronously for MV3 wake-up events. */
 export function initializeRecovery(){

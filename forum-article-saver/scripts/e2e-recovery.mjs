@@ -27,9 +27,12 @@ async function perform(button,confirm){
   const before=(await local(page,'fasRecoveryResult')).fasRecoveryResult?.id??'';
   await page.locator('#recovery').getByRole('button',{name:button,exact:true}).click();
   const dialog=page.locator('dialog[open]');
+  const previous=page;
   await dialog.getByRole('button',{name:confirm,exact:true}).click().catch(()=>{});
-  await page.close().catch(()=>{});
+  // Do not close the initiating document before its asynchronous marker
+  // write completes. The actual reload must terminate it, not the test.
   page=await reopen(before);
+  await previous.close().catch(()=>{});
   await page.locator('#recovery').getByText('Последнее восстановление завершено',{exact:false}).waitFor();
 }
 try{

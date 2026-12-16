@@ -38,7 +38,7 @@ describe('cold-start recovery',()=>{
     expect(store.local.ozonSession).toMatchObject({active:false,products:session.products,listingQueue:[{sku:'1'}],listingGeneration:5});
     expect(store.local['uaeSession:lavka']).toMatchObject({active:false,generation:2,tasks:session.tasks});
     expect(store.local.history).toEqual([{id:'fixture'}]);expect(store.local.ghToken).toBe('fixture-token');
-    expect(store.session.fasPhases).toBeUndefined();expect(store.session.fasRecentWebTab).toBeUndefined();expect(store.session.fasBans).toHaveProperty('example.test');
+    expect(store.session.fasPhases).toBeUndefined();expect(store.session.fasRecentWebTab).toBeUndefined();expect(store.session.fasBans).toHaveProperty(['example.test']);
     expect(store.local[RECOVERY_REQUEST]).toBeUndefined();expect(deleteDb).not.toHaveBeenCalled();
   });
   it('clears malformed selected recordings while retaining other providers',async()=>{
