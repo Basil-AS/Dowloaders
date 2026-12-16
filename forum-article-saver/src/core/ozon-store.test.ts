@@ -110,3 +110,99 @@ it.each([100,1000,10000])('keeps single-product writes bounded at %i items',asyn
     changedBytes:JSON.stringify(next.products[0]).length,signalBytes:JSON.stringify(result.summary).length,
     migrateAndReadMs:Math.round(migrated-before),updateMs:Math.round((updated-migrated)*10)/10}));
 },30000);
+
+// A synthetic version-1 database is independent of the legacy JSON path.
+// Preserve original order, sparse sequence and optional-array presence.
+async function installV1(name:string,source:OzonSession){
+  const db=await new Promise<IDBDatabase>((resolve,reject)=>{
+    const req=indexedDB.open(name,1);
+    req.onupgradeneeded=()=>{for(const table of ['head','products','sellers','listingQueue','mobileCandidates'])req.result.createObjectStore(table);};
+    req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);
+  });
+  try{
+    await new Promise<void>((resolve,reject)=>{
+      const tx=db.transaction(['head','products','sellers','listingQueue','mobileCandidates'],'readwrite');
+      tx.oncomplete=()=>resolve();tx.onabort=()=>reject(tx.error);
+      const {products,sellers,listingQueue,mobileCandidates,...meta}=source;
+      const present=['products',...(sellers?['sellers']:[]),...(listingQueue?['listingQueue']:[]),...(mobileCandidates?['mobileCandidates']:[])];
+      let sequence=3;
+      for(const [table,rows] of [['products',products],['sellers',sellers??[]],['listingQueue',listingQueue??[]],['mobileCandidates',mobileCandidates??[]]] as const){
+        rows.forEach((value,i)=>{
+          tx.objectStore(table).put({value,order:sequence},'sku' in value?value.sku:String(i));
+          sequence+=3;
+        });
+      }
+      tx.objectStore('head').put({version:1,revision:7,meta,counts:{products:products.length,sellers:sellers?.length??0,listingQueue:listingQueue?.length??0,mobileCandidates:mobileCandidates?.length??0},sequence,present},'current');
+    });
+  }finally{db.close();}
+}
+async function collect<T>(pages:AsyncIterable<readonly T[]>){
+  const rows:T[]=[];for await(const page of pages)rows.push(...page);return rows;
+}
+
+describe('Ozon ordered revision views',()=>{
+  it('upgrades a populated version-1 database without reimport, rewriting order or dropping optional fields',async()=>{
+    const source=fixture(259),name=crypto.randomUUID();
+    await installV1(name,source);
+    const legacy=vi.fn(async()=>{throw Error('must not reimport');});
+    const store=new OzonStore(legacy,name);
+    try{
+      const view=(await store.openCollections(source.id))!;
+      expect(view.revision).toBe(7);
+      expect(view.meta).not.toHaveProperty('products');
+      expect(await collect(view.collection<OzonProduct>('products').pages())).toEqual(source.products);
+      expect(await collect(view.collection('listingQueue').pages())).toEqual(source.listingQueue);
+      expect(await collect(view.collection('sellers').pages())).toEqual([]);
+      expect(await store.read()).toEqual(source);
+      expect(legacy).not.toHaveBeenCalled();
+      expect(()=>view.collection('unknown')).toThrow('INVALID_COLLECTION');
+      await expect(store.openCollections('replaced')).rejects.toThrow('EXPORT_CHANGED');
+      await expect(store.openCollections(source.id,0)).rejects.toThrow('PAGE_SIZE');
+    }finally{await store.close();}
+  });
+  it.each([100,1000,10000])('bounds ordered payload reads for %i products, without rebuilding a session',async(n)=>{
+    const source=fixture(n),store=new OzonStore(async()=>source,crypto.randomUUID());
+    try{
+      await store.summary();
+      const full=vi.spyOn(store,'read'),objectRead=vi.spyOn(IDBObjectStore.prototype,'getAll'),indexRead=vi.spyOn(IDBIndex.prototype,'getAll');
+      try{
+        const view=(await store.openCollections(source.id))!;
+        expect(indexRead).not.toHaveBeenCalled();
+        const seen:string[]=[];
+        for await(const page of view.collection<OzonProduct>('products').pages()){
+          expect(page.length).toBeLessThanOrEqual(128);seen.push(...page.map(p=>p.sku));
+        }
+        expect(seen).toEqual(source.products.map(p=>p.sku));
+        expect(full).not.toHaveBeenCalled();expect(objectRead).not.toHaveBeenCalled();
+        expect(indexRead).toHaveBeenCalledTimes(Math.ceil(n/128));
+        expect(indexRead.mock.calls.every(([range,limit])=>range instanceof IDBKeyRange&&typeof limit==='number'&&limit<=129)).toBe(true);
+      }finally{full.mockRestore();objectRead.mockRestore();indexRead.mockRestore();}
+    }finally{await store.close();}
+  },30000);
+  it('preserves append order across deletion gaps and later inserts',async()=>{
+    const source=fixture(259),store=new OzonStore(async()=>source,crypto.randomUUID());
+    try{
+      const previous=(await store.read())!;
+      const changed:OzonSession={...previous,products:[...previous.products.filter((_,i)=>i%3!==0),product('new')]};
+      await store.commit(previous,changed);
+      const view=(await store.openCollections(source.id,7))!;
+      expect(await collect(view.collection<OzonProduct>('products').pages())).toEqual(changed.products);
+    }finally{await store.close();}
+  });
+  it('rejects concurrent edits, replacement and empty optional views after a revision changes',async()=>{
+    const source=fixture(259),name=crypto.randomUUID(),a=new OzonStore(async()=>source,name),b=new OzonStore(async()=>source,name);
+    try{
+      const view=(await a.openCollections(source.id))!,pages=view.collection<OzonProduct>('products').pages();
+      expect((await pages.next()).value).toHaveLength(128);
+      const previous=(await b.read())!;
+      const changed:OzonSession={...previous,paused:true};
+      await b.commit(previous,changed);
+      await expect(pages.next()).rejects.toThrow('EXPORT_CHANGED');
+      await expect(collect(view.collection('sellers').pages())).rejects.toThrow('EXPORT_CHANGED');
+      const next=(await a.openCollections(source.id))!;
+      await b.commit(changed,null);
+      await expect(collect(next.collection('products').pages())).rejects.toThrow('EXPORT_CHANGED');
+      expect(await a.openCollections()).toBeNull();
+    }finally{await a.close();await b.close();}
+  });
+});

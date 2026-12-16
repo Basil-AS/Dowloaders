@@ -1,15 +1,19 @@
 import type {OzonSession} from './ozon-session';
+import type {RecordingReadView} from './recording-store';
 
 const collections=['products','sellers','listingQueue','mobileCandidates'] as const;
 type Collection=typeof collections[number];
 type Row=NonNullable<OzonSession[Collection]>[number];
-type Metadata=Omit<OzonSession,Collection>;
+export type OzonRecordingMeta=Omit<OzonSession,Collection>;
+type Metadata=OzonRecordingMeta;
 type Header={version:1;revision:number;meta:Metadata|null;counts:Record<Collection,number>;sequence:number;present:Collection[]};
 type Stored={order:number;value:Row};
 type Checkpoint={digest:string;offset:number};
 type Snapshot={header:Header;session:OzonSession|null};
 const stores=['head',...collections];
 const migrationBatch=256;
+const ORDER_INDEX='recordingOrder';
+const PAGE_SIZE=128;
 const failure=(code:string)=>new Error('OZON_STORAGE_'+code);
 
 function request<T>(r:IDBRequest<T>):Promise<T>{
@@ -69,8 +73,16 @@ export class OzonStore {
 
   private open(){
     if(!this.connection)this.connection=new Promise<IDBDatabase>((resolve,reject)=>{
-      const r=indexedDB.open(this.name,1);
-      r.onupgradeneeded=()=>{ for(const name of stores)r.result.createObjectStore(name); };
+      const r=indexedDB.open(this.name,2);
+      r.onupgradeneeded=()=>{
+        // Version 1 already stores the durable order on every row. Index
+        // existing rows in the upgrade transaction; never clear/reimport.
+        if(!r.result.objectStoreNames.contains('head'))r.result.createObjectStore('head');
+        for(const name of collections){
+          const table=r.result.objectStoreNames.contains(name)?r.transaction!.objectStore(name):r.result.createObjectStore(name);
+          if(!table.indexNames.contains(ORDER_INDEX))table.createIndex(ORDER_INDEX,'order',{unique:true});
+        }
+      };
       r.onsuccess=()=>{
         const db=r.result;
         db.onversionchange=()=>{db.close();this.connection=undefined;this.cache=undefined;};
@@ -147,6 +159,58 @@ export class OzonStore {
       const stored=await request<Stored|undefined>(tx.objectStore('products').get(sku));
       return stored?.value as OzonSession['products'][number]|undefined;
     });
+  }
+  /** Open all four row sets on one authoritative revision. Version 1
+   * optional arrays are represented as empty views, not recreated fields.
+   * Global row orders may have holes after deletion, so page by the last
+   * indexed order rather than assuming contiguous offsets. */
+  async openCollections(expectedId?:string,pageSize=PAGE_SIZE):Promise<RecordingReadView<OzonRecordingMeta>|null>{
+    if(!Number.isSafeInteger(pageSize)||pageSize<1||pageSize>1024)throw failure('PAGE_SIZE');
+    const db=await this.ready();
+    const header=await transaction(db,stores,'readonly',async tx=>{
+      const current=await request<Header|undefined>(tx.objectStore('head').get('current'));
+      if(!current)throw failure('MISSING');
+      if(!current.meta)return null;
+      if(expectedId!==undefined&&current.meta.id!==expectedId)throw failure('EXPORT_CHANGED');
+      if(!current.present.includes('products')||!Number.isSafeInteger(current.sequence)||current.sequence<0)throw failure('COUNT');
+      for(const name of collections){
+        const count=current.counts[name],table=tx.objectStore(name);
+        if(!Number.isSafeInteger(count)||count<0||(!current.present.includes(name)&&count!==0))throw failure('COUNT');
+        const index=table.index(ORDER_INDEX);
+        if(await request(table.count())!==count||await request(index.count())!==count)throw failure('COUNT');
+      }
+      return current;
+    });
+    if(!header?.meta)return null;
+    const meta=header.meta,revision=header.revision;
+    const verify=async(tx:IDBTransaction)=>{
+      const current=await request<Header|undefined>(tx.objectStore('head').get('current'));
+      if(!current?.meta||current.revision!==revision||current.meta.id!==meta.id)throw failure('EXPORT_CHANGED');
+    };
+    return {meta,revision,collection<R>(name:string){
+      if(!collections.includes(name as Collection))throw failure('INVALID_COLLECTION');
+      const collection=name as Collection,count=header.counts[collection];
+      return {meta,revision,count,pages:async function*(){
+        let last=-1,seen=0;
+        while(seen<count){
+          const size=Math.min(pageSize,count-seen);
+          const page=await transaction(db,['head',collection],'readonly',async tx=>{
+            await verify(tx);
+            const rows=await request<Stored[]>(tx.objectStore(collection).index(ORDER_INDEX).getAll(IDBKeyRange.lowerBound(last,true),size+1));
+            if(rows.length<size||rows.length>size+1||(seen+size===count&&rows.length!==size))throw failure('COUNT');
+            const batch=rows.slice(0,size);
+            for(const row of batch){
+              if(!Number.isSafeInteger(row.order)||row.order<=last||row.order>=header.sequence)throw failure('ORDER');
+              last=row.order;
+            }
+            return batch.map(row=>row.value as R);
+          });
+          seen+=page.length;yield page;
+        }
+        // Even a zero-row collection verifies the revision before success.
+        await transaction(db,['head'],'readonly',verify);
+      }};
+    }};
   }
   /** Callers must treat returned snapshots as immutable. Cross-context readers compare revisions. */
   async read():Promise<OzonSession|null>{
