@@ -1,6 +1,6 @@
 import {createFastListingWatcher,probeFastListing} from '../core/fast-listing-content';
 import { detectMarketplace } from '../core/marketplaces';
-import { readUaePage,uaeListingMarket } from '../core/uae-marketplaces';
+import { readUaePage,uaeListingMarket,uaeProductKey } from '../core/uae-marketplaces';
 import { createUaeListingWatcher,fetchUaeProduct } from '../core/uae-listing-content';
 import { readWatchDocument } from '../core/price-watch-reader';
 import { deliverExport } from '../core/export-delivery';
@@ -150,8 +150,8 @@ export default defineContentScript({
       if(msg.type==='fas/fast-flush'){void fastWatcher.flush().then(sendResponse,()=>sendResponse(false));return true;}
       if(msg.type==='fas/uae-read'){sendResponse(readUaePage(document,location.href));return;}
       if(msg.type==='fas/uae-listing-watch'){
-        if(uaeListingMarket(location.href)!==msg.market){sendResponse(false);return;}
-        uaeWatcher.watch(msg.sessionId,msg.market);sendResponse(true);return;
+        if(uaeListingMarket(location.href)!==msg.market&&!(msg.market==='lavka'&&uaeProductKey(location.href,'lavka'))){sendResponse(false);return;}
+        uaeWatcher.watch(msg.sessionId,msg.market,msg.mode);sendResponse(true);return;
       }
       if(msg.type==='fas/uae-listing-stop'){uaeWatcher.stop();sendResponse(true);return;}
       if(msg.type==='fas/uae-fetch'){void fetchUaeProduct(msg.url,msg.market).then(sendResponse,()=>sendResponse({error:'FETCH_FAILED'}));return true;}

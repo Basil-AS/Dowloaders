@@ -35,6 +35,7 @@ function marketFromUrl(value:string|URL):UaeMarketId|null{
 export function uaeMarketFromUrl(value:string|URL):UaeMarketId|null{return marketFromUrl(value);}
 export function uaeProductKey(value:string|URL,market?:UaeMarketId):string|null{
   try{const u=new URL(String(value)),id=market??marketFromUrl(u);if(!id||marketFromUrl(u)!==id||!UAE_MARKETS[id].productPath.test(u.pathname))return null;u.search='';u.hash='';
+    if(id==='lavka')u.pathname=u.pathname.replace(/\/$/,'');
     if(id==='amazon'){const asin=u.pathname.match(/\/(?:dp|gp\/product|gp\/aw\/d)\/([a-z0-9]{10})(?:\/|$)/i)?.[1];if(asin)u.pathname=`/dp/${asin.toUpperCase()}/`;}
     return u.href;
   }catch{return null;}

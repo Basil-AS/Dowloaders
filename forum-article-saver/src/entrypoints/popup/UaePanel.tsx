@@ -6,7 +6,7 @@ import { useConfirmDialog } from '../../ui/ConfirmDialog';
 import { readUaeTab } from '../../core/pipeline';
 import { UAE_MARKETS,uaeListingMarket,type UaeMarketId,type UaePageCapture } from '../../core/uae-marketplaces';
 import { getUaeSession } from '../../core/uae-session';
-import type { UaeSession } from '../../core/uae-session-model';
+import type { UaeCaptureMode,UaeSession } from '../../core/uae-session-model';
 import {useMarketDownload} from '../../ui/use-market-download';
 import { priceLabel,renderRetailExport,prepareRetailExport } from '../../core/retail-export';
 import { copyTextToClipboard } from '../../core/clipboard';
@@ -29,6 +29,7 @@ export function UaePanel({market,tabId,lang,format}:{market:UaeMarketId;tabId:nu
   const currencies=foreignCurrencies(visibleProducts),exchangeRates=useExchangeRates(currencies);
   const sourceUrl=page?.sourceUrl??'';
   const canRecord=uaeListingMarket(sourceUrl)===market;
+  const manualCard=market==='lavka'&&page?.pageType==='product'&&page.products.length===1;
   const capture=():UaePageCapture|null=>page?.products.length?page:null;
   const download=()=>{const value=capture();if(value)void downloadPage(()=>prepareRetailExport(value,format,ru));};
   const downloadSession=(s=session)=>s?downloadRecording(s.id):Promise.resolve();
@@ -38,15 +39,16 @@ export function UaePanel({market,tabId,lang,format}:{market:UaeMarketId;tabId:nu
     const text=single?(forAi?formatCompactProductForAi:formatCompactProduct)(single,{ru,fields:retailFields(market),rates:exchangeRates}):renderRetailExport(value,format,ru);
     setBusy(true);void copyTextToClipboard(text).then(()=>setStatus(l('Скопировано','Copied')),e=>setStatus(String(e))).finally(()=>setBusy(false));
   };
-  const command=async(type:'fas/uae-start'|'fas/uae-add'|'fas/uae-stop'|'fas/uae-pause'|'fas/uae-resume'|'fas/uae-clear'|'fas/uae-listing-mode'|'fas/uae-queue-clear',replace=false,enabled?:boolean)=>{
+  const command=async(type:'fas/uae-start'|'fas/uae-add'|'fas/uae-stop'|'fas/uae-pause'|'fas/uae-resume'|'fas/uae-clear'|'fas/uae-listing-mode'|'fas/uae-queue-clear',replace=false,enabled?:boolean,mode?:UaeCaptureMode)=>{
     if(typeof tabId!=='number')return;
     if(type==='fas/uae-listing-mode')setListingIntent(enabled);
     setBusy(true);setStatus('');
-    try{const result=await browser.runtime.sendMessage({type,market,tabId,replace,enabled,sessionId:session?.id}) as {session?:UaeSession|null;error?:string}|undefined;if(!result)throw Error('Background unavailable');if(result.error){if(result.error==='RECORDING_CHANGED')throw Error(l('Запись изменилась. Откройте панель заново.','Recording changed. Reopen this panel.'));if(result.error==='CONFIRM_REPLACE')throw Error('CONFIRM_REPLACE');throw Error(result.error);}if(result.session!==undefined)setSession(result.session);if(type==='fas/uae-stop'&&result.session)await downloadSession(result.session);}
-    catch(e){if(String((e as Error).message??e)==='CONFIRM_REPLACE'){ask(l('Предыдущая запись будет удалена. Начать новую?','Replace the previous recording?'),()=>void command('fas/uae-start',true),l('Заменить','Replace'));}else setStatus(String((e as Error).message??e));}
+    try{const result=await browser.runtime.sendMessage({type,market,tabId,replace,enabled,mode,sessionId:session?.id}) as {session?:UaeSession|null;error?:string}|undefined;if(!result)throw Error('Background unavailable');if(result.error){if(result.error==='RECORDING_CHANGED')throw Error(l('Запись изменилась. Откройте панель заново.','Recording changed. Reopen this panel.'));if(result.error==='CONFIRM_REPLACE')throw Error('CONFIRM_REPLACE');throw Error(result.error);}if(result.session!==undefined)setSession(result.session);if(type==='fas/uae-stop'&&result.session)await downloadSession(result.session);}
+    catch(e){if(String((e as Error).message??e)==='CONFIRM_REPLACE'){ask(l('Предыдущая запись будет удалена. Начать новую?','Replace the previous recording?'),()=>void command('fas/uae-start',true,enabled,mode),l('Заменить','Replace'));}else setStatus(String((e as Error).message??e));}
     finally{setBusy(false);if(type==='fas/uae-listing-mode')setListingIntent(undefined);}
   };
   const start=()=>void command('fas/uae-start');
+  const startManual=()=>void command('fas/uae-start',false,undefined,'manual');
   const resume=()=>void command('fas/uae-resume');
   const clear=()=>ask(l('Удалить сохранённую запись и очередь?','Delete the saved recording and queue?'),()=>void command('fas/uae-clear'),l('Удалить','Delete'));
   const stats=useMemo(()=>session?{discovered:session.products.length,details:session.products.filter(p=>p.source==='product').length,pending:session.tasks.filter(t=>t.state==='pending').length,failed:session.tasks.filter(t=>t.state==='failed').length}:null,[session]);
@@ -64,6 +66,8 @@ export function UaePanel({market,tabId,lang,format}:{market:UaeMarketId;tabId:nu
     </>}
     {page===null&&<p class="muted small">{l('Страница пока не содержит распознанных товаров.','No recognizable products on this page yet.')}</p>}
     <CommerceCardActions ru={ru} busy={busy} disabled={!page?.products.length} page download={download} copy={()=>copy()} ai={single?()=>copy(true):undefined} refresh={typeof tabId==='number'?()=>{setBusy(true);void read().then(setPage,e=>setStatus(String(e))).finally(()=>setBusy(false));}:undefined}/>
+    {manualCard&&!session?.active&&<div class="actions"><button class="btn primary" disabled={busy} onClick={startManual}>{l('Запись по карточкам','Record visited cards')}</button></div>}
+    {market==='lavka'&&session?.active&&session.mode==='manual'&&<p class="muted small" role="status">{l('Ручная запись: открывайте карточки в этой вкладке. Автоматические запросы отключены.','Manual capture: visit product cards in this tab. Automatic requests are disabled.')}</p>}
     {session?.active&&<div class="row">
       <label for="retail-collect-listings">{l('Собирать из выдачи','Collect listing results')}</label>
       <span class="switch"><input id="retail-collect-listings" type="checkbox" role="switch" checked={listingIntent??session.listingEnabled!==false}
@@ -75,7 +79,7 @@ export function UaePanel({market,tabId,lang,format}:{market:UaeMarketId;tabId:nu
         'Turn off capture and remove pending tasks? Listing snapshots and completed details will be kept.'),
       ()=>void command('fas/uae-queue-clear'),l('Очистить','Clear'))}>{l('Очистить очередь','Clear queue')}</button>}
     {canRecord&&<><p class="muted small">{l('Режим «Собирать из выдачи»: прокручивайте каталог; найденные карточки добавляются в очередь и читаются по одной с паузой.','Collect from listing: scroll the catalog; found cards enter a queue and are read one at a time with a delay.')}</p>
-      {session?.active?<div class="actions"><button class="btn primary" disabled={busy} onClick={()=>void command('fas/uae-stop')}>{l('Стоп и скачать','Stop and download')}</button><button class="btn" disabled={busy} onClick={()=>void command(session.paused?'fas/uae-resume':'fas/uae-pause')}>{session.paused?l('Продолжить / повторить','Resume / retry'):l('Пауза','Pause')}</button><button class="btn" disabled={busy||session.listingEnabled===false||session.paused} onClick={()=>void command('fas/uae-add')}>{l('Считать текущую выдачу','Add this listing')}</button></div>
+      {session?.active?<div class="actions"><button class="btn primary" disabled={busy} onClick={()=>void command('fas/uae-stop')}>{l('Стоп и скачать','Stop and download')}</button><button class="btn" disabled={busy} onClick={()=>void command(session.paused?'fas/uae-resume':'fas/uae-pause')}>{session.paused?l('Продолжить / повторить','Resume / retry'):l('Пауза','Pause')}</button>{session.mode!=='manual'&&<button class="btn" disabled={busy||session.listingEnabled===false||session.paused} onClick={()=>void command('fas/uae-add')}>{l('Считать текущую выдачу','Add this listing')}</button>}</div>
         :<button class="btn primary" disabled={busy||!canRecord} onClick={start}>{l('Начать запись выдачи','Start listing capture')}</button>}
       {session&&!session.active&&(stats?.pending||stats?.failed)&&<button class="btn" disabled={busy} onClick={resume}>{l('Продолжить сохранённую запись','Resume saved capture')}</button>}
       {stats&&<div class="ozon-meta"><p class="muted small">{l('Обнаружено','Discovered')}: {stats.discovered} · {l('Карточки прочитаны','Details read')}: {stats.details} · {l('В очереди','Queued')}: {stats.pending} · {l('Ошибки','Errors')}: {stats.failed}</p>
