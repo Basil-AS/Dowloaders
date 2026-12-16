@@ -1,7 +1,9 @@
 import { uaeListingMarket,uaeProductKey,type UaeMarketId,type UaeProduct } from './uae-marketplaces';
 
 export interface UaeTask {url:string;key:string;title:string;state:'pending'|'done'|'failed';error?:string;discoveredAt:string}
+export type UaeCaptureMode='auto'|'manual';
 export interface UaeSession {
+  mode?:UaeCaptureMode;
   id:string;market:UaeMarketId;active:boolean;paused:boolean;startedAt:string;stoppedAt:string|null;sourceTabId:number;sourceUrl:string;
   products:UaeProduct[];tasks:UaeTask[];generation?:number;nextRequestAt:number;consecutiveFailures:number;lastError:string|null;
 }
@@ -52,7 +54,7 @@ export function mergeUaeProducts(current:readonly UaeProduct[],incoming:readonly
   return [...map.values()];
 }
 export function mergeUaeCandidates(session:UaeSession,candidates:readonly UaeProduct[],sourceUrl:string,now=new Date(),maxPending=500):{session:UaeSession;accepted:string[]}{
-  if(uaeListingMarket(sourceUrl)!==session.market||new URL(sourceUrl).origin!==new URL(session.sourceUrl).origin)return {session,accepted:[]};
+  if(session.mode==='manual'||uaeListingMarket(sourceUrl)!==session.market||new URL(sourceUrl).origin!==new URL(session.sourceUrl).origin)return {session,accepted:[]};
   const map=new Map(session.tasks.map(t=>[t.key,t])),accepted:string[]=[],acceptedSet=new Set<string>();
   const added:UaeProduct[]=[];
   let capacity=Math.max(0,maxPending-session.tasks.filter(t=>t.state==='pending').length);
@@ -81,4 +83,17 @@ export function uaeSourceCompatible(session:UaeSession,url:string):boolean{
 }
 export function sameUaeGeneration(current:UaeSession|null,previous:UaeSession):current is UaeSession{
   return !!current&&current.active&&!current.paused&&current.id===previous.id&&current.sourceTabId===previous.sourceTabId&&(current.generation??0)===(previous.generation??0);
+}
+
+/** Manual visits and auto-enrichment share identity, data and task state. */
+export function recordUaeVisit(session:UaeSession,product:UaeProduct,now=new Date()):UaeSession{
+  if(session.market!=='lavka'||!session.active||session.paused||product.source!=='product')return session;
+  const key=uaeProductKey(product.url,session.market);
+  if(!key||!uaeSourceCompatible(session,key))return session;
+  const old=session.products.find(p=>uaeProductKey(p.url,session.market)===key);
+  if(old?.sku&&product.sku&&old.sku!==product.sku)return session;
+  const tasks=session.tasks.some(t=>t.key===key)?
+    session.tasks.map(t=>t.key===key?{...t,state:'done' as const,error:undefined}:t):
+    [...session.tasks,{key,url:key,title:product.name,state:'done' as const,discoveredAt:now.toISOString()}];
+  return {...session,products:mergeUaeProducts(session.products,[product]),tasks,lastError:null,consecutiveFailures:0};
 }
