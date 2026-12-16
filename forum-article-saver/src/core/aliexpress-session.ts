@@ -13,7 +13,7 @@ import { isAliHelperTab, renderAliDocument } from './aliexpress-rendered';
 import { withWork } from './active-work';
 import { browser } from 'wxt/browser';
 import { aliKind, aliListingSource, aliPageKey, aliProductId, aliStoreId, mergeAliProducts, mergeAliSellers, hasAliDetails, completeAliProduct, aliRequestMismatch,
-  type AliCapture, type AliProduct, type AliSeller, type AliCollectionSummary, type AliFetchResult } from './aliexpress';
+  type AliCapture, type AliProduct, type AliSeller, type AliFetchResult } from './aliexpress';
 import { fetchAliTab, readAliTab } from './pipeline';
 import { DEFAULT_SETTINGS, loadSettings } from './settings';
 
@@ -33,15 +33,7 @@ export interface AliSession {
 export async function getAliSession():Promise<AliSession|null>{
   return readRecording<AliSession>('aliSession');
 }
-export function summarizeAli(s:AliSession):AliCollectionSummary{
-  const tasks=s.tasks??[];
-  const pending=tasks.filter(t=>t.state==='pending').length;
-  return {discovered:s.products.length,productsRead:s.products.filter(p=>hasAliDetails(p)).length,
-    productsComplete:s.products.filter(completeAliProduct).length,productsPartial:s.products.filter(p=>hasAliDetails(p)&&!completeAliProduct(p)).length,
-    storesRead:tasks.filter(t=>t.kind==='store'&&t.state==='done').length,
-    pending,failed:tasks.filter(t=>t.state==='failed').length,
-    phase:!s.active?'stopped':s.paused?'paused':tasks.some(t=>t.state==='pending'&&(t.kind==='store'||s.includeListing||t.enrich))?'collecting':'waiting',lastError:s.lastError??null};
-}
+export {summarizeAli} from './aliexpress-session-model';
 /** Every discovered candidate is retained. The queue limit bounds the active
  * request window, not the total number of products in a recording. */
 export function addAliTasks(s:AliSession,products:AliProduct[],sellers:AliSeller[],kind:'product'|'store'|'listing',tabId:number|null):AliTask[]{

@@ -1,0 +1,48 @@
+import type {RecordingReadView} from './recording-store';
+import {describeAli,aliJsonHeader,aliJsonProject,aliSellerMissingFields,aliMarkdownHeader,aliMarkdownSeller,aliMarkdownProductsHeader,aliMarkdownProduct,type AliProduct,type AliSeller,type AliFormat} from './aliexpress';
+import type {AliTask} from './aliexpress-session';
+import {createAliSummary,type AliRecordingMeta} from './aliexpress-session-model';
+import {createCollectionNaming} from './collection-filename';
+import {moscowDate} from './customs';
+import {needsExportRate,readExportRate} from './customs-export-rate';
+import {BlobWriter,buildJsonCollectionPages} from './json-collection';
+import {createWorkBudget} from './cooperative-work';
+import {scanRecording,mapRecordingPages} from './recording-export-pages';
+
+export async function exportAliRecordingPages(view:RecordingReadView<AliRecordingMeta>,format:AliFormat,ru:boolean){
+  const products=view.collection<AliProduct>('products'),sellers=view.collection<AliSeller>('sellers'),tasks=view.collection<AliTask>('tasks');
+  if(!products.count&&!sellers.count)throw Error('EMPTY_RECORDING');
+  const budget=createWorkBudget(),summary=createAliSummary(view.meta),naming=createCollectionNaming('AliExpress',view.meta.startedAt);
+  const date=moscowDate();let needsRate=false;
+  await scanRecording(products,p=>{
+    summary.addProduct(p);naming.addItem(describeAli(p));
+    if(!needsRate)needsRate=needsExportRate(p,date);
+  },budget);
+  await scanRecording(sellers,s=>naming.addSeller(s),budget);
+  await scanRecording(tasks,t=>summary.addTask(t),budget);
+  const rate=needsRate?await readExportRate(date):null,collection=summary.finish();
+  let data:Blob;
+  if(format==='json')data=await buildJsonCollectionPages({
+    header:aliJsonHeader(collection),
+    headerArrays:[
+      {key:'sellers',count:sellers.count,pages:sellers.pages()},
+      {key:'sellerMissingFields',count:sellers.count,pages:mapRecordingPages(sellers,aliSellerMissingFields)},
+    ],
+    pages:products.pages(),count:products.count,project:aliJsonProject(rate),
+  },budget);
+  else{
+    const writer=new BlobWriter('text/markdown;charset=utf-8');
+    writer.append(aliMarkdownHeader(sellers.count,collection).join('\n'));
+    await scanRecording(sellers,s=>writer.append('\n'+aliMarkdownSeller(s).join('\n')),budget);
+    writer.append('\n'+aliMarkdownProductsHeader(products.count).join('\n'));
+    await scanRecording(products,p=>writer.append('\n'+aliMarkdownProduct(p,rate).join('\n')),budget);
+    data=writer.finish();
+  }
+  return {data,name:naming.finish(format,ru)};
+}
+export async function preparePagedAliRecording(id:string,format:AliFormat,ru:boolean){
+  const {openRecordingCollections}=await import('./recording-repository');
+  const view=await openRecordingCollections<AliRecordingMeta>('aliSession',[{name:'products'},{name:'sellers'},{name:'tasks',optional:true}],id);
+  if(!view)throw Error('RECORDING_STORAGE_EXPORT_CHANGED');
+  return exportAliRecordingPages(view,format,ru);
+}
