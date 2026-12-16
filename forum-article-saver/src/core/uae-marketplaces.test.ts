@@ -13,6 +13,8 @@ const cases:[UaeMarketId,string,string,string][]=[
   ['ulybka','https://www.r-ulybka.ru/catalog/int/kosmetika/','MuiCard-root','/catalog/int/goods/balzam-lippenpflegestift/DMD1460333/'],
   ['perekrestok','https://www.perekrestok.ru/catalog/novinki','product-card','/product/belok--4235685'],
   ['vkusvill','https://vkusvill.ru/goods/sladosti-i-deserty/','ProductCard','/goods/tort-marakuyya-18825/'],
+  ['dns','https://www.dns-shop.ru/search/?q=books','catalog-product','/product/1fcb01c652cdf20e/book-reader/'],
+  ['citilink','https://www.citilink.ru/catalog/elektronnye-knigi/','SnippetProductVerticalLayout','/product/e-book-reader-2135351/'],
 ];
 describe('retail marketplace browser adapters',()=>{
   it.each(cases)('detects %s listing routes and rejects their product URLs as listing pages',(market,url,_card,path)=>{
@@ -21,21 +23,35 @@ describe('retail marketplace browser adapters',()=>{
   });
   it.each(cases)('detects %s and extracts only its main rendered product card', (market,url,card,path)=>{
     const price=market==='sharafdg'?'D 2 499,00':market==='amazon'?'AED 2,499.00':['ulybka','perekrestok','vkusvill'].includes(market)?'2 499 ₽':'2,499 AED';
-    const amazonCard=market==='amazon'?`data-component-type="s-search-result" data-asin="B0C1234XYZ"`:`data-product-id="SKU-1"`;
+    const amazonCard=market==='amazon'?`data-component-type="s-search-result" data-asin="B0C1234XYZ"`:market==='dns'?`data-id="product" data-code="9217495"`:market==='citilink'?`data-meta-name="SnippetProductVerticalLayout" data-meta-product-id="2135351"`:`data-product-id="SKU-1"`;
     const anchor=market==='amazon'?`<h2><a href="${path}"><span>Notebook Pro</span></a></h2>`:`<a href="${path}"><h2>Notebook Pro</h2></a>`;
     const recommendations=market==='amazon'?`<section class="recommendations"><div data-component-type="s-search-result" data-asin="B0D5678ABC"><h2><a href="/dp/B0D5678ABC"><span>Recommended product</span></a></h2></div></section>`:`<section class="recommendations"><div class="${card}" data-product-id="BAD"><a href="${path}"><h2>Recommended product</h2></a></div></section>`;
     const extraId=market==='ulybka'?'id="product_card_SKU-1"':'';
-    const listingCard=`<div class="${market==='vkusvill'?'ProductCard js-datalayer-catalog-list-item':card}" ${amazonCard} ${extraId}>${anchor}<span class="a-price"><span class="a-offscreen">${price}</span></span><img class="s-image" src="https://cdn.example.test/laptop.jpg?token=private"></div>`;
-    const listingRegion=market==='vkusvill'?`<div class="ProductCards__list">${listingCard}</div>`:listingCard;
+    const listingCard=`<div class="${market==='vkusvill'?'ProductCard js-datalayer-catalog-list-item':card}" ${amazonCard} ${extraId}>${anchor}<span class="${market==='dns'?'catalog-product__price':market==='citilink'?'':'a-price'}" ${market==='citilink'?'data-meta-name="Snippet__price"':''}>${market==='amazon'?`<span class="a-offscreen">${price}</span>`:price}</span><img class="s-image" src="https://cdn.example.test/laptop.jpg?token=private"></div>`;
+    const listingRegion=market==='vkusvill'?`<div class="ProductCards__list">${listingCard}</div>`:market==='dns'?`<div class="catalog-products" data-catalog-products>${listingCard}</div>`:market==='citilink'?`<div data-meta-name="ProductListLayout">${listingCard}</div>`:listingCard;
     const doc=new DOMParser().parseFromString(`<title>Computers</title><body><main>${listingRegion}${recommendations}</main><aside><div class="${card}" data-product-id="BAD2" ${market==='ulybka'?'id="product_card_BAD2"':''}><a href="${path}"><h2>Recommended product</h2></a></div></aside></body>`,'text/html');
     const result=readUaePage(doc,url)!;
     expect(result.market).toBe(market);expect(result.shop).toBe(UAE_MARKETS[market].label);expect(result.pageType).toBe('listing');expect(result.products).toHaveLength(1);
-    expect(result.products[0]).toMatchObject({sku:market==='amazon'?'B0C1234XYZ':'SKU-1',name:'Notebook Pro',price:2499,currency:['ulybka','perekrestok','vkusvill'].includes(market)?'RUB':'AED',source:'listing',image:'https://cdn.example.test/laptop.jpg'});
+    expect(result.products[0]).toMatchObject({sku:market==='amazon'?'B0C1234XYZ':market==='dns'?'9217495':market==='citilink'?'2135351':'SKU-1',name:'Notebook Pro',price:2499,currency:['ulybka','perekrestok','vkusvill','dns','citilink'].includes(market)?'RUB':'AED',source:'listing',image:'https://cdn.example.test/laptop.jpg'});
   });
   it('reads product JSON-LD including description, specifications and a safe canonical URL',()=>{
     const doc=new DOMParser().parseFromString(`<title>Notebook</title><script type="application/ld+json">{"@type":"Product","sku":"N-42","name":"Laptop X","url":"https://uae.sharafdg.com/product/laptop-x/","description":"A laptop","brand":{"name":"Acme"},"image":"https://img.example.test/x.jpg","offers":{"price":"3299.00","priceCurrency":"AED","availability":"https://schema.org/InStock"},"additionalProperty":[{"name":"RAM","value":"16 GB"}]}</script>`,'text/html');
     const result=readUaePage(doc,'https://uae.sharafdg.com/product/laptop-x/');
     expect(result?.pageType).toBe('product');expect(result?.products[0]).toMatchObject({sku:'N-42',name:'Laptop X',price:3299,currency:'AED',brand:'Acme',description:'A laptop',availability:'https://schema.org/InStock',specifications:{RAM:'16 GB'}});
+  });
+  it('parses DNS product cards from the scoped catalog, preserving the visible item code and RUB price',()=>{
+    const url='https://www.dns-shop.ru/search/?q=books';
+    const doc=new DOMParser().parseFromString(`<div class="catalog-products" data-catalog-products><div class="catalog-product" data-id="product" data-code="9217495"><a class="catalog-product__name" href="/product/1fcb01c652cdf20e/ebook-reader/">6\" Электронная книга Example</a><span class="catalog-product__price">22 999 ₽</span><img alt="Reader" src="https://cdn.example.test/reader.jpg"></div><aside><div class="catalog-product" data-id="product" data-code="BAD"><a href="/product/1fcb01c652cdf20e/ebook-reader/">Suggested</a></div></aside></div>`,'text/html');
+    const result=readUaePage(doc,url)!;expect(result.market).toBe('dns');expect(result.pageType).toBe('listing');expect(scanUaeListing(doc,url)).toMatchObject([{sku:'9217495',name:'6\" Электронная книга Example',price:22999,currency:'RUB',source:'listing'}]);
+  });
+  it('parses Citylink listing cards and normalized structured product detail identity and observed offer fields',()=>{
+    const url='https://www.citilink.ru/catalog/elektronnye-knigi/';
+    const listing=new DOMParser().parseFromString(`<main><div data-meta-name="ProductListLayout"><div data-meta-name="SnippetProductVerticalLayout" data-meta-product-id="2135351"><a title="Электронная книга Example" href="/product/ebook-reader-2135351/"></a><span data-meta-name="Snippet__price">9990₽</span></div></div><section class="recommendations"><div data-meta-name="ProductListLayout"><div data-meta-name="SnippetProductVerticalLayout"><a title="Suggested" href="/product/suggested-1234567/"></a></div></div></section></main>`,'text/html');
+    expect(scanUaeListing(listing,url)).toMatchObject([{sku:'2135351',name:'Электронная книга Example',price:9990,currency:'RUB',source:'listing'}]);
+    expect(uaeProductKey('https://www.citilink.ru/product/elektronnaya-kniga-digma-m2-6-temno-seryi-b-u-M00303242/','citilink')).toBe('https://www.citilink.ru/product/elektronnaya-kniga-digma-m2-6-temno-seryi-b-u-M00303242/');
+    const detailUrl='https://www.citilink.ru/product/ebook-reader-2135351/';
+    const detail=new DOMParser().parseFromString(`<title>Электронная книга Example</title><link rel="canonical" href="${detailUrl}"><h1>Электронная книга Example</h1><script type="application/ld+json">{"@type":"Product","sku":"2135351","name":"Электронная книга Example","url":"www.citilink.ru/product/ebook-reader-2135351/","offers":{"price":"9990","priceCurrency":"RUB","availability":"InStock","seller":{"@type":"Organization","name":"Ситилинк"},"priceSpecification":{"@type":"UnitPriceSpecification","priceType":"https://schema.org/StrikethroughPrice","price":"11990","priceCurrency":"RUB"}},"aggregateRating":{"ratingValue":4.5,"ratingCount":2}}</script>`,'text/html');
+    expect(readUaePage(detail,detailUrl)?.products[0]).toMatchObject({sku:'2135351',name:'Электронная книга Example',price:9990,currency:'RUB',originalPrice:11990,sellerName:'Ситилинк',rating:4.5,ratingCount:2});
   });
   it('reads Emax product metadata without assuming its React page uses a main element',()=>{
     const doc=new DOMParser().parseFromString(`<title>MacBook Pro</title><h1>MacBook Pro</h1><meta property="product:id" content="01M65YHW"><meta property="product:price:amount" content="9399"><meta property="product:availability" content="in stock"><meta property="product:brand" content="APPLE"><meta property="product:description" content="Apple notebook"><meta property="product:image" content="https://cdn.example.test/mac.jpg?q=track">`,'text/html');

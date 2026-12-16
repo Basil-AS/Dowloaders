@@ -18,7 +18,7 @@ export function addRetailTask(summary:RetailTaskSummary,task:Pick<UaeTask,'state
 }
 export function retailRecordingHeader(session:RetailRecordingMeta,shop:string,count:number,summary:RetailTaskSummary){
   return {schemaVersion:1,market:session.market,shop,collection:{
-    startedAt:session.startedAt,stoppedAt:session.stoppedAt,active:session.active,paused:session.paused,listingEnabled:session.listingEnabled!==false,
+    startedAt:session.startedAt,stoppedAt:session.stoppedAt,mode:session.mode,active:session.active,paused:session.paused,listingEnabled:session.listingEnabled!==false,
     discovered:count,pending:summary.pending,completed:summary.completed,failed:summary.errors.length,errors:summary.errors}};
 }
 export function retailProject(market:UaeMarketId){

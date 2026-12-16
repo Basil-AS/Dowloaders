@@ -21,9 +21,9 @@ try{
     return route.fulfill({status:200,contentType:'text/html; charset=utf-8',body:'<html><head><title>Example catalog</title>'+script(products)+'</head><body><main data-testid="category-page-desktop">'+products.map(card).join('')+'<div data-testid="product-upsale">'+card({id:'ignored',slug:'ignored',name:'Ignore',price:1})+'</div></main></body></html>'});
   });
   const {page,pop}=await openPopup(ctx,url(products[0]));
-  const saved=()=>pop.evaluate(async key=>(await chrome.storage.local.get(key))[key],key);
+  const saved=()=>pop.evaluate(key=>globalThis.__fasReadRecording(key),key);
   const completed=n=>waitForValue(pop,async ({key,n})=>{
-    const s=(await chrome.storage.local.get(key))[key];return s?.products?.filter(x=>x.source==='product').length===n&&s.tasks?.filter(x=>x.state==='done').length===n;
+    const s=await globalThis.__fasReadRecording(key);return s?.products?.filter(x=>x.source==='product').length===n&&s.tasks?.filter(x=>x.state==='done').length===n;
   },{key,n},{timeout:20000});
   await pop.getByText('Example Milk',{exact:false}).first().waitFor();
   await pop.getByRole('button',{name:'Запись по карточкам'}).click();
@@ -43,7 +43,7 @@ try{
   await page.goto(listing);await pop.reload();
   await pop.getByRole('button',{name:'Начать запись выдачи'}).click();
   const replace=pop.getByRole('button',{name:'Заменить',exact:true});await replace.waitFor();await replace.click();
-  await waitForValue(pop,async key=>{const s=(await chrome.storage.local.get(key))[key];return s?.paused&&s.lastError==='SITE_BLOCKED'&&s.tasks?.filter(t=>t.state==='done').length===1;},key,{timeout:30000});
+  await waitForValue(pop,async key=>{const s=await globalThis.__fasReadRecording(key);return s?.paused&&s.lastError==='SITE_BLOCKED'&&s.tasks?.filter(t=>t.state==='done').length===1;},key,{timeout:30000});
   assert.deepEqual(requests,['example-1','example-2']);
   blocked=false;
   await pop.getByRole('button',{name:'Продолжить / повторить'}).click();

@@ -13,11 +13,11 @@ describe('retail JSON envelopes',()=>{
     expect(data).toMatchObject({pageType:'product',title:page.title,products:[product],qualityCoverage:{total:1}});
   });
   it('retains queue counts, error identities and coverage for a recording',async()=>{
-    const session:UaeSession={id:'s',market:'amazon',active:false,paused:false,startedAt:page.observedAt,stoppedAt:page.observedAt,sourceTabId:1,sourceUrl:page.sourceUrl,products:page.products,
+    const session:UaeSession={id:'s',market:'amazon',mode:'manual',active:false,paused:false,startedAt:page.observedAt,stoppedAt:page.observedAt,sourceTabId:1,sourceUrl:page.sourceUrl,products:page.products,
       tasks:[{key:'a',url:product.url,title:'A',state:'done',discoveredAt:page.observedAt},{key:'b',url:'https://example.test/product/2',title:'B',state:'failed',error:'DETAILS_MISSING',discoveredAt:page.observedAt}],nextRequestAt:0,consecutiveFailures:1,lastError:'DETAILS_MISSING'};
     const spec=retailJsonSpec(page,session),data=JSON.parse(await (await buildJsonCollectionBlob(spec)).text());
     expect(data).toEqual(JSON.parse(formatJsonCollection(spec)));
-    expect(data).toMatchObject({schemaVersion:1,collection:{completed:1,pending:0,failed:1,errors:[{url:'https://example.test/product/2',error:'DETAILS_MISSING'}]},qualityCoverage:{total:1}});
+    expect(data).toMatchObject({schemaVersion:1,collection:{mode:'manual',completed:1,pending:0,failed:1,errors:[{url:'https://example.test/product/2',error:'DETAILS_MISSING'}]},qualityCoverage:{total:1}});
     expect(data).not.toHaveProperty('sourceTabId');
   });
 });

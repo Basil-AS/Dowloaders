@@ -22,6 +22,8 @@ export const UAE_MARKETS={
   ulybka:{label:'Улыбка Радуги',hosts:['www.r-ulybka.ru','r-ulybka.ru'],cards:['main [id^="product_card_"]'],url:/\/catalog\/(?:[^/]+\/)*goods\/[^/]+\/[^/]+(?:\/|$)/i,productPath:/\/catalog\/(?:[^/]+\/)*goods\/[^/]+\/[^/]+(?:\/|$)/i,listingPath:/\/catalog\/|\/search\//i,currency:'RUB'},
   perekrestok:{label:'Перекрёсток',hosts:['www.perekrestok.ru','perekrestok.ru'],cards:['main .product-card','main [data-qa^="product-card-"]'],url:/\/product\/[^/]+--\d+(?:\/|$)/i,productPath:/\/product\/[^/]+--\d+(?:\/|$)/i,listingPath:/^\/$|\/catalog(?:\/|$)|\/cat(?:\/|$)|\/tags?\/|\/search(?:\/|$)/i,currency:'RUB'},
   vkusvill:{label:'ВкусВилл',hosts:['vkusvill.ru','www.vkusvill.ru'],cards:['main .ProductCards__list .ProductCard.js-datalayer-catalog-list-item'],url:/\/goods\/[^/]+-\d+\/$/i,productPath:/\/goods\/[^/]+-\d+\/$/i,listingPath:/\/goods(?:\/|$)|\/search\//i,currency:'RUB'},
+  dns:{label:'DNS',hosts:['www.dns-shop.ru','dns-shop.ru'],cards:['.catalog-products[data-catalog-products] .catalog-product[data-id="product"]'],url:/^\/product\/[a-f0-9]{16,24}\/[^/]+\/?$/i,productPath:/^\/product\/[a-f0-9]{16,24}\/[^/]+\/?$/i,listingPath:/^\/(?:catalog(?:\/|$)|search\/?$)/i,currency:'RUB'},
+  citilink:{label:'Ситилинк',hosts:['www.citilink.ru','citilink.ru'],cards:['[data-meta-name="ProductListLayout"] [data-meta-name="SnippetProductVerticalLayout"]'],url:/^\/product\/[^/]+-[a-z0-9]{6,12}\/?$/i,productPath:/^\/product\/[^/]+-[a-z0-9]{6,12}\/?$/i,listingPath:/^\/(?:catalog(?:\/|$)|search(?:\/|$))/i,currency:'RUB'},
 } as const;
 export type UaeMarketId=keyof typeof UAE_MARKETS;
 const marketByHost=new Map<string,UaeMarketId>();
