@@ -1,0 +1,98 @@
+import {browser} from 'wxt/browser';
+import {RECOVERY_REQUEST,RECOVERY_RESULT,parseRecoveryRequest,recordingKeys,localDataKeys,recoveryStopRecord,recoveryBans,retainedAliCooldown,type RecoveryAction,type RecoveryScope,type RecoveryRequest,type RecoveryResult} from './recovery-model';
+
+const sessionStorage=()=> (browser.storage as unknown as {session?:typeof browser.storage.local}).session;
+
+/** A request is persisted directly by the trusted options page. It does not
+ * need a functioning message handler or queue. Reload terminates old workers. */
+export async function requestRecovery(action:RecoveryAction,scope:RecoveryScope='all'):Promise<void>{
+  const local=browser.storage.local,session=sessionStorage();
+  const raw=await session?.get('fasBans').catch(()=>undefined);
+  const request:RecoveryRequest={version:1,id:crypto.randomUUID(),action,scope,at:Date.now(),bans:recoveryBans(raw?.fasBans)};
+  if(!parseRecoveryRequest(request))throw Error('INVALID_REQUEST');
+  await local.set({[RECOVERY_REQUEST]:request});
+  browser.runtime.reload();
+}
+export async function abandonRecovery(){
+  // Does not undo any already committed deletion; only cancels remaining work.
+  await browser.storage.local.remove(RECOVERY_REQUEST);
+  browser.runtime.reload();
+}
+function deleteDatabase(name:'fas-page-cache'|'fas-export-inbox'):Promise<void>{
+  return new Promise((resolve,reject)=>{
+    const req=indexedDB.deleteDatabase(name);
+    const timer=setTimeout(()=>reject(Error('DATABASE')),8000);
+    const finish=(ok:boolean)=>{clearTimeout(timer);if(ok)resolve();else reject(Error('DATABASE'));};
+    req.onsuccess=()=>finish(true);req.onerror=req.onblocked=()=>finish(false);
+  });
+}
+async function storageKeys(){
+  const local=browser.storage.local;
+  try{if(typeof local.getKeys==='function')return await local.getKeys();}catch{/* old browser fallback */}
+  return Object.keys(await local.get(null));
+}
+async function applyPendingRecovery():Promise<RecoveryResult|undefined>{
+  const local=browser.storage.local;
+  const raw=await local.get([RECOVERY_REQUEST,RECOVERY_RESULT]);
+  if(raw[RECOVERY_REQUEST]===undefined)return;
+  const request=parseRecoveryRequest(raw[RECOVERY_REQUEST]);
+  if(!request){
+    const result:RecoveryResult={id:'invalid',status:'failed',at:Date.now(),stopped:0,removed:0,error:'INVALID_REQUEST'};
+    await local.set({[RECOVERY_RESULT]:result});return result;
+  }
+  const previous=raw[RECOVERY_RESULT] as RecoveryResult|undefined;
+  if(previous?.id===request.id&&(previous.status==='done'||previous.status==='failed')){
+    // A worker wake must never replay a completed wipe or automatically
+    // retry a partially failed one. The user explicitly retries/cancels.
+    if(previous.status==='done')await local.remove(RECOVERY_REQUEST);
+    return previous;
+  }
+  const result:RecoveryResult={id:request.id,status:'done',at:Date.now(),stopped:0,removed:0};
+  try{
+    const session=sessionStorage();
+    if(session){
+      const current=await session.get('fasBans');
+      await session.set({fasBans:recoveryBans(current.fasBans,request.bans)});
+      await session.remove(['fasPhases','fasRecentWebTab']);
+    }
+    const keys=recordingKeys(),records=await local.get([...keys,'priceBlock:AliExpress']);
+    const updates:Record<string,unknown>={};
+    for(const key of keys){
+      const stopped=recoveryStopRecord(key,records[key],result.at);
+      if(stopped){updates[key]=stopped;result.stopped++;}
+    }
+    // Preserve an AliExpress Retry-After even when the session is deleted.
+    const cooldown=retainedAliCooldown(records.aliSession,records['priceBlock:AliExpress'],result.at);
+    if(cooldown!==null)updates['priceBlock:AliExpress']=cooldown;
+    if(Object.keys(updates).length)await local.set(updates);
+    if(request.action!=='stop'){
+      const remove=recordingKeys(request.scope).filter(key=>Object.hasOwn(records,key));
+      if(request.action==='reset-local')remove.push(...localDataKeys(await storageKeys()));
+      if(remove.length)await local.remove([...new Set(remove)]);
+      result.removed=new Set(remove).size;
+    }
+    if(request.action==='reset-local'){
+      // Both databases belong exclusively to this extension; never operate
+      // on website storage, cookies, downloads, or other origins.
+      await deleteDatabase('fas-page-cache');
+      await deleteDatabase('fas-export-inbox');
+    }
+    await local.set({[RECOVERY_RESULT]:result});
+    await local.remove(RECOVERY_REQUEST);
+    return result;
+  }catch(error){
+    const failed:RecoveryResult={...result,status:'failed',error:error instanceof Error&&error.message==='DATABASE'?'DATABASE':'STORAGE'};
+    await local.set({[RECOVERY_RESULT]:failed}).catch(()=>{});
+    return failed;
+  }
+}
+let startup:Promise<RecoveryResult|undefined>=Promise.resolve();
+/** Called only from the background entrypoint, before any provider starts.
+ * Listeners remain registered synchronously for MV3 wake-up events. */
+export function initializeRecovery(){
+  startup=applyPendingRecovery().catch(()=>({id:'storage',status:'failed',at:Date.now(),stopped:0,removed:0,error:'STORAGE'} as RecoveryResult));
+  return startup;
+}
+export async function waitForRecovery():Promise<void>{
+  if((await startup)?.status==='failed')throw Error('RECOVERY_REQUIRED');
+}
