@@ -54,7 +54,7 @@ function StorePage() {
   }, []);
   useEffect(()=>{document.title=(ru?'Загрузки':'Downloads')+' · Dowloaders';},[ru]);
   if(!s)return null;
-  const header=<AppHeader variant="utility" lang={lang} theme={s.theme} onTheme={theme=>patch({theme})}
+  const header=<AppHeader variant="utility" lang={lang} theme={s.theme} onTheme={theme=>patch({theme})} version={browser.runtime.getManifest().version}
     sectionLabel={ru?'Загрузки':'Downloads'}
     links={[{label:ru?'Рабочая область':'Workspace',href:browser.runtime.getURL('/options.html')+'#downloads'},
       {label:ru?'Готовые файлы':'Prepared files',href:browser.runtime.getURL('/files.html')},

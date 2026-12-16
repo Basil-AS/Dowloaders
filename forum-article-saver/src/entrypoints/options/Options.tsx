@@ -176,7 +176,7 @@ export function Options() {
   ].filter(row=>row.join(' ').toLowerCase().includes(filter.trim().toLowerCase()));
   return (
     <main class={`opt options-workspace${monitor ? ' monitoring' : diagnostics?' diagnostics-mode':''}`}>
-      <AppHeader variant="workspace" lang={lang} theme={s.theme} onTheme={theme=>set({theme})} subtitle={!extra&&!monitor&&!diagnostics?tr('o_title'):undefined}
+      <AppHeader variant="workspace" lang={lang} theme={s.theme} onTheme={theme=>set({theme})} version={version} subtitle={!extra&&!monitor&&!diagnostics?tr('o_title'):undefined}
         status={<span class={`saved${saved ? ' on' : ''}`} role="status">{saved ? tr('o_saved') : ''}</span>}/>
       <aside class="sidebar">
         <div class="workspace-tabs" role="navigation" aria-label={ru?'Разделы':'Workspace'}>

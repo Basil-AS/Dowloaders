@@ -312,7 +312,7 @@ export function App() {
 
   return (
     <main class="popup" data-pane={pane} data-site-state={store ? 'store' : market?(!MarketPanel&&!panelError?'loading':marketplaces[market].state):site===undefined?'loading':site?'ready':'unsupported'}>
-      <AppHeader variant="popup" lang={lang} theme={s.theme} onTheme={theme=>patch({theme})} settingsLabel={tr('p_settings')} openSettings={()=>void browser.runtime.openOptionsPage()}>
+      <AppHeader variant="popup" lang={lang} theme={s.theme} onTheme={theme=>patch({theme})} version={browser.runtime.getManifest().version} settingsLabel={tr('p_settings')} openSettings={()=>void browser.runtime.openOptionsPage()}>
           <div class="where">
             {store ? <b>{store.name}</b> : market ? <b>{marketplaces[market].label}</b> : site ? (
               <>

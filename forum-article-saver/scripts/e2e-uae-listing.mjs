@@ -42,7 +42,7 @@ try{
   await pop.evaluate(()=>{Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async text=>{window.__analysisPrompt=text;}}});});
   await pop.getByRole('button',{name:'Копировать промпт для ИИ'}).click();
   assert.match(await pop.evaluate(()=>window.__analysisPrompt),/SKU\/URL/);
-  assert.match(await pop.evaluate(()=>window.__analysisPrompt),/состава/);
+  assert.match(await pop.evaluate(()=>window.__analysisPrompt),/состав/);
   await pop.getByRole('button',{name:'Начать запись выдачи'}).click();
   const key='uaeSession:emax';
   await waitForValue(pop,async key=>{const s=await globalThis.__fasReadRecording(key);return s?.tasks?.length===1&&!!s.tasks[0].lease;},key,{timeout:15000});

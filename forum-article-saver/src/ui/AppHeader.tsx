@@ -3,7 +3,7 @@ import type {Lang,Theme} from '../core/types';
 import {BrandMark,IconGear} from './icons';
 import {ThemeToggle} from './ThemeToggle';
 
-type Common={lang:Lang;theme:Theme;onTheme:(value:Theme)=>void};
+type Common={lang:Lang;theme:Theme;onTheme:(value:Theme)=>void;version:string};
 type Props=Common&(
   {variant:'popup';settingsLabel:string;openSettings:()=>void;children?:ComponentChildren}|
   {variant:'workspace';subtitle?:string;status?:ComponentChildren}|
@@ -13,8 +13,9 @@ type Props=Common&(
  * the same identity and appearance control without a redundant settings button. */
 export function AppHeader(props:Props){
   const toggle=<ThemeToggle lang={props.lang} theme={props.theme} onChange={props.onTheme}/>;
+  const version=<span class="version-mark" aria-label={`${props.lang==='ru'?'Версия':'Version'} ${props.version}`}>v{props.version}</span>;
   if(props.variant==='utility')return <header class="utility-head">
-    <strong class="wordmark"><BrandMark/>Dowloaders</strong>
+    <strong class="wordmark"><BrandMark/>Dowloaders</strong>{version}
     <span class="utility-section muted">{props.sectionLabel}</span>
     <nav aria-label={props.lang==='ru'?'Инструменты':'Tools'} class="utility-nav">
       {props.links.map(link=><a class="link small" href={link.href} key={link.href}>{link.label}</a>)}
@@ -23,13 +24,13 @@ export function AppHeader(props:Props){
   </header>;
   if(props.variant==='workspace')return <header class="opt-head">
     <div class="workspace-title">
-      <BrandMark/><h1>Dowloaders{props.subtitle&&<span class="sr"> · {props.subtitle}</span>}</h1>
+      <BrandMark/><h1>Dowloaders{props.subtitle&&<span class="sr"> · {props.subtitle}</span>}</h1>{version}
     </div>
     {props.status}{toggle}
   </header>;
   return <header class="head">
     <div class="head-top">
-      <strong class="wordmark"><BrandMark/>Dowloaders</strong>
+      <strong class="wordmark"><BrandMark/>Dowloaders</strong>{version}
       <div class="head-actions">{toggle}
         <button type="button" class="icon-btn" title={props.settingsLabel} aria-label={props.settingsLabel} onClick={props.openSettings}><IconGear/></button>
       </div>
