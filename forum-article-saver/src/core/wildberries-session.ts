@@ -15,7 +15,7 @@ export {summarizeWb} from './wildberries-session-model';
 
 export interface WbTask {url:string;kind:'product'|'store';state:'pending'|'done'|'failed';tabId:number;error?:string}
 export interface WbSession {
-  id:string;active:boolean;paused:boolean;startedAt:string;stoppedAt:string|null;includeListing:boolean;
+  id:string;active:boolean;recoveryStopped?:boolean;paused:boolean;startedAt:string;stoppedAt:string|null;includeListing:boolean;
   products:WbProduct[];sellers:WbSeller[];tasks:WbTask[];failures:number;lastError:string|null;mobileMode?:QueueMode;
 }
 const KEY='wbSession',ALARM='wb-recording-wake';
@@ -161,7 +161,7 @@ export function installWbRecording(refreshBadge:(tabId?:number)=>Promise<void>){
       else if(m.type==='fas/wb-resume'){
         const block=Number((await browser.storage.local.get(WB_BLOCK))[WB_BLOCK])||0;
         if(block>Date.now())throw Error('Marketplace cooldown until '+new Date(block).toLocaleString());
-        await serial(async()=>{const s=await getWbSession();if(s)await write({...s,active:true,paused:false,stoppedAt:null,failures:0,lastError:null,tasks:s.tasks.map(t=>t.state==='failed'?{...t,state:'pending',error:undefined}:t)});});
+        await serial(async()=>{const s=await getWbSession();if(s)await write({...s,active:true,recoveryStopped:false,paused:false,stoppedAt:null,failures:0,lastError:null,tasks:s.tasks.map(t=>t.state==='failed'?{...t,state:'pending',error:undefined}:t)});});
         await capture(m.tabId);kick();
       }else if(m.type==='fas/wb-pause'){
         await serial(async()=>{const s=await getWbSession();if(s?.active)await write({...s,paused:true});});

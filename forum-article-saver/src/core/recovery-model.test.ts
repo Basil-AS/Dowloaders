@@ -16,7 +16,7 @@ describe('recovery data boundaries',()=>{
   it('stops Ozon independently of its normal control path, preserving its queue and products',()=>{
     const s={id:'fixture',active:true,paused:false,products:[{sku:'123'}],listingQueue:[{sku:'456'}],listingEnabled:true,listingGeneration:3,listingStats:{attempted:7,added:1,failed:2,queued:1,phase:'collecting'},lastError:'CONTROL_FAILED'};
     const stopped=recoveryStopRecord('ozonSession',s,now)!;
-    expect(stopped).toMatchObject({id:s.id,active:false,paused:false,products:s.products,listingQueue:s.listingQueue,listingEnabled:false,listingGeneration:4,listingStats:{attempted:7,added:1,failed:2,queued:1,phase:'paused'},lastError:'CONTROL_FAILED',recoveryStopped:true});
+    expect(stopped).toMatchObject({id:s.id,active:false,paused:false,products:s.products,listingQueue:s.listingQueue,listingEnabled:true,listingGeneration:4,listingStats:{attempted:7,added:1,failed:2,queued:1,phase:'paused'},lastError:'CONTROL_FAILED',recoveryStopped:true});
     expect(s.active).toBe(true);
     expect(recoveryStopRecord('ozonSession',stopped,now)).toBeNull();
   });

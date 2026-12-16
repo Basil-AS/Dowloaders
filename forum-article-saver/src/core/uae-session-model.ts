@@ -4,6 +4,7 @@ export interface UaeTask {url:string;key:string;title:string;state:'pending'|'do
 export type UaeCaptureMode='auto'|'manual';
 export interface UaeSession {
   mode?:UaeCaptureMode;
+  recoveryStopped?:boolean;
   id:string;market:UaeMarketId;active:boolean;paused:boolean;startedAt:string;stoppedAt:string|null;sourceTabId:number;sourceUrl:string;
   products:UaeProduct[];tasks:UaeTask[];generation?:number;nextRequestAt:number;consecutiveFailures:number;lastError:string|null;
 }

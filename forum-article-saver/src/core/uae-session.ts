@@ -131,7 +131,7 @@ export function installUaeRecording(){
           if(m.type==='fas/uae-add'&&!old.active)throw Error('START_RECORDING_FIRST');
           const resume=m.type==='fas/uae-resume';
           next={...old,sourceTabId:tabId!,sourceUrl:uaeListingMarket(tab.url)===market?sourcePath(tab.url):old.sourceUrl,generation:nextGeneration(old),
-            ...(resume?{active:true,paused:false,stoppedAt:null,consecutiveFailures:0,lastError:null,tasks:old.tasks.map(t=>t.state==='failed'?{...t,state:'pending' as const,error:undefined}:t)}:{})};
+            ...(resume?{active:true,recoveryStopped:false,paused:false,stoppedAt:null,consecutiveFailures:0,lastError:null,tasks:old.tasks.map(t=>t.state==='failed'?{...t,state:'pending' as const,error:undefined}:t)}:{})};
           reattach=next.active&&!next.paused;stop=old.sourceTabId!==next.sourceTabId;
         }else if(m.type==='fas/uae-pause'&&old.active){
           next={...old,paused:true,lastError:null,generation:nextGeneration(old)};stop=true;

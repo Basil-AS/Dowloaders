@@ -16,7 +16,7 @@ export interface AliTask {
   url:string;kind:'product'|'store';tabId:number|null;state:'pending'|'done'|'failed';error?:string;enrich?:boolean;
 }
 export interface AliSession {
-  id:string;active:boolean;startedAt:string;stoppedAt:string|null;includeListing:boolean;
+  id:string;active:boolean;recoveryStopped?:boolean;startedAt:string;stoppedAt:string|null;includeListing:boolean;
   products:AliProduct[];sellers:AliSeller[];
   /** Durable backlog. Old recordings without tasks remain exportable. */
   tasks?:AliTask[];
@@ -341,11 +341,11 @@ export function installAliRecording(refreshBadge:(tabId?:number)=>Promise<void>)
         await refreshBadge(m.tabId).catch(()=>{});kick();
       }else if(m.type==='fas/ali-resume'){
         await serialize(async()=>{
-          const s=await getAliSession();if(!s||(!s.active&&!s.tasks?.some(t=>t.state!=='done')))return;
+          const s=await getAliSession();if(!s||(!s.active&&!s.recoveryStopped&&!s.tasks?.some(t=>t.state!=='done')))return;
           const until=Math.max(s.pausedUntil??0,await recoveryBlock());
           if(until>Date.now())throw Error('AliExpress Retry-After: подождите до '+new Date(until).toLocaleTimeString());
           const tasks=addAliTasks(s,s.products,[],'listing',m.tabId??null).map(t=>t.state==='failed'?{...t,state:'pending' as const,error:undefined}:t);
-          await write({...s,tasks,active:true,stoppedAt:null,paused:false,pausedUntil:0,consecutiveFailures:0,lastError:null});
+          await write({...s,tasks,active:true,recoveryStopped:false,stoppedAt:null,paused:false,pausedUntil:0,consecutiveFailures:0,lastError:null});
         });
         await capture(m.tabId,true);await refreshBadge(m.tabId).catch(()=>{});kick();
       }else if(m.type==='fas/ali-clear'){

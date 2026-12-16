@@ -1,5 +1,5 @@
 import {browser} from 'wxt/browser';
-import {RECOVERY_REQUEST,RECOVERY_RESULT,parseRecoveryRequest,recordingKeys,localDataKeys,recoveryStopRecord,recoveryBans,retainedAliCooldown,type RecoveryAction,type RecoveryScope,type RecoveryRequest,type RecoveryResult} from './recovery-model';
+import {RECOVERY_REQUEST,RECOVERY_RESULT,RECOVERY_BANS,parseRecoveryRequest,recordingKeys,localDataKeys,recoveryStopRecord,recoveryBans,retainedAliCooldown,type RecoveryAction,type RecoveryScope,type RecoveryRequest,type RecoveryResult} from './recovery-model';
 
 const sessionStorage=()=> (browser.storage as unknown as {session?:typeof browser.storage.local}).session;
 
@@ -16,8 +16,9 @@ export async function requestRecovery(action:RecoveryAction,scope:RecoveryScope=
 }
 export async function abandonRecovery(){
   // Does not undo any already committed deletion; only cancels remaining work.
-  const local=browser.storage.local,request=parseRecoveryRequest((await local.get(RECOVERY_REQUEST))[RECOVERY_REQUEST]),session=sessionStorage();
-  if(session&&request){const current=await session.get('fasBans');await session.set({fasBans:recoveryBans(current.fasBans,request.bans)});}
+  const local=browser.storage.local,values=await local.get([RECOVERY_REQUEST,RECOVERY_BANS]),request=parseRecoveryRequest(values[RECOVERY_REQUEST]),session=sessionStorage();
+  const current=await session?.get('fasBans').catch(()=>undefined);
+  await local.set({[RECOVERY_BANS]:recoveryBans(values[RECOVERY_BANS],current?.fasBans,request?.bans)});
   await local.remove(RECOVERY_REQUEST);
   browser.runtime.reload();
 }
@@ -36,9 +37,16 @@ async function storageKeys(){
 }
 async function applyPendingRecovery():Promise<RecoveryResult|undefined>{
   const local=browser.storage.local;
-  const raw=await local.get([RECOVERY_REQUEST,RECOVERY_RESULT]);
+  const raw=await local.get([RECOVERY_REQUEST,RECOVERY_RESULT,RECOVERY_BANS]);
+  const request=parseRecoveryRequest(raw[RECOVERY_REQUEST]),session=sessionStorage();
+  // Restore known restrictions even when cancelling or reopening a failed
+  // request; storage.session can be cleared by extension reload.
+  if(session&&(request||raw[RECOVERY_BANS]!==undefined)){
+    const current=await session.get('fasBans');
+    await session.set({fasBans:recoveryBans(current.fasBans,request?.bans,raw[RECOVERY_BANS])});
+    if(raw[RECOVERY_BANS]!==undefined)await local.remove(RECOVERY_BANS);
+  }
   if(raw[RECOVERY_REQUEST]===undefined)return;
-  const request=parseRecoveryRequest(raw[RECOVERY_REQUEST]);
   if(!request){
     const result:RecoveryResult={id:'invalid',status:'failed',at:Date.now(),stopped:0,removed:0,error:'INVALID_REQUEST'};
     await local.set({[RECOVERY_RESULT]:result});return result;
@@ -52,12 +60,7 @@ async function applyPendingRecovery():Promise<RecoveryResult|undefined>{
   }
   const result:RecoveryResult={id:request.id,status:'done',at:Date.now(),stopped:0,removed:0};
   try{
-    const session=sessionStorage();
-    if(session){
-      const current=await session.get('fasBans');
-      await session.set({fasBans:recoveryBans(current.fasBans,request.bans)});
-      await session.remove(['fasPhases','fasRecentWebTab']);
-    }
+    if(session)await session.remove(['fasPhases','fasRecentWebTab']);
     const keys=recordingKeys(),records=await local.get([...keys,'priceBlock:AliExpress']);
     const remove=request.action==='stop'?[]:recordingKeys(request.scope).filter(key=>Object.hasOwn(records,key));
     if(request.action==='reset-local')remove.push(...localDataKeys(await storageKeys()));

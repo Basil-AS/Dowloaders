@@ -21,6 +21,7 @@ import { fetchOzonListingTab, readOzonSellerTab, readOzonTab, stopOzonListingTab
 export interface OzonSession {
   id: string;
   active: boolean;
+  recoveryStopped?:boolean;
   startedAt: string;
   stoppedAt: string | null;
   products: OzonProduct[];
@@ -479,7 +480,7 @@ export function installOzonRecording(refreshBadge: (tabId?: number) => Promise<v
         clearTransient();await refreshBadge(m.tabId).catch(()=>{});
       }else if(m.type==='fas/ozon-resume'){
         if(await blockedUntil()>Date.now())throw Error('MARKETPLACE_COOLDOWN');
-        await serialize(async()=>{const s=await getOzonSession();if(s&&(s.active||s.mobileCandidates?.length||outstanding(s).length))await write({...s,active:true,paused:false,stoppedAt:null,listingEnabled:s.active?s.listingEnabled:true,listingGeneration:generation(s)+1,listingFailedSkus:[],lastError:null,listingStats:stats(s,{phase:'scanning',queued:s.mobileCandidates?.length??outstanding(s).length})});});
+        await serialize(async()=>{const s=await getOzonSession();if(s&&(s.active||s.recoveryStopped||s.mobileCandidates?.length||outstanding(s).length))await write({...s,active:true,recoveryStopped:false,paused:false,stoppedAt:null,listingEnabled:s.active||s.recoveryStopped?s.listingEnabled:true,listingGeneration:generation(s)+1,listingFailedSkus:[],lastError:null,listingStats:stats(s,{phase:'scanning',queued:s.mobileCandidates?.length??outstanding(s).length})});});
         clearTransient();resetPacing();await capture(m.tabId,true);await scanOpenListings();startDrain();await refreshBadge(m.tabId).catch(()=>{});
       } else if (m.type === 'fas/ozon-listing-mode') {
         if(m.enabled&&await blockedUntil()>Date.now())throw Error('MARKETPLACE_COOLDOWN');

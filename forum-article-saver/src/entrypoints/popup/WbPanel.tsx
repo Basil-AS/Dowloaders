@@ -98,7 +98,7 @@ export function WbPanel({tabId,lang,format,onFormat}:Props){
       <button class="btn" disabled={busy} onClick={()=>void command('fas/wb-add')}>{l('Добавить страницу','Add page')}</button>
     </div>:<div class="actions">
       <button class="btn primary" disabled={busy||!page} onClick={begin}>{l('Начать запись','Start recording')}</button>
-      {progress&&(progress.pending||progress.failed)>0&&<button class="btn" disabled={busy} onClick={()=>void command('fas/wb-resume')}>{l('Продолжить / повторить','Resume / retry')}</button>}
+      {(session?.recoveryStopped||progress&&(progress.pending||progress.failed)>0)&&<button class="btn" disabled={busy} onClick={()=>void command('fas/wb-resume')}>{l('Продолжить / повторить','Resume / retry')}</button>}
       {session&&<button class="btn" onClick={()=>download(session)}>{l('Скачать запись','Download recording')}</button>}
       {session&&<button class="link" disabled={busy} onClick={()=>ask(l('Удалить собранные товары, продавцов и очередь?','Delete products, sellers and queue?'),()=>void command('fas/wb-clear'))}>{l('Очистить запись','Clear recording')}</button>}
     </div>}

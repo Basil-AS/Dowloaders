@@ -3,6 +3,7 @@ import type {Ban} from './gate';
 
 export const RECOVERY_REQUEST='fasRecoveryRequest';
 export const RECOVERY_RESULT='fasRecoveryResult';
+export const RECOVERY_BANS='fasRecoveryBans';
 export const RECOVERY_MARKETS=Object.keys(marketplaces) as MarketId[];
 export type RecoveryAction='stop'|'clear'|'reset-local';
 export type RecoveryScope=MarketId|'all';
@@ -50,7 +51,7 @@ export function recoveryStopRecord(key:string,value:unknown,at:number):RecordVal
   const next={...s,active:false,paused:false,stoppedAt:new Date(at).toISOString(),recoveryStopped:true};
   if(key==='ozonSession'){
     const stats=record(s.listingStats);
-    return {...next,listingEnabled:false,listingGeneration:nextGeneration(s.listingGeneration),
+    return {...next,listingGeneration:nextGeneration(s.listingGeneration),
       listingStats:{attempted:0,added:0,failed:0,...stats,phase:'paused'}};
   }
   if(key.startsWith('fastListing:')||key.startsWith('uaeSession:'))
