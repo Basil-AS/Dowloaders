@@ -56,7 +56,7 @@ export function WbPanel({tabId,lang,format,onFormat}:Props){
   const command=async(type:string,extra:Record<string,unknown>={})=>{
     setBusy(true);setStatus('');
     try{
-      const r=await browser.runtime.sendMessage({type,tabId:tabId??undefined,...extra}) as {session?:WbSession|null;error?:string}|undefined;
+      const r=await browser.runtime.sendMessage({type,tabId:tabId??undefined,...(type==='fas/wb-stop'?{sessionId:session?.id}:{}),...extra}) as {session?:WbSession|null;error?:string}|undefined;
       if(!r||r.error)throw Error(r?.error??'MESSAGING');
       if(r.session!==undefined)setSession(r.session);
       if(type==='fas/wb-stop'&&r.session)await download(r.session);

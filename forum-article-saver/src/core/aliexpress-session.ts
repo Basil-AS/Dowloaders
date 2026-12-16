@@ -1,3 +1,4 @@
+import {assertRecordingTarget} from './recording-control-target';
 import {claimablePending,claimPending,ownsPending,releasePending,jobGeneration,nextJobGeneration,sameJobRun,createTaskLookup,type JobLease} from './job-engine';
 import {registerJobRecovery,needsJobRecovery} from './job-recovery';
 import {withMarketRequest} from './marketplace-queue';
@@ -388,15 +389,21 @@ export function installAliRecording(refreshBadge:(tabId?:number)=>Promise<void>)
       }else if(m.type==='fas/ali-clear'){
         await serialize(async()=>{const s=await getAliSession();if(s?.active)throw Error('Stop recording before clearing');await writeRecording('aliSession',null);});
       }else{
-        if(stopping)throw Error('Recording is stopping');
-        stopping=true;
+        const target=await serialize(async()=>{
+          if(stopping)throw Error('Recording is stopping');
+          const selected=await getAliSession();
+          assertRecordingTarget(selected,m.sessionId);
+          stopping=true;
+          return selected;
+        });
         try{
           await capture(m.tabId,true);
           await Promise.allSettled([...jobs.values(),...(draining?[draining]:[])]);
-          await serialize(async()=>{const s=await getAliSession();if(s?.active)await write({...s,active:false,generation:nextJobGeneration(s),stoppedAt:new Date().toISOString()});});
+          await serialize(async()=>{const s=await getAliSession();assertRecordingTarget(s,target?.id??m.sessionId);if(s?.active)await write({...s,active:false,generation:nextJobGeneration(s),stoppedAt:new Date().toISOString()});});
         }finally{stopping=false;await refreshBadge(m.tabId).catch(()=>{});}
       }
-      return {session:await getAliSession()};
+      const session=await getAliSession();if(m.type==='fas/ali-stop')assertRecordingTarget(session,m.sessionId);
+      return {session};
     };
     void controlDiagnostic('AliExpress',m.type,null,m.tabId);
     void (["fas/ali-start","fas/ali-resume","fas/ali-retry-partial"].includes(m.type??'')?activateFullMode('ali',run):run()).then(r=>{void controlDiagnostic('AliExpress',m.type,true,m.tabId,r.session?.id);reply(r);},e=>{void controlDiagnostic('AliExpress',m.type,false,m.tabId);reply({error:String((e as Error).message??e)});});

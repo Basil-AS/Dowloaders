@@ -1,3 +1,4 @@
+import {assertRecordingTarget} from './recording-control-target';
 import {claimablePending,claimPending,ownsPending,releasePending,jobGeneration,nextJobGeneration,sameJobRun,createTaskLookup,type JobLease} from './job-engine';
 import {registerJobRecovery,needsJobRecovery} from './job-recovery';
 import {readRecording,readRecordingSummary,writeRecording,patchRecordingTaskLease} from './recording-repository';
@@ -186,12 +187,13 @@ export function installWbRecording(refreshBadge:(tabId?:number)=>Promise<void>){
       }else if(m.type==='fas/wb-pause'){
         await serial(async()=>{const s=await getWbSession();if(s?.active)await write({...s,paused:true,generation:nextJobGeneration(s)});});
       }else if(m.type==='fas/wb-stop'){
-        await serial(async()=>{const s=await getWbSession();if(s?.active)await write({...s,active:false,generation:nextJobGeneration(s),stoppedAt:new Date().toISOString()});});
+        await serial(async()=>{const s=await getWbSession();assertRecordingTarget(s,m.sessionId);if(s?.active)await write({...s,active:false,generation:nextJobGeneration(s),stoppedAt:new Date().toISOString()});});
       }else if(m.type==='fas/wb-clear'){
         await serial(async()=>{const s=await getWbSession();if(s?.active)throw Error('Stop recording before clearing');await writeRecording(KEY,null);});
       }
       await refreshBadge(m.tabId).catch(()=>{});
-      return {session:await getWbSession()};
+      const session=await getWbSession();if(m.type==='fas/wb-stop')assertRecordingTarget(session,m.sessionId);
+      return {session};
     };
     void controlDiagnostic('Wildberries',m.type,null,m.tabId);
     void (["fas/wb-start","fas/wb-resume"].includes(m.type??'')?activateFullMode('wb',run):run()).then(r=>{void controlDiagnostic('Wildberries',m.type,true,m.tabId,r.session?.id);reply(r);},e=>{void controlDiagnostic('Wildberries',m.type,false,m.tabId);reply({error:String((e as Error).message??e)});});return true;

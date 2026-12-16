@@ -1,3 +1,4 @@
+import {assertRecordingTarget} from './recording-control-target';
 import {claimablePending,claimPending,ownsPending,releasePending,jobGeneration,nextJobGeneration,createTaskLookup} from './job-engine';
 import {registerJobRecovery,needsJobRecovery} from './job-recovery';
 import {readRecording,readRecordingSummary,writeRecording,patchRecordingTaskLease} from './recording-repository';
@@ -138,6 +139,7 @@ export function installUaeRecording(){
           // The storage listener detaches observers on disable or source change.
           return {old,next,attach:enable&&!next.paused,stop:false};
         }
+        if(m.type==='fas/uae-stop')assertRecordingTarget(old,m.sessionId);
         if(!old)return null;
         if(m.type==='fas/uae-clear'){
           if(old.active)throw Error('STOP_RECORDING_FIRST');
@@ -161,7 +163,8 @@ export function installUaeRecording(){
       });
       if(change?.stop&&change.old)void stopWatcher(change.old.sourceTabId);
       if(change?.attach&&change.next)await attach(change.next);
-      return {session:await get(market)};
+      const session=await get(market);if(m.type==='fas/uae-stop')assertRecordingTarget(session,m.sessionId);
+      return {session};
     };
     void (m.market&&Object.hasOwn(UAE_MARKETS,m.market)&&["fas/uae-start","fas/uae-resume"].includes(m.type??'')?activateFullMode(m.market,run):run()).then(reply,e=>reply({error:String((e as Error).message??e)}));return true;
   });

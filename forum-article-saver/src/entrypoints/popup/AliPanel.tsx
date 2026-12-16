@@ -43,7 +43,7 @@ export function AliPanel({tabId,lang,format,onFormat}:Props){
   const command=async(type:string,extra:Record<string,unknown>={})=>{
     setBusy(true);setStatus('');
     try{
-      const r=await browser.runtime.sendMessage({type,tabId:typeof tabId==='number'?tabId:undefined,...extra}) as {session?:AliSession|null;error?:string}|undefined;
+      const r=await browser.runtime.sendMessage({type,tabId:typeof tabId==='number'?tabId:undefined,...(type==='fas/ali-stop'?{sessionId:session?.id}:{}),...extra}) as {session?:AliSession|null;error?:string}|undefined;
       if(!r)throw Error(l('Фоновый обработчик недоступен','Background unavailable'));
       if(r.error)throw Error(r.error);const next=r.session??null;setSession(next);
       if(type==='fas/ali-stop'&&next&&(next.products.length||next.sellers.length))await download(next);

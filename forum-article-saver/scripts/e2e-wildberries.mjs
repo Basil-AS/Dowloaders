@@ -85,6 +85,15 @@ try{
   assert.equal(requests.filter(x=>x===ids[2]).length,2,'empty document was retried exactly once');
   assert.ok(s.products.every(p=>p.price===49969&&p.walletPrice===48969&&p.customsPayment===5486&&p.delivery==='17–21 декабря'));
   assert.doesNotMatch(JSON.stringify(s),/PRIVATE_GEO_NOT_FOR_EXPORT|999999999|search=fixture/);
+  // Stale popup stop commands must not affect the current recording.
+  await shop.pop.evaluate(async()=>{
+    const before=await globalThis.__fasReadRecording('wbSession');
+    if(!before?.active)throw Error('Expected active fixture');
+    const reply=await chrome.runtime.sendMessage({type:'fas/wb-stop',sessionId:'obsolete-fixture'});
+    if(reply?.error!=='RECORDING_CHANGED')throw Error('Stale stop was not rejected');
+    const after=await globalThis.__fasReadRecording('wbSession');
+    if(!after?.active||after.id!==before.id)throw Error('Stale stop altered recording');
+  });
   const dl=shop.pop.waitForEvent('download');
   await shop.pop.getByRole('button',{name:'Стоп и скачать'}).click();
   const d=await dl;

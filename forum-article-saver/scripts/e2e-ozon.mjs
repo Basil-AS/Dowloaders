@@ -82,6 +82,15 @@ try {
   await waitBadge(2,'https://habr.com/ru/news/806591/');
   await outside.pop.close();
   await pop.bringToFront();
+  // Stale popup stop commands must not affect the current recording.
+  await pop.evaluate(async()=>{
+    const before=await chrome.runtime.sendMessage({type:'fas/ozon-snapshot'});
+    if(!before?.active)throw Error('Expected active fixture');
+    const reply=await chrome.runtime.sendMessage({type:'fas/ozon-stop',sessionId:'obsolete-fixture'});
+    if(reply?.error!=='RECORDING_CHANGED')throw Error('Stale stop was not rejected');
+    const after=await chrome.runtime.sendMessage({type:'fas/ozon-snapshot'});
+    if(!after?.active||after.id!==before.id)throw Error('Stale stop altered recording');
+  });
   const dl = pop.waitForEvent('download',{timeout:15000});
   dl.catch(()=>{});
   await pop.getByRole('button',{name:'Стоп и скачать'}).click();

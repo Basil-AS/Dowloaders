@@ -107,7 +107,7 @@ export function OzonPanel({ tabId, lang, format, onFormat }: Props) {
     try {
       const r = await sendOzonControl(
         { sendMessage: msg => browser.runtime.sendMessage(msg) },
-        { type, ...((type === 'fas/ozon-queue-clear' || type === 'fas/ozon-listing-mode') && {sessionId: session?.id}), tabId: typeof tabId === 'number' ? tabId : undefined, replace, enabled,mobileMode:mode },
+        { type, ...((type === 'fas/ozon-queue-clear' || type === 'fas/ozon-listing-mode' || type === 'fas/ozon-stop') && {sessionId: session?.id}), tabId: typeof tabId === 'number' ? tabId : undefined, replace, enabled,mobileMode:mode },
       ) as { session?: OzonSession | null; error?: string };
       if (r.error) throw new Error(r.error);
       const next = r.session ?? null;

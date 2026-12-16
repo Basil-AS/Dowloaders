@@ -165,3 +165,7 @@ AliExpress фиксирует фактический момент начала �
 ### Export lifecycle and recovery fences
 
 The shared export lifecycle accepts a terminal event only for the currently running run ID and matching adapter. A duplicate start cannot reopen the same run; a new run may replace it. The workspace and content receiver share the same cancellation capability for 4PDA and all registered conversation providers. Cancellation fences resource acquisition and delivery, without promising recovery of uncached AI responses. A new wake during a failed drain remains pending and is processed without overlapping workers; the original failure is still surfaced. A failed watchdog alarm reconciliation is retried on a subsequent activity notification even if the state did not change. This does not yet consolidate marketplace task rows, package jobs, or forum checkpoints into one durable dispatcher.
+
+### Selected-record stop fence
+
+Contextual Stop & download sends the selected recording ID. Every full-recording handler validates a supplied ID before mutating and before returning the selected snapshot; long-running Ozon and AliExpress stops also fence the final write against the recording observed at entry. Stale IDs fail with RECORDING_CHANGED, rather than stopping or exporting a replacement. Existing ID-less global controls remain compatible and are not yet fully identity-fenced. Synthetic installed-browser regressions exercise stale stops followed by successful stops and exports for each provider family.

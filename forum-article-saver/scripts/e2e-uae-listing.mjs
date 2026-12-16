@@ -71,6 +71,15 @@ try{
   assert.equal(resumed.id,saved.id);
   assert.deepEqual(resumed.tasks,saved.tasks);
   assert.deepEqual(resumed.products,saved.products);
+  // Stale popup stop commands must not affect the current recording.
+  await pop.evaluate(async()=>{
+    const before=await globalThis.__fasReadRecording('uaeSession:emax');
+    if(!before?.active)throw Error('Expected active fixture');
+    const reply=await chrome.runtime.sendMessage({type:'fas/uae-stop',sessionId:'obsolete-fixture',market:'emax'});
+    if(reply?.error!=='RECORDING_CHANGED')throw Error('Stale stop was not rejected');
+    const after=await globalThis.__fasReadRecording('uaeSession:emax');
+    if(!after?.active||after.id!==before.id)throw Error('Stale stop altered recording');
+  });
   const download=pop.waitForEvent('download',{timeout:15000});download.catch(()=>{});
   await pop.getByRole('button',{name:'Стоп и скачать'}).click();
   const file=await download,data=JSON.parse(fs.readFileSync(await file.path(),'utf8'));

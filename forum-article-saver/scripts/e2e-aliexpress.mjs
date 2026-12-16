@@ -65,6 +65,15 @@ try{
   assert.equal(requests.filter(r=>r.type==='document').length,0,'no manual product navigation required');
   for(let i=1;i<requests.length;i++)assert.ok(requests[i].at-requests[i-1].at>=1100,'requests must be paced');
   await pop.waitForFunction(async()=>await chrome.action.getBadgeText({})==='3');
+  // Stale popup stop commands must not affect the current recording.
+  await pop.evaluate(async()=>{
+    const before=await globalThis.__fasReadRecording('aliSession');
+    if(!before?.active)throw Error('Expected active fixture');
+    const reply=await chrome.runtime.sendMessage({type:'fas/ali-stop',sessionId:'obsolete-fixture'});
+    if(reply?.error!=='RECORDING_CHANGED')throw Error('Stale stop was not rejected');
+    const after=await globalThis.__fasReadRecording('aliSession');
+    if(!after?.active||after.id!==before.id)throw Error('Stale stop altered recording');
+  });
   const dl=pop.waitForEvent('download',{timeout:15000});dl.catch(()=>{});
   await pop.getByRole('button',{name:'Стоп и скачать'}).click();
   const download=await dl;

@@ -1,3 +1,4 @@
+import {assertRecordingTarget} from './recording-control-target';
 import { ozonRepository } from './ozon-repository';
 import { claimable, claimOzonJob, ownsOzonClaim } from './ozon-queue-model';
 import {activateFullMode} from './commerce-mode';
@@ -581,21 +582,30 @@ export function installOzonRecording(refreshBadge: (tabId?: number) => Promise<v
       } else if (m.type === 'fas/ozon-add') {
         await capture(m.tabId, true);
       } else {
-        if (stopping) throw new Error('Recording is stopping');
-        stopping = true;
+        const target=await serialize(async()=>{
+          if(stopping)throw Error('Recording is stopping');
+          const selected=await getOzonSession();
+          assertRecordingTarget(selected,m.sessionId);
+          stopping=true;
+          return selected;
+        });
         try {
           // Join already running workers; unstarted work remains durable.
           await drainingJob?.catch(() => {});
+          assertRecordingTarget(await getOzonSession(),target?.id??m.sessionId);
           await capture(m.tabId, true);
           await Promise.allSettled([...jobs.values()]);
           await serialize(async () => {
             const s = await getOzonSession();
+            assertRecordingTarget(s,target?.id??m.sessionId);
             if (s?.active) await write(s,{...s,active:false,paused:false,listingEnabled:false,listingGeneration:generation(s)+1,stoppedAt:new Date().toISOString(),listingStats:stats(s,{phase:'paused',queued:s.mobileCandidates?.length??outstanding(s).length})});
           });
           watchedListings.clear();
         } finally { stopping = false; }
       }
-      return { session: await getOzonSession() };
+      const session=await getOzonSession();
+      if(m.type==='fas/ozon-stop')assertRecordingTarget(session,m.sessionId);
+      return {session};
     };
     void controlDiagnostic('Ozon',m.type,null,m.tabId);
     void (["fas/ozon-start","fas/ozon-resume"].includes(m.type??'')?activateFullMode('ozon',run):run()).then(r=>{void controlDiagnostic('Ozon',m.type,true,m.tabId,r.session?.id);reply(r);},e=>{void controlDiagnostic('Ozon',m.type,false,m.tabId);reply({error:String((e as Error).message??e)});});
