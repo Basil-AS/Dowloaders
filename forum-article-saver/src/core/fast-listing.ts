@@ -1,10 +1,11 @@
+import {buildJsonCollectionBlob,formatJsonCollection} from './json-collection';
 import {aliListingSource,aliPageKey,aliProductId,captureAli,type AliProduct} from './aliexpress';
 import {wbCatalog,wbPageKey,wbProductId,parseWbListing,type WbProduct} from './wildberries';
 import {ozonSku} from './ozon';
 import {digitalProductId} from './digital-market';
 import {safeOzonListingUrl,scanOzonListing} from './ozon-listing';
-import {uaeListingMarket,uaeCardIdentity,uaeProductKey,scanUaeListing,type UaeProduct} from './uae-marketplaces';
-import {OZON_FIELDS,ALI_FIELDS,WB_FIELDS,RETAIL_FIELDS,YANDEX_FIELDS,DIGITAL_FIELDS,withCommerceQuality,qualityCoverage,type FieldMap} from './commerce-quality';
+import {uaeListingMarket,uaeProductKey,scanUaeListing,type UaeProduct} from './uae-marketplaces';
+import {OZON_FIELDS,ALI_FIELDS,WB_FIELDS,RETAIL_FIELDS,YANDEX_FIELDS,DIGITAL_FIELDS,withCommerceQuality,type FieldMap} from './commerce-quality';
 import type {MarketId} from './marketplaces';
 
 export const FAST_LIMIT=10000,FAST_BATCH=80,FAST_BYTES=6*1024*1024;
@@ -52,9 +53,6 @@ export function fastProductKey(p:FastProduct,market:MarketId):string|null{
   if(market==='ggsel'||market==='plati'){const id=digitalProductId(p.url,market);return id&&'sku' in p&&p.sku===id?id:null;}
   return uaeProductKey(p.url,market);
 }
-// Keep protocol row keys backward compatible, but compare stable card identities.
-const fastIdentity=(row:FastRow,market:MarketId)=>market==='ozon'||market==='wb'||market==='ali'
-  ?fastProductKey(row.product,market)??row.key:uaeCardIdentity(row.product.url)??row.key;
 const clean=(s:unknown,max=500):string|null=>typeof s==='string'&&s.trim()?s.replace(/[\u200b\u200e\u200f]/g,'').replace(/\s+/g,' ').trim().slice(0,max):null;
 const money=(s:string|null):number|null=>{
   const match=s?.match(/^(?:от\s+|from\s+)?([\d\s]+(?:[.,]\d{1,2})?)\s*₽$/i);
@@ -102,29 +100,15 @@ export function validFastRow(row:FastRow,market:MarketId,sourceUrl:string):boole
     typeof row.captureSource.passId==='string'&&/^[\da-f-]{36}$/i.test(row.captureSource.passId)&&Number.isSafeInteger(row.captureSource.position)&&row.captureSource.position>0&&row.captureSource.position<=FAST_LIMIT&&
     typeof row.captureSource.observedAt==='string'&&Number.isFinite(Date.parse(row.captureSource.observedAt));
 }
-/** Recompute stored keys and keep the first observation, including legacy rows. */
-export function normalizeFastSession(s:FastSession):FastSession{
-  const map=new Map<string,FastRow>();let changed=false;
-  for(const row of s.rows){
-    const key=fastProductKey(row.product,s.market)??row.key;
-    const identity=fastIdentity(row,s.market);
-    if(map.has(identity)){changed=true;continue;}
-    if(key!==row.key)changed=true;
-    map.set(identity,key===row.key?row:{...row,key});
-  }
-  return changed?{...s,rows:[...map.values()]}:s;
-}
 export function mergeFastRows(s:FastSession,rows:readonly FastRow[],sourceUrl:string){
-  const normalized=normalizeFastSession(s);
-  const map=new Map(normalized.rows.map(row=>[fastIdentity(row,s.market),row])),accepted:string[]=[];let changed=normalized!==s,limit=false;
+  const map=new Map(s.rows.map(row=>[row.key,row])),accepted:string[]=[];let changed=false,limit=false;
   // First observation wins. Repeated rendered tiles/SPA mutations do not
   // silently overwrite the observed price or inflate the recording count.
   for(const row of rows){
     if(!validFastRow(row,s.market,sourceUrl))continue;
-    const identity=fastIdentity(row,s.market);
-    if(map.has(identity)){accepted.push(row.key);continue;}
+    if(map.has(row.key)){accepted.push(row.key);continue;}
     if(map.size>=FAST_LIMIT){limit=true;continue;}
-    map.set(identity,row);accepted.push(row.key);changed=true;
+    map.set(row.key,row);accepted.push(row.key);changed=true;
   }
   return {session:changed?{...s,rows:[...map.values()]}:s,accepted,limit:limit||map.size>=FAST_LIMIT};
 }
@@ -132,16 +116,31 @@ export function fastFields(market:MarketId):FieldMap{
   return market==='ozon'?{...OZON_FIELDS,listingPrice:['listingPrice'],listingPriceBasis:['listingPriceBasis'],listingPriceLabel:['listingPriceLabel']}:
     market==='ali'?ALI_FIELDS:market==='wb'?WB_FIELDS:market==='yandexmarket'?YANDEX_FIELDS:market==='ggsel'||market==='plati'?DIGITAL_FIELDS:RETAIL_FIELDS;
 }
-export function formatFastSession(s:FastSession,format:'json'|'md',ru:boolean,shop:string){
-  const products=normalizeFastSession(s).rows.map(row=>withCommerceQuality({...row.product,captureSource:row.captureSource},fastFields(s.market),true));
-  const collection={mode:'listing_only',sessionId:s.id,startedAt:s.startedAt,stoppedAt:s.stoppedAt,active:s.active,paused:s.paused,collectedCount:products.length,
+export type FastSessionHeader=Omit<FastSession,'rows'>;
+export function fastJsonHeader(s:FastSessionHeader,count:number,shop:string){
+  const collection={mode:'listing_only',sessionId:s.id,startedAt:s.startedAt,stoppedAt:s.stoppedAt,active:s.active,paused:s.paused,collectedCount:count,
     detailsRequested:0,coverage:'observed_primary_results_only',completeCatalog:false,priceSemantics:'provider-native listing observations; payment conditions may be unconfirmed',lastError:s.lastError};
-  if(format==='json')return JSON.stringify({schemaVersion:1,market:s.market,shop,exportedAt:new Date().toISOString(),collection,products,qualityCoverage:qualityCoverage(products)},null,2)+'\n';
-  const lines=['# '+shop,ru?'Режим: только выдача (без открытия карточек)':'Mode: listing only (no detail requests)',(ru?'Собрано: ':'Collected: ')+products.length,
-    ru?'Охват: только наблюдавшиеся основные результаты; полнота каталога не подтверждена.':'Coverage: observed primary results only; catalog completeness unconfirmed.',...(s.lastError?[s.lastError]:[]),''];
-  for(const p of products){
-    lines.push('## '+(('title' in p?p.title:p.name)??p.url),'',p.url,'','~~~json',JSON.stringify(p,null,2),'~~~','');
-  }
-  return lines.join('\n')+'\n';
+  return {schemaVersion:1,market:s.market,shop,exportedAt:new Date().toISOString(),collection};
 }
-
+export function fastProject(market:MarketId){
+  const fields=fastFields(market);
+  return (row:FastRow)=>withCommerceQuality({...row.product,captureSource:row.captureSource},fields,true);
+}
+function fastJsonSpec(s:FastSession,shop:string){
+  return {header:fastJsonHeader(s,s.rows.length,shop),rows:s.rows,project:fastProject(s.market)};
+}
+export function fastMarkdownHeader(s:FastSessionHeader,count:number,ru:boolean,shop:string){
+  return ['# '+shop,ru?'Режим: только выдача (без открытия карточек)':'Mode: listing only (no detail requests)',(ru?'Собрано: ':'Collected: ')+count,
+    ru?'Охват: только наблюдавшиеся основные результаты; полнота каталога не подтверждена.':'Coverage: observed primary results only; catalog completeness unconfirmed.',...(s.lastError?[s.lastError]:[]),''].join('\n')+'\n';
+}
+export function fastMarkdownRow(p:ReturnType<ReturnType<typeof fastProject>>){
+  return ['## '+(('title' in p?p.title:p.name)??p.url),'',p.url,'','~~~json',JSON.stringify(p,null,2),'~~~',''].join('\n')+'\n';
+}
+export function formatFastSessionFile(s:FastSession,format:'json'|'md',ru:boolean,shop:string):string|Promise<Blob>{
+  return format==='json'?buildJsonCollectionBlob(fastJsonSpec(s,shop)):formatFastSession(s,format,ru,shop);
+}
+export function formatFastSession(s:FastSession,format:'json'|'md',ru:boolean,shop:string){
+  const spec=fastJsonSpec(s,shop);
+  if(format==='json')return formatJsonCollection(spec)+'\n';
+  return fastMarkdownHeader(s,s.rows.length,ru,shop)+s.rows.map(r=>fastMarkdownRow(spec.project(r))).join('');
+}

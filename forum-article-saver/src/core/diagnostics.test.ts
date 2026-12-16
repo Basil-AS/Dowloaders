@@ -49,3 +49,12 @@ it('batches simultaneous writes, preserves task correlation and removes unknown 
   const bad=sanitizeDiagnostic({site:'4PDA',stage:'gate',code:'WAIT',taskId:'token=SECRET',httpStatus:900,waitMs:-1,command:'PRIVATE'} as never);
   expect(JSON.stringify(bad)).not.toMatch(/SECRET|PRIVATE|httpStatus|waitMs/);
 });
+
+it('records only known lifecycle causes and omits the unknown total',async()=>{
+  const {diagnosticDetails}=await import('./diagnostic-view');
+  const event={site:'ChatGPT',stage:'lifecycle',code:'INTERRUPTED',done:7,total:0} as const;
+  const line=diagnosticDetails(sanitizeDiagnostic({...event,interruption:'discarded'})!,true);
+  expect(line).toContain('Вкладка выгружена');
+  expect(line).not.toContain('7/0');
+  expect(sanitizeDiagnostic({...event,interruption:'other' as never})?.interruption).toBeUndefined();
+});

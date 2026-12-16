@@ -22,7 +22,7 @@ export default defineConfig({
       if (typeof manifest.description !== 'string' || manifest.description.length > 132) {
         throw new Error('Invalid manifest.description: Chrome Web Store maximum is 132 characters');
       }
-      manifest.host_permissions = ['https://api.github.com/*', 'https://raw.githubusercontent.com/*', 'https://www.cbr.ru/*', 'https://www.cbr-xml-daily.ru/*'];
+      manifest.host_permissions = ['https://api.github.com/*', 'https://raw.githubusercontent.com/*', 'https://www.cbr.ru/*', 'https://www.cbr-xml-daily.ru/*', 'https://api.frankfurter.dev/*', 'https://open.er-api.com/*'];
       // Самораспространение (подписанный на AMO unlisted-XPI): Firefox сам проверяет обновления по этой ссылке.
       // В версию для каталога AMO её класть нельзя — там обновления ведёт сам каталог.
       if (process.env.FAS_SELF_UPDATE) {
@@ -32,8 +32,9 @@ export default defineConfig({
     },
   },
   manifest: {
-    name: 'Forum & Article Saver',
-    description: 'Статьи, форумы, GitHub, чаты и магазины. Экспорт в TXT, Markdown, JSON, HTML и ZIP.',
+    default_locale: 'en',
+    name: '__MSG_extensionName__',
+    description: '__MSG_extensionDescription__',
     // Только activeTab: расширение трогает страницу лишь по клику / хоткею / из меню.
     optional_permissions: ['notifications','tabs'],
     permissions: ['alarms', 'activeTab', 'scripting', 'storage', 'contextMenus', 'clipboardWrite'],

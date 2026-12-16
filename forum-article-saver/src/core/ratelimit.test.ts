@@ -87,3 +87,46 @@ it('cancels a pending message wait without waiting for the background response',
   await expect(waiting).rejects.toMatchObject({name:'AbortError'});
   resolve(1);
 });
+
+describe('HTTP cancellation and queue ownership', () => {
+  it('passes server maintenance delay back to the caller without issuing another request', async () => {
+    const response=new Response('maintenance',{status:503,headers:{'retry-after':'90'}});
+    const cancel=vi.spyOn(response.body!, 'cancel');
+    const f=vi.fn<typeof fetch>().mockResolvedValue(response);
+    await expect(fetchRetry(f,'u',{}, {baseDelay:1})).rejects.toMatchObject({status:503,retryAfterMs:90000});
+    expect(f).toHaveBeenCalledTimes(1);
+    expect(cancel).toHaveBeenCalledOnce();
+  });
+  it('never retries a write or an adapter abort', async () => {
+    const f=vi.fn<typeof fetch>().mockResolvedValue(res(502));
+    await expect(fetchRetry(f,'u',{method:'POST'},{baseDelay:1})).rejects.toThrow('HTTP 502');
+    expect(f).toHaveBeenCalledTimes(1);
+    const error=new DOMException('cancelled','AbortError');
+    const g=vi.fn<typeof fetch>().mockRejectedValue(error);
+    await expect(fetchRetry(g,'u',{}, {baseDelay:1})).rejects.toBe(error);
+    expect(g).toHaveBeenCalledTimes(1);
+  });
+  it('does not continue the queue after an ordinary rejection in another worker', async () => {
+    const started:number[]=[];
+    let release!:()=>void;
+    const gate=new Promise<void>(resolve=>{release=resolve;});
+    const pool=runPool([1,2,3,4],2,async x=>{
+      started.push(x);
+      if(x===1)throw Error('failed');
+      await gate;
+    });
+    await expect(pool).rejects.toThrow('failed');
+    release();
+    await new Promise(resolve=>setTimeout(resolve,0));
+    expect(started).toEqual([1,2]);
+  });
+  it('does not schedule a pacing delay after the last item', async () => {
+    vi.useFakeTimers();
+    try {
+      const pool=runPool([1],1,async x=>x,1000);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(vi.getTimerCount()).toBe(0);
+      expect(await pool).toEqual([1]);
+    } finally {vi.useRealTimers();}
+  });
+});

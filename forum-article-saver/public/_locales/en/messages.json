@@ -1,0 +1,8 @@
+{
+  "extensionName": {
+    "message": "Forum & Article Saver"
+  },
+  "extensionDescription": {
+    "message": "Save articles, forums, GitHub, chats, and store listings as TXT, Markdown, JSON, HTML, and ZIP."
+  }
+}

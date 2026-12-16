@@ -26,14 +26,21 @@ const {ctx,close}=await launchLocal({extraHosts:{'aliexpress.ru':({url:u,headers
   return {status:200,body:'<html><body><div class="SnowSearchProductFeed_List__grid__fixture">'+ids.map(id=>'<a href="'+url(id)+'"><h2>Rendered phone '+id+'</h2><div>1 100 ₽</div></a>').join('')+'</div></body></html>'};
 }}});
 try{
+  const browserErrors=[];
+  ctx.on('page',p=>{p.on('pageerror',e=>browserErrors.push({type:'pageerror',message:e.message}));p.on('requestfailed',r=>browserErrors.push({type:'requestfailed',url:new URL(r.url()).pathname,error:r.failure()?.errorText}));});
   const {page,pop}=await openPopup(ctx,search);
   await pop.locator('#ali-listing').check();
   await pop.getByRole('button',{name:'Начать запись'}).click();
   await waitForValue(pop,async()=>{
-    const s=(await chrome.storage.local.get('aliSession')).aliSession;
+    const s=(await globalThis.__fasReadRecording('aliSession'));
     return s?.products.length===2&&s.products.every(p=>p.source==='product'&&p.price===1234&&p.description==='Delayed description'&&p.characteristics.some(x=>x.value==='750'))&&s.tasks.every(t=>t.state==='done');
-  },null,{timeout:45000});
-  const session=await pop.evaluate(async()=>(await chrome.storage.local.get('aliSession')).aliSession);
+  },null,{timeout:45000}).catch(async error=>{
+    const s=await pop.evaluate(async()=>(await globalThis.__fasReadRecording('aliSession')));
+    const report=await pop.evaluate(()=>chrome.runtime.sendMessage({type:'fas/debug-read'}));
+    console.error('Rendered Ali recovery data:',JSON.stringify({requests,hydrations,browserErrors,products:s?.products.map(p=>({id:p.id,source:p.source,price:p.price,description:!!p.description,characteristics:p.characteristics?.length,partial:p.partial})),tasks:s?.tasks?.map(t=>({state:t.state,error:t.error})),events:report?.events?.filter(e=>['html','render-result','queue-result','messaging'].includes(e.stage))}));
+    throw error;
+  });
+  const session=await pop.evaluate(async()=>(await globalThis.__fasReadRecording('aliSession')));
   const report=await pop.evaluate(()=>chrome.runtime.sendMessage({type:'fas/debug-read'}));
   console.log('Hydration diagnostics:',JSON.stringify({requests,hydrations,mode:session.renderedProducts,events:report?.events}));
   assert.equal(session.renderedProducts,true);

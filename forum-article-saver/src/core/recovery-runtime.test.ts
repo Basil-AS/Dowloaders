@@ -53,7 +53,7 @@ describe('cold-start recovery',()=>{
     seed('reset-local');const until=Date.now()+60000;
     Object.assign(store.local,{aliSession:{...session,pausedUntil:until},'priceWatch:fixture':{},history:[],fasDiagnosticLog:[],ghToken:'fixture-token',settings:{theme:'dark'},other:'keep','priceBlock:Ozon':until});
     expect(await initializeRecovery()).toMatchObject({status:'done',removed:4});
-    expect(deleteDb.mock.calls.map(x=>x[0])).toEqual(['fas-page-cache','fas-export-inbox']);
+    expect(deleteDb.mock.calls.map(x=>x[0])).toEqual(['fas-recordings-v4','fas-ozon-v4','fas-price-history-v4','fas-page-cache','fas-export-inbox']);
     expect(store.local).toMatchObject({ghToken:'fixture-token',settings:{theme:'dark'},other:'keep','priceBlock:Ozon':until,'priceBlock:AliExpress':until});
     for(const key of ['aliSession','priceWatch:fixture','history','fasDiagnosticLog',RECOVERY_REQUEST])expect(store.local[key]).toBeUndefined();
   });

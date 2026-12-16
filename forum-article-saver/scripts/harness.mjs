@@ -32,20 +32,71 @@ const SITES = {
   unsupported: { url: 'https://example.com/', html: '<html><body>x</body></html>' },
 };
 
-export async function launch({ colorScheme = 'light', locale = 'ru-RU', reloadableExtension = false } = {}) {
-const profile=path.join(tmp, 'profile-' + colorScheme + locale);
-if(reloadableExtension){
-  // Chromium disables command-line unpacked extensions on runtime.reload
-  // unless developer mode is enabled (crbug.com/402532200). This profile
-  // is test-only and newly created; packaged extensions are unaffected.
-  const defaults=path.join(profile,'Default');
-  fs.mkdirSync(defaults,{recursive:true});
-  fs.writeFileSync(path.join(defaults,'Preferences'),JSON.stringify({extensions:{ui:{developer_mode:true}}}));
+// Test-only access to the installed extension's authoritative price store.
+// Do not use production debug endpoints or retained legacy snapshots.
+async function installPriceHistoryHarness(ctx){
+  await ctx.addInitScript(()=>{
+    if(location.protocol!=='chrome-extension:')return;
+    const run=(stores,mode,work)=>new Promise((resolve,reject)=>{
+      const opened=indexedDB.open('fas-price-history-v4',1);
+      opened.onupgradeneeded=()=>opened.transaction.abort();
+      opened.onerror=()=>reject(opened.error);
+      opened.onsuccess=()=>{
+        const db=opened.result,tx=db.transaction(stores,mode);
+        let result;
+        tx.oncomplete=()=>{db.close();resolve(result);};
+        tx.onabort=()=>{db.close();reject(tx.error??Error('Price harness transaction aborted'));};
+        try{work(tx,value=>{result=value;});}catch(e){try{tx.abort();}catch{}reject(e);}
+      };
+    });
+    const read=key=>run(['heads','orders','points'],'readonly',(tx,done)=>{
+      const id=key.slice('priceWatch:'.length);
+      const head=tx.objectStore('heads').get(id),order=tx.objectStore('orders').get(id);
+      const rows=tx.objectStore('points').getAll(IDBKeyRange.bound([id,0],[id,Number.MAX_SAFE_INTEGER]));
+      rows.onsuccess=()=>{
+        if(!head.result){done(undefined);return;}
+        const bySeq=new Map(rows.result.map(row=>[row.seq,row.point]));
+        done({...head.result.meta,points:order.result.refs.map(ref=>bySeq.get(ref.seq))});
+      };
+    });
+    globalThis.__fasWatchState=async keys=>{
+      const list=typeof keys==='string'?[keys]:keys;
+      return Object.fromEntries(await Promise.all(list.map(async key=>[
+        key,key.startsWith('priceWatch:')?await read(key):key==='priceWatchIntervalMinutes'?
+          await run(['config'],'readonly',(tx,done)=>{const r=tx.objectStore('config').get('current');r.onsuccess=()=>done(r.result.minutes);}):
+          (await chrome.storage.local.get(key))[key],
+      ])));
+    };
+    globalThis.__fasSeedWatches=async items=>{
+      await run(['config','heads','orders','points'],'readwrite',(tx,done)=>{
+        const config=tx.objectStore('config').get('current');
+        config.onsuccess=()=>{
+          if(!config.result){tx.abort();return;}
+          for(const {points,...meta} of items){
+            tx.objectStore('heads').add({id:meta.id,meta,count:points.length});
+            tx.objectStore('orders').add({id:meta.id,nextSequence:points.length,refs:points.map((point,seq)=>({seq,at:point.at}))});
+            points.forEach((point,seq)=>tx.objectStore('points').add({id:meta.id,seq,point}));
+          }
+          done(true);
+        };
+      });
+      await chrome.storage.local.set({priceWatchV4Changed:{id:null,token:crypto.randomUUID()}});
+    };
+    globalThis.__fasPatchWatch=(key,patch)=>run(['heads'],'readwrite',(tx,done)=>{
+      const store=tx.objectStore('heads'),r=store.get(key.slice('priceWatch:'.length));
+      r.onsuccess=()=>{
+        if(!r.result){tx.abort();return;}
+        store.put({...r.result,meta:{...r.result.meta,...patch}});done(true);
+      };
+    });
+  });
 }
-const ctx = await chromium.launchPersistentContext(profile, {
+export async function launch({ colorScheme = 'light', locale = 'ru-RU' } = {}) {
+const ctx = await chromium.launchPersistentContext(path.join(tmp, 'profile-' + colorScheme + locale), {
   executablePath: process.env.CHROMIUM ?? (fs.existsSync('/opt/pw-browsers/chromium')?'/opt/pw-browsers/chromium':chromium.executablePath()), headless: false, acceptDownloads: true, colorScheme, locale,
-  args: [...(process.env.FAS_HEADED==='1'?[]:['--headless=new']), '--no-sandbox', ...(reloadableExtension?['--enable-unsafe-extension-debugging']:[]), `--disable-extensions-except=${extPath}`, `--load-extension=${extPath}`],
+  args: [...(process.env.FAS_HEADED==='1'?[]:['--headless=new']), '--no-sandbox', `--disable-extensions-except=${extPath}`, `--load-extension=${extPath}`],
 });
+await installPriceHistoryHarness(ctx);
 await ctx.route('**/*', r => {
   const u = new URL(r.request().url());
   const j = o => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(o) });
@@ -67,7 +118,31 @@ await ctx.route('**/*', r => {
 
 return ctx;
 }
+// Chrome Testing's unpacked-extension runtime.reload unloads the test extension
+// without reloading it into the running Playwright profile. Reopening its page
+// is blocked until Chromium starts again with --load-extension. Keep the same
+// persistent test profile so extension storage survives this browser restart.
+export async function restart(ctx,options={}){
+  await ctx.close();
+  return launch(options);
+}
 export { extId, SITES };
+
+// Seed the actual persistent test profile using a minimal legacy extension
+// at the same unpacked path/ID. No current worker runs before the seed exists.
+export async function seedLegacyPriceProfile(values){
+  const manifestPath=path.join(extPath,'manifest.json'),original=fs.readFileSync(manifestPath,'utf8');
+  let ctx;
+  try{
+    const manifest=JSON.parse(original);manifest.version='3.0.0';manifest.permissions=['storage'];
+    fs.writeFileSync(manifestPath,JSON.stringify(manifest));
+    ctx=await launch();
+    const page=await ctx.newPage();await page.goto('chrome-extension://'+extId+'/popup.html');
+    await page.evaluate(data=>chrome.storage.local.set(data),values);
+  }finally{
+    try{await ctx?.close();}finally{fs.writeFileSync(manifestPath,original);}
+  }
+}
 
 export const popupUrl = `chrome-extension://${extId}/popup.html`;
 export const optionsUrl = `chrome-extension://${extId}/options.html`;
@@ -77,6 +152,31 @@ export async function openPopup(ctx, siteUrl, viewport) {
   const page = await ctx.newPage();
   await page.goto(siteUrl);
   const pop = await ctx.newPage(viewport ? { viewport } : undefined);
+  // Inspect the durable rows directly in the extension origin. Never add a
+  // production debug endpoint or mistake the preserved legacy backup for current data.
+  await pop.addInitScript(()=>{
+    globalThis.__fasReadRecording=key=>new Promise((resolve,reject)=>{
+      const opened=indexedDB.open('fas-recordings-v4');
+      opened.onupgradeneeded=()=>opened.transaction.abort();
+      opened.onerror=()=>resolve(null);
+      opened.onsuccess=()=>{
+        const db=opened.result;
+        if(!db.objectStoreNames.contains('headers')){db.close();resolve(null);return;}
+        const tx=db.transaction(['headers','rows'],'readonly');
+        const header=tx.objectStore('headers').get(key);
+        const rows=tx.objectStore('rows').index('namespace').getAll(key);
+        tx.oncomplete=()=>{
+          db.close();
+          const head=header.result;
+          if(!head?.meta){resolve(null);return;}
+          const value={...head.meta};
+          for(const name of head.collections)value[name]=rows.result.filter(r=>r.collection===name).sort((a,b)=>a.order-b.order).map(r=>r.value);
+          resolve(value);
+        };
+        tx.onabort=()=>{db.close();reject(tx.error);};
+      };
+    });
+  });
   await pop.goto(popupUrl);
   const tabId = await pop.evaluate(async u => (await chrome.tabs.query({})).filter(t => t.url === u).sort((a, b) => b.id - a.id)[0].id, siteUrl);
   await pop.goto(`${popupUrl}?tabId=${tabId}`);
@@ -96,6 +196,7 @@ export async function launchLocal({ colorScheme = 'light', locale = 'ru-RU', ext
     executablePath: process.env.CHROMIUM ?? (fs.existsSync('/opt/pw-browsers/chromium')?'/opt/pw-browsers/chromium':chromium.executablePath()), headless: false, acceptDownloads: true, colorScheme, locale, timezoneId,
     args: [...(process.env.FAS_HEADED==='1'?[]:['--headless=new']), '--no-sandbox', '--no-proxy-server', '--ignore-certificate-errors', `--host-resolver-rules=${mock.resolverRules}`, `--disable-extensions-except=${extPath}`, `--load-extension=${extPath}`],
   });
+  await installPriceHistoryHarness(ctx);
   return { ctx, mock, close: async () => { await ctx.close(); mock.close(); } };
 }
 

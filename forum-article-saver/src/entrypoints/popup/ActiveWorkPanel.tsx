@@ -7,26 +7,60 @@ import {UAE_MARKETS,type UaeMarketId} from '../../core/uae-marketplaces';
 
 type Market={site:string;key:'ozon'|'ali'|'wb'|UaeMarketId};
 const markets:Market[]=[{site:'Ozon',key:'ozon'},{site:'AliExpress',key:'ali'},{site:'Wildberries',key:'wb'},...(Object.keys(UAE_MARKETS) as UaeMarketId[]).map(key=>({key,site:UAE_MARKETS[key].label}))];
-export function ActiveWorkPanel({ru,currentMarket}:{ru:boolean;currentMarket?:string|null}) {
+export function ActiveWorkPanel({ru,currentMarket,view='export'}:{ru:boolean;view?:string;currentMarket?:string|null}) {
   const ask=useConfirmDialog();
   const [work,setWork]=useState<WorkOverview|null>(null);
-  const [busy,setBusy]=useState(false),[note,setNote]=useState(''),[showArchived,setShowArchived]=useState(false);
+  const [busy,setBusy]=useState(false),[note,setNote]=useState(''),[showArchived,setShowArchived]=useState(view==='collections');
   const l=(r:string,e:string)=>ru?r:e;
   const refresh=async()=>{
     const next=await browser.runtime.sendMessage({type:'fas/work'} satisfies Msg) as WorkOverview|undefined;
     setWork(next??null);
   };
   useEffect(()=>{
-    let alive=true,timer:ReturnType<typeof setTimeout>;
+    let alive=true, loading=false, dirty=false, retry=false, timer:ReturnType<typeof setTimeout>;
+    const schedule=(delay=180)=>{
+      if(!alive || document.hidden)return;
+      if(loading){dirty=true;return;}
+      clearTimeout(timer);
+      timer=setTimeout(()=>void poll(),delay);
+    };
     const poll=async()=>{
+      if(!alive || document.hidden)return;
+      dirty=false; loading=true;
+      let delay:number|undefined;
       try{
         const next=await browser.runtime.sendMessage({type:'fas/work'} satisfies Msg) as WorkOverview|undefined;
+        retry=false;
         if(alive)setWork(next??null);
-      }catch{if(alive)setWork(null);}
-      finally{if(alive)timer=setTimeout(()=>void poll(),1000);}
+        if(next && (next.marketplace.length || Object.values(next.sessions??{}).some(s=>s?.active)
+            || next.tabs.some(t=>t.phase.kind==='run')))delay=1000;
+      }catch{
+        if(!retry){retry=true;delay=3000;}
+      }finally{
+        loading=false;
+        if(dirty)schedule();
+        else if(delay!==undefined)schedule(delay);
+      }
     };
+    const wake=()=>{
+      if(document.hidden){clearTimeout(timer);return;}
+      retry=false;
+      schedule();
+    };
+    const changed=(changes:Record<string,unknown>)=>{
+      if(Object.keys(changes).some(key=>/session|phase|record|work|listing|ozonStateV4/i.test(key)))wake();
+    };
+    const message=(m:unknown)=>{ if((m as {type?:string})?.type==='fas/phase')wake(); };
+    document.addEventListener('visibilitychange',wake);
+    browser.storage.onChanged.addListener(changed);
+    browser.runtime.onMessage.addListener(message);
     void poll();
-    return()=>{alive=false;clearTimeout(timer);};
+    return()=>{
+      alive=false;clearTimeout(timer);
+      document.removeEventListener('visibilitychange',wake);
+      browser.storage.onChanged.removeListener(changed);
+      browser.runtime.onMessage.removeListener(message);
+    };
   },[]);
   const command=async(task:()=>Promise<void>)=>{
     if(busy)return;
@@ -44,17 +78,18 @@ export function ActiveWorkPanel({ru,currentMarket}:{ru:boolean;currentMarket?:st
     if(!r||r.error)throw Error(r?.error??l('Фоновый обработчик недоступен','Background unavailable'));
   };
   if(!work)return null;
+  const tabs=view==='collections'?[]:work.tabs;
   const marketRows=markets.flatMap(market=>{
     const session=work.sessions?.[market.key];
     const items=work.marketplace.filter(x=>x.site===market.site);
     return session||items.length?[{market,session,items}]:[];
   });
   const active=marketRows.filter(r=>r.session?.active);
-  const archived=marketRows.filter(r=>r.market.key!==currentMarket&&!r.session?.active&&!r.items.length);
+  const archived=view==='tasks'?[]:marketRows.filter(r=>r.market.key!==currentMarket&&!r.session?.active&&!r.items.length);
   const visible=marketRows.filter(r=>r.market.key!==currentMarket&&(r.session?.active||r.items.length));
 
-  const finished=work.tabs.some(({phase})=>phase.kind==='done'||phase.kind==='failed'||phase.kind==='cancelled');
-  if(!visible.length&&!archived.length&&active.length<=1&&!work.tabs.length&&!note)return null;
+  const finished=tabs.some(({phase})=>phase.kind==='done'||phase.kind==='failed'||phase.kind==='cancelled');
+  if(!visible.length&&!archived.length&&active.length<=1&&!tabs.length&&!note)return view==='export'?null:<p class="muted" role="status">{view==='tasks'?l('Нет задач','No tasks'):l('Нет записей','No recordings')}</p>;
   return <section class="active-work" aria-label={l('Активные задачи','Active tasks')}>
     <div class="work-top"><strong class="small">{l('Задачи и записи','Tasks & recordings')}{active.length?' · '+active.length:''}</strong>{archived.length>0&&<button class="link small" aria-expanded={showArchived} onClick={()=>setShowArchived(v=>!v)}>{showArchived?l('Скрыть завершённые','Hide saved'):l('Завершённые','Saved')+' ('+archived.length+')'}</button>}</div>
     {active.length>1&&<button class="btn" disabled={busy} onClick={()=>void command(async()=>{
@@ -81,7 +116,7 @@ export function ActiveWorkPanel({ru,currentMarket}:{ru:boolean;currentMarket?:st
       </details>}
 
     </div>)}
-    {[...work.tabs.filter(x=>['run','paused','ready'].includes(x.phase.kind)),...work.tabs.filter(x=>!['run','paused','ready'].includes(x.phase.kind)).sort((a,b)=>(b.phase.updatedAt??0)-(a.phase.updatedAt??0)).slice(0,4)].map(({tabId,phase})=><div class="small" key={tabId}>
+    {[...tabs.filter(x=>['run','paused','ready'].includes(x.phase.kind)),...tabs.filter(x=>!['run','paused','ready'].includes(x.phase.kind)).sort((a,b)=>(b.phase.updatedAt??0)-(a.phase.updatedAt??0)).slice(0,4)].map(({tabId,phase})=><div class="small" key={tabId}>
       <b>{phase.site??l('Экспорт','Export')}</b>{' · '}
       <button class="link" onClick={()=>void browser.tabs.update(tabId,{active:true}).catch(()=>{})}>{l('вкладка','tab')} {tabId}</button>
       <div class={phase.kind==='failed'?'err work-item':phase.kind==='paused'?'warn work-item':'muted work-item'}>{

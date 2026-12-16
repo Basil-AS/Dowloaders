@@ -5,8 +5,8 @@ import {compositionFromRecord,filled} from './commerce-quality';
  * selected public widgets. Never export raw zone data, scripts, account
  * information, tracking tokens, selected addresses or HAR contents. */
 const HOST='market.yandex.ru';
-export const YANDEX_CARD_PATH=/^\/card\/[^/]+\/\d{3,24}\/?$/;
-export const YANDEX_LISTING_PATH=/^\/(?:search\/?|category\/[^/]+(?:\/[^/]+)*\/?|catalog--[^/]+\/\d+\/?)$/;
+import {YANDEX_CARD_PATH,YANDEX_LISTING_PATH} from './retail-routes';
+export {YANDEX_CARD_PATH,YANDEX_LISTING_PATH} from './retail-routes';
 const ORGANIC='[data-auto="searchOrganic"]';
 const SNIPPET='[data-zone-name="productSnippet"]';
 const SECONDARY='[data-auto="searchIncut"],[data-auto="scrollbox"],[data-zone-name="premiumOffersGallery"],[data-zone-name="madvIncut"],[class*="recommend" i],aside';
@@ -17,13 +17,13 @@ const id=(x:unknown):string|null=>{
   if(typeof x!=='string'&&(typeof x!=='number'||!Number.isSafeInteger(x)))return null;
   return /^\d{1,24}$/.test(String(x))?String(x):null;
 };
-// Preserve long integer identifiers before JS number rounding. Browsers
-// without JSON.parse source context reject unsafe numeric IDs instead.
+// Consume complete strings (including escaped quotes) so text resembling
+// a property inside a description is never rewritten. Quote only integer
+// IDs before parsing, including in browsers without reviver source context.
 function parseIds(raw:string):unknown{
-  return JSON.parse(raw,(key,value,context?:{source?:string})=>{
-    if(['oskuId','marketSku','businessId','shopId','sku'].includes(key)&&typeof value==='number'&&context?.source&&/^\d{1,24}$/.test(context.source))return context.source;
-    return value;
-  });
+  if(!/\d{16}/.test(raw))return JSON.parse(raw);
+  return JSON.parse(raw.replace(/("(?:oskuId|marketSku|businessId|shopId|sku)"\s*:\s*)(\d{16,24})(?=\s*[,}])|"(?:[^"\\]|\\.)*"/g,
+    (token,key,digits)=>key?key+'"'+digits+'"':token));
 }
 function observedEvidence(p:UaeProduct):UaeProduct{
   if(p.fieldEvidence)for(const key of Object.keys(p.fieldEvidence))if(!filled((p as unknown as Record<string,unknown>)[key]))delete p.fieldEvidence[key];
@@ -127,7 +127,7 @@ function productRecord(root:Element,base:URL,source:'listing'|'product',now:stri
     ratingCount:counter(rating.gradesCount),ratingScope:'unknown',ratingScopeLabel:rating.ratingType==='product'?'product':null,
     purchasesCount:counter(rating.purchaseCount),marketSku,sellerId:id(d.businessId),shopId:id(d.shopId),sellerName:null,
     stockCount:counter(d.stockItemCount??obj(d.lastStock).stockItemCount),crossBorder:bool(d.isCrossBorder),sponsored:bool(d.sponsored),
-    deliveries:dates(d),couponLabels:[...new Set(coupons)],specifications:{},source,observedAt:now,parserVersion:'yandex/1',
+    deliveries:dates(d),couponLabels:[...new Set(coupons)],specifications:{},source,observedAt:now,parserVersion:'yandex/2',
     fieldEvidence:{sku:'url:card/oskuId',marketSku:'widget:marketSku',sellerId:'widget:businessId',ratingCount:'widget:rating.gradesCount',reviewCount:'widget:rating.numReviews',deliveries:'widget:availableDelivery'}});
 }
 export function yandexListingProducts(doc:Document,base:URL,now=new Date().toISOString()):UaeProduct[]{
@@ -147,7 +147,8 @@ function structuredProduct(doc:Document,base:URL):Record<string,unknown>{
   const visit=(v:unknown,depth=0):Record<string,unknown>|null=>{
     if(depth>4)return null;
     if(Array.isArray(v)){for(const item of v){const found=visit(item,depth+1);if(found)return found;}return null;}
-    const p=obj(v),u=url(p.url,base);
+    const p=obj(v),raw=p.url??p['@id'];
+    const u=typeof raw==='string'&&/^(?:https:\/\/market\.yandex\.ru)?\/card\//.test(raw)?url(raw,base):null;
     if(arr(p['@type']).includes('Product')&&u&&yandexCardId(u)===target)return p;
     return p['@graph']?visit(p['@graph'],depth+1):null;
   };
@@ -168,17 +169,53 @@ function specs(doc:Document):Record<string,string>{
   }
   return out;
 }
+// Digital cards and server-rendered pages may expose a single typed
+// offer before the interactive widget loads. Keep seller and card identity
+// independent. Do not copy SEO descriptions, seller names or arbitrary URLs.
+function structuredRecord(base:URL,ld:Record<string,unknown>,now:string,title:string|null):UaeProduct|null{
+  const sku=yandexCardId(base),marketSku=id(ld.sku),name=title??str(ld.name,500);
+  const offers=arr(ld.offers),offer=obj(offers[0]);
+  if(!sku||!marketSku||!name||offers.length!==1||!arr(offer['@type']).includes('Offer'))return null;
+  if(offer.url!=null){
+    const u=url(offer.url,base);if(!u||yandexCardId(u)!==sku)return null;
+  }
+  if(offer.sku!=null&&id(offer.sku)!==marketSku)return null;
+  const seller=obj(offer.seller),link=url(seller.url??seller['@id'],base);
+  const sellerId=link?.pathname.match(/^\/business--[^/]+\/(\d{1,24})\/?$/)?.[1]??null;
+  const price=selectedPrices({},null,'product',now,offer);
+  // A metadata-only capture can be saved on its own. The queue still
+  // requires matching non-empty seller, market SKU and card ID to merge.
+  return {sku,name,url:base.origin+base.pathname,marketSku,sellerId,...price,availability:null,
+    brand:null,description:null,image:null,rating:null,reviewCount:null,specifications:{},source:'product',
+    observedAt:now,parserVersion:'yandex/2-structured',fieldEvidence:{sku:'jsonld:Product.url or @id',
+      marketSku:'jsonld:Product.sku',sellerId:'jsonld:Offer.seller business URL'}};
+}
+const MAIN_OFFER='[data-apiary-widget-name="@card/DefaultOfferUnified"],[data-apiary-widget-name="@card/DefaultOffer"]';
+function mainOffers(doc:Document):Element[]{
+  const results:Element[]=[];
+  for(const root of doc.querySelectorAll(MAIN_OFFER)){
+    if(root.closest(SECONDARY+','+ORGANIC))continue;
+    if(root.hasAttribute('data-zone-data')&&data(root).oskuId!=null)results.push(root);
+    for(const node of root.querySelectorAll(SNIPPET)){
+      if(!node.closest(SECONDARY+','+ORGANIC))results.push(node);
+    }
+  }
+  return results;
+}
 export function yandexProductPage(doc:Document,base:URL,now=new Date().toISOString()):UaeProduct|null{
   const target=yandexCardId(base);if(!target)return null;
   const canonical=doc.querySelector('link[rel="canonical"]')?.getAttribute('href');
   if(canonical){const u=url(canonical,base);if(!u||yandexCardId(u)!==target)return null;}
-  const title=read(doc,'h1[data-auto="productCardTitle"]',500);
-  if(!title)return null;
   const ld=structuredProduct(doc,base);
-  // Only the main offer, not the sticky card or recommendations.
-  const offer=[...doc.querySelectorAll('[data-apiary-widget-name="@card/DefaultOfferUnified"] '+SNIPPET)].find(el=>id(data(el).oskuId)===target);
-  if(!offer)return null;
-  const p=productRecord(offer,base,'product',now,ld,title);if(!p)return null;
+  const title=read(doc,'h1[data-auto="productCardTitle"]',500)??read(doc,'main h1, h1[itemprop="name"]',500);
+  const candidates=mainOffers(doc);
+  const offer=candidates.find(el=>id(data(el).oskuId)===target);
+  // Explicit widget conflicts must not fall through to less specific data.
+  if(!offer&&candidates.length)return null;
+  const name=title??str(ld.name,500);
+  if(offer&&!name)return null;
+  const p=offer?productRecord(offer,base,'product',now,ld,name!):structuredRecord(base,ld,now,title);
+  if(!p)return null;
   const ldSku=id(ld.sku);
   if(ldSku&&p.marketSku&&ldSku!==p.marketSku)return null;
   const aggregate=obj(ld.aggregateRating),ldRating=score(aggregate.ratingValue),ldCount=counter(aggregate.ratingCount);
@@ -199,7 +236,8 @@ export function yandexProductPage(doc:Document,base:URL,now=new Date().toISOStri
   p.composition=compositionFromRecord(p).composition;
   p.images=gallery(doc.querySelector('[data-apiary-widget-name="@card/MediaViewerManager"] [data-zone-name="pictureGallery"]'),base,ld.image);
   p.image=p.images[0]??p.image;
-  const availability=obj(ld.offers).availability;
+  const offers=arr(ld.offers);
+  const availability=offers.length===1?obj(offers[0]).availability:null;
   if(availability==='https://schema.org/InStock'||availability==='http://schema.org/InStock')p.availability='in_stock';
   else if(availability==='https://schema.org/OutOfStock'||availability==='http://schema.org/OutOfStock')p.availability='out_of_stock';
   const shop=doc.querySelector('[data-auto="shop-info-block"]'),link=shop?.querySelector('[data-auto="shop-info-link"]');
@@ -235,4 +273,17 @@ export function yandexProductPage(doc:Document,base:URL,now=new Date().toISOStri
   p.fieldEvidence={...p.fieldEvidence,brand:'jsonld:brand',description:'dom:AboutDescriptionV2',specifications:'dom:SpecsListNewGrid',images:'jsonld:image + dom:MediaViewerManager',rating:'jsonld:aggregateRating or title widget',ratingCount:'jsonld:aggregateRating or title widget',reviewCount:'title widget:numReviews',sellerName:'dom:shop-info-title',deliveryCosts:'dom:deliveryVariant'};
   // Do not claim an extraction source for a missing value.
   return observedEvidence(p);
+}
+
+/** Called only after parsing fails. No page content enters diagnostics. */
+export function yandexDetailError(doc:Document,base:URL):string{
+  const canonical=doc.querySelector('link[rel="canonical"]')?.getAttribute('href');
+  if(canonical){
+    const u=url(canonical,base);
+    if(!u||yandexCardId(u)!==yandexCardId(base))return 'YANDEX_CANONICAL_MISMATCH';
+  }
+  const candidates=mainOffers(doc);
+  if(!candidates.length)return 'YANDEX_OFFER_MISSING';
+  if(!candidates.some(el=>id(data(el).oskuId)===yandexCardId(base)))return 'YANDEX_CARD_MISMATCH';
+  return doc.querySelector('h1[data-auto="productCardTitle"],main h1,h1[itemprop="name"]')?'YANDEX_SKU_CONFLICT':'YANDEX_TITLE_MISSING';
 }

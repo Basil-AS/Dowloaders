@@ -23,11 +23,11 @@ try{
     await pop.getByText(store.name,{exact:false}).first().waitFor();
     await pop.getByRole('button',{name:'Начать запись выдачи'}).click();
     const key=`uaeSession:${store.id}`;
-    await waitForValue(pop,async key=>(await chrome.storage.local.get(key))[key]?.tasks?.length===1,key,{timeout:15000});
+    await waitForValue(pop,async key=>(await globalThis.__fasReadRecording(key))?.tasks?.length===1,key,{timeout:15000});
     await waitForValue(pop,async ({key,sku,price})=>{
-      const s=(await chrome.storage.local.get(key))[key];return s?.products?.some(p=>p.sku===sku&&p.source==='product'&&p.price===price);
+      const s=(await globalThis.__fasReadRecording(key));return s?.products?.some(p=>p.sku===sku&&p.source==='product'&&p.price===price);
     },{key,sku:store.sku,price:store.price},{timeout:30000});
-    const captured=await pop.evaluate(async key=>(await chrome.storage.local.get(key))[key],key);
+    const captured=await pop.evaluate(async key=>(await globalThis.__fasReadRecording(key)),key);
     assert.equal(captured.tasks.length,1,`${store.id}: recommendations must be skipped`);
     assert.equal(captured.products.length,1);
     assert.equal(captured.products[0].currency,'RUB');

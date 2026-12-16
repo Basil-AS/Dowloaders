@@ -1,6 +1,7 @@
 import { useState,useEffect,useRef } from 'preact/hooks';
 import { browser } from 'wxt/browser';
-import { WATCH_PREFIX,watchTarget,watchOrigins,type Product } from '../core/price-watch';
+import {watchTarget,watchOrigins,type Product} from '../core/price-watch';
+import {watchRepository,WATCH_CHANGE_KEY} from '../core/watch-storage';
 import { readWatchProductTab } from '../core/pipeline';
 import { hasWatchPrice,watchProductMatches } from '../core/price-watch-reader';
 export function WatchButton({product,ru,tabId,onRead}:{product:Product;ru:boolean;tabId?:number|null;onRead?:(p:Product)=>void}){
@@ -9,11 +10,16 @@ export function WatchButton({product,ru,tabId,onRead}:{product:Product;ru:boolea
   const inFlight=useRef(false);
   useEffect(()=>{
     if(!target)return;
-    let active=true;
+    let active=true,revision=0;
     setAdded(false);setSaved(false);setError('');
-    const k=WATCH_PREFIX+target.id;
-    const refresh=()=>void browser.storage.local.get(k).then(v=>{if(active)setAdded(!!v[k]);},()=>{if(active)setError(l('Хранилище недоступно','Storage unavailable'));});
-    const changed=(changes:Record<string,unknown>)=>{if(k in changes)refresh();};
+    const refresh=()=>{
+      const current=++revision;
+      void watchRepository.metadata(target.id).then(value=>{if(active&&current===revision)setAdded(!!value);},()=>{if(active&&current===revision)setError(l('Хранилище недоступно','Storage unavailable'));});
+    };
+    const changed=(changes:Record<string,{newValue?:unknown}>)=>{
+      const value=changes[WATCH_CHANGE_KEY]?.newValue as {id?:string|null}|undefined;
+      if(value&&(value.id===null||value.id===target.id))refresh();
+    };
     refresh();browser.storage.local.onChanged.addListener(changed);
     return()=>{active=false;browser.storage.local.onChanged.removeListener(changed);};
   },[target?.id]);

@@ -13,6 +13,8 @@ const cases:[UaeMarketId,string,string,string][]=[
   ['ulybka','https://www.r-ulybka.ru/catalog/int/kosmetika/','MuiCard-root','/catalog/int/goods/balzam-lippenpflegestift/DMD1460333/'],
   ['perekrestok','https://www.perekrestok.ru/catalog/novinki','product-card','/product/belok--4235685'],
   ['vkusvill','https://vkusvill.ru/goods/sladosti-i-deserty/','ProductCard','/goods/tort-marakuyya-18825/'],
+  ['dns','https://www.dns-shop.ru/search/?q=ebook','product-card','/product/1fcb01c652cdf20e/ebook/'],
+  ['citilink','https://www.citilink.ru/catalog/elektronnye-knigi/','ProductCard','/product/ebook-2135351/'],
 ];
 describe('retail marketplace browser adapters',()=>{
   it.each(cases)('detects %s listing routes and rejects their product URLs as listing pages',(market,url,_card,path)=>{
@@ -20,17 +22,18 @@ describe('retail marketplace browser adapters',()=>{
     const product=new URL(path,new URL(url).origin).href;expect(uaeProductKey(product,market)).toBe(market==='amazon'?product+'/':product);expect(uaeListingMarket(product)).toBeNull();
   });
   it.each(cases)('detects %s and extracts only its main rendered product card', (market,url,card,path)=>{
-    const price=market==='sharafdg'?'D 2 499,00':market==='amazon'?'AED 2,499.00':['ulybka','perekrestok','vkusvill'].includes(market)?'2 499 ₽':'2,499 AED';
-    const amazonCard=market==='amazon'?`data-component-type="s-search-result" data-asin="B0C1234XYZ"`:`data-product-id="SKU-1"`;
+    const price=market==='sharafdg'?'D 2 499,00':market==='amazon'?'AED 2,499.00':['ulybka','perekrestok','vkusvill','dns'].includes(market)?'2 499 ₽':market==='citilink'?'9990₽':'2,499 AED';
+    const amazonCard=market==='amazon'?`data-component-type="s-search-result" data-asin="B0C1234XYZ"`:market==='dns'?`data-id="product" data-code="9217495"`:market==='citilink'?`data-meta-name="SnippetProductVerticalLayout" data-meta-product-id="2135351"`:`data-product-id="SKU-1"`;
     const anchor=market==='amazon'?`<h2><a href="${path}"><span>Notebook Pro</span></a></h2>`:`<a href="${path}"><h2>Notebook Pro</h2></a>`;
     const recommendations=market==='amazon'?`<section class="recommendations"><div data-component-type="s-search-result" data-asin="B0D5678ABC"><h2><a href="/dp/B0D5678ABC"><span>Recommended product</span></a></h2></div></section>`:`<section class="recommendations"><div class="${card}" data-product-id="BAD"><a href="${path}"><h2>Recommended product</h2></a></div></section>`;
     const extraId=market==='ulybka'?'id="product_card_SKU-1"':'';
-    const listingCard=`<div class="${market==='vkusvill'?'ProductCard js-datalayer-catalog-list-item':card}" ${amazonCard} ${extraId}>${anchor}<span class="a-price"><span class="a-offscreen">${price}</span></span><img class="s-image" src="https://cdn.example.test/laptop.jpg?token=private"></div>`;
-    const listingRegion=market==='vkusvill'?`<div class="ProductCards__list">${listingCard}</div>`:listingCard;
+    const listingCard=`<div class="${market==='vkusvill'?'ProductCard js-datalayer-catalog-list-item':market==='dns'?'catalog-product':card}" ${amazonCard} ${extraId}>${anchor}<span class="${market==='dns'?'product-buy__price':market==='citilink'?'':'a-price'}" ${market==='citilink'?'data-meta-name="Snippet__price"':''}>${market==='amazon'?`<span class="a-offscreen">${price}</span>`:price}</span><img class="s-image" src="https://cdn.example.test/laptop.jpg?token=private"></div>`;
+    const listingRegion=market==='vkusvill'?`<div class="ProductCards__list">${listingCard}</div>`:market==='dns'?`<div class="catalog-products" data-catalog-products>${listingCard}</div>`:market==='citilink'?`<div data-meta-name="ProductListLayout">${listingCard}</div>`:listingCard;
     const doc=new DOMParser().parseFromString(`<title>Computers</title><body><main>${listingRegion}${recommendations}</main><aside><div class="${card}" data-product-id="BAD2" ${market==='ulybka'?'id="product_card_BAD2"':''}><a href="${path}"><h2>Recommended product</h2></a></div></aside></body>`,'text/html');
+    if(market==='dns')expect(doc.querySelectorAll(UAE_MARKETS.dns.cards[0]).length).toBe(1);
     const result=readUaePage(doc,url)!;
-    expect(result.market).toBe(market);expect(result.shop).toBe(UAE_MARKETS[market].label);expect(result.pageType).toBe('listing');expect(result.products).toHaveLength(1);
-    expect(result.products[0]).toMatchObject({sku:market==='amazon'?'B0C1234XYZ':'SKU-1',name:'Notebook Pro',price:2499,currency:['ulybka','perekrestok','vkusvill'].includes(market)?'RUB':'AED',source:'listing',image:'https://cdn.example.test/laptop.jpg'});
+    expect(result.market).toBe(market);expect(result.shop).toBe(UAE_MARKETS[market].label);expect(result.pageType).toBe('listing');expect(result.products,JSON.stringify({market:result.market,pageType:result.pageType,route:uaeListingMarket(url),scan:scanUaeListing(doc,url)})).toHaveLength(1);
+    expect(result.products[0]).toMatchObject({sku:market==='amazon'?'B0C1234XYZ':market==='dns'?'9217495':market==='citilink'?'2135351':'SKU-1',name:'Notebook Pro',price:market==='citilink'?9990:2499,currency:['ulybka','perekrestok','vkusvill','dns','citilink'].includes(market)?'RUB':'AED',source:'listing',image:'https://cdn.example.test/laptop.jpg'});
   });
   it('reads product JSON-LD including description, specifications and a safe canonical URL',()=>{
     const doc=new DOMParser().parseFromString(`<title>Notebook</title><script type="application/ld+json">{"@type":"Product","sku":"N-42","name":"Laptop X","url":"https://uae.sharafdg.com/product/laptop-x/","description":"A laptop","brand":{"name":"Acme"},"image":"https://img.example.test/x.jpg","offers":{"price":"3299.00","priceCurrency":"AED","availability":"https://schema.org/InStock"},"additionalProperty":[{"name":"RAM","value":"16 GB"}]}</script>`,'text/html');
@@ -117,5 +120,19 @@ describe('shared retail field semantics',()=>{
     const doc=new DOMParser().parseFromString('<h1>Example</h1><script type="application/ld+json">'+JSON.stringify({'@type':'Product',url,sku:'EXAMPLE',name:'Example',image:['https://cdn.example.test/a.jpg','https://cdn.example.test/b.jpg'],offers:{'@type':'AggregateOffer',lowPrice:10,highPrice:25,priceCurrency:'AED'},aggregateRating:{ratingValue:4.7,ratingCount:100}})+'</script><table class="specification"><tr><th>Состав</th><td>Aqua, Glycerin</td></tr></table>','text/html');
     const p=readUaePage(doc,url)?.products[0];
     expect(p).toMatchObject({originalPrice:null,priceRange:{low:10,high:25},ratingCount:100,reviewCount:null,composition:'Aqua, Glycerin',images:['https://cdn.example.test/a.jpg','https://cdn.example.test/b.jpg']});
+  });
+});
+
+describe('Amazon.ae currency evidence',()=>{
+  const read=(html:string,path='/dp/B0C1234XYZ/')=>readUaePage(new DOMParser().parseFromString(html,'text/html'),'https://www.amazon.ae'+path)?.products[0];
+  const json='<script type="application/ld+json">{"@type":"Product","url":"/dp/B0C1234XYZ/","name":"Demo","brand":{"name":"Sample"}}</script>';
+  it('fills missing structured fields using a rendered split price',()=>{
+    expect(read(json+'<div id="corePrice_feature_div"><span class="a-price a-text-price"><span class="a-offscreen">AED 5000</span></span><span class="a-price"><span class="a-price-whole">4,299.</span><span class="a-price-fraction">95</span></span></div>')).toMatchObject({name:'Demo',brand:'Sample',price:4299.95,currency:'AED'});
+  });
+  it('reads metadata from content attributes and honors explicit non-default currencies',()=>{
+    expect(read('<meta property="og:title" content="Demo"><meta property="og:price:amount" content="12.50"><meta property="og:price:currency" content="USD">')).toMatchObject({name:'Demo',price:12.5,currency:'USD'});
+  });
+  it('keeps the actual listing price ahead of incomplete structured duplicates',()=>{
+    expect(read(json+'<main><div data-component-type="s-search-result" data-asin="B0C1234XYZ"><a href="/dp/B0C1234XYZ"><h2>Demo</h2></a><span class="a-price"><span class="a-offscreen">د.إ ١٬٠٠٠٫٥٠</span></span></div></main>','/s?k=demo')).toMatchObject({price:1000.5,currency:'AED'});
   });
 });

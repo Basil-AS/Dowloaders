@@ -12,13 +12,14 @@
 
 | Область | Провайдеры |
 | --- | --- |
-| Маркетплейсы | Ozon, AliExpress.ru, Wildberries |
+| Маркетплейсы | Ozon, AliExpress.ru, Wildberries, Яндекс Маркет, GGsel, Plati.market |
 | Магазины РФ | Улыбка Радуги, Перекрёсток, ВкусВилл |
 | Магазины ОАЭ | Amazon.ae, noon, Jumbo, Carrefour, Virgin Megastore, Sharaf DG, Emax |
-| Чаты | ChatGPT, Claude, Gemini |
+| Чаты | ChatGPT, Claude, Gemini, Google AI Studio. DeepSeek — запланированная, пока не зарегистрированная интеграция (#39) |
 | Сообщества | 4PDA, Reddit, Discourse, XenForo (несколько реально поддерживаемых сайтов каждого движка) |
 | Статьи | Хабр, универсальный Readability-адаптер (несколько различных сайтов) |
 | Код | GitHub |
+| Приложения | Google Play, RuStore, AppGallery |
 
 Яндекс Маркет: отдельно проверить `/search`, `/category/…`, `/card/…/ID`, основные organic-карточки и исключения каруселей, различие ID карточки и marketSku, совпадение публичного продавца при дозагрузке, раздельные цены с Пэй/со скидкой/базовые, точные и приблизительные счётчики, галерею, раскрытие характеристик, состав, доставку без адресов и отказы 403/429. Мониторинг и полное сравнение предложений пока не входят в реализованный объём. DeepSeek и другие кандидаты остаются будущими интеграциями.
 
@@ -67,3 +68,26 @@
 Для каждого зарегистрированного маркетплейса проверить отдельный снимок записи без запросов карточек: поиск/категория/магазин (если поддерживается), прокрутку и виртуализацию, пагинацию, смену запроса, перезапуск фонового процесса, паузу/продолжение, явное завершение, отсутствие дублей/рекомендаций, отдельное хранение полной записи. Сравнить ID с независимым основным DOM; считать сетевые запросы карточек во время быстрого сбора (ожидается 0). Проверить основание минимальной/условной цены, частичные данные, метаданные и явные лимиты. Режим не подтверждает полный каталог и не заменяет полную детализацию.
 
 GGsel/Plati.market: отдельно проверить основные списки категорий против лидерных/рекламных блоков и рекомендаций, дубли по ID, цену с выбранными опциями и минимальные цены, точные/приблизительные продажи и отзывы, публичного продавца, описание, галерею. Не совершать покупки, не заполнять поля заказа, не передавать аккаунтные данные. Дополнительные маршруты поиска и магазинов требуют подтверждённых фикстур.
+
+
+## Матрица release gates 4.0
+
+Генерировать итоговые строки по фактическому реестру: 16 commerce, 4 зарегистрированных AI-сервиса, 6 именованных community/article/software типов, универсальный fallback, 3 магазина приложений. XDA и NTCParty проверяются в соответствующих engine-адаптерах; DeepSeek не выдаётся за работающий. Не считать строки ниже результатами приёмки.
+
+| Семейство | Типы страниц и операции | Форматы | Разрешение/контекст | Обязательная проверка |
+|---|---|---|---|---|
+| Ozon, WB, AliExpress | Товар, продавец, выдача; fast/full, выборочное обогащение где реализовано, мониторинг | MD, JSON, компактная карточка | activeTab; отдельное согласие на фон и уведомления | Выбранное предложение, доставка, продавец, вариант, рестарт, отмена, 429/503 |
+| Остальные 13 commerce | Товар/выдача и доступные seller/offer-страницы; fast/full | MD, JSON, компактная карточка | activeTab/явно разрешённый same-origin транспорт | Наблюдавшиеся ID, поля, валюта и provenance; неподдержанные возможности — NOT_IMPLEMENTED |
+| AI | Открытый диалог, длинная история, альтернативы, вложения | TXT/MD/JSON/HTML, ZIP где поддерживается | Доступный пользователю документ | Полнота, порядок, ветки, отсутствие скрытых данных, навигация, промпт и контекст |
+| Форумы/статьи | Тема, страницы, комментарии, статья | TXT/MD/JSON/HTML | activeTab; явное согласие для разрешённых запросов | Checkpoint, частичный результат, порядок, редактирование, кэш, отмена и ошибки |
+| GitHub | Repo, issue, PR, discussion, lists | TXT/MD/JSON/HTML | Публичное чтение или явный токен минимальных прав | Пагинация, файлы и лимиты, review threads, отказ доступа, отсутствие утечки токена |
+| Магазины приложений | Карточка пакета, разрешённая загрузка, fallback | APK/APKS по возможностям магазина | Явное действие и разрешение нужных origins | Идентичность, манифест, криптографическая подпись, версия и комплектность split, ошибки/отмена |
+| Общий интерфейс и storage | Essential/Compact Pro/Sidebar; upgrade, quota, restart, rollback | Все существующие форматы | Локальные настройки, только необходимые permissions | RU/EN, все темы/палитры, клавиатура, forced colors, масштаб, сохранность данных |
+
+Desktop P0 — Chrome/Chromium, Edge, Firefox и Zen на Windows/macOS/Linux. Safari macOS и Orion — P1; Firefox Android — best effort. Linux Chromium/Firefox CI покрывает контролируемые fixtures, не автоматически live pages или другие ОС. Для каждого сочетания указывать actual browser/version, operation, status, evidence, limitations. Не заполнять непроверенные клетки PASS. Живые профили и персональные результаты не публиковать.
+
+| Browser stores (new) | Chrome Web Store / AMO / Edge Add-ons | CRX/XPI, original bytes | Fixed official service + scoped optional host access | Fixture E2E; live downloads, actual signed packages, denied permissions, restricted storefront tab metadata, CDN redirects and hash verification remain acceptance gates |
+
+### Browser store acceptance boundary
+
+The installed Chromium package fixture uses the URL-entry download screen with deterministic official-endpoint responses. This avoids intercepted navigation to Chromium's privileged Web Store origin, which can close the test browser. Store URL detection and explicit popup action remain covered by unit tests. Verify the actual toolbar action on live Chrome Web Store, AMO and Edge Add-ons separately; test URL redaction, optional permissions, original package bytes, signature/identity, redirects, refusal, cancellation and repeated saves. A passing fixture is not a live storefront result.

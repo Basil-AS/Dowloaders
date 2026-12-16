@@ -1,34 +1,45 @@
-import { uaeListingMarket,uaeCardIdentity,uaeProductKey,type UaeMarketId,type UaeProduct } from './uae-marketplaces';
+import {sameJobRun,type JobLease} from './job-engine';
+import { uaeListingMarket,uaeProductKey,uaeCardIdentity,type UaeMarketId,type UaeProduct } from './uae-marketplaces';
 
-export interface UaeTask {url:string;key:string;title:string;state:'pending'|'done'|'failed';error?:string;discoveredAt:string}
+export interface UaeTask {url:string;key:string;title:string;state:'pending'|'done'|'failed';error?:string;discoveredAt:string;lease?:JobLease}
 export type UaeCaptureMode='auto'|'manual';
 export interface UaeSession {
   mode?:UaeCaptureMode;
   recoveryStopped?:boolean;
   id:string;market:UaeMarketId;active:boolean;paused:boolean;startedAt:string;stoppedAt:string|null;sourceTabId:number;sourceUrl:string;
+  /** Legacy recordings continue scanning until explicitly switched off. */
+  listingEnabled?:boolean;
   products:UaeProduct[];tasks:UaeTask[];generation?:number;nextRequestAt:number;consecutiveFailures:number;lastError:string|null;
 }
+/** Keep the observed listing summaries even if the user discards work
+ * that would have downloaded more details. Failed tasks remain inspectable. */
+export function changeUaeListing(s:UaeSession, action:'on'|'off'|'clear'):UaeSession{
+  return {
+    ...s, listingEnabled:action==='on', generation:(s.generation??0)+1,
+    tasks:action==='clear' ? s.tasks.filter(task=>task.state!=='pending') : s.tasks,
+  };
+}
+
 /** Yandex card IDs and marketplace SKU are distinct; a redirected or
  * changed seller must not enrich a different observed offer. */
 export function retailDetailMatches(session:UaeSession,key:string,product:UaeProduct):boolean{
   const identity=uaeCardIdentity(key,session.market);
   if(!identity||product.source!=='product'||uaeCardIdentity(product.url,session.market)!==identity)return false;
   if(session.market==='lavka'){
-    const listing=session.products.find(p=>uaeCardIdentity(p.url,session.market)===uaeCardIdentity(key,session.market));
+    const listing=session.products.find(p=>uaeCardIdentity(p.url,session.market)===identity);
     return !!listing&&(!listing.sku||!product.sku||listing.sku===product.sku);
   }
   if(session.market==='ggsel'||session.market==='plati'){
-    const listing=session.products.find(p=>uaeCardIdentity(p.url,session.market)===uaeCardIdentity(key,session.market));
+    const listing=session.products.find(p=>uaeProductKey(p.url,session.market)===key);
     return !!listing&&!!listing.sku&&listing.sku===product.sku&&(!listing.sellerId||listing.sellerId===product.sellerId)&&(!listing.sellerName||listing.sellerName===product.sellerName);
   }
   if(session.market!=='yandexmarket')return true;
-  const listing=session.products.find(p=>uaeCardIdentity(p.url,session.market)===uaeCardIdentity(key,session.market));
+  const listing=session.products.find(p=>uaeProductKey(p.url,session.market)===key);
   return !!listing&&!!listing.sku&&listing.sku===product.sku&&!!listing.marketSku&&listing.marketSku===product.marketSku&&!!listing.sellerId&&listing.sellerId===product.sellerId;
 }
 export function mergeUaeProducts(current:readonly UaeProduct[],incoming:readonly UaeProduct[]):UaeProduct[]{
   const map=new Map<string|symbol,UaeProduct>();
   for(const p of [...current,...incoming]){const key=uaeCardIdentity(p.url)??Symbol(),old=map.get(key);
-    if(old&&old.source==='product'&&p.source==='listing')continue;
     if(old&&p.parserVersion?.startsWith('lavka/')){
       if(old.sku&&p.sku&&old.sku!==p.sku)continue;
       if(old.source==='product'&&p.source==='listing')continue;
@@ -58,12 +69,10 @@ export function mergeUaeProducts(current:readonly UaeProduct[],incoming:readonly
 }
 const taskIdentity=(t:UaeTask)=>uaeCardIdentity(t.url)??t.key;
 function retailTaskMap(tasks:readonly UaeTask[]){
-  const map=new Map<string,UaeTask>();
-  const priority=(t:UaeTask)=>t.state==='done'?2:t.state==='failed'?1:0;
+  const map=new Map<string,UaeTask>(),priority=(t:UaeTask)=>t.state==='done'?2:t.state==='failed'?1:0;
   for(const t of tasks){const key=taskIdentity(t),old=map.get(key);if(!old||priority(t)>priority(old))map.set(key,t);}
   return map;
 }
-/** Read old recordings with the same identity rules as new observations. */
 export function normalizeUaeSession(s:UaeSession):UaeSession{
   const products=mergeUaeProducts(s.products,[]),map=retailTaskMap(s.tasks);
   const detailed=new Set(products.filter(p=>p.source==='product').map(p=>uaeCardIdentity(p.url,s.market)).filter(Boolean));
@@ -72,7 +81,7 @@ export function normalizeUaeSession(s:UaeSession):UaeSession{
   return {...s,products,tasks};
 }
 export function mergeUaeCandidates(session:UaeSession,candidates:readonly UaeProduct[],sourceUrl:string,now=new Date(),maxPending=500):{session:UaeSession;accepted:string[]}{
-  if(session.mode==='manual'||uaeListingMarket(sourceUrl)!==session.market||new URL(sourceUrl).origin!==new URL(session.sourceUrl).origin)return {session,accepted:[]};
+  if(session.mode==='manual'||session.listingEnabled===false||uaeListingMarket(sourceUrl)!==session.market||new URL(sourceUrl).origin!==new URL(session.sourceUrl).origin)return {session,accepted:[]};
   session=normalizeUaeSession(session);
   const map=retailTaskMap(session.tasks),accepted:string[]=[],acceptedSet=new Set<string>();
   const saved=new Map(session.products.map(p=>[uaeCardIdentity(p.url,session.market),p]));
@@ -96,7 +105,16 @@ export function mergeUaeCandidates(session:UaeSession,candidates:readonly UaePro
 }
 export function completeUaeTask(session:UaeSession,url:string,product:UaeProduct):UaeSession{
   const key=uaeProductKey(url,session.market);if(!key||!retailDetailMatches(session,key,product))return session;
-  return {...session,products:mergeUaeProducts(session.products,[product]),tasks:session.tasks.map(t=>taskIdentity(t)===uaeCardIdentity(key,session.market)?{...t,state:'done',error:undefined}:t),consecutiveFailures:0,lastError:null};
+  return {...session,products:mergeUaeProducts(session.products,[product]),tasks:session.tasks.map(t=>taskIdentity(t)===uaeCardIdentity(key,session.market)?{...t,state:'done',error:undefined,lease:undefined}:t),consecutiveFailures:0,lastError:null};
+}
+export function recordUaeVisit(session:UaeSession,product:UaeProduct,now=new Date()):UaeSession{
+  if(session.market!=='lavka'||!session.active||session.paused||product.source!=='product')return session;
+  const key=uaeProductKey(product.url,session.market);if(!key||!uaeSourceCompatible(session,key))return session;
+  const identity=uaeCardIdentity(key,session.market)!;
+  const old=session.products.find(p=>uaeCardIdentity(p.url,session.market)===identity);
+  if(old?.sku&&product.sku&&old.sku!==product.sku)return session;
+  const tasks=session.tasks.some(t=>taskIdentity(t)===identity)?session.tasks.map(t=>taskIdentity(t)===identity?{...t,state:'done' as const,error:undefined}:t):[...session.tasks,{key,url:key,title:product.name,state:'done' as const,discoveredAt:now.toISOString()}];
+  return {...session,products:mergeUaeProducts(session.products,[product]),tasks,lastError:null,consecutiveFailures:0};
 }
 
 /** Source changes must not turn a same-origin queue into cross-origin requests. */
@@ -105,19 +123,5 @@ export function uaeSourceCompatible(session:UaeSession,url:string):boolean{
   try{return new URL(url).origin===new URL(session.sourceUrl).origin;}catch{return false;}
 }
 export function sameUaeGeneration(current:UaeSession|null,previous:UaeSession):current is UaeSession{
-  return !!current&&current.active&&!current.paused&&current.id===previous.id&&current.sourceTabId===previous.sourceTabId&&(current.generation??0)===(previous.generation??0);
+  return sameJobRun(current,previous)&&current.listingEnabled!==false&&current.sourceTabId===previous.sourceTabId;
 }
-
-/** Manual visits and auto-enrichment share identity, data and task state. */
-export function recordUaeVisit(session:UaeSession,product:UaeProduct,now=new Date()):UaeSession{
-  if(session.market!=='lavka'||!session.active||session.paused||product.source!=='product')return session;
-  const key=uaeProductKey(product.url,session.market);
-  if(!key||!uaeSourceCompatible(session,key))return session;
-  const old=session.products.find(p=>uaeCardIdentity(p.url,session.market)===uaeCardIdentity(key,session.market));
-  if(old?.sku&&product.sku&&old.sku!==product.sku)return session;
-  const tasks=session.tasks.some(t=>taskIdentity(t)===uaeCardIdentity(key,session.market))?
-    session.tasks.map(t=>taskIdentity(t)===uaeCardIdentity(key,session.market)?{...t,state:'done' as const,error:undefined}:t):
-    [...session.tasks,{key,url:key,title:product.name,state:'done' as const,discoveredAt:now.toISOString()}];
-  return {...session,products:mergeUaeProducts(session.products,[product]),tasks,lastError:null,consecutiveFailures:0};
-}
-

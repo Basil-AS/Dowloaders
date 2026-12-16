@@ -4,6 +4,7 @@ import {readdirSync} from 'node:fs';
 import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 const order=[
+  "e2e-stores.mjs",
   "e2e-layout.mjs",
   "e2e.mjs",
   "e2e-github.mjs",

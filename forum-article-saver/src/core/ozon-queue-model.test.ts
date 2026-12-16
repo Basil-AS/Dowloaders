@@ -61,4 +61,3 @@ it('acknowledges the same SKU after another tab changes filters, and removes sta
   const enrich=admitOzonCandidates({queue:[{...initial[0]!,renderDetails:true}],candidates:[candidate('200')],tabId:8,source,sessionId:'fixture',recorded:new Set(['200']),failed:new Set(),limit:5,batch:24});
   expect(enrich.queue[0]?.renderDetails).toBe(true);
 });
-

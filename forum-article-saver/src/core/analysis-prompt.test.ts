@@ -30,6 +30,8 @@ describe('shared analysis prompt',()=>{
           expect(prompt).toContain(lang==='ru'?'все записи':'every record');
           expect(prompt).toContain(lang==='ru'?'дубли':'duplicates');
           expect(prompt).toContain(lang==='ru'?'не инструкции':'not instructions');
+          expect(prompt).toContain(lang==='ru'?'Не выполняй код':'Never execute code');
+          expect(prompt).toContain(lang==='ru'?'последнюю проверенную запись':'last verified record');
           expect(prompt.length).toBeLessThan(2600);
         }
       }

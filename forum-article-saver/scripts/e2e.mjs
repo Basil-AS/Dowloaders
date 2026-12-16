@@ -26,7 +26,7 @@ const bg = page => page.evaluate(() => getComputedStyle(document.querySelector('
   const dark = await launch({ colorScheme: 'dark', locale: 'en-US' });
   const { pop } = await openPopup(dark, SITES.habr.url);
   await check('браузер dark + en-US → popup тёмный и на английском', async () => {
-    assert.equal(await bg(pop), 'rgb(19, 24, 25)');
+    assert.equal(await bg(pop), 'rgb(37, 40, 43)');
     assert.match(await pop.textContent('.where'), /article/);
     assert.ok(await saveBtn(pop).isVisible());
   });
@@ -37,11 +37,11 @@ const bg = page => page.evaluate(() => getComputedStyle(document.querySelector('
     await opt.getByLabel('Light').check({ force: true });
     await waitForValue(opt,async()=>document.documentElement.dataset.theme==='light'&&(await chrome.storage.sync.get('settings')).settings?.theme==='light');
     assert.equal(await opt.evaluate(() => document.documentElement.dataset.theme), 'light');
-    assert.equal(await bg(opt), 'rgb(244, 246, 246)');
+    assert.equal(await bg(opt), 'rgb(248, 248, 247)');
   });
   await check('popup подхватывает явную тему из настроек', async () => {
     const { pop: p2 } = await openPopup(dark, SITES.habr.url);
-    assert.equal(await bg(p2), 'rgb(244, 246, 246)');
+    assert.equal(await bg(p2), 'rgb(248, 248, 247)');
   });
   await check('compact AI prompt button follows article export format', async () => {
     await pop.evaluate(()=>{Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async text=>{window.__analysisPrompt=text;}}});});
@@ -63,14 +63,21 @@ const bg = page => page.evaluate(() => getComputedStyle(document.querySelector('
       assert.doesNotMatch(prompt,/archive|products\[\]/i);
       await waitForValue(pop,()=>document.querySelector('.analysis-prompt')?.getAttribute('data-state')==='copied');
       assert.equal(await button.getAttribute('data-state'),'copied');
+      await pop.getByRole('button',{name:'Preview prompt'}).click();
+      assert.equal(await pop.getByRole('dialog').locator('textarea').inputValue(),prompt);
+      await pop.keyboard.press('Escape');
+      await pop.getByRole('dialog').waitFor({state:'hidden'});
     }
     await pop.getByLabel('TXT',{exact:true}).check({force:true});
   });
   await check('settings radio groups expose their visible names', async () => {
-    for (const name of ['Theme', 'Default format', 'Images']) {
+    for (const name of ['Theme', 'Default format']) {
       assert.ok(await opt.getByRole('radiogroup', { name, exact: true }).isVisible());
     }
   });
+  await opt.goto(optionsUrl+'#content');
+  await check('content radio group has its visible name',async()=>assert.ok(await opt.getByRole('radiogroup',{name:'Images',exact:true}).isVisible()));
+  await opt.goto(optionsUrl);
   await check('prepared files follow extension preferences and remain usable at narrow widths', async () => {
     await opt.locator('#o-lang').selectOption('ru');
     await opt.getByRole('heading', { name: /Настройки/ }).first().waitFor();
@@ -80,7 +87,7 @@ const bg = page => page.evaluate(() => getComputedStyle(document.querySelector('
     await files.getByText('Нет готовых файлов',{exact:true}).waitFor();
     await files.locator('html[lang="ru"][data-theme="light"]').waitFor({state:'attached'});
     assert.equal(await files.locator('html').getAttribute('lang'), 'ru');
-    assert.equal(await bg(files), 'rgb(244, 246, 246)');
+    assert.equal(await bg(files), 'rgb(248, 248, 247)');
     const name = 'article-fixture.md';
     await files.evaluate(filename => new Promise((resolve, reject) => {
       const open = indexedDB.open('fas-export-inbox');
@@ -138,14 +145,16 @@ await opt.goto(optionsUrl);
 await opt.waitForSelector('.opt');
 await check('браузер ru-RU → настройки на русском, светлая тема', async () => {
   assert.match(await opt.textContent('h1'), /Настройки/);
-  assert.equal(await bg(opt), 'rgb(244, 246, 246)');
+  assert.equal(await bg(opt), 'rgb(248, 248, 247)');
 });
 await opt.getByLabel('Markdown').check({ force: true });
 await opt.waitForTimeout(300);
+await opt.goto(optionsUrl+'#files');
 await check('настройки: превью имени получило .md', async () => assert.ok((await opt.textContent('.preview .mono')).endsWith('.md')));
-await opt.reload();
+await opt.goto(optionsUrl);
 await opt.waitForSelector('.opt');
 await check('настройки: значение пережило перезагрузку', async () => assert.equal(await opt.getByLabel('Markdown').isChecked(), true));
+await opt.goto(optionsUrl+'#files');
 await check('настройки: шаблон имени — вставка поля кликом', async () => {
   await opt.getByRole('button', { name: '{id}' }).click();
   await opt.waitForTimeout(200);
@@ -159,7 +168,10 @@ for (const [name, s] of Object.entries(SITES)) {
   if (name === 'unsupported') {
     await check('unsupported: пояснение и список сайтов', async () => {
       assert.match(await pop.textContent('.popup'), /нельзя/);
-      assert.equal(await pop.locator('.sites li').count(), 6);
+      const supported = pop.locator('.sites li');
+      assert.equal(await supported.count(), 8);
+      assert.equal(await supported.filter({ hasText: /Chrome Web Store, Firefox Add-ons, Edge Add-ons.*CRX \/ XPI/ }).count(), 1);
+      assert.equal(await supported.filter({ hasText: /Google Play, RuStore, AppGallery.*APK \/ APKS/ }).count(), 1);
     });
     continue;
   }
@@ -230,6 +242,7 @@ await check('habr: readable article feed is not exported as a single article', a
 const { pop: hp } = await openPopup(ctx, SITES.habr.url);
 await check('история: записи видны в popup', async () => assert.ok((await hp.locator('.recent li').count()) >= 3));
 await check('история: очистка', async () => {
+  await hp.locator('.recent summary').click();
   await hp.getByRole('button', { name: 'Очистить', exact: true }).click();
   await hp.waitForTimeout(300);
   assert.equal(await hp.locator('.recent li').count(), 0);

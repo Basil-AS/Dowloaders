@@ -1,6 +1,7 @@
+import {claimableLease,issueJobLease,ownsJobLease,type JobLease} from './job-engine';
 import {ozonSku,type OzonProduct} from './ozon';
 import {safeOzonListingUrl,ozonListingType,validListingPass,type OzonListingCandidate,type OzonListingType} from './ozon-listing';
-export type OzonListingJob={sessionId:string;tabId:number;sku:string;url:string;listingType:OzonListingType;listingUrl:string;position:number;passId?:string;renderDetails?:boolean};
+export type OzonListingJob={sessionId:string;tabId:number;sku:string;url:string;listingType:OzonListingType;listingUrl:string;position:number;passId?:string;renderDetails?:boolean;lease?:JobLease};
 export const listingJobKey=(job:OzonListingJob)=>job.sessionId+':'+job.sku;
 /** The transport tab may change after a request has completed. Its result
  * still belongs to the same admitted job, not to the current catalog. */
@@ -65,3 +66,15 @@ export function queueOzonEnrichment(queue:readonly OzonListingJob[],products:rea
   return out;
 }
 
+
+export const leaseTime=120_000;
+export function claimable(job:OzonListingJob,generation:number,now:number){
+  return job.tabId>=0&&claimableLease(job.lease,generation,now);
+}
+export function claimOzonJob(job:OzonListingJob,generation:number,owner:string,now:number):OzonListingJob{
+  if(!claimable(job,generation,now))throw new Error('OZON_NOT_CLAIMABLE');
+  return {...job,lease:issueJobLease(job.lease,generation,owner,now,leaseTime)};
+}
+export function ownsOzonClaim(current:OzonListingJob,claim:OzonListingJob,generation:number,now:number){
+  return ownsJobLease(current.lease,claim.lease,generation,now)&&sameOzonListingJob(current,claim);
+}

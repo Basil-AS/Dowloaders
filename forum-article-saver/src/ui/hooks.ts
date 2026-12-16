@@ -1,3 +1,4 @@
+import { watchAccent } from './accent';
 import { useEffect, useLayoutEffect, useMemo, useState } from 'preact/hooks';
 import { DEFAULT_SETTINGS, history as historyStore, loadSettings, saveSettings, watchSettings } from '../core/settings';
 import { resolveLang, t, type Key } from '../core/i18n';
@@ -20,6 +21,9 @@ export function useSettings() {
     if (s) applyTheme(s.theme);
     document.documentElement.lang = lang;
   }, [s?.theme,lang]);
+  useLayoutEffect(() => {
+    if (s) return watchAccent(s);
+  }, [s?.theme,s?.accent,s?.preset,s?.customAccent]);
   const replace = (next: Settings) => {
     setS(next);
     void saveSettings(next);

@@ -23,7 +23,7 @@ export function filled(value:unknown):boolean{
 }
 export const OZON_FIELDS:FieldMap=Object.fromEntries([
   'sku','url','title','price','cardPrice','currency','available','rating','reviewCount','brand','description','composition',
-  'characteristics','images','originalPrice','variants','deliveries','couponTerms','seller.name','seller.url','seller.sellerId',
+  'characteristics','images','originalPrice','variants','deliveries','couponTerms','seller.name','seller.url','seller.sellerId','seller.sellerType','seller.storefrontUrl','seller.identityEvidence',
   'seller.rating','seller.tenure','seller.orders','seller.ordersCount','seller.premium','seller.premiumDescription',
   'seller.reviewCount','seller.productAverageRating','seller.verifiedBrands','seller.subscribersCount',
   'breadcrumbs','customsPayment','purchasesCount','questionsCount','globalDelivery','alternativeOffersCount','pricing.total'
@@ -163,13 +163,24 @@ export function inspectCommerce(record:unknown,fields:FieldMap,deferred=false){
     regularPricePer100Ml:per(volume.total,100),regularPricePer100G:per(mass.total,100),regularPricePerItem:per(unitsPerPack,1),currency:money!=null?currency as string:null};
   return {version:1,fieldStates,warnings,measures};
 }
-export function qualityCoverage(rows:readonly {dataQuality:ReturnType<typeof inspectCommerce>}[]){
+export type QualityRow={dataQuality:ReturnType<typeof inspectCommerce>};
+export function createQualityCoverage(){
   const fields:Record<string,Record<FieldState,number>>={};
-  for(const row of rows)for(const [field,status] of Object.entries(row.dataQuality.fieldStates)){
-    const c=fields[field]??={present:0,unknown:0,deferred:0,unsupported:0};c[status]++;
-  }
-  return {version:1,total:rows.length,fields,withWarnings:rows.filter(r=>r.dataQuality.warnings.length>0).length,
-    interpretation:'presence-only; not verified against the complete live source'};
+  let total=0,withWarnings=0;
+  return {
+    add(row:QualityRow){
+      total++;if(row.dataQuality.warnings.length)withWarnings++;
+      for(const [field,status] of Object.entries(row.dataQuality.fieldStates)){
+        const c=fields[field]??={present:0,unknown:0,deferred:0,unsupported:0};c[status]++;
+      }
+    },
+    finish(){return {version:1,total,fields,withWarnings,interpretation:'presence-only; not verified against the complete live source'};},
+  };
+}
+export function qualityCoverage(rows:readonly QualityRow[]){
+  const coverage=createQualityCoverage();
+  for(const row of rows)coverage.add(row);
+  return coverage.finish();
 }
 export function withCommerceQuality<T extends object>(row:T,fields:FieldMap,deferred=false){
   return {...row,dataQuality:inspectCommerce(row,fields,deferred)};

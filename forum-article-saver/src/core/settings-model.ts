@@ -5,6 +5,9 @@ export const DEFAULT_SETTINGS: Settings = {
   format: 'txt',
   lang: 'auto',
   theme: 'system',
+  accent: 'preset',
+  preset: 'sage',
+  customAccent: '#426d61',
   generic: true,
   comments: true,
   maxDepth: 0,
@@ -24,6 +27,11 @@ export const DEFAULT_SETTINGS: Settings = {
   github: { state: 'all', include: '', exclude: '', maxFileKb: 100, maxItems: 1000 },
   ozon: { queueLimit: 10000, batchSize: 256, listingConcurrency: 4, requestIntervalMs: 1800, failureLimit: 3 },
 };
+
+function palette(value: unknown): Settings['preset'] {
+  if(value==='sage'||value==='graphite'||value==='slate'||value==='lavender'||value==='sand')return value;
+  return undefined;
+}
 
 export const MAX_HISTORY = 50;
 
@@ -83,6 +91,9 @@ export function sanitizeSettings(s: Partial<Settings>): Settings {
     format: (['txt', 'md', 'json', 'html'] as const).includes(s.format as never) ? (s.format as Settings['format']) : d.format,
     lang: (['auto', 'ru', 'en'] as const).includes(s.lang as never) ? (s.lang as Settings['lang']) : d.lang,
     theme: (['system', 'light', 'dark'] as const).includes(s.theme as never) ? (s.theme as Settings['theme']) : d.theme,
+    accent: ['auto','system','browser','preset','custom'].includes(s.accent ?? '') ? s.accent : d.accent,
+    preset: palette(s.preset) ?? palette(s.accent) ?? d.preset,
+    customAccent: typeof s.customAccent === 'string' && /^#[a-f0-9]{6}$/i.test(s.customAccent) ? s.customAccent : d.customAccent,
     generic: s.generic ?? d.generic,
     // раньше было true/false: true → адрес, false → подпись
     images: imageMode(s.images),

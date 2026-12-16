@@ -51,7 +51,11 @@ export interface FetchOpts {
   blockStatuses?: readonly number[];
 }
 
-const retryable = (e: unknown) => !(e instanceof HttpError) || e.status >= 500;
+const retryable = (e: unknown) => {
+  if (e instanceof HttpError) return e.status >= 500;
+  if (e instanceof RateLimitError || e instanceof PausedError) return false;
+  return !(e && typeof e === 'object' && 'name' in e && e.name === 'AbortError');
+};
 
 /**
  * fetch с повторами для 5xx и сетевых ошибок. 429 (и блокирующие коды) не повторяются: это сигнал остановиться,
@@ -59,18 +63,28 @@ const retryable = (e: unknown) => !(e instanceof HttpError) || e.status >= 500;
  */
 export async function fetchRetry(f: typeof fetch, url: string, init: RequestInit = {}, opts: FetchOpts = {}): Promise<Response> {
   const { tries = 4, baseDelay = 800, blockStatuses = [] } = opts;
+  if (!Number.isSafeInteger(tries) || tries < 1) throw new RangeError('Invalid attempt count');
+  const safe = /^(GET|HEAD)$/i.test(init.method ?? 'GET');
   let last: unknown;
   for (let i = 1; i <= tries; i++) {
     init.signal?.throwIfAborted();
     try {
       const res = await f(url, { credentials: 'include', ...init });
       init.signal?.throwIfAborted();
-      if (res.status === 429 || blockStatuses.includes(res.status)) throw new RateLimitError(res.status, parseRetryAfter(res.headers?.get?.('retry-after')));
-      if (!res.ok) throw new HttpError(res.status, url);
+      if (!res.ok || blockStatuses.includes(res.status)) {
+        const after = parseRetryAfter(res.headers?.get?.('retry-after'));
+        // No consumer will read this response. Release the stream before retrying.
+        void res.body?.cancel?.().catch(() => {});
+        if (res.status === 429 || blockStatuses.includes(res.status) || (res.status === 503 && after !== null)) {
+          throw new RateLimitError(res.status, after);
+        }
+        throw new HttpError(res.status, url);
+      }
       return res;
     } catch (e) {
       last = e;
-      if (init.signal?.aborted || e instanceof RateLimitError || i === tries || !retryable(e)) break;
+      init.signal?.throwIfAborted();
+      if (!safe || i === tries || !retryable(e)) break;
       await sleep(baseDelay * i,init.signal??undefined);
     }
   }
@@ -101,22 +115,25 @@ export async function runPool<T, R>(
 ): Promise<R[]> {
   const out = new Array<R>(items.length);
   let next = 0;
-  let stop: unknown = null;
+  let stopped = false;
+  let stop: unknown;
   const run = async () => {
-    while (next < items.length && stop == null) {
+    while (next < items.length && !stopped) {
       const i = next++;
       try {
         out[i] = await worker(items[i] as T, i);
       } catch (e) {
+        if (stopped) return;
+        stopped = true;
+        stop = e;
         if (!stopOn(e)) throw e;
-        stop ??= e;
         return;
       }
-      if (delayMs && stop == null) await sleep(delayMs * (0.5 + Math.random()));
+      if (delayMs && next < items.length && !stopped) await sleep(delayMs * (0.5 + Math.random()));
     }
   };
   await Promise.all(Array.from({ length: Math.min(Math.max(1, concurrency), items.length || 1) }, run));
-  if (stop != null) throw stop;
+  if (stopped) throw stop;
   return out;
 }
 

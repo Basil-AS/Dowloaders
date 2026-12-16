@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest';
-import {mergeUaeCandidates,completeUaeTask,uaeSourceCompatible,sameUaeGeneration,type UaeSession} from './uae-session-model';
+import {changeUaeListing,mergeUaeCandidates,completeUaeTask,uaeSourceCompatible,sameUaeGeneration,type UaeSession} from './uae-session-model';
 import type {UaeProduct} from './uae-marketplaces';
 const listing=(url:string,name='Laptop'):UaeProduct=>({sku:null,name,url,price:2000,currency:'AED',originalPrice:null,availability:null,brand:null,description:null,image:null,rating:null,reviewCount:null,specifications:{},source:'listing'});
 const base=(over:Partial<UaeSession>={}):UaeSession=>({id:'s',market:'noon',active:true,paused:false,startedAt:'2026-01-01T00:00:00Z',stoppedAt:null,sourceTabId:1,sourceUrl:'https://www.noon.com/uae-en/electronics-and-mobiles/laptops/',products:[],tasks:[],nextRequestAt:0,consecutiveFailures:0,lastError:null,...over});
@@ -40,6 +40,24 @@ describe('retail queue recovery',()=>{
     expect(full.accepted).toEqual([item(1).url]);expect(full.session.tasks).toHaveLength(1);
     const completed=completeUaeTask(initial,item(1).url,{...item(1),source:'product'});
     expect(mergeUaeCandidates(completed,[item(2)],url,new Date(),1).accepted).toEqual([item(2).url]);
+  });
+  it('freezes pending tasks, rejects old replies, and clears only pending work',()=>{
+    const initial=mergeUaeCandidates(base(),[item(1),item(2),item(3)],url).session;
+    const complete=completeUaeTask(initial,item(1).url,{...item(1),source:'product'});
+    const s=base({...complete,tasks:complete.tasks.map((t,i)=>i===1?{...t,state:'failed',error:'TIMEOUT'}:t)});
+    const off=changeUaeListing(s,'off');
+    expect(off.tasks).toBe(s.tasks);
+    expect(mergeUaeCandidates(off,[item(4)],url).accepted).toEqual([]);
+    const enabled=changeUaeListing(off,'on');
+    expect(sameUaeGeneration(enabled,s)).toBe(false);
+    expect(mergeUaeCandidates(enabled,[item(3)],url).session.tasks).toHaveLength(3);
+    const clear=changeUaeListing({...enabled,paused:true},'clear');
+    expect(clear.paused).toBe(true);
+    expect(clear.listingEnabled).toBe(false);
+    expect(clear.products).toBe(s.products);
+    expect(clear.tasks.map(t=>t.state)).toEqual(['done','failed']);
+    expect(sameUaeGeneration(clear,enabled)).toBe(false);
+    expect(mergeUaeCandidates(changeUaeListing(clear,'on'),[item(3)],url).session.products).toHaveLength(3);
   });
   it('rejects origin changes and stale results after stop, pause, resume or tab switch',()=>{
     const s=base();
@@ -96,6 +114,8 @@ it('replays filters and duplicate observation batches for all shared retail prov
     ulybka:['https://www.r-ulybka.ru/catalog/sample/','https://www.r-ulybka.ru/catalog/sample/goods/example/123456/'],
     perekrestok:['https://www.perekrestok.ru/catalog/sample','https://www.perekrestok.ru/product/example--123456'],
     vkusvill:['https://vkusvill.ru/goods/sample/','https://vkusvill.ru/goods/example-123456/'],
+    dns:['https://www.dns-shop.ru/search/?q=ebook','https://www.dns-shop.ru/product/1fcb01c652cdf20e/example/'],
+    citilink:['https://www.citilink.ru/catalog/elektronnye-knigi/','https://www.citilink.ru/product/example-2135351/'],
   };
   for(const [market,[source,url]] of Object.entries(cases)){
     const c=listing(url),initial=mergeUaeCandidates(base({market:market as UaeSession['market'],sourceUrl:source}),[c,c],source).session;

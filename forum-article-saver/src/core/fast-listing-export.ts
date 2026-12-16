@@ -1,0 +1,39 @@
+import type {RecordingCollection} from './recording-store';
+import {fastJsonHeader,fastProject,fastMarkdownHeader,fastMarkdownRow,type FastSessionHeader,type FastRow} from './fast-listing';
+import {buildJsonCollectionPages,BlobWriter} from './json-collection';
+import {listingCollectionFilename,type ExportItem} from './collection-filename';
+import {createWorkBudget} from './cooperative-work';
+
+/** No complete raw collection or complete serialized string is needed.
+ * Filename samples come from the same verified pages as the exported rows.
+ * The final file is returned only after the revision-fenced iterator succeeds. */
+export async function exportFastCollection(view:RecordingCollection<FastSessionHeader,FastRow>,format:'json'|'md',ru:boolean,shop:string){
+  const {meta,count}=view,project=fastProject(meta.market);
+  let first:ExportItem|undefined;
+  const titles:string[]=[];
+  async function* pages(){
+    for await(const page of view.pages()){
+      for(const row of page){
+        const title=('title' in row.product?row.product.title:row.product.name)??row.key;
+        first??={id:row.key,title};
+        if(titles.length<2&&title&&!titles.includes(title))titles.push(title);
+      }
+      yield page;
+    }
+  }
+  let data:Blob;
+  if(format==='json')data=await buildJsonCollectionPages({header:fastJsonHeader(meta,count,shop),count,pages:pages(),project});
+  else{
+    const writer=new BlobWriter('text/markdown;charset=utf-8'),budget=createWorkBudget();
+    writer.append(fastMarkdownHeader(meta,count,ru,shop));
+    let seen=0;
+    for await(const page of pages())for(const row of page){
+      if(seen>=count)throw Error('JSON_COLLECTION_COUNT');
+      writer.append(fastMarkdownRow(project(row)));seen++;
+      if(seen<count){const pause=budget.checkpoint();if(pause)await pause;}
+    }
+    if(seen!==count)throw Error('JSON_COLLECTION_COUNT');
+    data=writer.finish();
+  }
+  return {data,name:listingCollectionFilename(shop,count,first,titles,meta.startedAt,format,ru)};
+}

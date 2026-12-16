@@ -1,6 +1,6 @@
 # Privacy Policy — Forum & Article Saver
 
-**Last updated: December 1, 2026**  
+**Last updated: December 14, 2026**
 **Extension:** Forum & Article Saver  
 **Source:** https://github.com/Basil-AS/Dowloaders/tree/main/forum-article-saver  
 **Support and privacy questions:** https://github.com/Basil-AS/Dowloaders/issues (do not post private information or access tokens in public issues)
@@ -22,6 +22,12 @@ Forum & Article Saver is a browser extension for extracting and exporting user-s
 - **Preferences:** format, language, appearance, and extraction settings are stored using browser extension sync storage, which may synchronize them through the user's browser account if browser sync is enabled.
 - **Optional GitHub token:** when supplied, a GitHub personal access token is stored in browser local extension storage, not in sync storage. It is sent in authorization headers only to GitHub endpoints `https://api.github.com` and `https://raw.githubusercontent.com`, when needed to fetch requested GitHub content.
 - **Temporary processing state:** in-progress downloads, request limits, and processing status may be kept in memory or browser session storage to support pause and resume.
+
+### Android store downloads
+
+The extension recognizes app pages locally. The download tab receives a store identifier and package name or AppGallery ID. After a download request, the selected store and its delivery hosts receive requests for that app, including the network address and applicable generic Android profile. Google Play mode requests an anonymous session from Aurora OSS using a generic ARM64 profile. Temporary session data stays in memory. Requests omit browser cookies and referrers. The extension does not send personal Google credentials or a GitHub token to store services.
+
+Host grants can persist until revoked in browser settings. Files are assembled locally and saved through the browser, which may retain download history. Following the optional fallback link shares the app identifier with the corresponding downloader website and subjects the request to that project's service policies.
 
 ### Network requests and third parties
 
@@ -131,3 +137,9 @@ Explicitly requested exports can be kept in the extension's local IndexedDB unti
 Запрошенные пользователем экспорты могут храниться в локальном IndexedDB расширения до ручного удаления (12 файлов, 32 MiB на файл, суммарно 96 MiB). Автоматической отправки и удаления старых файлов нет. Готовые файлы могут содержать саму выгруженную страницу или переписку и не являются обезличенным журналом диагностики. Экспорты приватных вкладок не записываются в постоянное хранилище; при недоступности хранилища используется временная ссылка. Необязательное разрешение `tabs` запрашивается для выбора другой вкладки, а не для сбора истории посещений. Мобильная запись маркетплейсов сохраняет обнаруженные ссылки и читает открываемые карточки. Для нового замера WB на Android нужна соответствующая открытая карточка.
 
 Price monitoring (3.17.2): Ozon and AliExpress now use ordinary browser navigation in a temporary inactive tab, like WB, instead of an anonymous background fetch. Browser-managed cookies and regional/payment conditions may apply; the extension does not extract cookies, account identifiers or authorization tokens. Optional host access is limited to the selected marketplace and its supported canonical aliases. The monitoring history and allowlisted diagnostics are local. Android reads an explicitly opened card. / Мониторинг Ozon и AliExpress использует обычную временную вкладку браузера; cookies управляются браузером, расширение их не извлекает. История и обезличенная диагностика локальные.
+
+### Indicative conversion / Справочная конвертация
+
+For foreign price previews only, an incomplete or unavailable CBR quote may trigger fixed requests for public RUB tables at api.frankfurter.dev and open.er-api.com. No product, amount, search, account, cookies or requested currency list is sent. Conversion and caching are local. Cached estimates show their original effective date. These alternative quotes are excluded from customs calculations and exports.
+
+Если справочного курса ЦБ нет, для предпросмотра цен используются общедоступные таблицы с базой RUB от api.frankfurter.dev и open.er-api.com. Запросы не содержат товар, сумму, поисковую строку, данные аккаунта, cookies или список выбранных валют. Расчёт и кэш остаются в браузере. Для кэшированных оценок указана дата курса. Альтернативные курсы не используются в расчёте таможенных сборов и не попадают в экспорт.

@@ -37,13 +37,15 @@ const handle=({url:u,headers})=>{
 const {ctx,close}=await launchLocal({extraHosts:{'aliexpress.ru':handle}});
 try{
   const {pop}=await openPopup(ctx,search);
+  pop.on('pageerror',error=>console.error('Ali popup page error:',error.message));
+  pop.on('console',message=>{if(message.type()==='error')console.error('Ali popup console:',message.text());});
   await pop.locator('section[aria-label="AliExpress"]').waitFor();
   await pop.locator('#ali-format').selectOption('json');
   assert.equal(await pop.locator('#ali-listing').isChecked(),true);
   assert.equal(await pop.getByRole('button',{name:'Копировать',exact:true}).count(),0,'listing must not silently export incomplete previews');
   assert.equal(await pop.getByRole('button',{name:'Скачать',exact:true}).count(),0);
   await pop.getByRole('button',{name:'Начать запись'}).click();
-  const readSession=()=>pop.evaluate(async()=>(await chrome.storage.local.get('aliSession')).aliSession);
+  const readSession=()=>pop.evaluate(async()=>(await globalThis.__fasReadRecording('aliSession')));
   const waitState=async(predicate,label,timeout=30000)=>{
     const end=Date.now()+timeout;let s;
     while(Date.now()<end){s=await readSession();if(predicate(s))return s;await pop.waitForTimeout(200);}
@@ -66,7 +68,7 @@ try{
   await pop.waitForFunction(async()=>await chrome.action.getBadgeText({})==='3');
   const dl=pop.waitForEvent('download',{timeout:15000});dl.catch(()=>{});
   await pop.getByRole('button',{name:'Стоп и скачать'}).click();
-  const download=await dl;
+  const download=await dl.catch(async error=>{console.error('Ali export UI after timeout:',(await pop.locator('body').innerText()).slice(0,2000));throw error;});
   assert.match(download.suggestedFilename(),/^AliExpress - .+ - .+\.json$/);
   const json=JSON.parse(fs.readFileSync(await download.path(),'utf8'));
   assert.equal(json.products.length,3);assert.equal(json.sellers.length,1);

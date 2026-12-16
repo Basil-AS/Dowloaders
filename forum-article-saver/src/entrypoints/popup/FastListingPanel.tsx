@@ -1,29 +1,29 @@
-import {useEffect,useState} from 'preact/hooks';
+import {subscribeRecording} from '../../ui/recording-subscription';
+import {useEffect,useState,useRef} from 'preact/hooks';
 import {browser} from 'wxt/browser';
-import {fastKey,formatFastSession,normalizeFastSession,type FastSession} from '../../core/fast-listing';
+import {fastKey,formatFastSession,type FastSession,type FastSessionHeader,type FastRow} from '../../core/fast-listing';
+import {readRecording,readRecordingSummary,openRecordingCollection} from '../../core/recording-repository';
+import {exportFastCollection} from '../../core/fast-listing-export';
+import type {RecordingState} from '../../core/recording-store';
 import {probeFastTab} from '../../core/pipeline';
 import type {FastProbe} from '../../core/fast-listing-content';
 import {marketplaces,type MarketId} from '../../core/marketplaces';
 import {deliverExport,deliveryLabel} from '../../core/export-delivery';
-import {collectionFilename} from '../../core/collection-filename';
+import {androidRuntime} from '../../core/platform-runtime';
 import {copyTextToClipboard} from '../../core/clipboard';
 import {useConfirmDialog} from '../../ui/ConfirmDialog';
 
 export function useFastSession(market:MarketId){
-  const [session,setSession]=useState<FastSession|null|undefined>(undefined);
-  useEffect(()=>{
-    let alive=true,changed=false;const key=fastKey(market);setSession(undefined);
-    const onChanged=(changes:Record<string,{newValue?:unknown}>,area:string)=>{
-      if(area==='local'&&Object.hasOwn(changes,key)&&alive){changed=true;setSession(changes[key]?.newValue?normalizeFastSession(changes[key]!.newValue as FastSession):null);}
-    };
-    browser.storage.onChanged.addListener(onChanged);
-    void browser.storage.local.get(key).then(r=>{if(alive&&!changed)setSession(r[key]?normalizeFastSession(r[key] as FastSession):null);},()=>{if(alive&&!changed)setSession(null);});
-    return()=>{alive=false;browser.storage.onChanged.removeListener(onChanged);};
-  },[market]);
+  const [session,setSession]=useState<RecordingState|null|undefined>(undefined);
+  useEffect(()=>{const key=fastKey(market);setSession(undefined);return subscribeRecording(key,()=>readRecordingSummary(key),setSession,()=>setSession(undefined));},[market]);
   return session;
 }
-export function FastListingPanel({market,tabId,session,ru,format}:{market:MarketId;tabId:number|null|undefined;session:FastSession|null|undefined;ru:boolean;format:'json'|'md'}){
+export function FastListingPanel({market,tabId,session,ru,format}:{market:MarketId;tabId:number|null|undefined;session:RecordingState|null|undefined;ru:boolean;format:'json'|'md'}){
   const [probe,setProbe]=useState<FastProbe|null|undefined>(undefined),[busy,setBusy]=useState(false),[note,setNote]=useState('');
+  const [prepared,setPrepared]=useState<{url:string;name:string}|null>(null);
+  const preparedUrl=useRef<string|null>(null),alive=useRef(true),inFlight=useRef(false);
+  const clearPrepared=()=>{if(preparedUrl.current)URL.revokeObjectURL(preparedUrl.current);preparedUrl.current=null;setPrepared(null);};
+  useEffect(()=>{alive.current=true;return()=>{alive.current=false;if(preparedUrl.current)URL.revokeObjectURL(preparedUrl.current);};},[]);
   const ask=useConfirmDialog(),l=(r:string,e:string)=>ru?r:e,shop=marketplaces[market].label;
   useEffect(()=>{
     let alive=true;setProbe(undefined);
@@ -39,39 +39,66 @@ export function FastListingPanel({market,tabId,session,ru,format}:{market:Market
     SOURCE_CHANGED_OR_UNAVAILABLE:l('Исходная выдача недоступна.','Original listing unavailable.'),
     FINAL_SCAN_UNCONFIRMED:l('Последний проход не подтверждён; сохранена принятая часть.','Final scan unconfirmed; accepted results are retained.'),
     LISTING_ITEM_LIMIT:l('Достигнут лимит записи. Скачайте данные и начните новую.','Capture limit reached. Export and start a new capture.'),
-    LISTING_STORAGE_LIMIT:l('Достигнут лимит хранилища записи.','Capture storage limit reached.')};
-  const exportRows=async(s:FastSession,copy=false)=>{
-    if(!s.rows.length)return;
-    const data=formatFastSession(s,format,ru,shop);
-    if(copy){await copyTextToClipboard(data);setNote(l('Скопировано','Copied'));return;}
-    const name=collectionFilename({site:shop,items:s.rows.map(r=>({id:r.key,title:('title' in r.product?r.product.title:r.product.name)??r.key})),startedAt:s.startedAt},format,ru);
-    setNote(deliveryLabel(await deliverExport(data,name,format),ru));
+    LISTING_STORAGE_LIMIT:l('Достигнут лимит хранилища записи.','Capture storage limit reached.'),
+    EMPTY_RECORDING:l('В записи пока нет товаров.','No products in the recording.'),
+    BACKGROUND_UNAVAILABLE:l('Не удалось связаться с фоновым обработчиком. Повторите действие.','Could not reach the background handler. Retry.'),
+    RECORDING_STORAGE_EXPORT_CHANGED:l('Запись изменилась во время экспорта. Приостановите сбор и повторите скачивание.','Recording changed during export. Pause capture and retry.')};
+  const exportRows=async(id:string,copy=false,manual=false)=>{
+    if(copy){
+      const value=await readRecording<FastSession>(fastKey(market));
+      if(!value||value.id!==id)throw Error('RECORDING_STORAGE_EXPORT_CHANGED');
+      if(!value.rows.length)throw Error('EMPTY_RECORDING');
+      await copyTextToClipboard(formatFastSession(value,format,ru,shop));setNote(l('Скопировано','Copied'));return;
+    }
+    const view=await openRecordingCollection<FastSessionHeader,FastRow>(fastKey(market),'rows',id);
+    if(!view)throw Error('RECORDING_STORAGE_EXPORT_CHANGED');
+    if(!view.count)throw Error('EMPTY_RECORDING');
+    setNote(l('Подготовка файла…','Preparing file…'));
+    const {data,name}=await exportFastCollection(view,format,ru,shop);
+    const mobile=await androidRuntime();
+    if(!mobile){
+      if(!alive.current)return;
+      const blob=data instanceof Blob?data:new Blob([data],{type:format==='json'?'application/json':'text/markdown'});
+      const url=URL.createObjectURL(blob);
+      if(preparedUrl.current)URL.revokeObjectURL(preparedUrl.current);
+      preparedUrl.current=url;setPrepared({url,name});
+      // Keep a real save link for both a stopped recording and repeated export.
+      // A direct browser download may be suppressed after async serialization.
+      if(!manual)setNote(deliveryLabel(await deliverExport(blob,name,format,false),ru));
+      else setNote(l('Файл готов','File ready'));
+      return;
+    }
+    setNote(deliveryLabel(await deliverExport(data,name,format,true),ru));
   };
   const command=async(action:string,replace=false,download=false)=>{
-    setBusy(true);setNote('');
+    if(inFlight.current)return;inFlight.current=true;
+    clearPrepared();setBusy(true);setNote('');
     try{
-      const response=await browser.runtime.sendMessage({type:'fas/fast-'+action,market,tabId:action==='start'||action==='resume'||action==='append'?tabId:undefined,replace}) as {session?:FastSession|null;error?:string}|undefined;
+      const response=await browser.runtime.sendMessage({type:'fas/fast-'+action,market,tabId:action==='start'||action==='resume'||action==='append'?tabId:undefined,replace}) as {summary?:RecordingState|null;error?:string}|undefined;
       if(response?.error==='CONFIRM_REPLACE'){ask(l('Заменить предыдущую запись только выдачи?','Replace the previous listing-only capture?'),()=>void command(action,true));return;}
       if(!response||response.error)throw Error(response?.error??'BACKGROUND_UNAVAILABLE');
-      if(download&&response.session)await exportRows(response.session);
+      if(download&&response.summary)await exportRows(response.summary.id);
     }catch(e){const code=String((e as Error).message??e);setNote(errors[code]??code);}
-    finally{setBusy(false);}
+    finally{inFlight.current=false;if(alive.current)setBusy(false);}
   };
-  const save=(copy=false)=>{if(!session)return;setBusy(true);void exportRows(session,copy).catch(e=>setNote(String(e))).finally(()=>setBusy(false));};
+  const save=(copy=false)=>{
+    if(!session||inFlight.current)return;inFlight.current=true;setBusy(true);
+    clearPrepared();setNote(l('Подготовка файла…','Preparing file…'));void exportRows(session.id,copy,true).catch(e=>{const code=String((e as Error).message??e);if(alive.current)setNote(errors[code]??code);}).finally(()=>{inFlight.current=false;if(alive.current)setBusy(false);});
+  };
   return <section class="fast-listing-panel">
     <p class="muted small">{l('Только основные товары при прокрутке. Без запросов отдельных карточек.','Primary results while scrolling. No product-detail requests.')}</p>
     {!valid&&probe!==undefined&&<p class="muted small">{l('Откройте поиск, категорию или поддерживаемый каталог.','Open a search, category or supported catalog.')}</p>}
-    {session?.active?<><p class="small">{l('Собрано','Collected')}: <b>{session.rows.length}</b> · {session.paused?l('Пауза','Paused'):l('Только выдача','Listing only')}</p>
+    {session?.active?<><p class="small">{l('Собрано','Collected')}: <b>{session.rowCount}</b> · {session.paused?l('Пауза','Paused'):l('Только выдача','Listing only')}</p>
       <div class="actions"><button class="btn primary" disabled={busy} onClick={()=>void command('stop',false,true)}>{l('Стоп и скачать','Stop and download')}</button>
       <button class="btn" disabled={busy||session.paused&&!same} onClick={()=>void command(session.paused?'resume':'pause')}>{session.paused?l('Продолжить','Resume'):l('Пауза','Pause')}</button></div>
     </>:<div class="actions"><button class="btn primary" disabled={busy||!valid||session===undefined} onClick={()=>void command('start')}>{l('Начать быстрый сбор','Start fast capture')}</button>
       {session&&same&&<button class="btn" disabled={busy} onClick={()=>void command('resume')}>{l('Продолжить запись','Resume capture')}</button>}</div>}
     {session&&valid&&(!same||tabId!==session.sourceTabId)&&<button class="btn" disabled={busy} onClick={()=>void command('append')}>{l('Добавить эту выдачу к записи','Append this listing')}</button>}
-    {session&&!session.active&&<p class="muted small">{l('Сохранено товаров','Saved products')}: {session.rows.length}</p>}
+    {session&&!session.active&&<p class="muted small">{l('Сохранено товаров','Saved products')}: {session.rowCount}</p>}
     {session?.lastError&&<p class="warn small" role="status">{errors[session.lastError]??session.lastError}</p>}
-    {!!session?.rows.length&&<div class="actions"><button class="btn" disabled={busy} onClick={()=>save()}>{l('Скачать собранное','Download collected')}</button><button class="btn" disabled={busy} onClick={()=>save(true)}>{l('Копировать','Copy')}</button>
+    {!!session?.rowCount&&<div class="actions"><button class="btn" disabled={busy} onClick={()=>save()}>{l('Скачать собранное','Download collected')}</button><button class="btn" disabled={busy} onClick={()=>save(true)}>{l('Копировать','Copy')}</button>
       {!session.active&&<button class="link" disabled={busy} onClick={()=>ask(l('Удалить запись выдачи?','Delete listing-only capture?'),()=>void command('clear'))}>{l('Очистить запись','Clear recording')}</button>}</div>}
+    {prepared&&<a class="btn primary prepared-listing-file" download={prepared.name} href={prepared.url}>{l('Сохранить файл','Save file')} · {prepared.name.split('.').pop()?.toUpperCase()}</a>}
     {note&&<p role="status" class="muted small">{note}</p>}
   </section>;
 }
-

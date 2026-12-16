@@ -41,8 +41,8 @@ try{
   await pop.getByText('Выдача Ozon',{exact:false}).waitFor();
   await pop.locator('#ozon-collect-listings').check();
   await pop.getByRole('button',{name:'Начать запись',exact:true}).click();
-  await waitForValue(pop,async()=> (await chrome.storage.local.get('ozonSession')).ozonSession?.listingQueue?.length===5);
-  const old=await pop.evaluate(async()=> (await chrome.storage.local.get('ozonSession')).ozonSession);
+  await waitForValue(pop,async()=> (await chrome.runtime.sendMessage({type:'fas/ozon-snapshot'}))?.listingQueue?.length===5);
+  const old=await pop.evaluate(async()=> (await chrome.runtime.sendMessage({type:'fas/ozon-snapshot'})));
   let timer;
   try{await Promise.race([four,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Four concurrent reads did not overlap')),10000);})]);}
   finally{clearTimeout(timer);}
@@ -52,7 +52,7 @@ try{
   await page.goto(second,{waitUntil:'domcontentloaded'});
   release();
   await waitForValue(pop,async expected=>{
-    const s=(await chrome.storage.local.get('ozonSession')).ozonSession;
+    const s=(await chrome.runtime.sendMessage({type:'fas/ozon-snapshot'}));
     return s?.id===expected&&new Set([...s.products.map(p=>p.sku),...s.listingQueue.map(j=>j.sku)]).size===7;
   },old.id,{timeout:25000});
   const another=await ctx.newPage();await another.goto(third);
@@ -60,10 +60,10 @@ try{
   const added=await pop.evaluate(tabId=>chrome.runtime.sendMessage({type:'fas/ozon-listing-rescan',tabId}),anotherId);
   assert.ok(!added.error,added.error);
   await waitForValue(pop,async count=>{
-    const s=(await chrome.storage.local.get('ozonSession')).ozonSession;
+    const s=(await chrome.runtime.sendMessage({type:'fas/ozon-snapshot'}));
     return s?.products?.length===count&&s.listingQueue?.length===0;
   },ids.length,{timeout:60000});
-  const final=await pop.evaluate(async()=> (await chrome.storage.local.get('ozonSession')).ozonSession);
+  const final=await pop.evaluate(async()=> (await chrome.runtime.sendMessage({type:'fas/ozon-snapshot'})));
   assert.equal(final.id,old.id);
   assert.deepEqual(final.products.map(p=>p.sku).sort(),[...ids].sort());
   assert.deepEqual(final.listingFailedSkus,[]);

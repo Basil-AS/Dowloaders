@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { cleanup, launch, openPopup, optionsUrl, SITES } from './harness.mjs';
+import { cleanup, launch, openPopup, optionsUrl, SITES, waitForValue } from './harness.mjs';
 import {assertPopupSurface} from './popup-layout-assert.mjs';
 
 // Check clickable rectangles and text without brittle full-image baselines.
@@ -78,6 +78,7 @@ async function run(theme, locale) {
     await files.getByRole('heading', { name: filename }).waitFor();
     await pop.getByRole('button', { name: /^(Сохранить как|Save as)/ }).waitFor();
 
+    await waitForValue(options,async()=>{try{return Number.isFinite((await globalThis.__fasWatchState('priceWatchIntervalMinutes')).priceWatchIntervalMinutes);}catch{return false;}});
     await options.evaluate(async () => {
       const now = Date.now();
       const point = (at, price) => ({ at, source: 'page', price, currency: 'RUB', original: null,
@@ -92,7 +93,7 @@ async function run(theme, locale) {
       const finalPoint = { ...point(now, 53000), coupon: 52743, variantId: variantIds[1] };
       const couponWatch = { ...watch, id: 'ozon:987654', url: 'https://www.ozon.ru/product/item-987654/',
         title: 'Coupon price fixture', points: [...stablePoints, finalPoint] };
-      await chrome.storage.local.set({ ['priceWatch:' + watch.id]: watch, ['priceWatch:' + couponWatch.id]: couponWatch });
+      await globalThis.__fasSeedWatches([watch,couponWatch]);
     });
     for (const page of [options, pop, files]) await checkPreferences(page, lang, theme);
     for (const width of [320, 1024]) {
@@ -102,14 +103,17 @@ async function run(theme, locale) {
         if (mobile) document.documentElement.dataset.mobile = 'true';
         else delete document.documentElement.dataset.mobile;
       }, width === 320);
-      await checkControls(options, '.workspace-tabs a, #appearance .seg label, #o-lang, #content .seg label', `Settings ${locale} ${width}px`);
-      await checkControls(pop, '.head button, .article-export .seg label, .save .actions button', `Popup ${locale} ${width}px`);
+      await checkControls(options, '.workspace-tabs a, #appearance .seg label, #o-lang', `Settings ${locale} ${width}px`);
+      await checkControls(pop, '.head button, .article-export .seg label, .save .actions button:visible', `Popup ${locale} ${width}px`);
       await assertPopupSurface(pop,'.article-export');
       await checkControls(files, 'header button, .prepared-item .actions .btn, footer a', `Files ${locale} ${width}px`);
       const overflow = await files.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1);
       assert.equal(overflow, false, `Prepared file name overflows at ${width}px`);
-      for (const section of ['files', 'network', 'ozon', 'github', 'data', 'cache', 'recovery', 'about']) {
+      for (const section of ['content', 'files', 'network', 'ozon', 'github', 'data', 'cache', 'about']) {
+        await options.goto(optionsUrl + '#' + section);
         const root = options.locator('#' + section);
+        await root.waitFor();
+        assert.equal(await options.locator('.settings-body > section[id]').count(),1,'Only the selected settings section should be mounted');
         await root.scrollIntoViewIfNeeded();
         await checkControls(options, `#${section} input.field, #${section} textarea.field, #${section} select.field, #${section} button, #${section} a[href], #${section} label.btn`, `Settings ${section} ${locale} ${width}px`);
         if (process.env.FAS_LAYOUT_SHOTS) {
@@ -118,7 +122,8 @@ async function run(theme, locale) {
         }
       }
 
-      await options.evaluate(() => window.scrollTo(0, 0));
+      await options.goto(optionsUrl);
+      await options.locator('#o-lang').waitFor();
       if (process.env.FAS_LAYOUT_SHOTS) {
         fs.mkdirSync(process.env.FAS_LAYOUT_SHOTS, { recursive: true });
         for (const [name, page] of [['settings', options], ['popup', pop], ['files', files]]) {

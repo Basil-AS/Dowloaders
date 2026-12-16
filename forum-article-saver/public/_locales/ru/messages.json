@@ -1,0 +1,8 @@
+{
+  "extensionName": {
+    "message": "Сохранение статей и форумов"
+  },
+  "extensionDescription": {
+    "message": "Сохраняйте статьи, форумы, GitHub, чаты и товары магазинов в TXT, Markdown, JSON, HTML и ZIP."
+  }
+}

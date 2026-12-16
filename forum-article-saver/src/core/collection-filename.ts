@@ -28,8 +28,18 @@ export function collectionFilename({site,items,startedAt,sellers=[]}: ExportColl
   const label = single ? single.title || (ru ? 'Товар' : 'Product')
     : items.length ? groupName(items,ru)
     : sellers.map(s => s.name).filter(Boolean).slice(0,2).join(' + ') || (ru ? 'Магазины' : 'Stores');
+  return namedFile(site,label,single?.id,String(items.length || sellers.length),startedAt,format);
+}
+
+/** A bounded sample of distinct titles is sufficient for listing exports,
+ * which do not use category paths. Retain the actual collection count. */
+export function listingCollectionFilename(site:string,count:number,first:ExportItem|undefined,titles:readonly string[],startedAt:string|undefined,format:'md'|'json',ru:boolean){
+  const label=count===1?(first?.title||(ru?'Товар':'Product')):titles.slice(0,2).join(' + ')||(ru?'Товары':'Products');
+  return namedFile(site,label,count===1?first?.id:undefined,String(count),startedAt,format);
+}
+function namedFile(site:string,label:string,id:string|undefined,count:string,startedAt:string|undefined,format:'md'|'json'|'csv'){
   const stamp = startedAt?.match(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/)?.[0].replace(/:/g,'-');
-  const suffix = single ? truncateFilename(sanitize(single.id),40) : String(items.length || sellers.length);
+  const suffix = id!==undefined ? truncateFilename(sanitize(id),40) : count;
   // Reserve space for the identifier, timestamp and extension on byte-limited filesystems.
   return [truncateFilename(sanitize(site),36),truncateFilename(sanitize(label),136),suffix,stamp]
     .filter(Boolean).join(' - ')+'.'+format;

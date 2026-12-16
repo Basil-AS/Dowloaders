@@ -1,5 +1,7 @@
+import { detectStore } from '../../sites/stores';
+import { StorePanel } from '../../ui/StorePanel';
 import { detectMarketplace, marketplaces, type MarketId } from '../../core/marketplaces';
-import { MarketPanel } from './MarketPanel';
+import {AppHeader} from '../../ui/AppHeader';
 import { androidRuntime } from '../../core/platform-runtime';
 import { openPreparedFiles } from '../../core/export-delivery';
 import { useConfirmDialog } from '../../ui/ConfirmDialog';
@@ -16,7 +18,7 @@ import { EXT, FORMAT_LABEL, FORMATS } from '../../core/format';
 import { count, type Key } from '../../core/i18n';
 import type { Action, DetectResult, Msg, RunResult, TabPhase } from '../../core/messages';
 import type { DocKind, ExtractOptions, Progress } from '../../core/types';
-import { IconCopy, IconDownload, IconGear, IconTheme } from '../../ui/icons';
+import { IconCopy, IconDownload } from '../../ui/icons';
 import { Radios } from '../../ui/Radios';
 import { fmtWhen, useHistory, useSettings } from '../../ui/hooks';
 import { resolveActiveWebTabId, uniqueWebTabId, webTabId, type TabCandidate } from '../../core/tab-target';
@@ -57,7 +59,21 @@ export function App() {
   useEffect(()=>{void androidRuntime().then(setMobile);},[]);
   const hist = useHistory(3);
   const [tabId, setTabId] = useState<number | null | undefined>(undefined);
+  const [store, setStore] = useState<ReturnType<typeof detectStore>>(null);
   const [market,setMarket]=useState<MarketId|null>(null);
+  const [revision,setRevision]=useState(0);
+  const [pane,setPane]=useState('export');
+  const [panel,setPanel]=useState<typeof import('./MarketPanel') | null>(null);
+  const [panelError,setPanelError]=useState(false);
+  useEffect(()=>{
+    setPane('export');
+    if (!market || panel) return;
+    let active=true;
+    setPanelError(false);
+    import('./MarketPanel').then(mod=>{ if(active)setPanel(mod); },()=>{ if(active)setPanelError(true); });
+    return ()=>{ active=false; };
+  },[market,revision]);
+  const MarketPanel=panel?.MarketPanel;
   const [targetOrigin, setTargetOrigin] = useState<string | null>(null);
   const [tabsList, setTabsList] = useState<{ id:number; title:string; url:string }[]>([]);
   const [site, setSite] = useState<DetectResult | null | undefined>(undefined);
@@ -67,7 +83,7 @@ export function App() {
   const [paused, setPaused] = useState<{ action: Action; done: number; skippable: boolean } | null>(null);
   const [mobileReady, setMobileReady] = useState(false);
   const [inboxReady,setInboxReady]=useState(false);
-  const [revision,setRevision]=useState(0);
+
   const [copyRetry, setCopyRetry] = useState<string | null>(null);
   const [prog, setProg] = useState<Progress | null>(null);
   const [topicCache,setTopicCache]=useState<{pages:number;scopes:string[]}|null>(null);
@@ -151,6 +167,7 @@ export function App() {
 
   const generic = s?.generic;
   useEffect(() => {
+    setStore(null);
     if (generic === undefined || tabId === undefined) return;
     if (tabId === null) {setMarket(null);return setSite(null);}
     let alive = true;
@@ -162,9 +179,18 @@ export function App() {
       const info=!url?await readPageContext(tabId):null;
       if(!alive)return;
       setTargetOrigin(url&&/^https?:\/\//i.test(url)?new URL(url).origin:info?.origin??null);
+      // A redacted tab can still grant activeTab access. Use the actual document
+      // only while that permission is valid and discard stale navigation results.
+      const source = url ?? (info && !info.marketplace ? await browser.scripting.executeScript({
+        target: { tabId }, func: () => location.href,
+      }).then(results => results[0]?.result).catch(() => undefined) : undefined);
+      if (!alive) return;
+      const target = typeof source === 'string' && (!info || source.startsWith(info.origin + '/'))
+        ? detectStore(source) : null;
+      setStore(target);
       const detected=info?.marketplace ?? detectMarketplace(url);
       setMarket(detected);
-      if (detected) { setSite(null); return; }
+      if (detected || (target && !generic)) { setSite(null); return; }
       return detect(tabId, generic).then(
       d => {
         if (!alive) return;
@@ -285,11 +311,10 @@ export function App() {
   const setGh = (p: Partial<typeof s.github>) => patch({ github: { ...s.github, ...p } });
 
   return (
-    <main class="popup" data-site-state={market?marketplaces[market].state:site===undefined?'loading':site?'ready':'unsupported'}>
-      <header class="head">
-        <div class="head-top">
+    <main class="popup" data-pane={pane} data-site-state={store ? 'store' : market?(!MarketPanel&&!panelError?'loading':marketplaces[market].state):site===undefined?'loading':site?'ready':'unsupported'}>
+      <AppHeader variant="popup" lang={lang} theme={s.theme} onTheme={theme=>patch({theme})} settingsLabel={tr('p_settings')} openSettings={()=>void browser.runtime.openOptionsPage()}>
           <div class="where">
-            {market ? <b>{marketplaces[market].label}</b> : site ? (
+            {store ? <b>{store.name}</b> : market ? <b>{marketplaces[market].label}</b> : site ? (
               <>
                 <b>{site.label}</b>
                 <span aria-hidden="true">·</span>
@@ -299,20 +324,8 @@ export function App() {
               <span>{site === null ? tr('p_unsupported') : lang==='ru'?'Определяю страницу…':'Detecting page…'}</span>
             )}
           </div>
-          <div class="head-actions">
-            {(market||site)&&<AnalysisPromptButton kind={analysisKind({marketplace:!!market,siteId:site?.id,kind:site?.kind,mode})} lang={lang} format={analysisFormat(s.format,!!market)}/>}
-            <button class="icon-btn" title={lang==='ru'?'Тема: '+(s.theme==='system'?'авто':s.theme==='light'?'светлая':'тёмная'):'Theme: '+s.theme}
-              aria-label={lang==='ru'?'Переключить тему':'Change theme'}
-              onClick={() => patch({ theme: s.theme === 'system' ? 'light' : s.theme === 'light' ? 'dark' : 'system' })}>
-              <IconTheme />
-            </button>
-            <button class="icon-btn" title={tr('p_settings')} aria-label={tr('p_settings')} onClick={() => browser.runtime.openOptionsPage()}>
-              <IconGear />
-            </button>
-          </div>
-        </div>
-        {site && <h1 class="page-title" title={site.title || site.label}>{site.title || site.label}</h1>}
-      </header>
+        {site && <h1 class={site.title&&site.title.trim()!==site.label.trim()?'page-title':'sr-only'} title={site.title || site.label}>{site.title || site.label}</h1>}
+      </AppHeader>
 
       {mobile&&<nav class="mobile-workspace" aria-label={lang==='ru'?'Разделы':'Workspace'}>
         <button class="btn" disabled={typeof tabId!=='number'} onClick={()=>void browser.tabs.update(tabId!,{active:true}).catch(()=>setRevision(v=>v+1))}>{lang==='ru'?'К странице':'Back to page'}</button>
@@ -328,7 +341,7 @@ export function App() {
           disabled={status.kind==='run'} onChange={e=>{
             const next=Number(e.currentTarget.value);
             if(!Number.isSafeInteger(next))return;
-            setSite(undefined);setMarket(null);setMode(undefined);
+            setSite(undefined);setStore(null);setMarket(null);setMode(undefined);
             setMobileReady(false);setInboxReady(false);setCopyRetry(null);setTargetOrigin(null);
             setStatus({kind:'idle',text:''});setProg(null);setPaused(null);setTabId(next);
           }}>
@@ -345,10 +358,18 @@ export function App() {
         }}>{lang==='ru'?'Разрешить доступ к сайту':'Allow access to this site'}</button>
       )}
 
-      <ActiveWorkPanel ru={lang==='ru'} currentMarket={market}/>
-      {market && <MarketPanel key={String(tabId)+':'+revision} id={market} tabId={tabId} lang={lang}
+      {store && <StorePanel key={store.store + ':' + store.id} target={store} ru={lang === 'ru'}
+        onOpen={query => browser.tabs.create({ url: browser.runtime.getURL('/store.html') + '?' + query })} />}
+      {market && <nav class="compact-nav" aria-label={lang==='ru'?'Режим':'Mode'}>
+        { [['export','Экспорт','Export'],['collections','Коллекции','Collections'],['tasks','Задачи','Tasks']].map(([key,ru,en])=>
+          <button key={key} aria-pressed={pane===key} onClick={()=>setPane(key!)}>{lang==='ru'?ru:en}</button>) }
+        {(market||site)&&<AnalysisPromptButton kind={analysisKind({marketplace:!!market,siteId:site?.id,kind:site?.kind,mode})} lang={lang} format={analysisFormat(s.format,!!market)}/>}
+      </nav>}
+      <ActiveWorkPanel key={pane} ru={lang==='ru'} currentMarket={pane==='export'?market:null} view={pane}/>
+      {market && panelError && <button class="btn" onClick={()=>setRevision(v=>v+1)}>{lang==='ru'?'Повторить загрузку панели':'Retry loading panel'}</button>}
+      {market && MarketPanel && <MarketPanel key={String(tabId)+':'+revision} id={market} tabId={tabId} lang={lang}
         format={s.format==='json'?'json':'md'} onFormat={format=>patch({format})}/>}
-      {!market && site === null && (
+      {!market && !store && site === null && (
         <section>
           <p class="muted">{tabId === null
             ? lang === 'ru' ? 'Не удалось определить открытую страницу. Вернитесь на сайт и откройте расширение снова.'
@@ -361,6 +382,8 @@ export function App() {
                 <span>{tr(d)}</span>
               </li>
             ))}
+            <li><span>Google Play, RuStore, AppGallery</span><span>APK / APKS</span></li>
+            <li><span>Chrome Web Store, Firefox Add-ons, Edge Add-ons</span><span>CRX / XPI</span></li>
             {s.generic && (
               <li>
                 <span>{tr('p_otherSites')}</span>
@@ -373,6 +396,7 @@ export function App() {
 
       {!market && site && (
         <div class="article-export">
+          {store && <h2>{lang === 'ru' ? 'Текст страницы' : 'Page text'}</h2>}
           <section class="controls" aria-label={tr('p_format')}>
             {site.modes && site.modes.length > 1 && mode && (
               <div class="row">
@@ -428,9 +452,15 @@ export function App() {
             {needsToken && <p class="warn small">{tr('p_tokenNeeded')}</p>}
           </section>
 
+          <details class="export-details">
+            <summary>{lang==='ru'?'Дополнительно':'More options'}</summary>
+            {site.kind!=='conversation'&&<label class="row">{tr('o_links')}<input type="checkbox" checked={s.links} onChange={event=>patch({links:event.currentTarget.checked})}/></label>}
+            <label class="row">{tr('o_meta')}<input type="checkbox" checked={s.metaHeader} onChange={event=>patch({metaHeader:event.currentTarget.checked})}/></label>
+            <p class="fname mono" title={fileHint}>{fileHint}</p>
+          </details>
           <section class="save">
             <div class="actions">
-              <button class="btn primary" disabled={running || needsToken} onClick={() => go('download')}>
+              <button class={store ? 'btn' : 'btn primary'} disabled={running || needsToken} onClick={() => go('download')}>
                 <IconDownload />
                 {running ? (lang==='ru'?'Сохраняю…':'Saving…') : tr(isDigest ? 'p_saveDigest' : 'p_save', { fmt: FORMAT_LABEL[s.format] })}
               </button>
@@ -439,7 +469,8 @@ export function App() {
                 {tr('p_copy')}
               </button>
             </div>
-            <p class="fname mono" title={fileHint}>{fileHint}</p>
+            <div class="secondary-actions"><AnalysisPromptButton labelled kind={analysisKind({marketplace:!!market,siteId:site?.id,kind:site?.kind,mode})} lang={lang} format={analysisFormat(s.format,!!market)}/></div>
+
           </section>
         </div>
       )}
@@ -487,9 +518,9 @@ export function App() {
         )}
       </div>
 
-      <section class="recent">
+      <details class="recent" hidden={!hist.length}>
+        <summary>{tr('p_recent')} · {hist.length}</summary>
         <header>
-          <h2>{tr('p_recent')}</h2>
           {hist.length > 0 && (
             <button class="link small" onClick={() => historyStore.clear()}>{tr('p_clear')}</button>
           )}
@@ -506,10 +537,13 @@ export function App() {
         ) : (
           <p class="faint empty">{tr('p_none')}</p>
         )}
-      </section>
+      </details>
 
       <footer class="foot">
-        <button class="link" disabled={running} onClick={allTabs} title={tr('p_allTabsHint')}>{tr('p_allTabs')}</button>
+        <a class="link" href={browser.runtime.getURL('/options.html')+'#tasks'} target="_blank" rel="noopener">{lang==='ru'?'Задачи':'Tasks'}</a>
+        <a class="link" href={browser.runtime.getURL('/options.html')+'#history'} target="_blank" rel="noopener">{lang==='ru'?'История':'History'}</a>
+        <a class="link" href={browser.runtime.getURL('/store.html')} target="_blank" rel="noopener">{lang==='ru'?'Загрузки':'Downloads'}</a>
+        <button class="link" disabled={running} onClick={allTabs} title={tr('p_allTabsHint')} aria-label={tr('p_allTabs')}>{lang==='ru'?'Все вкладки':'All tabs'}</button>
       </footer>
       <DiagnosticsPanel ru={lang==='ru'}/>
     </main>

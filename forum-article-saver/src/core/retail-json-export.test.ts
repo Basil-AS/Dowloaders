@@ -1,0 +1,23 @@
+// @vitest-environment node
+import {describe,it,expect} from 'vitest';
+import {retailJsonSpec} from './retail-json-export';
+import {buildJsonCollectionBlob,formatJsonCollection} from './json-collection';
+import type {UaePageCapture,UaeProduct} from './uae-marketplaces';
+import type {UaeSession} from './uae-session-model';
+const product:UaeProduct={sku:'9007199254740993',name:'Example',url:'https://example.test/product/1',price:100,currency:'AED',originalPrice:null,availability:null,brand:null,description:null,image:null,rating:null,reviewCount:null,specifications:{},source:'product'};
+const page:UaePageCapture={market:'amazon',shop:'Example shop',pageType:'product',sourceUrl:product.url,title:product.name,observedAt:'2026-01-01T00:00:00Z',products:[product],warnings:[]};
+describe('retail JSON envelopes',()=>{
+  it('retains the page envelope, all fields and coverage',async()=>{
+    const spec=retailJsonSpec(page),data=JSON.parse(await (await buildJsonCollectionBlob(spec)).text());
+    expect(data).toEqual(JSON.parse(formatJsonCollection(spec)));
+    expect(data).toMatchObject({pageType:'product',title:page.title,products:[product],qualityCoverage:{total:1}});
+  });
+  it('retains queue counts, error identities and coverage for a recording',async()=>{
+    const session:UaeSession={id:'s',market:'amazon',active:false,paused:false,startedAt:page.observedAt,stoppedAt:page.observedAt,sourceTabId:1,sourceUrl:page.sourceUrl,products:page.products,
+      tasks:[{key:'a',url:product.url,title:'A',state:'done',discoveredAt:page.observedAt},{key:'b',url:'https://example.test/product/2',title:'B',state:'failed',error:'DETAILS_MISSING',discoveredAt:page.observedAt}],nextRequestAt:0,consecutiveFailures:1,lastError:'DETAILS_MISSING'};
+    const spec=retailJsonSpec(page,session),data=JSON.parse(await (await buildJsonCollectionBlob(spec)).text());
+    expect(data).toEqual(JSON.parse(formatJsonCollection(spec)));
+    expect(data).toMatchObject({schemaVersion:1,collection:{completed:1,pending:0,failed:1,errors:[{url:'https://example.test/product/2',error:'DETAILS_MISSING'}]},qualityCoverage:{total:1}});
+    expect(data).not.toHaveProperty('sourceTabId');
+  });
+});

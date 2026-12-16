@@ -1,13 +1,13 @@
 // Real extension reload in installed Chromium; use only synthetic data.
 import assert from 'node:assert/strict';
-import {launch,cleanup,optionsUrl,waitForValue} from './harness.mjs';
-const ctx=await launch({reloadableExtension:true});
+import {launch,restart,cleanup,optionsUrl,waitForValue} from './harness.mjs';
+let ctx=await launch({reloadableExtension:true});
 const url=optionsUrl+'#recovery',pause=ms=>new Promise(r=>setTimeout(r,ms));
-let page;
+let page,website;
 async function reopen(previousId){
   // runtime.reload can unload the old extension document before the
   // background starts. Reopen using the known unpacked extension ID.
-  let lastError;const deadline=Date.now()+45000;
+  let lastError;const deadline=Date.now()+4000;
   while(Date.now()<deadline){
     const p=await ctx.newPage();
     try{
@@ -23,7 +23,20 @@ async function reopen(previousId){
       return p;
     }catch(error){lastError=error;await p.close().catch(()=>{});await pause(500);}
   }
-  throw Error('Recovery did not complete after extension reload',{cause:lastError});
+  // Playwright's extension host does not re-enable an unpacked extension after
+  // runtime.reload in the same context. Restart Chromium with the same profile;
+  // this matches a real browser cold start and keeps extension storage intact.
+  ctx=await restart(ctx);
+  website=ctx.pages().find(page=>page.url()==='https://example.com/')??await ctx.newPage();
+  if(website.url()!=='https://example.com/')await website.goto('https://example.com/');
+  const p=await ctx.newPage();await p.goto(url);await p.locator('#recovery').waitFor({timeout:10000});
+  await p.evaluate(()=>chrome.runtime.sendMessage({type:'fas/recovery-status'}).catch(()=>{}));
+  await waitForValue(p,async previousId=>{
+    const values=await chrome.storage.local.get(['fasRecoveryRequest','fasRecoveryResult']);
+    const result=values.fasRecoveryResult;
+    return !values.fasRecoveryRequest&&result?.status==='done'&&result.id!==previousId;
+  },previousId,{timeout:15000});
+  return p;
 }
 const local=(page,keys)=>page.evaluate(keys=>chrome.storage.local.get(keys),keys);
 async function perform(button,confirm){
@@ -39,7 +52,7 @@ async function perform(button,confirm){
   await page.locator('#recovery').getByText('Последнее восстановление завершено',{exact:false}).waitFor();
 }
 try{
-  const website=await ctx.newPage();await website.goto('https://example.com/');
+  website=await ctx.newPage();await website.goto('https://example.com/');
   page=await ctx.newPage();await page.goto(url);await page.locator('#recovery').waitFor();
   await page.evaluate(async()=>{
     const now=Date.now(),base={id:'fixture',active:true,paused:true,startedAt:new Date(now).toISOString(),stoppedAt:null,products:[],tasks:[],lastError:'TIMEOUT'};
@@ -104,4 +117,3 @@ try{
   assert.deepEqual(empty,[0,0]);assert.equal(website.isClosed(),false);
   console.log('PASS recovery confirmation, cold reload, preserved queues and cooldowns, scoped malformed state deletion, local data and database reset');
 }finally{await ctx.close();cleanup();}
-

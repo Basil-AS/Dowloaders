@@ -71,3 +71,12 @@ it('uses readable variant names or short stable numbers without exposing marketp
   expect(chartVariantDisplay(named,[named,{...b,selectedOption:'512 ГБ'}],true)).toBe('512 ГБ · Вариант 1');
   expect(chartVariantDisplay(p(3,{selectedOption:'Чёрный'}),[],true)).toBe('Чёрный');
 });
+
+it('selects the same nearest observation at equal distances and duplicate timestamps',()=>{
+  const rows=chartHistory([p(30),p(10,{price:101}),p(10,{price:102}),p(20),p(30,{price:103})],'RUB','',0);
+  for(const at of [-1,10,11,15,20,25,30,31,100,NaN]){
+    const linear=rows.reduce<typeof rows[number]|undefined>((best,r)=>!best||Math.abs(r.point.at-at)<Math.abs(best.point.at-at)?r:best,undefined);
+    expect(nearestObservation(rows,at)).toBe(linear);
+  }
+  expect(nearestObservation([],10)).toBeUndefined();
+});

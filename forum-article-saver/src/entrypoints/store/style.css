@@ -1,0 +1,22 @@
+.store-page #app {width:min(600px,calc(100% - 32px));margin:clamp(20px,7vh,72px) auto;font-size:13px;overflow-wrap:anywhere}
+.store-page header,.store-page .source,.store-page .actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.store-page header{font-size:13px;font-weight:600;padding:0 0 12px;border-bottom:1px solid var(--line);margin-bottom:20px}
+.store-page header .muted{margin-inline-start:auto;font-weight:400}
+.store-page section{padding:0;background:transparent;border:0}
+.store-page .source{font-size:12px;color:var(--fg-2);justify-content:space-between}
+.store-page .source span{font:12px var(--mono);color:var(--fg-2)}
+.store-page h1{font-size:18px;font-weight:600;line-height:1.35;margin:5px 0 12px}
+.store-page p+p{margin-top:5px}
+.store-page .actions{margin-top:16px;gap:10px}
+.store-page .btn{min-height:32px;padding:0 12px;text-decoration:none}
+.store-page .actions>a:not(.btn){color:var(--accent)}
+.store-page progress{display:block;accent-color:var(--accent);width:100%;margin-top:14px;height:5px}
+.store-page [role=status]:not(:empty){margin-top:10px;font-size:12px}
+.store-page .error{color:var(--danger)}
+.store-page .file-details{display:grid;grid-template-columns:90px minmax(0,1fr);gap:8px 12px;border-top:1px solid var(--line);padding-top:12px;margin:16px 0 0}
+.store-page .file-details dt{color:var(--fg-2);font-size:12px}
+.store-page .file-details dd{margin:0;min-width:0;font-size:12px;overflow-wrap:anywhere}
+.store-page footer{font-size:12px;color:var(--fg-2);border-top:1px solid var(--line);padding-top:12px;margin-top:24px}
+@media(max-width:360px){.store-page .file-details{grid-template-columns:minmax(0,1fr);gap:4px}.store-page .file-details dd{margin-bottom:8px}}
+
+.listing-form {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:end;margin-top:14px}.listing-form label{grid-column:1/-1;font-size:12px}.listing-form input{min-width:0;width:100%}.listing-form button{white-space:nowrap}

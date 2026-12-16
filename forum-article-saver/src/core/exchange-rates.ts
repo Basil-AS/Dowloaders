@@ -1,10 +1,11 @@
-/** Dated CBR reference rates. Every value is RUB per one currency unit. */
+/** Dated reference rates. Every value is RUB per one currency unit. */
 export interface ExchangeRates{
   rates:Record<string,number>;
   effectiveDate:string;
   requestDate:string;
   fetchedAt:number;
-  source:'cbr';
+  source:'cbr'|'frankfurter'|'exchange-rate-api';
+  cached?:boolean;
   provider?:'cbr-xml-daily';
 }
 export const CBR_HOST='https://www.cbr.ru/*';
@@ -32,8 +33,8 @@ function normalizeRate(value:unknown,nominal:unknown):number|null{
 export function validExchangeRates(table:unknown,date:string):table is ExchangeRates{
   if(!table||typeof table!=='object')return false;
   const t=table as ExchangeRates;
-  if(t.source!=='cbr'||(t.provider!==undefined&&t.provider!=='cbr-xml-daily')||t.requestDate!==date||!validRateDate(date)||
-    !validRateDate(t.effectiveDate)||t.effectiveDate>date||Date.parse(date)-Date.parse(t.effectiveDate)>16*86400000||
+  if((t.source!=='cbr'&&t.source!=='frankfurter'&&t.source!=='exchange-rate-api')||(t.provider!==undefined&&(t.source!=='cbr'||t.provider!=='cbr-xml-daily'))||t.requestDate!==date||!validRateDate(date)||
+    !validRateDate(t.effectiveDate)||t.effectiveDate>date||Date.parse(date)-Date.parse(t.effectiveDate)>(t.cached?7:t.source==='cbr'?16:4)*86400000||
     !Number.isFinite(t.fetchedAt)||!t.rates||typeof t.rates!=='object'||Array.isArray(t.rates))return false;
   const entries=Object.entries(t.rates);
   return entries.length>0&&entries.length<=200&&entries.every(([k,v])=>currencyCode(k)===k&&k!=='RUB'&&rateValue(v));
@@ -88,4 +89,39 @@ export function rubleEquivalent(amount:unknown,currency:unknown,table:ExchangeRa
   if(!rateValue(rate))return null;
   const value=amount*rate;
   return Number.isFinite(value)&&value<=1e15?Math.round(value*100)/100:null;
+}
+
+/** Indicative tables are quoted against RUB. Never attach a newer date to a
+ * different row or treat an unrecognized result envelope as a price. */
+export function parsePreviewTable(raw:string,source:'frankfurter'|'exchange-rate-api',at=Date.now()):ExchangeRates|null{
+  if(raw.length>256000)return null;
+  const requestDate=moscowDate(at),rates:Record<string,number>={};
+  let effectiveDate='';
+  try{
+    const data=JSON.parse(raw);
+    if(source==='frankfurter'){
+      if(!Array.isArray(data)||data.length>500)return null;
+      for(const row of data){
+        if(row?.base==='RUB'&&validRateDate(row.date)&&row.date<=requestDate&&row.date>effectiveDate&&rateValue(row.rate))effectiveDate=row.date;
+      }
+      for(const row of data){
+        if(row?.base!=='RUB'||!validRateDate(row.date)||row.date>requestDate||!rateValue(row.rate))continue;
+        const code=currencyCode(row.quote);
+        if(!code||code==='RUB')continue;
+        if(row.date!==effectiveDate)continue;
+        if(code in rates)return null;
+        rates[code]=1/row.rate;
+      }
+    }else{
+      if(data?.result!=='success'||data.base_code!=='RUB'||data.rates?.RUB!==1||!Number.isSafeInteger(data.time_last_update_unix))return null;
+      const stamp=data.time_last_update_unix*1000;
+      if(stamp>at+3600000||at-stamp>48*3600000)return null;
+      effectiveDate=new Date(stamp).toISOString().slice(0,10);
+      for(const [code,value] of Object.entries(data.rates)){
+        if(code!=='RUB'&&currencyCode(code)===code&&rateValue(value))rates[code]=1/value;
+      }
+    }
+    const table={source,requestDate,effectiveDate,rates,fetchedAt:at};
+    return validExchangeRates(table,requestDate)?table:null;
+  }catch{return null;}
 }

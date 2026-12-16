@@ -97,7 +97,7 @@ export function appendObservation(points:readonly PricePoint[],point:PricePoint)
 
 /** Old versions scheduled transient failures at the full interval. Keep the
  * observation history and protection block, but allow a bounded retry. */
-export function recoverWatchSchedule(w:Watch,fallback:WatchMinutes):Watch{
+export function recoverWatchSchedule<T extends Omit<Watch,'points'>>(w:T,fallback:WatchMinutes):T{
   const minutes=watchMinutes(w,fallback);
   if(!w.error||w.failures!=null||minutes===0||!Number.isFinite(w.checked)||w.checked<0||!Number.isFinite(w.next))return w;
   return {...w,failures:1,next:Math.min(w.next,retryWatchCheck(w.checked,minutes,1))};

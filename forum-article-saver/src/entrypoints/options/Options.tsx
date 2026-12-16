@@ -1,5 +1,11 @@
 import './options.css';
-import { WatchPanel } from './WatchPanel';
+import { lazy, Suspense } from 'preact/compat';
+import { AccentSelect } from '../../ui/ThemeToggle';
+import {AppHeader} from '../../ui/AppHeader';
+import { PromptPreview, AnalysisPromptButton } from '../../ui/AnalysisPromptButton';
+import type { AnalysisKind } from '../../core/analysis-prompt';
+import { marketplaces } from '../../core/marketplaces';
+const WatchPanel=lazy(()=>import('./WatchPanel').then(m=>({default:m.WatchPanel})));
 import { CachePanel } from './CachePanel';
 import { RecoveryPanel } from './RecoveryPanel';
 import { DiagnosticsPanel } from '../popup/DiagnosticsPanel';
@@ -32,37 +38,30 @@ function Setting(props: { label: string; hint?: string; stack?: boolean; labelId
   );
 }
 
+const settingsSections = ['appearance','content','files','network','ozon','github','data','cache','recovery','about'];
+const workspaceSections = ['overview','integrations','tasks','collections','prompts','history','monitor','diagnostics'];
+const readSection = () => {
+  const id = location.hash.slice(1);
+  return [...settingsSections,...workspaceSections].includes(id) ? id : 'appearance';
+};
+
 export function Options() {
   const { s, lang, patch, tr, replace } = useSettings();
   const hist = useHistory();
-  const [section, setSection] = useState(() => location.hash.slice(1) || 'appearance');
+  const [section, setSection] = useState(readSection);
   const monitor = section === 'monitor';
   const diagnostics = section === 'diagnostics';
-  const [visibleSection, setVisibleSection] = useState(section);
+  const [filter,setFilter]=useState('');
+  const [kind,setKind]=useState<AnalysisKind>('article');
+  const extra=['overview','integrations','tasks','collections','prompts','history'].includes(section);
 
   useEffect(() => {
-    const change = () => setSection(location.hash.slice(1) || 'appearance');
+    const change = () => setSection(readSection());
     window.addEventListener('hashchange', change);
     return () => window.removeEventListener('hashchange', change);
   }, []);
 
-  const ready = !!s;
-  useEffect(() => {
-    if (!ready || monitor || diagnostics) return;
-    if (location.hash) document.getElementById(section)?.scrollIntoView();
-    const sections = Array.from(document.querySelectorAll<HTMLElement>('.settings-body > section[id]'));
-    let frame = 0;
-    const update = () => {
-      frame = 0;
-      const atEnd = window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 2;
-      const current = atEnd ? sections.at(-1) : sections.filter(item => item.getBoundingClientRect().top <= 90).at(-1);
-      setVisibleSection(current?.id ?? 'appearance');
-    };
-    const onScroll = () => { if (!frame) frame = requestAnimationFrame(update); };
-    update();
-    window.addEventListener('scroll', onScroll, { passive: true });
-    return () => { cancelAnimationFrame(frame); window.removeEventListener('scroll', onScroll); };
-  }, [ready, section, monitor, diagnostics]);
+  useEffect(() => { window.scrollTo(0,0); }, [section]);
   const [saved, setSaved] = useState(false);
   const [note, setNote] = useState('');
   const [resetArmed, confirmReset] = useConfirm();
@@ -74,9 +73,15 @@ export function Options() {
   const timer = useRef<number | undefined>(undefined);
 
   useEffect(() => {
-    void ghToken.get().then(setToken, () => setNote(lang === 'ru' ? 'Не удалось прочитать токен' : 'Could not read token')).finally(() => setTokenReady(true));
-    void browser.commands?.getAll().then(cs => setShortcut(cs.find(c => c.name === 'save-page')?.shortcut || ''));
-  }, []);
+    if(section==='github'){
+      setTokenReady(false);
+      let active=true;
+      void tokenWrites.current.catch(()=>{}).then(()=>ghToken.get()).then(value=>{if(active)setToken(value);},()=>{if(active)setNote(lang==='ru'?'Не удалось прочитать токен':'Could not read token');}).finally(()=>{if(active)setTokenReady(true);});
+      return ()=>{active=false;};
+    }
+    if(section==='about')void browser.commands?.getAll().then(cs=>setShortcut(cs.find(c=>c.name==='save-page')?.shortcut||''));
+  }, [section,lang]);
+  useEffect(()=>()=>clearTimeout(timer.current),[]);
 
   if (!s) return null;
   const set = (p: Partial<Settings>) => {
@@ -127,48 +132,100 @@ export function Options() {
   };
 
   const version = browser.runtime.getManifest().version;
-  const sections = [
+  const sections: [string,string][] = [
     ['appearance', tr('o_appearance')], ['content', tr('o_content')], ['files', tr('o_files')],
     ['network', tr('o_network')], ['ozon', lang === 'ru' ? 'Маркетплейсы' : 'Marketplaces'],
-    ['github', tr('o_github')], ['data', tr('o_data')], ['cache', tr('o_cache')], ['recovery', lang==='ru'?'Восстановление':'Recovery'], ['about', tr('o_about')],
+    ['github', tr('o_github')], ['data', tr('o_data')], ['cache', tr('o_cache')], ['recovery', lang==='ru'? 'Восстановление':'Recovery'], ['about', tr('o_about')],
   ];
-  const sectionLabel = lang === 'ru' ? 'Раздел настроек' : 'Settings section';
+  const ru=lang==='ru';
+  const pages=[
+    ['overview','Обзор','Overview','M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z'],
+    ['integrations','Интеграции','Integrations','M9 15l6-6M10 7l2-2a5 5 0 0 1 7 7l-2 2M14 17l-2 2a5 5 0 0 1-7-7l2-2'],
+    ['collections','Коллекции','Collections','M2 6h7l2 2h11v12H2z'],
+    ['tasks','Задачи','Tasks','M3 6l2 2 4-5M12 6h9M3 16l2 2 4-5M12 16h9'],
+    ['monitor','Мониторинг цен','Price watch','M3 3v18h18M6 15l5-6 4 3 6-8'],
+    ['prompts','ИИ и промпты','AI prompts','M10 4l2 7 7 2-7 2-2 7-2-7-6-2 6-2zM19 2v6m-3-3h6'],
+    ['history','История','History','M3 12a9 9 0 1 0 3-7L3 8M3 3v5h5m4-1v6l4 2'],
+    ['files','Файлы','Files','M5 2h9l5 5v15H5zM14 2v6h5M9 13h6m-6 4h6'],
+    ['appearance','Оформление','Appearance','M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20v20'],
+    ['content','Настройки','Settings','M3 7h6m4 0h8M3 17h10m4 0h4M9 5h4v4H9zM13 15h4v4h-4z'],
+    ['diagnostics','Диагностика','Diagnostics','M2 12h5l3-9 4 18 3-9h5']
+  ] as const;
+  const current=section;
+  const groups = [
+    {label:ru?'Рабочая область':'Workspace', ids:['overview','collections','tasks','monitor','history']},
+    {label:ru?'Инструменты':'Tools', ids:['integrations','prompts','files','diagnostics']},
+    {label:ru?'Настройки':'Settings', ids:['appearance','content','network','ozon','github','data','cache','recovery','about']},
+  ];
+  const navPages: [string,string,string,string][] = [
+    ...pages.map(([id,r,e,path]):[string,string,string,string]=>[id,r,e,path]),
+    ...sections.filter(([id])=>!pages.some(page=>page[0]===id)).map(([id,label]):[string,string,string,string]=>[id,label,label,'M5 5h14M5 12h14M5 19h14']),
+  ];
+  const catalog=[
+    ...Object.values(marketplaces).map(m=>[m.label,ru?'Товары':'Products']),
+    ...['RuStore','AppGallery','Google Play','Chrome Web Store','Firefox Add-ons','Edge Add-ons'].map(n=>[n,ru?'Приложения':'Apps']),
+    ...['ChatGPT','Claude','Google AI Studio','Gemini'].map(n=>[n,ru?'Диалоги':'Chats']),
+    ...SITE_ROWS, ['GitHub','github.com'], ['XenForo','xdaforums.com']
+  ].filter(row=>row.join(' ').toLowerCase().includes(filter.trim().toLowerCase()));
   return (
     <main class={`opt options-workspace${monitor ? ' monitoring' : diagnostics?' diagnostics-mode':''}`}>
-      <header class="opt-head">
-        <div class="workspace-title">
-          <img src={browser.runtime.getURL('/icons/48.png')} width="36" height="36" alt="" />
-          <h1>{monitor || diagnostics ? 'Forum & Article Saver' : tr('o_title')}</h1>
+      <AppHeader variant="workspace" lang={lang} theme={s.theme} onTheme={theme=>set({theme})} subtitle={!extra&&!monitor&&!diagnostics?tr('o_title'):undefined}
+        status={<span class={`saved${saved ? ' on' : ''}`} role="status">{saved ? tr('o_saved') : ''}</span>}/>
+      <aside class="sidebar">
+        <div class="workspace-tabs" role="navigation" aria-label={ru?'Разделы':'Workspace'}>
+          {groups.map(group=><div class="workspace-group" key={group.label}>
+            <div class="workspace-group-label">{group.label}</div>
+            {group.ids.map(id=>navPages.find(page=>page[0]===id)!).map(([id,r,e,path])=><a href={'#'+id} key={id} aria-current={current===id?'page':undefined}>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={path}/></svg>{ru?r:e}
+            </a>)}
+          </div>)}
         </div>
-        <span class={`saved${saved ? ' on' : ''}`} role="status">{saved ? tr('o_saved') : ''}</span>
-        <div class="workspace-tabs" role="navigation" aria-label={lang === 'ru' ? 'Страницы расширения' : 'Extension pages'}>
-          <a href="#appearance" aria-current={!monitor&&!diagnostics?'page':undefined}>{lang==='ru'?'Настройки':'Settings'}</a>
-          <a href="#monitor" aria-current={monitor?'page':undefined}>{lang==='ru'?'Мониторинг цен':'Price watch'}</a>
-          <a href="#diagnostics" aria-current={diagnostics?'page':undefined}>{lang==='ru'?'Диагностика':'Diagnostics'}</a>
-        </div>
-      </header>
-
-      {!monitor && !diagnostics && <nav class="section-nav" aria-label={sectionLabel}>
-        <label for="jump-section">{sectionLabel}</label>
-        <select id="jump-section" class="field" value={visibleSection} onChange={event => {
-          const id = event.currentTarget.value;
-          if (location.hash === '#' + id) document.getElementById(id)?.scrollIntoView();
-          else location.hash = id;
-        }}>{sections.map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select>
-        <div class="section-links">
-          {sections.map(([id, label]) => <a key={id} href={'#' + id}
-            aria-current={visibleSection === id ? 'location' : undefined}>{label}</a>)}
-        </div>
-      </nav>}
+      </aside>
 
       <div class="settings-body">
-        {monitor && <WatchPanel ru={lang==="ru"}/>}
+        {extra && <section id={section}>
+          <h2>{pages.find(([id])=>id===section)?.[ru?1:2]}</h2>
+          {section==='overview'&&<>
+            <p>{ru?'Откройте страницу и нажмите значок расширения. Доступные действия зависят от сайта.':'Open a page and click the extension icon. Available actions depend on the site.'}</p>
+            <div class="btn-row spaced"><button class="btn" onClick={()=>void openPreparedFiles()}>{ru?'Готовые файлы':'Prepared files'}</button>
+              <a class="link" href="#history">{tr('o_historyCount',{n:hist.length})}</a></div>
+          </>}
+          {section==='integrations'&&<>
+            <input class="field" type="search" aria-label={ru?'Поиск интеграций':'Search integrations'} placeholder={ru?'Сайт или категория':'Site or category'} value={filter} onInput={e=>setFilter(e.currentTarget.value)}/>
+            {catalog.length?catalog.map(([name,group])=>{
+              const shop=group===(ru?'Товары':'Products');
+              const store=group===(ru?'Приложения':'Apps');
+              const href=shop?'#ozon':store?browser.runtime.getURL('/store.html'):name==='GitHub'?'#github':name==='4PDA'?'#cache':'#content';
+              return <a class="catalog-row integration" href={href} key={name}>
+                <span><strong>{name}</strong><small>{group} · {shop?'MD / JSON':store?(name==='Firefox Add-ons'?'XPI':name==='Chrome Web Store'||name==='Edge Add-ons'?'CRX':name==='AppGallery'?'APK':name==='Google Play'?'APK / APKS · ARM64':'APK / APKS'):'TXT / MD / JSON / HTML'}</small></span>
+                <span aria-hidden="true">›</span>
+              </a>;
+            }):<p>{ru?'Ничего не найдено':'No matches'}</p>}
+          </>}
+          {section==='prompts'&&<>
+            <div class="btn-row">
+              <select class="field" aria-label={ru?'Материал':'Material'} value={kind} onChange={e=>setKind(e.currentTarget.value as AnalysisKind)}>
+                {['article','conversation','discussion','commerce','repository','auto'].map((k,i)=><option value={k}>{ru?['Статья','Диалог','Обсуждение','Товары','Репозиторий','Авто'][i]:k}</option>)}
+              </select>
+              <span>{FORMAT_LABEL[s.format]}</span>
+              <AnalysisPromptButton kind={kind} lang={lang} format={s.format}/>
+            </div>
+            <PromptPreview kind={kind} lang={lang} format={s.format}/>
+          </>}
+          {section==='history'&&<>
+            <button class="btn sm" disabled={!hist.length} onClick={()=>download('history.json',hist)}>{tr('o_exportHistory')}</button>
+            {hist.length?hist.map(h=><div class="catalog-row"><a href={h.url} target="_blank" rel="noreferrer">{h.title||h.url}</a><span>{fmtWhen(h.ts,lang)}</span></div>):<p>{tr('p_none')}</p>}
+          </>}
+          {(section==='collections'||section==='tasks'||section==='overview')&&<ActiveWorkPanel key={section} view={section} ru={ru}/>}
+        </section>}
+        {monitor && <Suspense fallback={<p>…</p>}><WatchPanel ru={ru}/></Suspense>}
         {diagnostics&&<section id="diagnostics"><h2>{lang==='ru'?'Задачи и журнал':'Tasks and log'}</h2><ActiveWorkPanel ru={lang==='ru'}/><DiagnosticsPanel ru={lang==='ru'} standalone/></section>}
-        <section id="appearance">
+        {section==='appearance'&&<section id="appearance">
           <h2>{tr('o_appearance')}</h2>
           <Setting label={tr('o_theme')} labelId="o-theme-label">
             <Radios<Theme> name="theme" labelledBy="o-theme-label" value={s.theme} onChange={v => set({ theme: v })} options={[['system', tr('o_theme_system')], ['light', tr('o_theme_light')], ['dark', tr('o_theme_dark')]]} />
           </Setting>
+          <AccentSelect lang={lang} settings={s} onChange={set}/>
           <Setting label={tr('o_language')} for="o-lang">
             <select id="o-lang" class="field" value={s.lang} onChange={e => set({ lang: e.currentTarget.value as Settings['lang'] })}>
               <option value="auto">{tr('o_lang_auto')}</option>
@@ -179,9 +236,9 @@ export function Options() {
           <Setting label={tr('o_format')} labelId="o-format-label">
             <Radios name="format" labelledBy="o-format-label" value={s.format} onChange={v => set({ format: v })} options={FORMATS} />
           </Setting>
-        </section>
+        </section>}
 
-        <section id="content">
+        {section==='content'&&<section id="content">
           <h2>{tr('o_content')}</h2>
           <p class="muted">{tr('o_econ')}</p>
           {toggle('comments', 'o_comments', 'o_commentsHint')}
@@ -199,10 +256,11 @@ export function Options() {
           <Setting label={tr('o_minScore')} hint={tr('o_minScoreHint')} for="o-minScore">
             <input id="o-minScore" class="field" type="number" value={s.minScore ?? ''} onChange={e => set({ minScore: e.currentTarget.value === '' ? null : Number(e.currentTarget.value) })} />
           </Setting>
-        </section>
+        </section>}
 
-        <section id="files">
+        {section==='files'&&<section id="files">
           <h2>{tr('o_files')}</h2>
+          <div class="btn-row"><button class="btn" onClick={()=>void openPreparedFiles()}>{ru?'Готовые файлы':'Prepared files'}</button><a class="btn" href={browser.runtime.getURL('/store.html')}>{ru?'Скачать пакет по ссылке':'Download package by URL'}</a></div>
           <Setting label={tr('o_template')} hint={tr('o_templateHint')} stack for="o-tpl">
             <input id="o-tpl" ref={tpl} class="field mono wide" type="text" value={s.filenameTemplate} onChange={e => set({ filenameTemplate: e.currentTarget.value })} />
             <div class="chips">
@@ -212,15 +270,15 @@ export function Options() {
             </div>
             <p class="preview"><span class="faint">{tr('o_preview')}: </span><span class="mono">{preview}</span></p>
           </Setting>
-        </section>
+        </section>}
 
-        <section id="network">
+        {section==='network'&&<section id="network">
           <h2>{tr('o_network')}</h2>
           {number('concurrency', 'o_concurrency', 'o_concurrencyHint', 1, 8)}
           {number('delayMs', 'o_delay', undefined, 0, 5000)}
-        </section>
+        </section>}
 
-        <section id="ozon">
+        {section==='ozon'&&<section id="ozon">
           <h2>{lang === 'ru' ? 'Маркетплейсы: Ozon и AliExpress' : 'Marketplaces: Ozon and AliExpress'}</h2>
           <p class="muted">{lang === 'ru'
             ? 'Сбор товаров из поиска, категорий и страниц продавцов. Параметры применяются к следующим запросам без перезапуска. Ozon использует ограниченный пул запросов; при ограничениях площадки сбор приостанавливается.'
@@ -233,9 +291,9 @@ export function Options() {
           <p class="hint">{lang === 'ru'
             ? 'По умолчанию: очередь 192, порция 24, 2 карточки Ozon одновременно, общий интервал запуска 1800 мс, 3 ошибки. На Android не более одного запроса. AliExpress сохраняет последовательный сбор с отдельной загрузкой профилей магазинов.'
             : 'Default: queue 192, batch 24, 2 concurrent Ozon reads, global start interval 1800 ms, 3 errors. Android uses at most one request. AliExpress retains sequential collection and unique store-profile reads.'}</p>
-        </section>
+        </section>}
 
-        <section id="github">
+        {section==='github'&&<section id="github">
           <h2>{tr('o_github')}</h2>
           <p class="muted">{tr('o_ghIntro')}</p>
           <Setting label={tr('o_ghToken')} hint={tr('o_ghTokenHint')} stack for="o-ghtoken">
@@ -278,9 +336,9 @@ export function Options() {
           <Setting label={tr('o_ghExclude')} stack for="o-ghexc">
             <textarea id="o-ghexc" class="field mono wide area" rows={3} spellcheck={false} value={s.github.exclude} onChange={e => set({ github: { ...s.github, exclude: e.currentTarget.value } })} />
           </Setting>
-        </section>
+        </section>}
 
-        <section id="data">
+        {section==='data'&&<section id="data">
           <h2>{tr('o_data')}</h2>
           {toggle('history', 'o_history')}
           <div class="btn-row">
@@ -311,11 +369,10 @@ export function Options() {
             </button>
           </div>
           {note && <p class="muted mt" role="status">{note}</p>}
-        </section>
-
-        <CachePanel lang={lang} enabled={!!s.forumCache} onChange={forumCache=>set({forumCache})}/>
-        <RecoveryPanel ru={lang==='ru'}/>
-        <section id="about">
+        </section>}
+        {section==='cache'&&<CachePanel lang={lang} enabled={!!s.forumCache} onChange={forumCache=>set({forumCache})}/>}
+        {section==='recovery'&&<RecoveryPanel ru={ru}/>}
+        {section==='about'&&<section id="about">
           <h2>{tr('o_about')}</h2>
           <dl class="kv">
             <dt>{tr('o_version')}</dt>
@@ -334,7 +391,7 @@ export function Options() {
             <dt>{tr('o_source')}</dt>
             <dd><a class="link" href="https://github.com/Basil-AS/Dowloaders" target="_blank" rel="noreferrer">github.com/Basil-AS/Dowloaders</a></dd>
           </dl>
-        </section>
+        </section>}
       </div>
     </main>
   );

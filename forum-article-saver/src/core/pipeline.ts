@@ -20,7 +20,7 @@ const send = createContentMessenger({
 
 export const readWatchProductTab=(tabId:number,url:string)=>send<WatchRead>(tabId,{type:'fas/price-read',url});
 export const probeFastTab=(tabId:number)=>send<import('./fast-listing-content').FastProbe|null>(tabId,{type:'fas/fast-probe'});
-export const watchFastTab=(tabId:number,s:import('./fast-listing').FastSession)=>send<boolean>(tabId,{type:'fas/fast-watch',session:{id:s.id,market:s.market,scopeHash:s.scopeHash,generation:s.generation}});
+export const watchFastTab=(tabId:number,s:Pick<import('./fast-listing').FastSession,'id'|'market'|'scopeHash'|'generation'>)=>send<boolean>(tabId,{type:'fas/fast-watch',session:{id:s.id,market:s.market,scopeHash:s.scopeHash,generation:s.generation}});
 export const flushFastTab=(tabId:number)=>send<boolean>(tabId,{type:'fas/fast-flush'});
 export const readUaeTab=(tabId:number)=>send<UaePageCapture|null>(tabId,{type:'fas/uae-read'});
 export const watchUaeListingTab=(tabId:number,market:import('./uae-marketplaces').UaeMarketId,sessionId:string,mode?:import('./uae-session-model').UaeCaptureMode)=>send<boolean>(tabId,{type:'fas/uae-listing-watch',market,sessionId,mode});
