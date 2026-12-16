@@ -20,6 +20,10 @@ export async function assertWorkspaceCollection(ctx,market,expected){
     assert.deepEqual(result.sellers,expected.sellers,market+' sellers must survive workspace export');
     assert.deepEqual(result.collection,expected.collection,market+' collection coverage must remain unchanged');
     assert.deepEqual(result.qualityCoverage,expected.qualityCoverage,market+' field quality coverage must remain unchanged');
+    if(market==='ozon'){
+      assert.deepEqual(result.coverage,expected.coverage,'Ozon field coverage must remain unchanged');
+      assert.deepEqual(result.consistency,expected.consistency,'Ozon cross-variant audit must remain unchanged');
+    }
     if(market==='ali')assert.deepEqual(result.sellerMissingFields,expected.sellerMissingFields,'AliExpress seller coverage must remain unchanged');
     if(market==='ozon'){
       await panel.getByRole('button',{name:'Подготовить MD',exact:true}).click();

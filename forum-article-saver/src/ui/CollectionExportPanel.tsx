@@ -50,7 +50,7 @@ export function CollectionExportPanel({fast,full,ru,disabled}:{fast:FastCollecti
     }catch(error){
       if(current()){
         const code=error instanceof Error?error.message:'';
-        setNote(code==='RECORDING_STORAGE_EXPORT_CHANGED'?l('Запись изменилась. Приостановите сбор и повторите.','Recording changed. Pause capture and retry.'):
+        setNote((code==='RECORDING_STORAGE_EXPORT_CHANGED'||code==='OZON_STORAGE_EXPORT_CHANGED')?l('Запись изменилась. Приостановите сбор и повторите.','Recording changed. Pause capture and retry.'):
           code==='EMPTY_RECORDING'?l('В записи нет товаров.','No products in this recording.'):
           l('Не удалось подготовить файл. Повторите.','Could not prepare file. Retry.'));
       }

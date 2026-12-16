@@ -10,8 +10,8 @@ export function requireRecording<T extends RecordingValue>(value:T|null,id:strin
 }
 export async function prepareFullRecording(market:MarketId,id:string,format:'json'|'md',ru:boolean){
   if(market==='ozon'){
-    const [{ozonRepository},{prepareOzonRecording}]=await Promise.all([import('./ozon-repository'),import('./ozon-export')]);
-    return prepareOzonRecording(requireRecording(await ozonRepository.read(),id),format,ru);
+    const {preparePagedOzonRecording}=await import('./ozon-recording-export');
+    return preparePagedOzonRecording(id,format,ru);
   }
   if(market==='ali'){
     const {preparePagedAliRecording}=await import('./ali-recording-export');
