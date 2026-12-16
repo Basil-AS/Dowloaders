@@ -7,6 +7,7 @@ import type { AnalysisKind } from '../../core/analysis-prompt';
 import { marketplaces } from '../../core/marketplaces';
 const WatchPanel=lazy(()=>import('./WatchPanel').then(m=>({default:m.WatchPanel})));
 import { CachePanel } from './CachePanel';
+import { RecoveryPanel } from './RecoveryPanel';
 import { DiagnosticsPanel } from '../popup/DiagnosticsPanel';
 import { ActiveWorkPanel } from '../popup/ActiveWorkPanel';
 import { useEffect, useRef, useState } from 'preact/hooks';
@@ -37,7 +38,7 @@ function Setting(props: { label: string; hint?: string; stack?: boolean; labelId
   );
 }
 
-const settingsSections = ['appearance','content','files','network','ozon','github','data','cache','about'];
+const settingsSections = ['appearance','content','files','network','ozon','github','data','cache','recovery','about'];
 const workspaceSections = ['overview','integrations','tasks','collections','prompts','history','monitor','diagnostics'];
 const readSection = () => {
   const id = location.hash.slice(1);
@@ -134,7 +135,7 @@ export function Options() {
   const sections: [string,string][] = [
     ['appearance', tr('o_appearance')], ['content', tr('o_content')], ['files', tr('o_files')],
     ['network', tr('o_network')], ['ozon', lang === 'ru' ? 'Маркетплейсы' : 'Marketplaces'],
-    ['github', tr('o_github')], ['data', tr('o_data')], ['cache', tr('o_cache')], ['about', tr('o_about')],
+    ['github', tr('o_github')], ['data', tr('o_data')], ['cache', tr('o_cache')], ['recovery', lang==='ru'? 'Восстановление':'Recovery'], ['about', tr('o_about')],
   ];
   const ru=lang==='ru';
   const pages=[
@@ -154,7 +155,7 @@ export function Options() {
   const groups = [
     {label:ru?'Рабочая область':'Workspace', ids:['overview','collections','tasks','monitor','history']},
     {label:ru?'Инструменты':'Tools', ids:['integrations','prompts','files','diagnostics']},
-    {label:ru?'Настройки':'Settings', ids:['appearance','content','network','ozon','github','data','cache','about']},
+    {label:ru?'Настройки':'Settings', ids:['appearance','content','network','ozon','github','data','cache','recovery','about']},
   ];
   const navPages: [string,string,string,string][] = [
     ...pages.map(([id,r,e,path]):[string,string,string,string]=>[id,r,e,path]),
@@ -370,6 +371,7 @@ export function Options() {
           {note && <p class="muted mt" role="status">{note}</p>}
         </section>}
         {section==='cache'&&<CachePanel lang={lang} enabled={!!s.forumCache} onChange={forumCache=>set({forumCache})}/>}
+        {section==='recovery'&&<RecoveryPanel ru={ru}/>}
         {section==='about'&&<section id="about">
           <h2>{tr('o_about')}</h2>
           <dl class="kv">

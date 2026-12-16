@@ -12,11 +12,12 @@ export type Msg =
   | { type:'fas/exchange-rates'; currencies?:string[] }
   | { type:'fas/uae-queue-clear'|'fas/uae-listing-mode';market:import('./uae-marketplaces').UaeMarketId;sessionId:string;tabId?:number;enabled?:boolean }
   | { type:'fas/uae-read' }
-  | { type:'fas/uae-listing-watch';market:import('./uae-marketplaces').UaeMarketId;sessionId:string }
+  | { type:'fas/uae-listing-watch';market:import('./uae-marketplaces').UaeMarketId;sessionId:string;mode?:import('./uae-session-model').UaeCaptureMode }
   | { type:'fas/uae-listing-stop' }
   | { type:'fas/uae-fetch';market:import('./uae-marketplaces').UaeMarketId;url:string }
+  | { type:'fas/uae-visited';market:'lavka';sessionId:string;product:import('./uae-marketplaces').UaeProduct }
   | { type:'fas/uae-candidates';market:import('./uae-marketplaces').UaeMarketId;sessionId:string;sourceUrl:string;candidates:import('./uae-marketplaces').UaeProduct[] }
-  | { type:'fas/uae-start'|'fas/uae-add'|'fas/uae-stop'|'fas/uae-pause'|'fas/uae-resume'|'fas/uae-clear';market:import('./uae-marketplaces').UaeMarketId;tabId?:number;replace?:boolean }
+  | { type:'fas/uae-start'|'fas/uae-add'|'fas/uae-stop'|'fas/uae-pause'|'fas/uae-resume'|'fas/uae-clear';market:import('./uae-marketplaces').UaeMarketId;tabId?:number;replace?:boolean;mode?:import('./uae-session-model').UaeCaptureMode }
   | {type:'fas/price-read';url:string}
   | { type:'fas/wb-read'; includeListing:boolean; watchId?:string; expand?:boolean; expected?:string }
   | { type:'fas/wb-copy'; format:OzonFormat }

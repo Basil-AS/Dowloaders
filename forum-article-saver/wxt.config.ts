@@ -32,13 +32,14 @@ export default defineConfig({
     },
   },
   manifest: {
-    name: 'Forum & Article Saver',
-    description: 'Статьи, форумы, GitHub, чаты и магазины. Экспорт в TXT, Markdown, JSON, HTML и ZIP.',
+    default_locale: 'en',
+    name: '__MSG_extensionName__',
+    description: '__MSG_extensionDescription__',
     // Только activeTab: расширение трогает страницу лишь по клику / хоткею / из меню.
     optional_permissions: ['notifications','tabs'],
     permissions: ['alarms', 'activeTab', 'scripting', 'storage', 'contextMenus', 'clipboardWrite'],
     // Нужно только для режима «все вкладки» (запрашивается по кнопке).
-    optional_host_permissions: ['https://ozon.ru/*', 'https://*.ozon.ru/*', 'https://aliexpress.ru/*', 'https://www.aliexpress.ru/*', 'https://www.wildberries.ru/*', 'https://wildberries.ru/*', 'https://market.yandex.ru/*', 'https://ggsel.net/*', 'https://plati.market/*', '<all_urls>'],
+    optional_host_permissions: ['https://ozon.ru/*', 'https://*.ozon.ru/*', 'https://aliexpress.ru/*', 'https://www.aliexpress.ru/*', 'https://www.wildberries.ru/*', 'https://wildberries.ru/*', 'https://market.yandex.ru/*', 'https://lavka.yandex.ru/*', 'https://ggsel.net/*', 'https://plati.market/*', '<all_urls>'],
     commands: {
       'ozon-copy': {
         suggested_key: { default: 'Alt+Shift+C' },

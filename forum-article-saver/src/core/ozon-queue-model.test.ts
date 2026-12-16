@@ -53,3 +53,11 @@ it('admits a large persistent backlog before catalog navigation and appends the 
   expect(more.queue.at(-1)?.listingUrl).toBe('https://www.ozon.ru/category/sample-1234/');
   expect(more.queue.every(j=>j.tabId===7)).toBe(true);
 });
+
+it('acknowledges the same SKU after another tab changes filters, and removes stale jobs but keeps explicit enrich',()=>{
+  const initial=admit([],[candidate('200'),candidate('201')]).queue;
+  const replay=admitOzonCandidates({queue:[...initial, {...initial[0]!,tabId:8}],candidates:[{...candidate('200'),url:'https://www.ozon.ru/product/new-slug-200/'}],tabId:8,source:'https://www.ozon.ru/search/?text=other',sessionId:'fixture',recorded:new Set(['200']),failed:new Set(),limit:5,batch:24});
+  expect(replay.acceptedSkus).toEqual(['200']);expect(replay.queue.map(t=>t.sku)).toEqual(['201']);
+  const enrich=admitOzonCandidates({queue:[{...initial[0]!,renderDetails:true}],candidates:[candidate('200')],tabId:8,source,sessionId:'fixture',recorded:new Set(['200']),failed:new Set(),limit:5,batch:24});
+  expect(enrich.queue[0]?.renderDetails).toBe(true);
+});

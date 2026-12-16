@@ -4,6 +4,7 @@ import { wbKind } from './wildberries-routes';
 import { UAE_MARKETS,uaeMarketFromUrl } from './retail-routes';
 
 export const marketplaces = {
+  lavka:{label:UAE_MARKETS.lavka.label,state:'lavka',matches:(url?:string)=>urlMatches(url,'lavka')},
   ozon: {label:'Ozon', state:'ozon', matches:isOzonUrl},
   ggsel:{label:UAE_MARKETS.ggsel.label,state:'ggsel',matches:(url?:string)=>urlMatches(url,'ggsel')},
   plati:{label:UAE_MARKETS.plati.label,state:'plati',matches:(url?:string)=>urlMatches(url,'plati')},
@@ -20,6 +21,8 @@ export const marketplaces = {
   ulybka:{label:UAE_MARKETS.ulybka.label,state:'ulybka',matches:(url?:string)=>urlMatches(url,'ulybka')},
   perekrestok:{label:UAE_MARKETS.perekrestok.label,state:'perekrestok',matches:(url?:string)=>urlMatches(url,'perekrestok')},
   vkusvill:{label:UAE_MARKETS.vkusvill.label,state:'vkusvill',matches:(url?:string)=>urlMatches(url,'vkusvill')},
+  dns:{label:UAE_MARKETS.dns.label,state:'dns',matches:(url?:string)=>urlMatches(url,'dns')},
+  citilink:{label:UAE_MARKETS.citilink.label,state:'citilink',matches:(url?:string)=>urlMatches(url,'citilink')},
 };
 export type MarketId = keyof typeof marketplaces;
 export type UaeMarketId=keyof typeof UAE_MARKETS;

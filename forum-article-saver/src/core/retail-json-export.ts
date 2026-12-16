@@ -16,6 +16,7 @@ export function retailJsonSpec(page:UaePageCapture,session?:UaeSession){
     }
     header={schemaVersion:1,market:page.market,shop:page.shop,collection:{
       startedAt:session.startedAt,stoppedAt:session.stoppedAt,active:session.active,paused:session.paused,listingEnabled:session.listingEnabled!==false,
+      ...(page.market==='lavka'?{mode:session.mode??'auto'}:{}),
       discovered:session.products.length,pending,completed,failed:errors.length,errors}};
   }
   return {header,rows:products,project:(p:UaeProduct)=>withCommerceQuality(p,fields)};

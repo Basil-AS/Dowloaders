@@ -81,3 +81,53 @@ it('does not merge Yandex cards with a changed seller or market SKU; keeps listi
   expect(done.tasks[0]?.state).toBe('done');
   expect(done.products[0]).toMatchObject({payPrice:null,source:'product',listingPriceObservations:row.priceObservations});
 });
+
+it('deduplicates across filter pages, old queues and renamed Yandex card slugs without merging variants',()=>{
+  const source='https://market.yandex.ru/search',url='https://market.yandex.ru/card/example/100000001';
+  const p={...listing(url),sku:'100000001',marketSku:'200000001',sellerId:'300001',parserVersion:'yandex/1'};
+  const alias={...p,url:'https://market.yandex.ru/card/renamed/100000001?cpc=fixture'};
+  const other={...p,sku:'100000002',marketSku:'200000002',url:'https://market.yandex.ru/card/example/100000002'};
+  const initial=mergeUaeCandidates(base({market:'yandexmarket',sourceUrl:source}),[p],source).session;
+  const stale={...initial,products:[p,p],tasks:[...initial.tasks,{...initial.tasks[0]!,state:'failed' as const}]};
+  const next=mergeUaeCandidates(stale,[alias,other],source+'?text=other');
+  expect(next.accepted).toHaveLength(2);expect(next.session.products).toHaveLength(2);expect(next.session.tasks.map(t=>t.state)).toEqual(['failed','pending']);
+  const detail={...p,source:'product' as const,description:'Full details'};
+  const saved=base({market:'yandexmarket',sourceUrl:source,products:[detail]});
+  const repaired=mergeUaeCandidates(saved,[alias],source).session;
+  expect(repaired.tasks[0]?.state).toBe('done');expect(repaired.products).toEqual([detail]);
+});
+
+
+it('replays filters and duplicate observation batches for all shared retail providers',()=>{
+  const cases:Record<UaeSession['market'],[string,string]>={
+    lavka:['https://lavka.yandex.ru/search','https://lavka.yandex.ru/good/example'],
+    ggsel:['https://ggsel.net/catalog/example','https://ggsel.net/catalog/product/example-123456'],
+    plati:['https://plati.market/games/example/123/','https://plati.market/itm/example/123456/'],
+    yandexmarket:['https://market.yandex.ru/search','https://market.yandex.ru/card/example/123456'],
+    jumbo:['https://www.jumbo.ae/personal-computers.html','https://www.jumbo.ae/p/example'],
+    carrefour:['https://www.carrefouruae.com/mafuae/en/c/NF4070501','https://www.carrefouruae.com/mafuae/en/p/example'],
+    virgin:['https://www.virginmegastore.ae/en/c/laptops','https://www.virginmegastore.ae/en/p/example'],
+    sharafdg:['https://uae.sharafdg.com/c/laptops/','https://uae.sharafdg.com/product/example/'],
+    emax:['https://uae.emaxme.com/shop-laptop','https://uae.emaxme.com/product/example/'],
+    noon:['https://www.noon.com/uae-en/search','https://www.noon.com/uae-en/p/example/'],
+    amazon:['https://www.amazon.ae/s','https://www.amazon.ae/dp/B000000001/'],
+    ulybka:['https://www.r-ulybka.ru/catalog/sample/','https://www.r-ulybka.ru/catalog/sample/goods/example/123456/'],
+    perekrestok:['https://www.perekrestok.ru/catalog/sample','https://www.perekrestok.ru/product/example--123456'],
+    vkusvill:['https://vkusvill.ru/goods/sample/','https://vkusvill.ru/goods/example-123456/'],
+    dns:['https://www.dns-shop.ru/search/?q=ebook','https://www.dns-shop.ru/product/1fcb01c652cdf20e/example/'],
+    citilink:['https://www.citilink.ru/catalog/elektronnye-knigi/','https://www.citilink.ru/product/example-2135351/'],
+  };
+  for(const [market,[source,url]] of Object.entries(cases)){
+    const c=listing(url),initial=mergeUaeCandidates(base({market:market as UaeSession['market'],sourceUrl:source}),[c,c],source).session;
+    expect(initial.tasks,market).toHaveLength(1);
+    const replay=mergeUaeCandidates(initial,[{...c,url:url+'?tracking=fixture'}],source+'?sort=price');
+    expect(replay.session,market).toBe(initial);
+    expect(replay.accepted,market).toHaveLength(1);
+  }
+});
+
+it('does not infer duplicate identity when a legacy snapshot lacks its product URL',()=>{
+  const unknown={...listing(''),source:'product' as const};
+  const s=base({products:[unknown,{...unknown,name:'Another legacy product'}]});
+  expect(mergeUaeCandidates(s,[],s.sourceUrl).session.products).toHaveLength(2);
+});

@@ -5,8 +5,8 @@ import {createSerialExecutor} from './serial-executor';
 import {activateFullMode} from './commerce-mode';
 import {browser} from 'wxt/browser';
 import {createDrainScheduler} from './drain-scheduler';
-import {changeUaeListing,completeUaeTask,mergeUaeCandidates,retailDetailMatches,sameUaeGeneration,uaeSourceCompatible,type UaeSession,type UaeTask} from './uae-session-model';
-import {UAE_MARKETS,uaeListingMarket,type UaeMarketId,type UaeProduct} from './uae-marketplaces';
+import {changeUaeListing,completeUaeTask,mergeUaeCandidates,recordUaeVisit,retailDetailMatches,sameUaeGeneration,uaeSourceCompatible,type UaeSession,type UaeTask} from './uae-session-model';
+import {UAE_MARKETS,uaeListingMarket,uaeProductKey,type UaeMarketId,type UaeProduct} from './uae-marketplaces';
 import {fetchUaeTab,watchUaeListingTab} from './pipeline';
 import type {UaeFetchResult} from './uae-listing-content';
 
@@ -31,8 +31,8 @@ export function installUaeRecording(){
     const tab=await browser.tabs.get(s.sourceTabId).catch(()=>undefined);
     if(!tab?.url||tab.discarded){await pauseSource(s,'SOURCE_TAB_CLOSED');return;}
     if(!uaeSourceCompatible(s,tab.url)){await pauseSource(s,'OPEN_A_STORE_LISTING_TO_CONTINUE');return;}
-    if(uaeListingMarket(tab.url)===s.market){
-      const watching=await watchUaeListingTab(s.sourceTabId,s.market,s.id).catch(()=>false);
+    if(uaeListingMarket(tab.url)===s.market||s.market==='lavka'&&s.mode==='manual'&&uaeProductKey(tab.url,s.market)){
+      const watching=await watchUaeListingTab(s.sourceTabId,s.market,s.id,s.mode??'auto').catch(()=>false);
       if(!watching){await pauseSource(s,'SOURCE_TAB_UNAVAILABLE');return;}
     }
     if(sameUaeGeneration(await get(s.market),s))kick(s.market);
@@ -93,7 +93,17 @@ export function installUaeRecording(){
 
   browser.runtime.onMessage.addListener((raw:unknown,sender,reply)=>{
     if(!raw||typeof raw!=='object')return;
-    const m=raw as {type?:string;market?:UaeMarketId;sessionId?:string;sourceUrl?:string;tabId?:number;replace?:boolean;enabled?:boolean;candidates?:UaeProduct[]};
+    const m=raw as {type?:string;market?:UaeMarketId;sessionId?:string;sourceUrl?:string;tabId?:number;replace?:boolean;enabled?:boolean;mode?:'auto'|'manual';candidates?:UaeProduct[];product?:UaeProduct};
+    if(m.type==='fas/uae-visited'){
+      const key=uaeProductKey(sender.url??'','lavka');
+      if(sender.frameId!==0||sender.tab?.id==null||m.market!=='lavka'||!m.sessionId||!key||!m.product||m.product.source!=='product'||uaeProductKey(m.product.url,'lavka')!==key){reply({accepted:false});return;}
+      void serialize(async()=>{
+        const s=await get('lavka');
+        if(!s?.active||s.paused||s.id!==m.sessionId||s.sourceTabId!==sender.tab!.id||!uaeSourceCompatible(s,key))return {accepted:false};
+        const next=recordUaeVisit(s,m.product!);if(next===s)return {accepted:false};
+        await write(next);return {accepted:true};
+      }).then(reply,()=>reply({accepted:false}));return true;
+    }
     if(m.type==='fas/uae-candidates'){
       const market=uaeListingMarket(sender.url??'');
       if(sender.frameId!==0||sender.tab?.id==null||!market||market!==m.market||!m.sessionId||!Array.isArray(m.candidates)||
@@ -117,10 +127,11 @@ export function installUaeRecording(){
       const change=await serialize(async()=>{
         const old=await get(market);
         if(m.type==='fas/uae-start'){
-          if(!tab?.url||uaeListingMarket(tab.url)!==market)throw Error('OPEN_A_SUPPORTED_LISTING');
+          const manual=market==='lavka'&&m.mode==='manual'&&!!tab?.url&&!!uaeProductKey(tab.url,market);
+          if(!tab?.url||uaeListingMarket(tab.url)!==market&&!manual)throw Error('OPEN_A_SUPPORTED_LISTING');
           if(old?.active)throw Error('RECORDING_ALREADY_ACTIVE');
           if(old&&(old.products.length||old.tasks.length)&&!m.replace)throw Error('CONFIRM_REPLACE');
-          const next:UaeSession={id:crypto.randomUUID(),market,active:true,paused:false,listingEnabled:true,startedAt:new Date().toISOString(),stoppedAt:null,sourceTabId:tabId!,sourceUrl:sourcePath(tab.url),products:[],tasks:[],generation:0,nextRequestAt:0,consecutiveFailures:0,lastError:null};
+          const next:UaeSession={id:crypto.randomUUID(),market,active:true,paused:false,listingEnabled:true,mode:manual?'manual':'auto',startedAt:new Date().toISOString(),stoppedAt:null,sourceTabId:tabId!,sourceUrl:sourcePath(tab.url),products:[],tasks:[],generation:0,nextRequestAt:0,consecutiveFailures:0,lastError:null};
           await write(next);return {old,next,attach:true,stop:false};
         }
         if(m.type==='fas/uae-listing-mode'||m.type==='fas/uae-queue-clear'){
