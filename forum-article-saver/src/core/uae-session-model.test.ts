@@ -105,3 +105,9 @@ it('replays filters and duplicate observation batches for all shared retail prov
     expect(replay.accepted,market).toHaveLength(1);
   }
 });
+
+it('does not infer duplicate identity when a legacy snapshot lacks its product URL',()=>{
+  const unknown={...listing(''),source:'product' as const};
+  const s=base({products:[unknown,{...unknown,name:'Another legacy product'}]});
+  expect(mergeUaeCandidates(s,[],s.sourceUrl).session.products).toHaveLength(2);
+});

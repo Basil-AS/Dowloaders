@@ -26,8 +26,8 @@ export function retailDetailMatches(session:UaeSession,key:string,product:UaePro
   return !!listing&&!!listing.sku&&listing.sku===product.sku&&!!listing.marketSku&&listing.marketSku===product.marketSku&&!!listing.sellerId&&listing.sellerId===product.sellerId;
 }
 export function mergeUaeProducts(current:readonly UaeProduct[],incoming:readonly UaeProduct[]):UaeProduct[]{
-  const map=new Map<string,UaeProduct>();
-  for(const p of [...current,...incoming]){const key=uaeCardIdentity(p.url)??p.url,old=map.get(key);
+  const map=new Map<string|symbol,UaeProduct>();
+  for(const p of [...current,...incoming]){const key=uaeCardIdentity(p.url)??Symbol(),old=map.get(key);
     if(old&&old.source==='product'&&p.source==='listing')continue;
     if(old&&p.parserVersion?.startsWith('lavka/')){
       if(old.sku&&p.sku&&old.sku!==p.sku)continue;
@@ -66,7 +66,7 @@ function retailTaskMap(tasks:readonly UaeTask[]){
 /** Read old recordings with the same identity rules as new observations. */
 export function normalizeUaeSession(s:UaeSession):UaeSession{
   const products=mergeUaeProducts(s.products,[]),map=retailTaskMap(s.tasks);
-  const detailed=new Set(products.filter(p=>p.source==='product').map(p=>uaeCardIdentity(p.url,s.market)));
+  const detailed=new Set(products.filter(p=>p.source==='product').map(p=>uaeCardIdentity(p.url,s.market)).filter(Boolean));
   const tasks=[...map.values()].map(t=>t.state==='pending'&&detailed.has(uaeCardIdentity(t.url,s.market))?{...t,state:'done' as const,error:undefined}:t);
   if(products.length===s.products.length&&tasks.length===s.tasks.length&&tasks.every((t,i)=>t===s.tasks[i]))return s;
   return {...s,products,tasks};
