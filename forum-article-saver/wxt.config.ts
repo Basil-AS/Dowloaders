@@ -32,8 +32,9 @@ export default defineConfig({
     },
   },
   manifest: {
-    name: 'Forum & Article Saver',
-    description: 'Статьи, форумы, GitHub, чаты и магазины. Экспорт в TXT, Markdown, JSON, HTML и ZIP.',
+    default_locale: 'en',
+    name: '__MSG_extensionName__',
+    description: '__MSG_extensionDescription__',
     // Только activeTab: расширение трогает страницу лишь по клику / хоткею / из меню.
     optional_permissions: ['notifications','tabs'],
     permissions: ['alarms', 'activeTab', 'scripting', 'storage', 'contextMenus', 'clipboardWrite'],

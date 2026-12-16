@@ -29,10 +29,22 @@ try{
   const {page,pop}=await openPopup(ctx,search);
   await pop.locator('#ali-listing').check();
   await pop.getByRole('button',{name:'Начать запись'}).click();
-  await waitForValue(pop,async()=>{
-    const s=(await globalThis.__fasReadRecording('aliSession'));
-    return s?.products.length===2&&s.products.every(p=>p.source==='product'&&p.price===1234&&p.description==='Delayed description'&&p.characteristics.some(x=>x.value==='750'))&&s.tasks.every(t=>t.state==='done');
-  },null,{timeout:45000});
+  try{
+    await waitForValue(pop,async()=>{
+      const s=(await globalThis.__fasReadRecording('aliSession'));
+      return s?.products.length===2&&s.products.every(p=>p.source==='product'&&p.price===1234&&p.description==='Delayed description'&&p.characteristics.some(x=>x.value==='750'))&&s.tasks.every(t=>t.state==='done');
+    },null,{timeout:45000});
+  }catch(error){
+    const state=await pop.evaluate(async()=>{
+      const s=await globalThis.__fasReadRecording('aliSession');
+      const report=await chrome.runtime.sendMessage({type:'fas/debug-read'});
+      return {session:s&&{active:s.active,paused:s.paused,renderedProducts:s.renderedProducts,lastError:s.lastError,
+        products:s.products.map(p=>({sku:p.sku,source:p.source,price:p.price,description:p.description,characteristics:p.characteristics?.length,status:p.detailsStatus})),
+        tasks:s.tasks.map(t=>({state:t.state,error:t.error}))},events:report?.events?.map(e=>({stage:e.stage,code:e.code,detail:e.detail?.status}))};
+    });
+    console.error('Hydration state:',JSON.stringify({requests:requests.map(({id,dest})=>({id,dest})),hydrations,state}));
+    throw error;
+  }
   const session=await pop.evaluate(async()=>(await globalThis.__fasReadRecording('aliSession')));
   const report=await pop.evaluate(()=>chrome.runtime.sendMessage({type:'fas/debug-read'}));
   console.log('Hydration diagnostics:',JSON.stringify({requests,hydrations,mode:session.renderedProducts,events:report?.events}));
