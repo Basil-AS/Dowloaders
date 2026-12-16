@@ -1,7 +1,7 @@
 // Real extension reload in installed Chromium; use only synthetic data.
 import assert from 'node:assert/strict';
 import {launch,cleanup,optionsUrl,waitForValue} from './harness.mjs';
-const ctx=await launch();
+const ctx=await launch({reloadableExtension:true});
 const url=optionsUrl+'#recovery',pause=ms=>new Promise(r=>setTimeout(r,ms));
 let page;
 async function reopen(previousId){

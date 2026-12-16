@@ -32,10 +32,19 @@ const SITES = {
   unsupported: { url: 'https://example.com/', html: '<html><body>x</body></html>' },
 };
 
-export async function launch({ colorScheme = 'light', locale = 'ru-RU' } = {}) {
-const ctx = await chromium.launchPersistentContext(path.join(tmp, 'profile-' + colorScheme + locale), {
+export async function launch({ colorScheme = 'light', locale = 'ru-RU', reloadableExtension = false } = {}) {
+const profile=path.join(tmp, 'profile-' + colorScheme + locale);
+if(reloadableExtension){
+  // Chromium disables command-line unpacked extensions on runtime.reload
+  // unless developer mode is enabled (crbug.com/402532200). This profile
+  // is test-only and newly created; packaged extensions are unaffected.
+  const defaults=path.join(profile,'Default');
+  fs.mkdirSync(defaults,{recursive:true});
+  fs.writeFileSync(path.join(defaults,'Preferences'),JSON.stringify({extensions:{ui:{developer_mode:true}}}));
+}
+const ctx = await chromium.launchPersistentContext(profile, {
   executablePath: process.env.CHROMIUM ?? (fs.existsSync('/opt/pw-browsers/chromium')?'/opt/pw-browsers/chromium':chromium.executablePath()), headless: false, acceptDownloads: true, colorScheme, locale,
-  args: [...(process.env.FAS_HEADED==='1'?[]:['--headless=new']), '--no-sandbox', `--disable-extensions-except=${extPath}`, `--load-extension=${extPath}`],
+  args: [...(process.env.FAS_HEADED==='1'?[]:['--headless=new']), '--no-sandbox', ...(reloadableExtension?['--enable-unsafe-extension-debugging']:[]), `--disable-extensions-except=${extPath}`, `--load-extension=${extPath}`],
 });
 await ctx.route('**/*', r => {
   const u = new URL(r.request().url());
