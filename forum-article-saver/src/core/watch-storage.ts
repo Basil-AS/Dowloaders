@@ -1,6 +1,8 @@
+import {waitForRecovery} from './recovery-runtime';
 import { browser } from 'wxt/browser';
 import { WATCH_PREFIX, type Watch } from './price-watch';
 export async function listWatches(): Promise<Watch[]> {
+  await waitForRecovery();
   const local=browser.storage.local;
   let keys:string[];
   try{keys=typeof local.getKeys==='function'?await local.getKeys():Object.keys(await local.get(null));}

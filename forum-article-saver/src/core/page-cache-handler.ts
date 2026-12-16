@@ -1,3 +1,4 @@
+import {waitForRecovery} from './recovery-runtime';
 import { browser } from 'wxt/browser';
 import { PersistentPageCache } from './page-cache-db';
 import { PAGE_MAX_BYTES, scopeMatchesUrl, type PageCacheRequest } from './page-cache';
@@ -7,6 +8,7 @@ export function installPageCache(canClear:(scope:string|undefined,owner?:number)
     const m=raw as PageCacheRequest;
     if (!m || !['fas/page-cache-list','fas/page-cache-read','fas/page-cache-write','fas/page-cache-clear'].includes(m.type)) return;
     const run = async () => {
+      await waitForRecovery();
       const extension = sender.url?.startsWith(browser.runtime.getURL('/'));
       const scope = m.type==='fas/page-cache-write' ? m.snapshot?.scope : m.scope;
       if (!extension) {

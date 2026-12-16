@@ -1,3 +1,4 @@
+import {waitForRecovery} from './recovery-runtime';
 import {activateFullMode} from './commerce-mode';
 import { isPriceHelperTab } from './price-helper-tabs';
 import { androidRuntime } from './platform-runtime';
@@ -19,6 +20,7 @@ export interface WbSession {
 }
 const KEY='wbSession',ALARM='wb-recording-wake';
 export async function getWbSession():Promise<WbSession|null>{
+  await waitForRecovery();
   return ((await browser.storage.local.get(KEY))[KEY] as WbSession|undefined)??null;
 }
 export function applyWbCapture(s:WbSession,c:WbCapture,tabId:number):WbSession{

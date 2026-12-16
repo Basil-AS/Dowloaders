@@ -1,3 +1,4 @@
+import {waitForRecovery} from './recovery-runtime';
 import {activateFullMode} from './commerce-mode';
 import { isPriceHelperTab,boundedRead } from './price-helper-tabs';
 import {renderOzonDetails} from './ozon-rendered';
@@ -43,6 +44,7 @@ export interface OzonSession {
 }
 
 export async function getOzonSession(): Promise<OzonSession | null> {
+  await waitForRecovery();
   const r = await browser.storage.local.get('ozonSession');
   return (r.ozonSession as OzonSession | undefined) ?? null;
 }

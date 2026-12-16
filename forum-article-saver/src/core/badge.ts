@@ -1,3 +1,4 @@
+import {waitForRecovery} from './recovery-runtime';
 import {fastKey,type FastSession} from './fast-listing';
 import { getWbSession } from './wildberries-session';
 import { wbKind } from './wildberries';
@@ -66,6 +67,7 @@ async function forget(tabId:number) {
 }
 export function syncRecordingBadge(sourceTabId?:number,sourceMarket?:Market):Promise<void> {
   return enqueue(async()=>{
+    await waitForRecovery();
     const [s,a,w,extra]=await Promise.all([getOzonSession(),getAliSession(),getWbSession(),browser.storage.local.get([...extraMarkets.map(m=>'uaeSession:'+m),...(['ozon','ali','wb',...extraMarkets] as Market[]).map(fastKey)])]);
     const oc=s?.products.length??0,ac=a?.products.filter(p=>p.source==='product').length??0,wc=w?.products.filter(p=>p.source==='product').length??0;
     const o=s?.active?oc:-1;

@@ -1,3 +1,4 @@
+import {waitForRecovery} from './recovery-runtime';
 import {activateFullMode} from './commerce-mode';
 import { isPriceHelperTab } from './price-helper-tabs';
 import { androidRuntime } from './platform-runtime';
@@ -25,6 +26,7 @@ export interface AliSession {
   paused?:boolean;pausedUntil?:number;lastError?:string|null;consecutiveFailures?:number;nextRequestAt?:number;
 }
 export async function getAliSession():Promise<AliSession|null>{
+  await waitForRecovery();
   const r=await browser.storage.local.get('aliSession');return (r.aliSession as AliSession|undefined)??null;
 }
 export function summarizeAli(s:AliSession):AliCollectionSummary{
@@ -76,6 +78,7 @@ export function installAliRecording(refreshBadge:(tabId?:number)=>Promise<void>)
     const job=queue.then(fn);queue=job.catch(()=>{});return job;
   };
   const write=(s:AliSession)=>browser.storage.local.set({aliSession:s});
+  const recoveryBlock=async()=>Number((await browser.storage.local.get('priceBlock:AliExpress'))['priceBlock:AliExpress'])||0;
   const jobs=new Map<string,Promise<void>>();
   let stopping=false;
   let draining:Promise<void>|null=null;
@@ -148,6 +151,8 @@ export function installAliRecording(refreshBadge:(tabId?:number)=>Promise<void>)
     while(!stopping){
       const s=await getAliSession();
       if(!s?.active||s.paused||collectionMode(await androidRuntime(),s.mobileMode)==='guided')return;
+      const block=await recoveryBlock();
+      if(block>Date.now()){await pause(s.id,'MARKETPLACE_COOLDOWN',Math.max(block,s.pausedUntil??0));return;}
       const config=await options();
       const window=(s.tasks??[]).filter(t=>allowed(s,t)).slice(0,config.queueLimit);
       const batch=window.slice(0,config.batchSize);
@@ -161,6 +166,8 @@ export function installAliRecording(refreshBadge:(tabId?:number)=>Promise<void>)
         const remaining=(latest.nextRequestAt??0)-Date.now();
         if(remaining>0)await wait(remaining);
         if(stopping)return;
+        const block=await recoveryBlock();
+        if(block>Date.now()){await pause(s.id,'MARKETPLACE_COOLDOWN',Math.max(block,latest.pausedUntil??0));return;}
         const tabId=await sourceTab(live);
         if(tabId===null){await pause(s.id,'Откройте вкладку AliExpress и продолжите сбор');return;}
         const cfg=await options();
@@ -335,7 +342,8 @@ export function installAliRecording(refreshBadge:(tabId?:number)=>Promise<void>)
       }else if(m.type==='fas/ali-resume'){
         await serialize(async()=>{
           const s=await getAliSession();if(!s||(!s.active&&!s.tasks?.some(t=>t.state!=='done')))return;
-          if((s.pausedUntil??0)>Date.now())throw Error('AliExpress Retry-After: подождите до '+new Date(s.pausedUntil!).toLocaleTimeString());
+          const until=Math.max(s.pausedUntil??0,await recoveryBlock());
+          if(until>Date.now())throw Error('AliExpress Retry-After: подождите до '+new Date(until).toLocaleTimeString());
           const tasks=addAliTasks(s,s.products,[],'listing',m.tabId??null).map(t=>t.state==='failed'?{...t,state:'pending' as const,error:undefined}:t);
           await write({...s,tasks,active:true,stoppedAt:null,paused:false,pausedUntil:0,consecutiveFailures:0,lastError:null});
         });

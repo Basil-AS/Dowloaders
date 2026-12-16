@@ -56,21 +56,21 @@ async function applyPendingRecovery():Promise<RecoveryResult|undefined>{
       await session.remove(['fasPhases','fasRecentWebTab']);
     }
     const keys=recordingKeys(),records=await local.get([...keys,'priceBlock:AliExpress']);
-    const updates:Record<string,unknown>={};
+    const remove=request.action==='stop'?[]:recordingKeys(request.scope).filter(key=>Object.hasOwn(records,key));
+    if(request.action==='reset-local')remove.push(...localDataKeys(await storageKeys()));
+    const removed=new Set(remove),updates:Record<string,unknown>={};
+    // Preserve an AliExpress Retry-After before deleting its session.
+    const cooldown=retainedAliCooldown(records.aliSession,records['priceBlock:AliExpress'],result.at);
+    if(cooldown!==null&&cooldown!==records['priceBlock:AliExpress'])await local.set({'priceBlock:AliExpress':cooldown});
+    // Free space before rewriting retained sessions. This also handles a
+    // malformed selected session without needing to interpret its payload.
+    if(removed.size){await local.remove([...removed]);result.removed=removed.size;}
     for(const key of keys){
+      if(removed.has(key))continue;
       const stopped=recoveryStopRecord(key,records[key],result.at);
       if(stopped){updates[key]=stopped;result.stopped++;}
     }
-    // Preserve an AliExpress Retry-After even when the session is deleted.
-    const cooldown=retainedAliCooldown(records.aliSession,records['priceBlock:AliExpress'],result.at);
-    if(cooldown!==null)updates['priceBlock:AliExpress']=cooldown;
     if(Object.keys(updates).length)await local.set(updates);
-    if(request.action!=='stop'){
-      const remove=recordingKeys(request.scope).filter(key=>Object.hasOwn(records,key));
-      if(request.action==='reset-local')remove.push(...localDataKeys(await storageKeys()));
-      if(remove.length)await local.remove([...new Set(remove)]);
-      result.removed=new Set(remove).size;
-    }
     if(request.action==='reset-local'){
       // Both databases belong exclusively to this extension; never operate
       // on website storage, cookies, downloads, or other origins.

@@ -1,3 +1,4 @@
+import {initializeRecovery,waitForRecovery} from '../core/recovery-runtime';
 import {installFastListingRecording} from '../core/fast-listing-session';
 import { installExportInbox } from '../core/export-inbox-handler';
 import { installWbRecording } from '../core/wildberries-session';
@@ -61,7 +62,9 @@ const diagnosticProgress=new Map<number,{at:number;stage?:string;failed?:number}
 const lastProbe=new Map<number,number>();
 let recentWebTab: { id: number; at: number } | null = null;
 const store = (browser.storage as unknown as { session?: typeof browser.storage.local }).session;
+const recoveryStartup=initializeRecovery();
 const ready = (async () => {
+  await recoveryStartup;
   try {
     const r = (await store?.get(['fasBans', 'fasPhases', 'fasRecentWebTab'])) as { fasBans?: ReturnType<HostGate['dump']>; fasPhases?: Record<string, TabPhase>; fasRecentWebTab?: { id: number; at: number } } | undefined;
     gate.load(r?.fasBans);
@@ -204,7 +207,7 @@ export default defineBackground(() => {
     const msg = raw as Msg;
     if(msg.type==='fas/exchange-rates'){
       if(!sender.url?.startsWith(browser.runtime.getURL('/')))return;
-      void getExchangeRates().then(rates=>sendResponse({rates}),()=>sendResponse({rates:null}));return true;
+      void waitForRecovery().then(()=>getExchangeRates()).then(rates=>sendResponse({rates}),()=>sendResponse({rates:null}));return true;
     }
     if(msg.type==='fas/progress'&&sender.tab?.id!=null&&sender.frameId===0){
       const id=sender.tab.id, p=msg.progress;
@@ -324,7 +327,7 @@ export default defineBackground(() => {
     }
     if(msg.type==='fas/history-add'){
       if(sender.tab?.id==null||sender.frameId!==0)return;
-      void history.add(msg.entry).then(()=>sendResponse(true),()=>sendResponse(false));
+      void waitForRecovery().then(()=>history.add(msg.entry)).then(()=>sendResponse(true),()=>sendResponse(false));
       return true;
     }
     if (msg.type === 'fas/recent-web-tab') {

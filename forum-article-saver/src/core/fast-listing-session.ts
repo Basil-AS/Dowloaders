@@ -1,3 +1,4 @@
+import {waitForRecovery} from './recovery-runtime';
 import {browser} from 'wxt/browser';
 import {marketplaces,type MarketId} from './marketplaces';
 import {FAST_BATCH,FAST_BYTES,fastKey,fastListingMarket,fastScopeHash,mergeFastRows,type FastRow,type FastSession} from './fast-listing';
@@ -6,6 +7,7 @@ import {probeFastTab,watchFastTab,flushFastTab} from './pipeline';
 
 const markets=Object.keys(marketplaces) as MarketId[];
 export async function getFastSession(market:MarketId):Promise<FastSession|null>{
+  await waitForRecovery();
   return ((await browser.storage.local.get(fastKey(market)))[fastKey(market)] as FastSession|undefined)??null;
 }
 const write=(s:FastSession)=>browser.storage.local.set({[fastKey(s.market)]:s});
