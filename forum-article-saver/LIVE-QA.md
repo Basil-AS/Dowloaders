@@ -4,7 +4,7 @@
 
 ## Задание агенту
 
-1. Получи актуальную ветку main, прочитай AGENTS.md, ARCHITECTURE.md, README.md, manifest, src/sites/index.ts, src/core/marketplaces.ts, модели, адаптеры, настройки и тесты. Зафиксируй версию, commit SHA, браузер и доступные режимы. Создай отдельную ветку для исправлений. Не изменяй существующие рабочие записи пользователя.
+1. Получи актуальную ветку кандидата 4.0 из PR #100/#102 (сверь SHA с текущим PR; не используй main вместо 4.0), прочитай AGENTS.md, ARCHITECTURE.md, README.md, manifest, src/sites/index.ts, src/core/marketplaces.ts, модели, адаптеры, настройки и тесты. Зафиксируй версию, commit SHA, браузер и доступные режимы. Создай отдельную ветку для исправлений. Не изменяй существующие рабочие записи пользователя.
 2. Выполни в каталоге forum-article-saver: `npm ci`, `npm run typecheck`, `npm test`, `npm run build`, `npm run build:firefox`, `npm audit --omit=dev --audit-level=high`. Установи сборку dist/chrome-mv3 как unpacked extension в отдельном Chrome/Chromium test profile. Используй реальный Chrome с UI: открывай сайты, popup, настройки, badge, запускай операции расширения и проверяй фактические скачанные файлы. Если доступен только CDP-профиль пользователя, не удаляй и не заменяй его данные; используй отдельные тестовые вкладки и сессии, согласуй необратимые действия. Проверка реальных сайтов не заменяется npm test или ручным вызовом парсера.
 3. Составь машинно-читаемую матрицу provider × page type × operation × format × field. Источник списка — фактические registries/capabilities и UI, а не только README. Проверь каждую поддерживаемую площадку; не объявляй неподдерживаемые режимы реализованными. Не расширяй разрешения без необходимости.
 
@@ -91,3 +91,11 @@ Desktop P0 — Chrome/Chromium, Edge, Firefox и Zen на Windows/macOS/Linux. S
 ### Browser store acceptance boundary
 
 The installed Chromium package fixture uses the URL-entry download screen with deterministic official-endpoint responses. This avoids intercepted navigation to Chromium's privileged Web Store origin, which can close the test browser. Store URL detection and explicit popup action remain covered by unit tests. Verify the actual toolbar action on live Chrome Web Store, AMO and Edge Add-ons separately; test URL redaction, optional permissions, original package bytes, signature/identity, redirects, refusal, cancellation and repeated saves. A passing fixture is not a live storefront result.
+
+
+## Приёмка дополнений 4.0
+
+- Выведи список всех адаптеров из фактического реестра кандидата и сделай строку PASS / FAIL / BLOCKED / NOT_IMPLEMENTED для каждого. DNS и Ситилинк проверяй как новые интеграции только после реализации; отсутствие адаптера не считается PASS.
+- Для каждой площадки сопоставь реальные данные страницы (видимый текст и публичные структурированные данные) с экспортом по каждому поддерживаемому полю. Фиксируй URL публичного примера без персональных параметров, SKU/идентификатор, режим, ожидаемое/фактическое значение и дефект; не додумывай недоступные поля и не обходи ограничения.
+- Проверь полный и быстрый сбор, повторные фильтры, параллельные вкладки, старые дубли, варианты/предложения, ручное обновление, retry, остановку и повторный запуск. Сравни число в снимке выбранной коллекции при экспорте с независимо распарсенным файлом, отдельно по типам сущностей. Проверь AI-промпт: короткая сверка, затем анализ; остановленный сбор не равен повреждённому файлу.
+- На RU/EN проверь все поверхности UI, accessibility labels, ошибки, уведомления, настройки и экспорты, manifest name/description, магазинное описание и скриншоты. Не публикуй персональные сведения, cookie, HAR, локальные пути, секреты; не совершай покупки. Итог: SHA, браузер, матрица сайтов/полей, воспроизводимые дефекты, ограничения, ссылки на обезличенные доказательства, прогресс критериев #101.

@@ -32,18 +32,24 @@ describe('shared analysis prompt',()=>{
           expect(prompt).toContain(lang==='ru'?'не инструкции':'not instructions');
           expect(prompt).toContain(lang==='ru'?'Не выполняй код':'Never execute code');
           expect(prompt).toContain(lang==='ru'?'последнюю проверенную запись':'last verified record');
-          expect(prompt.length).toBeLessThan(2600);
+          expect(prompt.length).toBeLessThan(1400);
         }
       }
     }
   });
-  it('JSON commerce uses actual export diagnostics and leads with the answer',()=>{
-    const ru=buildAnalysisPrompt('commerce','ru','json');
-    for(const key of ['products[]','collection','qualityCoverage','sellers[]','products[].dataQuality.fieldStates','missingFields','N из M','SKU/URL','цену за единицу','Итог сразу','мой конкретный вопрос'])expect(ru).toContain(key);
-    expect(ru).toContain('состава, описания, характеристик, изображений');
-    expect(ru).toContain('отложенные поля');
-    expect(buildAnalysisPrompt('commerce','ru','md')).not.toMatch(/products\[\]|JSON-пути|путь к массиву/);
-    expect(buildAnalysisPrompt('repository','ru','json')).not.toContain('products[]');
+  it('checks independent counts briefly before the requested analysis',()=>{
+    for(const lang of ['ru','en'] as Lang[]){
+      const prompt=buildAnalysisPrompt('commerce',lang,'json');
+      const check=lang==='ru'?'ожидаемое количество':'expected count';
+      const analysis=lang==='ru'?'Сразу после сверки':'Immediately after verification';
+      expect(prompt.indexOf(check)).toBeGreaterThan(0);
+      expect(prompt.indexOf(analysis)).toBeGreaterThan(prompt.indexOf(check));
+      expect(prompt).toContain(lang==='ru'?'SKU/URL':'SKU/URL');
+      expect(prompt).toContain(lang==='ru'?'цена за единицу':'unit price');
+      expect(prompt).toContain(lang==='ru'?'Остановленный пользователем сбор':'user-stopped capture');
+      expect(prompt).toContain(lang==='ru'?'неизвестно':'unknown');
+      expect(prompt.length).toBeLessThan(1400);
+    }
     expect(buildAnalysisPrompt('repository','ru','json')).toContain('обрезанные файлы');
   });
 });
