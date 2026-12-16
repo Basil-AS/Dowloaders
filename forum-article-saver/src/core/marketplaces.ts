@@ -4,6 +4,7 @@ import { wbKind } from './wildberries-routes';
 import { UAE_MARKETS,uaeMarketFromUrl } from './retail-routes';
 
 export const marketplaces = {
+  lavka:{label:UAE_MARKETS.lavka.label,state:'lavka',matches:(url?:string)=>urlMatches(url,'lavka')},
   ozon: {label:'Ozon', state:'ozon', matches:isOzonUrl},
   ggsel:{label:UAE_MARKETS.ggsel.label,state:'ggsel',matches:(url?:string)=>urlMatches(url,'ggsel')},
   plati:{label:UAE_MARKETS.plati.label,state:'plati',matches:(url?:string)=>urlMatches(url,'plati')},

@@ -1,4 +1,5 @@
 import {labelledComposition} from './commerce-quality';
+import {lavkaListingProducts,lavkaProductPage} from './yandex-lavka';
 import {digitalListingProducts,digitalProductPage} from './digital-market';
 import {yandexListingProducts,yandexProductPage} from './yandex-market';
 import {UAE_MARKETS,uaeMarketFromUrl as marketFromUrl,uaeProductKey,uaeListingMarket,type UaeMarketId} from './retail-routes';
@@ -167,6 +168,7 @@ function amazonProductPage(doc:Document,url:URL):UaeProduct|null{
     specifications:{...structured?.specifications,...specs},source:'product'};
 }
 function listingProducts(doc:Document,url:URL,market:UaeMarketId):UaeProduct[]{
+  if(market==='lavka')return lavkaListingProducts(doc,url);
   if(market==='yandexmarket')return yandexListingProducts(doc,url);
   if(market==='ggsel'||market==='plati')return digitalListingProducts(doc,url,market);
   const config=UAE_MARKETS[market],main=doc.querySelector('main')??doc.body,out:UaeProduct[]=[];
@@ -218,10 +220,10 @@ function amazonListing(doc:Document,url:URL):UaeProduct[]{
 export function readUaePage(doc:Document,value:string|URL):UaePageCapture|null{
   const url=new URL(String(value)),market=marketFromUrl(url);if(!market)return null;
   const isProduct=!!uaeProductKey(url,market),isListing=uaeListingMarket(url)===market;
-  const parsed=isProduct?(market==='yandexmarket'?yandexProductPage(doc,url):market==='ggsel'||market==='plati'?digitalProductPage(doc,url,market):market==='amazon'?amazonProductPage(doc,url):productPage(doc,url,market)):null;
+  const parsed=isProduct?(market==='lavka'?lavkaProductPage(doc,url):market==='yandexmarket'?yandexProductPage(doc,url):market==='ggsel'||market==='plati'?digitalProductPage(doc,url,market):market==='amazon'?amazonProductPage(doc,url):productPage(doc,url,market)):null;
   const detail=parsed&&uaeProductKey(parsed.url,market)===uaeProductKey(url,market)?parsed:null;
-  const listing=isListing?(market==='yandexmarket'||market==='ggsel'||market==='plati'?listingProducts(doc,url,market):market==='amazon'?amazonListing(doc,url):[...jsonProducts(doc,url,market),...listingProducts(doc,url,market)]):[],seen=new Set<string>();
+  const listing=isListing?(market==='lavka'||market==='yandexmarket'||market==='ggsel'||market==='plati'?listingProducts(doc,url,market):market==='amazon'?amazonListing(doc,url):[...jsonProducts(doc,url,market),...listingProducts(doc,url,market)]):[],seen=new Set<string>();
   const products=detail?[detail]:listing.filter(p=>{const key=uaeProductKey(p.url,market);if(!key||seen.has(key))return false;seen.add(key);return true;});
   const pageType:UaePageCapture['pageType']=detail?'product':isListing?'listing':'other';
-  return {market,shop:UAE_MARKETS[market].label,pageType,sourceUrl:url.origin+url.pathname,title:clean(doc.title,300)??UAE_MARKETS[market].label,observedAt:new Date().toISOString(),products,warnings:pageType==='listing'&&products.length===0?['No product cards were recognized in the currently rendered page.']:(market==='yandexmarket'||market==='ggsel'||market==='plati')&&detail?['Полнота характеристик и состава не подтверждена; выгружаются только доступные данные выбранной карточки. / Detail coverage unconfirmed; only observed fields are exported.']:[]};
+  return {market,shop:UAE_MARKETS[market].label,pageType,sourceUrl:url.origin+url.pathname,title:clean(doc.title,300)??UAE_MARKETS[market].label,observedAt:new Date().toISOString(),products,warnings:pageType==='listing'&&products.length===0?['No product cards were recognized in the currently rendered page.']:(market==='lavka'||market==='yandexmarket'||market==='ggsel'||market==='plati')&&detail?['Полнота характеристик и состава не подтверждена; выгружаются только доступные данные выбранной карточки. / Detail coverage unconfirmed; only observed fields are exported.']:[]};
 }
