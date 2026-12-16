@@ -9,7 +9,7 @@ import type {UaeFetchResult} from './uae-listing-content';
 
 const key=(market:UaeMarketId)=>'uaeSession:'+market;
 const markets=Object.keys(UAE_MARKETS) as UaeMarketId[];
-export const getUaeSession=async(market:UaeMarketId)=>{await waitForRecovery();return (await browser.storage.local.get(key(market)))[key(market)] as UaeSession|undefined??null;};
+export const getUaeSession=async(market:UaeMarketId)=>{await waitForRecovery();return ((await browser.storage.local.get(key(market)))[key(market)] as UaeSession|undefined)??null;};
 export function summarizeUae(s:UaeSession){return {products:s.products.length,details:s.products.filter(p=>p.source==='product').length,pending:s.tasks.filter(t=>t.state==='pending').length,failed:s.tasks.filter(t=>t.state==='failed').length};}
 const sourcePath=(url:string)=>{const u=new URL(url);return u.origin+u.pathname;};
 const nextGeneration=(s:UaeSession)=>(s.generation??0)+1;

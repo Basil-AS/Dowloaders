@@ -8,14 +8,17 @@ const sessionStorage=()=> (browser.storage as unknown as {session?:typeof browse
 export async function requestRecovery(action:RecoveryAction,scope:RecoveryScope='all'):Promise<void>{
   const local=browser.storage.local,session=sessionStorage();
   const raw=await session?.get('fasBans').catch(()=>undefined);
-  const request:RecoveryRequest={version:1,id:crypto.randomUUID(),action,scope,at:Date.now(),bans:recoveryBans(raw?.fasBans)};
+  const previous=parseRecoveryRequest((await local.get(RECOVERY_REQUEST))[RECOVERY_REQUEST]);
+  const request:RecoveryRequest={version:1,id:crypto.randomUUID(),action,scope,at:Date.now(),bans:recoveryBans(previous?.bans,raw?.fasBans)};
   if(!parseRecoveryRequest(request))throw Error('INVALID_REQUEST');
   await local.set({[RECOVERY_REQUEST]:request});
   browser.runtime.reload();
 }
 export async function abandonRecovery(){
   // Does not undo any already committed deletion; only cancels remaining work.
-  await browser.storage.local.remove(RECOVERY_REQUEST);
+  const local=browser.storage.local,request=parseRecoveryRequest((await local.get(RECOVERY_REQUEST))[RECOVERY_REQUEST]),session=sessionStorage();
+  if(session&&request){const current=await session.get('fasBans');await session.set({fasBans:recoveryBans(current.fasBans,request.bans)});}
+  await local.remove(RECOVERY_REQUEST);
   browser.runtime.reload();
 }
 function deleteDatabase(name:'fas-page-cache'|'fas-export-inbox'):Promise<void>{

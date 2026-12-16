@@ -47,7 +47,7 @@ export function recoveryStopRecord(key:string,value:unknown,at:number):RecordVal
   const s=record(value);if(!s||s.active!==true)return null;
   // Do not call provider-specific stop (which can join a stuck fetch).
   // Preserve every collected product and durable task, including failures.
-  const next={...s,active:false,paused:false,stoppedAt:new Date(at).toISOString()};
+  const next={...s,active:false,paused:false,stoppedAt:new Date(at).toISOString(),recoveryStopped:true};
   if(key==='ozonSession'){
     const stats=record(s.listingStats);
     return {...next,listingEnabled:false,listingGeneration:nextGeneration(s.listingGeneration),
