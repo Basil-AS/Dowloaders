@@ -1,6 +1,7 @@
 import {CommerceCardActions} from '../../ui/CommerceCardActions';
 import {subscribeRecording} from '../../ui/recording-subscription';
 import { prepareAliExport } from '../../core/ali-export';
+import {useMarketDownload} from '../../ui/use-market-download';
 import { MobileQueue } from './MobileQueue';
 import { androidRuntime } from '../../core/platform-runtime';
 import { collectionMode,type QueueMode } from '../../core/mobile-queue';
@@ -12,7 +13,6 @@ import { browser } from 'wxt/browser';
 import { ALI_ORIGINS, aliListingSource, completeAliProduct, type AliCapture, type AliFormat } from '../../core/aliexpress';
 import { getAliSession, summarizeAli, type AliSession } from '../../core/aliexpress-session';
 import { readAliTab, revealAliDetails } from '../../core/pipeline';
-import { deliverExport,deliveryLabel } from '../../core/export-delivery';
 import { copyTextToClipboard } from '../../core/clipboard';
 import { formatCompactProduct, formatCompactProductForAi } from '../../core/compact-product';
 import type { Lang } from '../../core/types';
@@ -25,8 +25,10 @@ export function AliPanel({tabId,lang,format,onFormat}:Props){
   const [includeListing,setIncludeListing]=useState(true);
   const [mobile,setMobile]=useState(false),[mobileMode,setMobileMode]=useState<QueueMode>('guided');
   useEffect(()=>{void androidRuntime().then(setMobile);},[]);
-  const [busy,setBusy]=useState(false);
+  const [working,setBusy]=useState(false);
   const [status,setStatus]=useState('');
+  const {exporting,downloadRecording,downloadPage}=useMarketDownload('ali',format,ru,setStatus);
+  const busy=working||exporting;
   const [prepared,setPrepared]=useState<string|null>(null);
   const rub=(n:number|null|undefined)=>n==null?'—':n.toLocaleString(ru?'ru-RU':'en-US')+' ₽';
   const num=(n:number|null|undefined)=>n==null?'—':n.toLocaleString(ru?'ru-RU':'en-US');
@@ -37,17 +39,14 @@ export function AliPanel({tabId,lang,format,onFormat}:Props){
     return()=>{alive=false;};
   },[tabId]);
   useEffect(()=>subscribeRecording('aliSession',getAliSession,s=>{setSession(s);if(s?.active)setIncludeListing(s.includeListing);},()=>setStatus(l('Не удалось прочитать запись','Could not read recording'))),[]);
-  const download=(p:AliCapture|AliSession)=>{
-    void prepareAliExport(p,format,ru).then(({data,name})=>deliverExport(data,name,format))
-      .then(result=>setStatus(deliveryLabel(result,ru)),e=>setStatus(String(e)));
-  };
+  const download=(p:AliCapture|AliSession)=>'active' in p?downloadRecording(p.id):downloadPage(()=>prepareAliExport(p,format,ru));
   const command=async(type:string,extra:Record<string,unknown>={})=>{
     setBusy(true);setStatus('');
     try{
       const r=await browser.runtime.sendMessage({type,tabId:typeof tabId==='number'?tabId:undefined,...extra}) as {session?:AliSession|null;error?:string}|undefined;
       if(!r)throw Error(l('Фоновый обработчик недоступен','Background unavailable'));
       if(r.error)throw Error(r.error);const next=r.session??null;setSession(next);
-      if(type==='fas/ali-stop'&&next&&(next.products.length||next.sellers.length))download(next);
+      if(type==='fas/ali-stop'&&next&&(next.products.length||next.sellers.length))await download(next);
     }catch(e){setStatus(String((e as Error).message??e));}
     finally{setBusy(false);}
   };
@@ -77,7 +76,7 @@ export function AliPanel({tabId,lang,format,onFormat}:Props){
         const seller=c.sellers.find(s=>s.storeId===product.storeId);
         const v=(action==='ai'?formatCompactProductForAi:formatCompactProduct)(product,{ru,provider:'ali',sellerName:seller?.name});
         try{await copyTextToClipboard(v);setStatus(l('Скопировано','Copied'));}catch{setPrepared(v);}
-      }else if(action==='download')download(c);
+      }else if(action==='download')await download(c);
       else {
         if(session?.active)await command('fas/ali-add');
         if(c.storeEnrichment==='rate-limited')setStatus(l('AliExpress ограничил запросы к магазину. Откройте магазин вручную.','AliExpress limited store requests. Open the store manually.'));
@@ -141,7 +140,7 @@ export function AliPanel({tabId,lang,format,onFormat}:Props){
     </>:<button class="btn primary" disabled={busy} onClick={()=>void start()}>{l('Начать запись','Start recording')}</button>}
     {session&&!session.active&&session.tasks?.some(t=>t.state!=='done')&&<button class="btn" disabled={busy} onClick={()=>void browser.permissions.request({origins:ALI_ORIGINS}).then(granted=>{if(granted)void command('fas/ali-resume');},()=>setStatus(l('Нет доступа к AliExpress','AliExpress access denied')))}>{l('Продолжить сохранённую запись','Continue saved recording')}</button>}
     {session&&!session.paused&&!!progress?.productsPartial&&!progress.pending&&<button class="btn" disabled={busy} onClick={()=>void browser.permissions.request({origins:ALI_ORIGINS}).then(granted=>{if(granted)void command('fas/ali-retry-partial');},()=>setStatus(l('Нет доступа к AliExpress','AliExpress access denied')))}>{l('Дочитать неполные карточки','Complete partial cards')} ({progress.productsPartial})</button>}
-    {session&&(session.products.length>0||session.sellers.length>0)&&<button class="btn" disabled={busy} onClick={()=>download(session)}>{l('Скачать собранное','Export collected')}</button>}
+    {session&&(session.products.length>0||session.sellers.length>0)&&<button class="btn" disabled={busy} onClick={()=>void download(session)}>{l('Скачать собранное','Export collected')}</button>}
     {session&&!session.active&&(session.products.length>0||session.sellers.length>0)&&<button class="link" disabled={busy} onClick={()=>ask(l('Удалить собранные товары, магазины и очередь?','Delete collected products, stores and queue?'),()=>void command('fas/ali-clear'))}>{l('Очистить запись','Clear recording')}</button>}
     {prepared!==null&&<button class="btn" onClick={()=>void copyTextToClipboard(prepared).then(()=>{setPrepared(null);setStatus(l('Скопировано','Copied'));},e=>setStatus(String(e)))}>{l('Копировать готовый текст','Copy prepared text')}</button>}
     {status&&<p class="muted small" role="status">{status}</p>}

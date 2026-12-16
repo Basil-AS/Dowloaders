@@ -7,8 +7,8 @@ import { readUaeTab } from '../../core/pipeline';
 import { UAE_MARKETS,uaeListingMarket,type UaeMarketId,type UaePageCapture } from '../../core/uae-marketplaces';
 import { getUaeSession } from '../../core/uae-session';
 import type { UaeSession } from '../../core/uae-session-model';
-import { deliverExport,deliveryLabel } from '../../core/export-delivery';
-import { priceLabel,renderRetailExport,retailRecordingCapture,prepareRetailExport } from '../../core/retail-export';
+import {useMarketDownload} from '../../ui/use-market-download';
+import { priceLabel,renderRetailExport,prepareRetailExport } from '../../core/retail-export';
 import { copyTextToClipboard } from '../../core/clipboard';
 import { formatCompactProduct, formatCompactProductForAi } from '../../core/compact-product';
 import type { Lang } from '../../core/types';
@@ -18,7 +18,9 @@ import {foreignCurrencies,useExchangeRates,RubleEquivalent,ExchangeRateNote} fro
 export function UaePanel({market,tabId,lang,format}:{market:UaeMarketId;tabId:number|null|undefined;lang:Lang;format:'md'|'json'}){
   const ru=lang==='ru',l=(r:string,e:string)=>ru?r:e;
   const ask=useConfirmDialog();
-  const [page,setPage]=useState<UaePageCapture|null|undefined>(undefined),[session,setSession]=useState<UaeSession|null>(null),[busy,setBusy]=useState(false),[status,setStatus]=useState('');
+  const [page,setPage]=useState<UaePageCapture|null|undefined>(undefined),[session,setSession]=useState<UaeSession|null>(null),[working,setBusy]=useState(false),[status,setStatus]=useState('');
+  const {exporting,downloadRecording,downloadPage}=useMarketDownload(market,format,ru,setStatus);
+  const busy=working||exporting;
   const [listingIntent,setListingIntent]=useState<boolean|undefined>(undefined);
   const read=async()=>{if(typeof tabId!=='number')return null;const p=await readUaeTab(tabId);if(!p)throw Error(l('Не удалось прочитать страницу','Could not read this page'));return p;};
   useEffect(()=>{let live=true;setPage(undefined);setStatus('');void read().then(p=>{if(live)setPage(p);},e=>{if(live){setPage(null);setStatus(String(e?.message??e));}});return()=>{live=false;};},[tabId,market]);
@@ -27,17 +29,9 @@ export function UaePanel({market,tabId,lang,format}:{market:UaeMarketId;tabId:nu
   const currencies=foreignCurrencies(visibleProducts),exchangeRates=useExchangeRates(currencies);
   const sourceUrl=page?.sourceUrl??'';
   const canRecord=uaeListingMarket(sourceUrl)===market;
-  const capture=(s?:UaeSession):UaePageCapture|null=>s?retailRecordingCapture(s,page?.title):page?.products.length?page:null;
-  const downloadCapture=async(s?:UaeSession)=>{
-    const value=capture(s);if(!value)return;
-    setBusy(true);
-    try{
-      const {data,name}=await prepareRetailExport(value,format,ru,s);
-      setStatus(deliveryLabel(await deliverExport(data,name,format),ru));
-    }catch(e){setStatus(String(e));}finally{setBusy(false);}
-  };
-  const download=()=>void downloadCapture();
-  const downloadSession=(s=session)=>s?downloadCapture(s):Promise.resolve();
+  const capture=():UaePageCapture|null=>page?.products.length?page:null;
+  const download=()=>{const value=capture();if(value)void downloadPage(()=>prepareRetailExport(value,format,ru));};
+  const downloadSession=(s=session)=>s?downloadRecording(s.id):Promise.resolve();
   const single=page?.pageType==='product'&&page.products.length===1?page.products[0]:undefined;
   const copy=(forAi=false)=>{
     const value=capture();if(!value)return;
