@@ -47,10 +47,10 @@ const bg = page => page.evaluate(() => getComputedStyle(document.querySelector('
     await pop.evaluate(()=>{Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async text=>{window.__analysisPrompt=text;}}});});
     const button=pop.getByRole('button',{name:'Copy AI analysis prompt'});
     for(const [label,prefix] of [
-      ['TXT','Read the entire attached TXT.'],
-      ['JSON','Parse the entire attached JSON.'],
-      ['Markdown','Read the entire attached Markdown.'],
-      ['HTML','Parse the entire attached HTML as a document.']
+      ['TXT','Analyze the attached TXT.'],
+      ['JSON','Analyze the attached JSON.'],
+      ['Markdown','Analyze the attached Markdown.'],
+      ['HTML','Analyze the attached HTML.']
     ]){
       await pop.getByLabel(label,{exact:true}).check({force:true});
       await pop.evaluate(()=>{window.__analysisPrompt=null;});
@@ -58,8 +58,9 @@ const bg = page => page.evaluate(() => getComputedStyle(document.querySelector('
       await waitForValue(pop,()=>typeof window.__analysisPrompt==='string');
       const prompt=await pop.evaluate(()=>window.__analysisPrompt);
       assert.ok(prompt.startsWith(prefix),label+' must match the selected export format');
-      assert.match(prompt,/For an article/);
-      assert.match(prompt,/Process every record/);
+      assert.match(prompt,/Immediately after verification.*main thesis/);
+      assert.match(prompt,/process every record/);
+      assert.match(prompt,/expected count.*independently counted records/);
       assert.doesNotMatch(prompt,/archive|products\[\]/i);
       await waitForValue(pop,()=>document.querySelector('.analysis-prompt')?.getAttribute('data-state')==='copied');
       assert.equal(await button.getAttribute('data-state'),'copied');
