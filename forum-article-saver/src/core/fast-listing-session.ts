@@ -1,12 +1,15 @@
+import {waitForRecovery} from './recovery-runtime';
 import {browser} from 'wxt/browser';
 import {marketplaces,type MarketId} from './marketplaces';
-import {FAST_BATCH,FAST_BYTES,fastKey,fastListingMarket,fastScopeHash,mergeFastRows,type FastRow,type FastSession} from './fast-listing';
+import {FAST_BATCH,FAST_BYTES,fastKey,fastListingMarket,fastScopeHash,mergeFastRows,normalizeFastSession,type FastRow,type FastSession} from './fast-listing';
 import {assertFastModeAllowed,withCommerceModeLock} from './commerce-mode';
 import {probeFastTab,watchFastTab,flushFastTab} from './pipeline';
 
 const markets=Object.keys(marketplaces) as MarketId[];
 export async function getFastSession(market:MarketId):Promise<FastSession|null>{
-  return ((await browser.storage.local.get(fastKey(market)))[fastKey(market)] as FastSession|undefined)??null;
+  await waitForRecovery();
+  const s=(await browser.storage.local.get(fastKey(market)))[fastKey(market)] as FastSession|undefined;
+  return s?normalizeFastSession(s):null;
 }
 const write=(s:FastSession)=>browser.storage.local.set({[fastKey(s.market)]:s});
 const next=(s:FastSession)=>s.generation+1;
@@ -120,3 +123,4 @@ export function installFastListingRecording(){
   browser.tabs.onUpdated.addListener((id,change)=>{if(change.status==='complete')void visit(id).catch(()=>{});});
   void visit().catch(()=>{});
 }
+

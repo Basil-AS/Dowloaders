@@ -6,7 +6,7 @@ import { collectionMode,type QueueMode } from '../../core/mobile-queue';
 import { useEffect,useState } from 'preact/hooks';
 import { browser } from 'wxt/browser';
 import { WB_ORIGINS,formatWb,type WbCapture } from '../../core/wildberries';
-import { getWbSession,summarizeWb,type WbSession } from '../../core/wildberries-session';
+import { getWbSession,normalizeWbSession,summarizeWb,type WbSession } from '../../core/wildberries-session';
 import { readWbTab } from '../../core/pipeline';
 import { WatchButton } from '../../ui/WatchButton';
 import { CustomsPreview } from '../../ui/CustomsPreview';
@@ -36,7 +36,7 @@ export function WbPanel({tabId,lang,format,onFormat}:Props){
   },[tabId]);
   useEffect(()=>{
     let live=true;
-    const apply=(s:WbSession|null)=>{if(live){setSession(s);if(s?.active)setListing(s.includeListing);}};
+    const apply=(s:WbSession|null)=>{if(live){setSession(s?normalizeWbSession(s):null);if(s?.active)setListing(s.includeListing);}};
     void getWbSession().then(apply,()=>{});
     const changed=(changes:Record<string,{newValue?:unknown}>,area:string)=>{if(area==='local'&&changes.wbSession)apply((changes.wbSession.newValue as WbSession|undefined)??null);};
     browser.storage.onChanged.addListener(changed);
@@ -98,7 +98,7 @@ export function WbPanel({tabId,lang,format,onFormat}:Props){
       <button class="btn" disabled={busy} onClick={()=>void command('fas/wb-add')}>{l('Добавить страницу','Add page')}</button>
     </div>:<div class="actions">
       <button class="btn primary" disabled={busy||!page} onClick={begin}>{l('Начать запись','Start recording')}</button>
-      {progress&&(progress.pending||progress.failed)>0&&<button class="btn" disabled={busy} onClick={()=>void command('fas/wb-resume')}>{l('Продолжить / повторить','Resume / retry')}</button>}
+      {(session?.recoveryStopped||progress&&(progress.pending||progress.failed)>0)&&<button class="btn" disabled={busy} onClick={()=>void command('fas/wb-resume')}>{l('Продолжить / повторить','Resume / retry')}</button>}
       {session&&<button class="btn" onClick={()=>download(session)}>{l('Скачать запись','Download recording')}</button>}
       {session&&<button class="link" disabled={busy} onClick={()=>ask(l('Удалить собранные товары, продавцов и очередь?','Delete products, sellers and queue?'),()=>void command('fas/wb-clear'))}>{l('Очистить запись','Clear recording')}</button>}
     </div>}
@@ -109,3 +109,4 @@ export function WbPanel({tabId,lang,format,onFormat}:Props){
     {status&&<p class="small muted" role="status">{status}</p>}
   </>;
 }
+

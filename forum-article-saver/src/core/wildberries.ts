@@ -271,8 +271,8 @@ export function captureWb(doc:Document,u:URL,includeListing=true):WbCapture|null
   return {kind,pageKey,catalog:wbCatalog(u),products:includeListing?parseWbListing(doc,u):[],sellers:seller?[seller]:[]};
 }
 export function mergeWbProducts(before:WbProduct[],next:WbProduct[]):WbProduct[]{
-  const map=new Map(before.map(p=>[p.id,p]));
-  for(const p of next){
+  const map=new Map<string,WbProduct>();
+  for(const p of [...before,...next]){
     const old=map.get(p.id);
     if(!old){map.set(p.id,p);continue;}
     if(old.source==='product'&&p.source==='listing')continue;
@@ -314,3 +314,4 @@ export function formatWb(products:WbProduct[],sellers:WbSeller[],format:'md'|'js
     ...p.imageUrls.map(x=>'- Фото: '+x),...p.variants.map(x=>'- Вариант: '+x.url),'']),
     ...sellers.flatMap(s=>['## Продавец: '+esc(s.name),s.url,...[row('Рейтинг',s.rating),row('Оценок',s.ratingsCount),row('Продано',s.soldCount),row('Выкуп, %',s.buyoutPercent),row('На WB',s.tenure),row('Премиум',s.premium),row('Источник',s.source)].filter((x):x is string=>!!x),''])].join('\n');
 }
+

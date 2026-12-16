@@ -23,7 +23,7 @@ export const probeFastTab=(tabId:number)=>send<import('./fast-listing-content').
 export const watchFastTab=(tabId:number,s:import('./fast-listing').FastSession)=>send<boolean>(tabId,{type:'fas/fast-watch',session:{id:s.id,market:s.market,scopeHash:s.scopeHash,generation:s.generation}});
 export const flushFastTab=(tabId:number)=>send<boolean>(tabId,{type:'fas/fast-flush'});
 export const readUaeTab=(tabId:number)=>send<UaePageCapture|null>(tabId,{type:'fas/uae-read'});
-export const watchUaeListingTab=(tabId:number,market:import('./uae-marketplaces').UaeMarketId,sessionId:string)=>send<boolean>(tabId,{type:'fas/uae-listing-watch',market,sessionId});
+export const watchUaeListingTab=(tabId:number,market:import('./uae-marketplaces').UaeMarketId,sessionId:string,mode?:import('./uae-session-model').UaeCaptureMode)=>send<boolean>(tabId,{type:'fas/uae-listing-watch',market,sessionId,mode});
 export const fetchUaeTab=(tabId:number,market:import('./uae-marketplaces').UaeMarketId,url:string)=>send<import('./uae-listing-content').UaeFetchResult>(tabId,{type:'fas/uae-fetch',market,url});
 export const readWbTab=(tabId:number,includeListing=true,watchId?:string,expand=false,expected?:string)=>send<WbReadResult>(tabId,{type:'fas/wb-read',includeListing,watchId,expand,expected});
 export const copyWbTab=(tabId:number,format:AliFormat)=>send<{ok:boolean;error?:string}>(tabId,{type:'fas/wb-copy',format});

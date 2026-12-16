@@ -9,7 +9,7 @@ import { WatchButton } from '../../ui/WatchButton';
 import { useEffect, useState } from 'preact/hooks';
 import { browser } from 'wxt/browser';
 import { ALI_ORIGINS, aliListingSource, formatAli, completeAliProduct, type AliCapture, type AliFormat } from '../../core/aliexpress';
-import { getAliSession, summarizeAli, type AliSession } from '../../core/aliexpress-session';
+import { getAliSession, normalizeAliSession, summarizeAli, type AliSession } from '../../core/aliexpress-session';
 import { readAliTab, revealAliDetails } from '../../core/pipeline';
 import { deliveryLabel } from '../../core/export-delivery';
 import { copyTextToClipboard } from '../../core/clipboard';
@@ -36,7 +36,7 @@ export function AliPanel({tabId,lang,format,onFormat}:Props){
   },[tabId]);
   useEffect(()=>{
     let alive=true;
-    const apply=(s:AliSession|null)=>{if(alive){setSession(s);if(s?.active)setIncludeListing(s.includeListing);}};
+    const apply=(s:AliSession|null)=>{if(alive){setSession(s?normalizeAliSession(s):null);if(s?.active)setIncludeListing(s.includeListing);}};
     void getAliSession().then(apply,()=>{});
     const changed=(changes:Record<string,{newValue?:unknown}>,area:string)=>{if(area==='local'&&changes.aliSession)apply((changes.aliSession.newValue as AliSession|undefined)??null);};
     browser.storage.onChanged.addListener(changed);
@@ -145,7 +145,7 @@ export function AliPanel({tabId,lang,format,onFormat}:Props){
     {session?.active?<><p class="muted small num">{l('Запись активна','Recording')} · {l('Товары','Products')}: <strong>{session.products.length}</strong> · {l('Магазины','Stores')}: {session.sellers.length}</p>
       <div class="actions"><button class="btn primary" disabled={busy} onClick={()=>{const stop=()=>void command('fas/ali-stop');if(progress&&(progress.pending||progress.failed||progress.productsPartial))ask(l('Не все карточки обработаны. Скачать неполный результат?','Some cards are unfinished. Export partial results?'),stop,l('Остановить','Stop'),false);else stop();}}>{l('Стоп и скачать','Stop & download')}</button><button class="btn" disabled={busy} onClick={()=>void current('refresh')}>{l('Обновить','Refresh')}</button></div>
     </>:<button class="btn primary" disabled={busy} onClick={()=>void start()}>{l('Начать запись','Start recording')}</button>}
-    {session&&!session.active&&session.tasks?.some(t=>t.state!=='done')&&<button class="btn" disabled={busy} onClick={()=>void browser.permissions.request({origins:ALI_ORIGINS}).then(granted=>{if(granted)void command('fas/ali-resume');},()=>setStatus(l('Нет доступа к AliExpress','AliExpress access denied')))}>{l('Продолжить сохранённую запись','Continue saved recording')}</button>}
+    {session&&!session.active&&(session.recoveryStopped||session.tasks?.some(t=>t.state!=='done'))&&<button class="btn" disabled={busy} onClick={()=>void browser.permissions.request({origins:ALI_ORIGINS}).then(granted=>{if(granted)void command('fas/ali-resume');},()=>setStatus(l('Нет доступа к AliExpress','AliExpress access denied')))}>{l('Продолжить сохранённую запись','Continue saved recording')}</button>}
     {session&&!session.paused&&!!progress?.productsPartial&&!progress.pending&&<button class="btn" disabled={busy} onClick={()=>void browser.permissions.request({origins:ALI_ORIGINS}).then(granted=>{if(granted)void command('fas/ali-retry-partial');},()=>setStatus(l('Нет доступа к AliExpress','AliExpress access denied')))}>{l('Дочитать неполные карточки','Complete partial cards')} ({progress.productsPartial})</button>}
     {session&&(session.products.length>0||session.sellers.length>0)&&<button class="btn" disabled={busy} onClick={()=>download(session)}>{l('Скачать собранное','Export collected')}</button>}
     {session&&!session.active&&(session.products.length>0||session.sellers.length>0)&&<button class="link" disabled={busy} onClick={()=>ask(l('Удалить собранные товары, магазины и очередь?','Delete collected products, stores and queue?'),()=>void command('fas/ali-clear'))}>{l('Очистить запись','Clear recording')}</button>}
@@ -153,3 +153,4 @@ export function AliPanel({tabId,lang,format,onFormat}:Props){
     {status&&<p class="muted small" role="status">{status}</p>}
   </>;
 }
+

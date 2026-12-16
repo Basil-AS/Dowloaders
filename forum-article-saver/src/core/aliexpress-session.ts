@@ -1,3 +1,4 @@
+import {waitForRecovery} from './recovery-runtime';
 import {activateFullMode} from './commerce-mode';
 import { isPriceHelperTab } from './price-helper-tabs';
 import { androidRuntime } from './platform-runtime';
@@ -15,7 +16,7 @@ export interface AliTask {
   url:string;kind:'product'|'store';tabId:number|null;state:'pending'|'done'|'failed';error?:string;enrich?:boolean;
 }
 export interface AliSession {
-  id:string;active:boolean;startedAt:string;stoppedAt:string|null;includeListing:boolean;
+  id:string;active:boolean;recoveryStopped?:boolean;startedAt:string;stoppedAt:string|null;includeListing:boolean;
   products:AliProduct[];sellers:AliSeller[];
   /** Durable backlog. Old recordings without tasks remain exportable. */
   tasks?:AliTask[];
@@ -25,7 +26,21 @@ export interface AliSession {
   paused?:boolean;pausedUntil?:number;lastError?:string|null;consecutiveFailures?:number;nextRequestAt?:number;
 }
 export async function getAliSession():Promise<AliSession|null>{
-  const r=await browser.storage.local.get('aliSession');return (r.aliSession as AliSession|undefined)??null;
+  await waitForRecovery();
+  const r=await browser.storage.local.get('aliSession');const s=r.aliSession as AliSession|undefined;return s?normalizeAliSession(s):null;
+}
+const aliTaskKey=(t:AliTask)=>t.kind==='store'&&aliStoreId(t.url)?'https://aliexpress.ru/store/'+aliStoreId(t.url):aliPageKey(t.url)??t.url;
+function aliTaskMap(tasks:readonly AliTask[]){
+  const map=new Map<string,AliTask>();
+  const priority=(t:AliTask)=>t.enrich&&t.state==='pending'?3:t.state==='done'?2:t.state==='failed'?1:0;
+  for(const t of tasks){const key=aliTaskKey(t),old=map.get(key);if(!old||priority(t)>priority(old))map.set(key,key===t.url?t:{...t,url:key});}
+  return map;
+}
+export function normalizeAliSession(s:AliSession):AliSession{
+  const products=mergeAliProducts(s.products,[]),map=aliTaskMap(s.tasks??[]);
+  const detailed=new Set(products.filter(hasAliDetails).map(p=>aliPageKey(p.url))),ids=new Set(products.filter(hasAliDetails).map(p=>p.id));
+  const tasks=[...map.values()].map(t=>t.kind==='product'&&t.state==='pending'&&!t.enrich&&(detailed.has(t.url)||ids.has(aliProductId(t.url)??'')&&!new URL(t.url).searchParams.has('sku_id'))?{...t,state:'done' as const}:t);
+  return {...s,products,...(s.tasks?{tasks}:{})};
 }
 export function summarizeAli(s:AliSession):AliCollectionSummary{
   const tasks=s.tasks??[];
@@ -39,16 +54,16 @@ export function summarizeAli(s:AliSession):AliCollectionSummary{
 /** Every discovered candidate is retained. The queue limit bounds the active
  * request window, not the total number of products in a recording. */
 export function addAliTasks(s:AliSession,products:AliProduct[],sellers:AliSeller[],kind:'product'|'store'|'listing',tabId:number|null):AliTask[]{
-  const map=new Map((s.tasks??[]).map(t=>[t.url,t]));
+  const map=aliTaskMap(s.tasks??[]);
   const add=(url:string,k:AliTask['kind'])=>{
-    const clean=aliPageKey(url);
+    const clean=k==='store'&&aliStoreId(url)?'https://aliexpress.ru/store/'+aliStoreId(url):aliPageKey(url);
     if(!clean||aliKind(clean)!==k)return;
     const existing=map.get(clean);
     if(!existing)map.set(clean,{url:clean,kind:k,tabId,state:'pending'});
     else if(existing.state==='pending'&&tabId!==null&&existing.tabId!==tabId)map.set(clean,{...existing,tabId});
   };
   if(s.includeListing)for(const p of products)if(p.source==='listing'){
-    const alreadyRead=s.products.some(x=>x.source==='product'&&x.id===p.id&&(!p.skuId||x.skuId===p.skuId));
+    const alreadyRead=s.products.some(x=>hasAliDetails(x)&&x.id===p.id&&(!p.skuId||x.skuId===p.skuId));
     if(!alreadyRead)add(p.url,'product');
   }
   // A manually opened product is already a document read; do not fetch it twice.
@@ -75,7 +90,8 @@ export function installAliRecording(refreshBadge:(tabId?:number)=>Promise<void>)
   const serialize=<T>(fn:()=>Promise<T>):Promise<T>=>{
     const job=queue.then(fn);queue=job.catch(()=>{});return job;
   };
-  const write=(s:AliSession)=>browser.storage.local.set({aliSession:s});
+  const write=(s:AliSession)=>browser.storage.local.set({aliSession:normalizeAliSession(s)});
+  const recoveryBlock=async()=>Number((await browser.storage.local.get('priceBlock:AliExpress'))['priceBlock:AliExpress'])||0;
   const jobs=new Map<string,Promise<void>>();
   let stopping=false;
   let draining:Promise<void>|null=null;
@@ -148,6 +164,8 @@ export function installAliRecording(refreshBadge:(tabId?:number)=>Promise<void>)
     while(!stopping){
       const s=await getAliSession();
       if(!s?.active||s.paused||collectionMode(await androidRuntime(),s.mobileMode)==='guided')return;
+      const block=await recoveryBlock();
+      if(block>Date.now()){await pause(s.id,'MARKETPLACE_COOLDOWN',Math.max(block,s.pausedUntil??0));return;}
       const config=await options();
       const window=(s.tasks??[]).filter(t=>allowed(s,t)).slice(0,config.queueLimit);
       const batch=window.slice(0,config.batchSize);
@@ -161,6 +179,8 @@ export function installAliRecording(refreshBadge:(tabId?:number)=>Promise<void>)
         const remaining=(latest.nextRequestAt??0)-Date.now();
         if(remaining>0)await wait(remaining);
         if(stopping)return;
+        const block=await recoveryBlock();
+        if(block>Date.now()){await pause(s.id,'MARKETPLACE_COOLDOWN',Math.max(block,latest.pausedUntil??0));return;}
         const tabId=await sourceTab(live);
         if(tabId===null){await pause(s.id,'Откройте вкладку AliExpress и продолжите сбор');return;}
         const cfg=await options();
@@ -334,10 +354,11 @@ export function installAliRecording(refreshBadge:(tabId?:number)=>Promise<void>)
         await refreshBadge(m.tabId).catch(()=>{});kick();
       }else if(m.type==='fas/ali-resume'){
         await serialize(async()=>{
-          const s=await getAliSession();if(!s||(!s.active&&!s.tasks?.some(t=>t.state!=='done')))return;
-          if((s.pausedUntil??0)>Date.now())throw Error('AliExpress Retry-After: подождите до '+new Date(s.pausedUntil!).toLocaleTimeString());
+          const s=await getAliSession();if(!s||(!s.active&&!s.recoveryStopped&&!s.tasks?.some(t=>t.state!=='done')))return;
+          const until=Math.max(s.pausedUntil??0,await recoveryBlock());
+          if(until>Date.now())throw Error('AliExpress Retry-After: подождите до '+new Date(until).toLocaleTimeString());
           const tasks=addAliTasks(s,s.products,[],'listing',m.tabId??null).map(t=>t.state==='failed'?{...t,state:'pending' as const,error:undefined}:t);
-          await write({...s,tasks,active:true,stoppedAt:null,paused:false,pausedUntil:0,consecutiveFailures:0,lastError:null});
+          await write({...s,tasks,active:true,recoveryStopped:false,stoppedAt:null,paused:false,pausedUntil:0,consecutiveFailures:0,lastError:null});
         });
         await capture(m.tabId,true);await refreshBadge(m.tabId).catch(()=>{});kick();
       }else if(m.type==='fas/ali-clear'){
@@ -360,3 +381,4 @@ export function installAliRecording(refreshBadge:(tabId?:number)=>Promise<void>)
   // Resume persisted work on service-worker startup, not only popup opens.
   kick();
 }
+

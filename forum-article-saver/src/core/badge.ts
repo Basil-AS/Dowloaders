@@ -1,11 +1,12 @@
-import {fastKey,type FastSession} from './fast-listing';
+import {waitForRecovery} from './recovery-runtime';
+import {fastKey,normalizeFastSession,type FastSession} from './fast-listing';
 import { getWbSession } from './wildberries-session';
 import { wbKind } from './wildberries';
 import { getAliSession } from './aliexpress-session';
 import { aliKind } from './aliexpress';
 import { browser } from 'wxt/browser';
 import {UAE_MARKETS,uaeMarketFromUrl,type UaeMarketId} from './uae-marketplaces';
-import type {UaeSession} from './uae-session-model';
+import {normalizeUaeSession,type UaeSession} from './uae-session-model';
 import { getOzonSession } from './ozon-session';
 import { badgeCount, isOzonPage } from './badge-format';
 import type { RecordingSummary, WorkOverview } from './messages';
@@ -66,6 +67,7 @@ async function forget(tabId:number) {
 }
 export function syncRecordingBadge(sourceTabId?:number,sourceMarket?:Market):Promise<void> {
   return enqueue(async()=>{
+    await waitForRecovery();
     const [s,a,w,extra]=await Promise.all([getOzonSession(),getAliSession(),getWbSession(),browser.storage.local.get([...extraMarkets.map(m=>'uaeSession:'+m),...(['ozon','ali','wb',...extraMarkets] as Market[]).map(fastKey)])]);
     const oc=s?.products.length??0,ac=a?.products.filter(p=>p.source==='product').length??0,wc=w?.products.filter(p=>p.source==='product').length??0;
     const o=s?.active?oc:-1;
@@ -80,11 +82,13 @@ export function syncRecordingBadge(sourceTabId?:number,sourceMarket?:Market):Pro
       wb:summary(w,wc,wbPaused,w?.tasks?.filter(t=>t.state==='pending').length??0,w?.tasks?.filter(t=>t.state==='failed').length??0)};
     const first=!initialized;
     for(const market of extraMarkets){
-      const value=extra['uaeSession:'+market] as UaeSession|undefined;
+      const raw=extra['uaeSession:'+market] as UaeSession|undefined;
+      const value=raw?normalizeUaeSession(raw):undefined;
       sessions[market]=value?summary(value,value.products.filter(p=>p.source==='product').length,!!value.paused,value.tasks.filter(t=>t.state==='pending').length,value.tasks.filter(t=>t.state==='failed').length):null;
     }
     for(const market of ['ozon','ali','wb',...extraMarkets] as Market[]){
-      const fast=extra[fastKey(market)] as FastSession|undefined;
+      const raw=extra[fastKey(market)] as FastSession|undefined;
+      const fast=raw?normalizeFastSession(raw):undefined;
       if(fast&&(fast.active||!sessions[market]))sessions[market]={active:fast.active,count:fast.rows.length,paused:fast.paused,error:!!fast.lastError,pending:0,failed:0,mode:'listing_only'};
     }
     if(!first&&before===badgeSignature()&&sourceTabId==null)return;
@@ -183,3 +187,4 @@ export function setExportBadge(tabId:number,runId:string,text:string,color:strin
     }catch{/* closed tab */}
   });
 }
+

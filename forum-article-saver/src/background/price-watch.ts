@@ -1,3 +1,4 @@
+import {waitForRecovery} from '../core/recovery-runtime';
 import {withMarketRequest} from '../core/marketplace-queue';
 import { totalPricing,pricingText } from '../core/price-total';
 import { androidRuntime } from '../core/platform-runtime';
@@ -15,6 +16,7 @@ const alarm='price-watch';
 const key=(id:string)=>WATCH_PREFIX+id;
 const readDefaultMinutes=async()=>defaultWatchMinutes((await browser.storage.local.get(WATCH_INTERVAL_KEY))[WATCH_INTERVAL_KEY]);
 async function getWatch(id:string):Promise<Watch|undefined>{
+  await waitForRecovery();
   return (await browser.storage.local.get(key(id)))[key(id)] as Watch|undefined;
 }
 async function observedPoint(p:Product,at=Date.now(),source:ObservationSource='page'){
@@ -160,6 +162,7 @@ export function installPriceWatch(){
     if(msg?.type!=='price-watch'||!sender.url?.startsWith(browser.runtime.getURL('/')))return;
     if(msg.action==='customs-rate'||msg.action==='customs-preview'){
       void(async()=>{
+        await waitForRecovery();
         if(msg.action==='customs-rate')return {rate:await getCbrRate(msg.refresh===true)};
         const p=msg.product as Product;
         if(!p||!watchTarget(p.url))throw Error('NO_PRODUCT');
@@ -168,6 +171,7 @@ export function installPriceWatch(){
       })().then(reply,()=>reply({error:'CUSTOMS_UNAVAILABLE'}));return true;
     }
     const run=async()=>{
+      await waitForRecovery();
       if(msg.action==='check-now'){
         if(typeof msg.id!=='string')throw Error('NO_WATCH');
         await runCheck(msg.id,true);return;

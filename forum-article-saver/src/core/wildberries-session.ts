@@ -1,3 +1,4 @@
+import {waitForRecovery} from './recovery-runtime';
 import {activateFullMode} from './commerce-mode';
 import { isPriceHelperTab } from './price-helper-tabs';
 import { androidRuntime } from './platform-runtime';
@@ -14,21 +15,34 @@ export {summarizeWb} from './wildberries-session-model';
 
 export interface WbTask {url:string;kind:'product'|'store';state:'pending'|'done'|'failed';tabId:number;error?:string}
 export interface WbSession {
-  id:string;active:boolean;paused:boolean;startedAt:string;stoppedAt:string|null;includeListing:boolean;
+  id:string;active:boolean;recoveryStopped?:boolean;paused:boolean;startedAt:string;stoppedAt:string|null;includeListing:boolean;
   products:WbProduct[];sellers:WbSeller[];tasks:WbTask[];failures:number;lastError:string|null;mobileMode?:QueueMode;
 }
 const KEY='wbSession',ALARM='wb-recording-wake';
 export async function getWbSession():Promise<WbSession|null>{
-  return ((await browser.storage.local.get(KEY))[KEY] as WbSession|undefined)??null;
+  await waitForRecovery();
+  const s=(await browser.storage.local.get(KEY))[KEY] as WbSession|undefined;return s?normalizeWbSession(s):null;
+}
+const wbTaskKey=(t:WbTask)=>t.kind==='store'&&wbStoreId(t.url)?wbStoreUrl(wbStoreId(t.url)!):wbPageKey(t.url)??t.url;
+function wbTaskMap(tasks:readonly WbTask[]){
+  const map=new Map<string,WbTask>();
+  const priority=(t:WbTask)=>t.state==='done'?2:t.state==='failed'?1:0;
+  for(const t of tasks){const key=wbTaskKey(t),old=map.get(key);if(!old||priority(t)>priority(old))map.set(key,key===t.url?t:{...t,url:key});}
+  return map;
+}
+export function normalizeWbSession(s:WbSession):WbSession{
+  const products=mergeWbProducts(s.products,[]),complete=new Set(products.filter(wbFullDetails).map(p=>p.id));
+  const tasks=[...wbTaskMap(s.tasks).values()].map(t=>t.kind==='product'&&t.state==='pending'&&complete.has(wbProductId(t.url)??'')?{...t,state:'done' as const}:t);
+  return {...s,products,tasks};
 }
 export function applyWbCapture(s:WbSession,c:WbCapture,tabId:number):WbSession{
   const products=mergeWbProducts(s.products,c.products),sellers=mergeWbSellers(s.sellers,c.sellers);
-  const map=new Map(s.tasks.map(t=>[t.url,t]));
+  const map=wbTaskMap(s.tasks);
   const add=(url:string,kind:WbTask['kind'],done:boolean)=>{
     if(wbKind(url)!==kind)return;
-    const key=wbPageKey(url)!;
+    const key=kind==='store'?wbStoreUrl(wbStoreId(url)!):wbPageKey(url)!;
     const old=map.get(key);
-    if(done)map.set(key,{url:key,kind,state:'done',tabId});
+    if(done&&old?.state!=='done')map.set(key,{url:key,kind,state:'done',tabId});
     else if(!old)map.set(key,{url:key,kind,state:'pending',tabId});
   };
   if(s.includeListing)for(const p of products)if(p.source==='listing')add(p.url,'product',false);
@@ -42,7 +56,7 @@ export function applyWbCapture(s:WbSession,c:WbCapture,tabId:number):WbSession{
 export function installWbRecording(refreshBadge:(tabId?:number)=>Promise<void>){
   let pending:Promise<unknown>=Promise.resolve();
   const serial=<T>(fn:()=>Promise<T>):Promise<T>=>{const job=pending.then(fn);pending=job.catch(()=>{});return job;};
-  const write=(s:WbSession)=>browser.storage.local.set({[KEY]:s});
+  const write=(s:WbSession)=>browser.storage.local.set({[KEY]:normalizeWbSession(s)});
   const put=(sessionId:string,c:WbCapture,url:string,tabId:number,expandedAttempt=false)=>serial(async()=>{
     const s=await getWbSession(),kind=wbKind(url);
     if(!s?.active||s.id!==sessionId||!kind||c?.kind!==kind||c.pageKey!==wbPageKey(url)||!Array.isArray(c.products)||!Array.isArray(c.sellers))return false;
@@ -159,7 +173,7 @@ export function installWbRecording(refreshBadge:(tabId?:number)=>Promise<void>){
       else if(m.type==='fas/wb-resume'){
         const block=Number((await browser.storage.local.get(WB_BLOCK))[WB_BLOCK])||0;
         if(block>Date.now())throw Error('Marketplace cooldown until '+new Date(block).toLocaleString());
-        await serial(async()=>{const s=await getWbSession();if(s)await write({...s,active:true,paused:false,stoppedAt:null,failures:0,lastError:null,tasks:s.tasks.map(t=>t.state==='failed'?{...t,state:'pending',error:undefined}:t)});});
+        await serial(async()=>{const s=await getWbSession();if(s)await write({...s,active:true,recoveryStopped:false,paused:false,stoppedAt:null,failures:0,lastError:null,tasks:s.tasks.map(t=>t.state==='failed'?{...t,state:'pending',error:undefined}:t)});});
         await capture(m.tabId);kick();
       }else if(m.type==='fas/wb-pause'){
         await serial(async()=>{const s=await getWbSession();if(s?.active)await write({...s,paused:true});});
@@ -175,3 +189,4 @@ export function installWbRecording(refreshBadge:(tabId?:number)=>Promise<void>){
     void (["fas/wb-start","fas/wb-resume"].includes(m.type??'')?activateFullMode('wb',run):run()).then(r=>{void controlDiagnostic('Wildberries',m.type,true,m.tabId,r.session?.id);reply(r);},e=>{void controlDiagnostic('Wildberries',m.type,false,m.tabId);reply({error:String((e as Error).message??e)});});return true;
   });
 }
+

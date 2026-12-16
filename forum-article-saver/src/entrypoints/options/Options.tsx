@@ -1,6 +1,7 @@
 import './options.css';
 import { WatchPanel } from './WatchPanel';
 import { CachePanel } from './CachePanel';
+import { RecoveryPanel } from './RecoveryPanel';
 import { DiagnosticsPanel } from '../popup/DiagnosticsPanel';
 import { ActiveWorkPanel } from '../popup/ActiveWorkPanel';
 import { useEffect, useRef, useState } from 'preact/hooks';
@@ -129,7 +130,7 @@ export function Options() {
   const sections = [
     ['appearance', tr('o_appearance')], ['content', tr('o_content')], ['files', tr('o_files')],
     ['network', tr('o_network')], ['ozon', lang === 'ru' ? 'Маркетплейсы' : 'Marketplaces'],
-    ['github', tr('o_github')], ['data', tr('o_data')], ['cache', tr('o_cache')], ['about', tr('o_about')],
+    ['github', tr('o_github')], ['data', tr('o_data')], ['cache', tr('o_cache')], ['recovery', lang==='ru'?'Восстановление':'Recovery'], ['about', tr('o_about')],
   ];
   const sectionLabel = lang === 'ru' ? 'Раздел настроек' : 'Settings section';
   return (
@@ -313,6 +314,7 @@ export function Options() {
         </section>
 
         <CachePanel lang={lang} enabled={!!s.forumCache} onChange={forumCache=>set({forumCache})}/>
+        <RecoveryPanel ru={lang==='ru'}/>
         <section id="about">
           <h2>{tr('o_about')}</h2>
           <dl class="kv">

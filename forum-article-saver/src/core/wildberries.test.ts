@@ -76,3 +76,10 @@ it('excludes nested recommendation carousels even when they have unique SKUs',()
   const d=doc(grid(tile(primary)+'<section class="commonCarousel j-home-sale-carousel"><h2>Похожие товары</h2>'+tile(primary)+tile(recommended)+'</section>'+tile(other)));
   expect(parseWbListing(d,new URL('https://www.wildberries.ru/catalog/0/search.aspx?search=sample')).map(p=>p.id)).toEqual([primary,other]);
 });
+
+it('repairs persisted duplicate articles without replacing details by a listing replay',()=>{
+  const full=parseWbProduct(doc(product(phone)),new URL(wbProductUrl(phone)))!;
+  const distinct={...full,id:cream,url:wbProductUrl(cream)};
+  expect(mergeWbProducts([full,{...full,source:'listing',description:null},distinct],[])).toEqual([full,distinct]);
+});
+

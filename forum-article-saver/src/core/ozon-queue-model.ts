@@ -12,7 +12,13 @@ export function admitOzonCandidates(input:{
   const {recorded,failed,sessionId,tabId,source}=input;
   const kind=ozonListingType(source),safe=safeOzonListingUrl(source);
   if(!kind||!safe)return {queue:[...input.queue],acceptedSkus:[],changed:false};
-  const jobs=new Map(input.queue.map(job=>[job.sku,job])),accepted=new Set<string>();let changed=false;
+  const jobs=new Map<string,OzonListingJob>(),accepted=new Set<string>();
+  for(const job of input.queue){
+    if(job.sessionId!==sessionId||recorded.has(job.sku)&&!job.renderDetails)continue;
+    const old=jobs.get(job.sku);
+    if(!old||job.renderDetails&&!old.renderDetails)jobs.set(job.sku,job);
+  }
+  let changed=jobs.size!==input.queue.length;
   for(const candidate of input.candidates.slice(0,input.batch)){
     if(!candidate||typeof candidate.sku!=='string'||typeof candidate.url!=='string'||!Number.isSafeInteger(candidate.position)||candidate.position<1||candidate.position>10000)continue;
     let url:URL;try{url=new URL(candidate.url);}catch{continue;}
@@ -58,3 +64,4 @@ export function queueOzonEnrichment(queue:readonly OzonListingJob[],products:rea
   }
   return out;
 }
+

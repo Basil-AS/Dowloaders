@@ -1,16 +1,28 @@
 import { browser } from 'wxt/browser';
 import { scanUaeListing,uaeListingMarket,uaeProductKey,readUaePage,type UaeMarketId,type UaeProduct } from './uae-marketplaces';
 
+import type {UaeCaptureMode} from './uae-session-model';
+
 export function createUaeListingWatcher(){
   let stop=()=>{};
-  return {stop:()=>stop(),watch(sessionId:string,market:UaeMarketId){
+  return {stop:()=>stop(),watch(sessionId:string,market:UaeMarketId,mode:UaeCaptureMode='auto'){
     stop();let stopped=false,busy=false,timer:ReturnType<typeof setTimeout>|undefined,interval:ReturnType<typeof setInterval>|undefined;
-    const seen=new Set<string>();
+    const seen=new Set<string>(),seenCards=new Set<string>();
     const scan=async()=>{
       if(stopped||busy)return;
-      const current=uaeListingMarket(location.href);if(current!==market){stop();return;}
+      const current=uaeListingMarket(location.href),card=market==='lavka'?uaeProductKey(location.href,market):null;
+      if(current!==market&&!card){stop();return;}
       const url=location.origin+location.pathname;busy=true;
       try{
+        if(card){
+          if(seenCards.has(card))return;
+          const product=readUaePage(document,location.href)?.products.find(p=>p.source==='product'&&uaeProductKey(p.url,market)===card);
+          if(!product)return;
+          const response=await browser.runtime.sendMessage({type:'fas/uae-visited',sessionId,market,product}) as {accepted?:boolean}|undefined;
+          if(response?.accepted)seenCards.add(card);
+          return;
+        }
+        if(mode==='manual')return;
         const candidates=scanUaeListing(document,location.href,seen);
         if(!candidates.length)return;
         const response=await browser.runtime.sendMessage({type:'fas/uae-candidates',sessionId,market,sourceUrl:url,candidates}) as {accepted?:string[]}|undefined;

@@ -108,7 +108,7 @@ async function run(theme, locale) {
       await checkControls(files, 'header button, .prepared-item .actions .btn, footer a', `Files ${locale} ${width}px`);
       const overflow = await files.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1);
       assert.equal(overflow, false, `Prepared file name overflows at ${width}px`);
-      for (const section of ['files', 'network', 'ozon', 'github', 'data', 'cache', 'about']) {
+      for (const section of ['files', 'network', 'ozon', 'github', 'data', 'cache', 'recovery', 'about']) {
         const root = options.locator('#' + section);
         await root.scrollIntoViewIfNeeded();
         await checkControls(options, `#${section} input.field, #${section} textarea.field, #${section} select.field, #${section} button, #${section} a[href], #${section} label.btn`, `Settings ${section} ${locale} ${width}px`);
