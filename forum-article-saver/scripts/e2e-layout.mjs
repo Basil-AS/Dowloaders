@@ -78,15 +78,17 @@ async function run(theme, locale) {
     await options.goto(optionsUrl);
     await options.locator('#o-lang').waitFor();
     await options.goto(optionsUrl+'#appearance');
-    await options.locator('#o-preset').waitFor();
-    const paletteValues=await options.locator('#o-preset option').evaluateAll(items=>items.map(item=>item.value));
-    assert.deepEqual(paletteValues,['sage','graphite','slate','lavender','sand'],'All five palettes are available');
+    const swatches=options.locator('.palette-swatch');
+    await swatches.first().waitFor();
+    const paletteLabels=await swatches.evaluateAll(items=>items.map(item=>item.getAttribute('aria-label')));
+    assert.deepEqual(paletteLabels,lang==='ru'?['Шалфей','Графит','Сланец','Лаванда','Песок']:['Sage','Graphite','Slate','Lavender','Sand'],'All five palettes are available and localized');
     const paletteColors=[];
-    for(const preset of paletteValues){
+    for(let index=0;index<paletteLabels.length;index++){
       const previousColor=await options.evaluate(()=>getComputedStyle(document.documentElement).getPropertyValue('--accent').trim());
-      await options.locator('#o-preset').selectOption(preset);
-      await options.waitForFunction(({expected,previous})=>document.querySelector('#o-preset')?.value===expected&&
-        (expected==='sage'||getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()!==previous),{expected:preset,previous:previousColor});
+      await swatches.nth(index).click();
+      await options.waitForFunction(expected=>document.querySelectorAll('.palette-swatch')[expected]?.getAttribute('aria-pressed')==='true',index);
+      await options.waitForFunction(previous=>getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()!==previous||
+        [...document.querySelectorAll('.palette-swatch')].some((item,index)=>item.getAttribute('aria-pressed')==='true'&&index===0),previousColor);
       paletteColors.push(await options.evaluate(()=>getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()));
     }
     assert.equal(new Set(paletteColors).size,5,'Each palette updates the visible accent color');
@@ -132,7 +134,7 @@ async function run(theme, locale) {
     for (const page of [options, pop, files]) await checkPreferences(page, lang, theme);
     for (const width of [320, 1024]) {
       for (const page of [options, files]) await page.setViewportSize({ width, height: 760 });
-      await pop.setViewportSize({ width: width === 320 ? 320 : 380, height: 760 });
+      await pop.setViewportSize({ width: width === 320 ? 320 : 360, height: 760 });
       await pop.evaluate(mobile => {
         if (mobile) document.documentElement.dataset.mobile = 'true';
         else delete document.documentElement.dataset.mobile;

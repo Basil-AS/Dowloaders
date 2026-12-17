@@ -36,8 +36,8 @@ try {
       body: document.body.getBoundingClientRect().width,
       app: document.querySelector('#app').getBoundingClientRect().width,
     }));
-    assert.equal(initial.body, 380, 'initial body should have stable 380px width');
-    assert.equal(initial.app, 380, 'empty Preact root must reserve popup width');
+    assert.equal(initial.body, 360, 'initial body should have stable 360px width');
+    assert.equal(initial.app, 360, 'empty Preact root must reserve popup width');
 
     await page.evaluate(() => {
       const main = document.createElement('main');
@@ -53,8 +53,8 @@ try {
       scrollHeight: document.querySelector('.popup').scrollHeight,
       height: document.body.getBoundingClientRect().height,
     }));
-    assert.equal(loaded.body, 380, 'populated body should not collapse');
-    assert.equal(loaded.popup, 380, 'popup should fill body without 100vw clamping');
+    assert.equal(loaded.body, 360, 'populated body should not collapse');
+    assert.equal(loaded.popup, 360, 'popup should fill body without 100vw clamping');
     assert.ok(loaded.popupHeight <= 561, 'internal popup scroll should fit in Firefox 600px limit');
     assert.ok(loaded.scrollHeight > loaded.popupHeight, 'long popup should scroll internally');
     assert.ok(loaded.height <= 561, 'Firefox popup should not force double-scroll height');
@@ -62,7 +62,7 @@ try {
   }
   // Theme follows the browser's live color-scheme preference; an explicit
   // setting overrides it. Run on Firefox, not a mocked matchMedia implementation.
-  const themed = await browser.newPage({ viewport: { width: 380, height: 640 } });
+  const themed = await browser.newPage({ viewport: { width: 360, height: 640 } });
   await themed.setContent('<!doctype html><html><body class="popup-page"><main class="popup">Theme</main></body></html>');
   await themed.addStyleTag({ content: css });
   const color = () => themed.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--bg').trim());
@@ -110,7 +110,7 @@ try {
   await themed.evaluate(() => delete document.documentElement.dataset.theme);
   assert.equal(await color(),light,'auto mode must resume following system mode');
   await themed.close();
-  // Android is a full-page add-on surface, not a 380px toolbar panel. Test
+  // Android is a full-page add-on surface, not a 360px toolbar panel. Test
   // narrow portrait, large-font and landscape viewports in real Gecko layout.
   for (const width of [280,320,360,393,600,800]) {
     const mobile = await browser.newPage({ viewport: { width, height: 760 }, hasTouch: true });
@@ -181,7 +181,7 @@ try {
   await options.addStyleTag({ content: css });
   assert.equal(await options.evaluate(() => document.body.getBoundingClientRect().width), 900);
   await options.close();
-  console.log('✓ Firefox popup: stable 380px body before and after Preact, no 100vw collapse, one scrollbar, live themes, 280–800px Android layout and touch targets, options unaffected');
+  console.log('✓ Firefox popup: stable 360px body before and after Preact, no 100vw collapse, one scrollbar, live themes, 280–800px Android layout and touch targets, options unaffected');
 } finally {
   await browser.close();
 }

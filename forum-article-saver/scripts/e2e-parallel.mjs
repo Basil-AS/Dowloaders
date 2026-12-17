@@ -52,6 +52,8 @@ try{
       w.marketplace.some(x=>x.site==='AliExpress'&&x.item===aliId)&&
       w.tabs.some(x=>x.tabId===chId&&x.phase.kind==='run'&&x.phase.site==='ChatGPT');
   },{ozId,aliId,chId},{timeout:8000});
+  await ch.pop.getByRole('button',{name:'Задачи',exact:true}).click();
+  await ch.pop.locator('.active-work').waitFor({timeout:4000});
   // Active task details intentionally start collapsed. Verify the compact
   // summaries and use their actual controls before inspecting individual IDs.
   for(const [market,id] of [['Ozon',ozId],['AliExpress',aliId]]){
@@ -73,13 +75,13 @@ try{
   assert.equal(await al.pop.evaluate(async()=> (await globalThis.__fasReadRecording('aliSession')).active),true);
   assert.equal(await oz.pop.evaluate(async()=> (await chrome.runtime.sendMessage({type:'fas/ozon-snapshot'})).products.length),1,'Global stop preserves saved data');
   await ch.pop.locator('.debug-panel summary').click();
+  await ch.pop.getByRole('button',{name:'Коллекции',exact:true}).click();
+  await ch.pop.locator('.active-work').waitFor({timeout:4000});
   await ch.pop.getByLabel('Сайт',{exact:true}).selectOption('Ozon');
   await ch.pop.getByLabel('Уровень',{exact:true}).selectOption('success');
   await ch.pop.locator('.debug-event').filter({hasText:'Остановить'}).first().waitFor({timeout:8000});
   assert.equal(await ch.pop.locator('.debug-event').filter({hasText:'AliExpress'}).count(),0);
-  const archived=ch.pop.getByRole('button',{name:/^Завершённые \(/});
-  await archived.waitFor({timeout:8000});
-  await archived.click();
+  await ch.pop.getByRole('button',{name:'Очистить Ozon',exact:true}).waitFor({timeout:8000});
   await ch.pop.getByRole('button',{name:'Очистить Ozon',exact:true}).click();
   await ch.pop.getByRole('dialog').getByRole('button',{name:'Удалить',exact:true}).click();
   await waitForValue(ch.pop,async()=>!(await chrome.runtime.sendMessage({type:'fas/ozon-snapshot'})));

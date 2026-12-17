@@ -35,7 +35,7 @@ try{
   await pop.reload();
   await pop.getByText('HP Test Laptop').first().waitFor();
   await pop.locator('.fx-equivalent[data-currency="AED"]').waitFor();
-  await pop.setViewportSize({width:380,height:560});
+  await pop.setViewportSize({width:360,height:560});
   await assertPopupSurface(pop,'.market-panel');
   assert.match((await pop.locator('.fx-equivalent').first().innerText()).replace(/\s/g,''),/62475₽/);
   assert.match(await pop.locator('.fx-note').innerText(),/ЦБ РФ/);

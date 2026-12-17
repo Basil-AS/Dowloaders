@@ -232,7 +232,7 @@ kbd { padding: 1px 6px; border: 1px solid var(--line-strong); border-bottom-widt
 
 /* Firefox for Android: the action popup may be a full browser tab. Use an
    explicit Android UA marker so a 32px desktop/Zen toolbar probe keeps its
-   stable 380px preferred width (the cyclic-width regression must not return).
+   stable 360px preferred width (the cyclic-width regression must not return).
    These rules also cover mobile landscape and browser font enlargement. */
 html[data-mobile="true"] { width:100%; min-width:0; overflow-x:hidden; }
 html[data-mobile="true"] body,
