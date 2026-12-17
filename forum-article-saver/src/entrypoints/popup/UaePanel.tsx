@@ -58,7 +58,10 @@ export function UaePanel({market,tabId,lang,format}:{market:UaeMarketId;tabId:nu
       {page.pageType==='product'&&visibleProducts.length===1 ? visibleProducts.map(p=>
         <div class="product-price"><strong>{priceLabel(p,ru,p.currency??'')}</strong>
           <RubleEquivalent price={p.price} currency={p.currency} table={exchangeRates} ru={ru}/></div>
-      ):visibleProducts.map(p=><p class="small" key={p.url}>{p.name} · {priceLabel(p,ru,p.currency??'')}<RubleEquivalent price={p.price} currency={p.currency} table={exchangeRates} ru={ru}/></p>)}
+      ):<div class="product-list" aria-label={l('Товары на странице','Products on page')}>{visibleProducts.map(p=><div class="product-row" key={p.url}>
+        <span class="product-name" title={p.name}>{p.name}</span>
+        <span class="product-value">{priceLabel(p,ru,p.currency??'')}<RubleEquivalent price={p.price} currency={p.currency} table={exchangeRates} ru={ru}/></span>
+      </div>)}</div>}
       <ExchangeRateNote currencies={currencies} table={exchangeRates} ru={ru}/>
       {page.products.length>8&&<p class="muted small">+{page.products.length-8}</p>}
       {page.warnings.map(x=><p class="muted small">{x}</p>)}

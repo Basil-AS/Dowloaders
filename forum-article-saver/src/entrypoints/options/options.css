@@ -186,6 +186,101 @@
 html[data-mobile="true"] .options-workspace .sidebar .workspace-tabs a { min-height:44px; }
 html[data-mobile="true"] .options-workspace .field:not(textarea) { min-height:44px; }
 
+/* A compact desktop workbench shared by settings, collections, history,
+   queues and price monitoring. Content stays on a plain reading surface;
+   navigation carries the product structure. */
+.opt.options-workspace {
+  max-width: 1280px;
+  min-height: 100vh;
+  grid-template-columns: 196px minmax(0, 1fr);
+  column-gap: 30px;
+  padding: 18px 30px 48px;
+  background: var(--bg);
+}
+.options-workspace > .opt-head {
+  min-height: 36px;
+  margin-bottom: 4px;
+  padding: 0 0 10px;
+  border-bottom: 1px solid var(--line);
+}
+.options-workspace .workspace-title { gap: 8px; }
+.options-workspace .workspace-title img { width: 20px; height: 20px; }
+.options-workspace .workspace-title h1 { font-size: 13px; font-weight: 650; letter-spacing: -.01em; }
+.options-workspace .version-mark { margin-inline-start: -4px; }
+.options-workspace .sidebar {
+  top: 16px;
+  max-height: calc(100vh - 32px);
+  padding-inline-end: 14px;
+  border-inline-end: 1px solid var(--line);
+}
+.options-workspace .sidebar .workspace-tabs { gap: 14px; }
+.options-workspace .workspace-group-label {
+  margin-bottom: 3px;
+  padding: 2px 8px 5px;
+  border: 0;
+  color: var(--fg-3);
+  font-size: 10px;
+  font-weight: 650;
+  letter-spacing: .075em;
+  text-transform: uppercase;
+}
+.options-workspace .sidebar .workspace-tabs a {
+  min-height: 31px;
+  border-radius: 4px;
+  border-inline-start: 2px solid transparent;
+  padding: 5px 8px;
+  color: var(--fg-2);
+  font-size: 12px;
+  font-weight: 500;
+}
+.options-workspace .sidebar .workspace-tabs a[aria-current] {
+  border-inline-start-color: var(--accent);
+  background: var(--muted-surface);
+  color: var(--fg);
+  font-weight: 620;
+}
+.options-workspace .sidebar .workspace-tabs a:hover:not([aria-current]) {
+  background: color-mix(in srgb, var(--muted-surface) 65%, transparent);
+  color: var(--fg);
+}
+.options-workspace .settings-body { padding: 18px 0 0; }
+.options-workspace .settings-body > section > h2 {
+  margin-bottom: 16px;
+  font-size: 20px;
+  font-weight: 620;
+  letter-spacing: -.025em;
+}
+.options-workspace .settings-body > section > p { max-width: 72ch; }
+.options-workspace .setting {
+  padding-block: 11px;
+  border-color: var(--line);
+}
+.options-workspace .setting .label { font-weight: 550; }
+.options-workspace .setting .hint { max-width: 64ch; }
+.options-workspace .section-links a[aria-current] { border-radius: 0 4px 4px 0; }
+.options-workspace .catalog-row { padding-block: 9px; }
+.options-workspace .integration { border-bottom-color: var(--line); }
+.options-workspace .integration:hover { background: var(--muted-surface); }
+.options-workspace .monogram { border-radius: 4px; }
+.options-workspace .workspace-history li { padding-block: 9px; }
+.options-workspace .watch-toolbar,
+.options-workspace .watch-filters { border-radius: 4px; }
+.options-workspace :is(.field, .btn, .chip, .preview, .hist-list, .price-chart, .debug-events) {
+  border-radius: 4px;
+}
+.options-workspace .btn { min-height: 32px; }
+.options-workspace .btn.primary { min-height: 34px; }
+.options-workspace .saved { margin-inline-start: auto; font-size: 10px; }
+
+@media (max-width: 900px) {
+  .opt.options-workspace { padding: 14px 16px 36px; }
+  .options-workspace .sidebar { border: 0; padding: 0; }
+  .options-workspace .sidebar .workspace-tabs { gap: 8px; }
+  .options-workspace .workspace-group { grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); }
+  .options-workspace .workspace-group-label { grid-column: 1 / -1; }
+  .options-workspace .settings-body { padding-top: 12px; }
+}
+
 /* Routed desktop workspace. Only the current section is mounted. */
 .opt.options-workspace {max-width:1220px;padding-top:16px}
 .options-workspace .workspace-title h1 {font-size:15px;letter-spacing:0}

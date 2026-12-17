@@ -14,8 +14,9 @@ type Props=Common&(
 export function AppHeader(props:Props){
   const toggle=<ThemeToggle lang={props.lang} theme={props.theme} onChange={props.onTheme}/>;
   const version=<span class="version-mark" aria-label={`${props.lang==='ru'?'Версия':'Version'} ${props.version}`}>v{props.version}</span>;
+  const brand=<div class="brand-row"><strong class="wordmark"><BrandMark/>Dowloaders</strong>{version}</div>;
   if(props.variant==='utility')return <header class="utility-head">
-    <strong class="wordmark"><BrandMark/>Dowloaders</strong>{version}
+    {brand}
     <span class="utility-section muted">{props.sectionLabel}</span>
     <nav aria-label={props.lang==='ru'?'Инструменты':'Tools'} class="utility-nav">
       {props.links.map(link=><a class="link small" href={link.href} key={link.href}>{link.label}</a>)}
@@ -30,7 +31,7 @@ export function AppHeader(props:Props){
   </header>;
   return <header class="head">
     <div class="head-top">
-      <strong class="wordmark"><BrandMark/>Dowloaders</strong>{version}
+      {brand}
       <div class="head-actions">{toggle}
         <button type="button" class="icon-btn" title={props.settingsLabel} aria-label={props.settingsLabel} onClick={props.openSettings}><IconGear/></button>
       </div>

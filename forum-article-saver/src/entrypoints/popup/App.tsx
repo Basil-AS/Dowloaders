@@ -312,7 +312,8 @@ export function App() {
 
   return (
     <main class="popup" data-pane={pane} data-site-state={store ? 'store' : market?(!MarketPanel&&!panelError?'loading':marketplaces[market].state):site===undefined?'loading':site?'ready':'unsupported'}>
-      <AppHeader variant="popup" lang={lang} theme={s.theme} onTheme={theme=>patch({theme})} version={browser.runtime.getManifest().version} settingsLabel={tr('p_settings')} openSettings={()=>void browser.runtime.openOptionsPage()}>
+      <AppHeader variant="popup" lang={lang} theme={s.theme} onTheme={theme=>patch({theme})} version={browser.runtime.getManifest().version} settingsLabel={tr('p_settings')} openSettings={()=>void browser.runtime.openOptionsPage()} />
+      <section class="source-context" aria-label={lang==='ru'?'Текущая страница':'Current page'}>
           <div class="where">
             {store ? <b>{store.name}</b> : market ? <b>{marketplaces[market].label}</b> : site ? (
               <>
@@ -324,8 +325,8 @@ export function App() {
               <span>{site === null ? tr('p_unsupported') : lang==='ru'?'Определяю страницу…':'Detecting page…'}</span>
             )}
           </div>
-        {site && <h1 class={site.title&&site.title.trim()!==site.label.trim()?'page-title':'sr-only'} title={site.title || site.label}>{site.title || site.label}</h1>}
-      </AppHeader>
+        {site && <h1 class="sr-only" title={site.title || site.label}>{site.title || site.label}</h1>}
+      </section>
 
       {mobile&&<nav class="mobile-workspace" aria-label={lang==='ru'?'Разделы':'Workspace'}>
         <button class="btn" disabled={typeof tabId!=='number'} onClick={()=>void browser.tabs.update(tabId!,{active:true}).catch(()=>setRevision(v=>v+1))}>{lang==='ru'?'К странице':'Back to page'}</button>
@@ -360,12 +361,18 @@ export function App() {
 
       {store && <StorePanel key={store.store + ':' + store.id} target={store} ru={lang === 'ru'}
         onOpen={query => browser.tabs.create({ url: browser.runtime.getURL('/store.html') + '?' + query })} />}
-      {market && <nav class="compact-nav" aria-label={lang==='ru'?'Режим':'Mode'}>
+      {(market || site) && <nav class="compact-nav" aria-label={lang==='ru'?'Разделы расширения':'Extension sections'}>
         { [['export','Экспорт','Export'],['collections','Коллекции','Collections'],['tasks','Задачи','Tasks']].map(([key,ru,en])=>
-          <button key={key} aria-pressed={pane===key} onClick={()=>setPane(key!)}>{lang==='ru'?ru:en}</button>) }
+          <button key={key} type="button" aria-pressed={pane===key} aria-controls={`popup-${key}`} onClick={()=>setPane(key!)}>{lang==='ru'?ru:en}</button>) }
         {(market||site)&&<AnalysisPromptButton kind={analysisKind({marketplace:!!market,siteId:site?.id,kind:site?.kind,mode})} lang={lang} format={analysisFormat(s.format,!!market)}/>}
       </nav>}
-      <ActiveWorkPanel key={pane} ru={lang==='ru'} currentMarket={pane==='export'?market:null} view={pane}/>
+      <div id="popup-collections" class="popup-workspace-pane" hidden={pane!=='collections'}>
+        {pane==='collections'&&<ActiveWorkPanel key={pane} ru={lang==='ru'} currentMarket={market} view="collections"/>}
+      </div>
+      <div id="popup-tasks" class="popup-workspace-pane" hidden={pane!=='tasks'}>
+        {pane==='tasks'&&<ActiveWorkPanel key={pane} ru={lang==='ru'} view="tasks"/>}
+      </div>
+      <div id="popup-export" class="popup-workspace-pane" hidden={pane!=='export'}>
       {market && panelError && <button class="btn" onClick={()=>setRevision(v=>v+1)}>{lang==='ru'?'Повторить загрузку панели':'Retry loading panel'}</button>}
       {market && MarketPanel && <MarketPanel key={String(tabId)+':'+revision} id={market} tabId={tabId} lang={lang}
         format={s.format==='json'?'json':'md'} onFormat={format=>patch({format})}/>}
@@ -469,11 +476,10 @@ export function App() {
                 {tr('p_copy')}
               </button>
             </div>
-            <div class="secondary-actions"><AnalysisPromptButton labelled kind={analysisKind({marketplace:!!market,siteId:site?.id,kind:site?.kind,mode})} lang={lang} format={analysisFormat(s.format,!!market)}/></div>
-
           </section>
         </div>
       )}
+      </div>
 
       {mobileReady && typeof tabId === 'number' && (
         <section class="mobile-ready">

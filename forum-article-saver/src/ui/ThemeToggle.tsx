@@ -31,19 +31,24 @@ const palettes = [
   ['sage', 'Шалфей', 'Sage'], ['graphite', 'Графит', 'Graphite'], ['slate', 'Сланец', 'Slate'],
   ['lavender', 'Лаванда', 'Lavender'], ['sand', 'Песок', 'Sand']
 ] as const;
+const paletteColors: Record<NonNullable<Settings['preset']>, string> = {
+  sage: '#526b5c', graphite: '#555b60', slate: '#526b83', lavender: '#756990', sand: '#8a7057'
+};
 
 export function AccentSelect({lang, settings, onChange}: {
   lang: Lang; settings: Settings; onChange: (change: Partial<Settings>) => void;
 }) {
   const ru = lang === 'ru';
   return <>
-    <div class="accent-select">
-      <label for="o-preset">{ru ? 'Палитра' : 'Palette'}</label>
-      <select class="field" id="o-preset" value={settings.preset}
-        onChange={e => onChange({preset:e.currentTarget.value as Settings['preset']})}>
-        {palettes.map(([value,name,en])=><option key={value} value={value}>{ru?name:en}</option>)}
-      </select>
-    </div>
+    <fieldset class="palette-picker">
+      <legend>{ru ? 'Палитра' : 'Palette'}</legend>
+      <div class="palette-options">
+        {palettes.map(([value,name,en])=><button type="button" key={value}
+          class="palette-swatch" style={{'--swatch':paletteColors[value]}}
+          aria-label={ru?name:en} aria-pressed={settings.preset===value}
+          title={ru?name:en} onClick={()=>onChange({preset:value})}><span/></button>)}
+      </div>
+    </fieldset>
     <div class="accent-select">
       <label for="o-accent">{ru ? 'Акцент' : 'Accent'}</label>
       <select class="field" id="o-accent" value={settings.accent}
