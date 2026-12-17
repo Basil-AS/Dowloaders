@@ -34,15 +34,18 @@ This document reconciles the current code, the current Figma pages and the relea
 
 ## Current verified checkpoint
 
-- Latest GitHub snapshot: PR #100 is open from `feat/browser-store-downloads` to `main`; PR #102 is open from `feat/desktop-utility-ui` to `feat/browser-store-downloads`. Each has successful checks on its published head SHA; local uncommitted changes are not covered by those runs.
-- The installed Chrome profile previously contained two enabled 3.25.0 extensions and the 4.0.0 unpacked candidate. Firefox MCP listed one active 4.0.0 extension. The conflict and native popup selection issue remain a browser acceptance blocker until rechecked on cleanly identified extension IDs without deleting user data.
-- Current 4.0 changes have local test/build evidence recorded in the working session, but not a commit or exact-SHA GitHub CI. This table does not promote that evidence to live release acceptance.
+- Latest verified implementation head: `e19f1a92b6ae1426bdad5a200beabe68670010a5` on `feat/desktop-utility-ui`; PR #102 remains stacked on PR #100 (`feat/browser-store-downloads` → `main`). Both workflow runs for this exact head passed: [50169896490](https://github.com/Basil-AS/Dowloaders/actions/runs/50169896490) and [50169907639](https://github.com/Basil-AS/Dowloaders/actions/runs/50169907639). The publish job was skipped because this is a PR, not an approved release.
+- Local checks on this head's source: typecheck passed; 834 unit tests passed and 3 were skipped; all 30 Chromium integration suites passed; Chrome and Firefox production builds passed; Firefox popup layout and installed-extension smoke passed; `git diff --check` passed.
+- Browser inventory was reconciled: Chrome DevTools lists one enabled project extension at 4.0.0 and two 3.25.0 instances disabled. Firefox MCP lists one active user-installed 4.0.0 extension with Manifest v3. The app code in the fresh build is byte-identical to the installed 4.0 runtime candidate; the latest commit only changes a Firefox smoke-test selector. Manifest hashes: Chrome `62780597814017e1383c4ddc68da748aa3b98e4c9749f76361fba02a6c449844`; Firefox `d86f1c6618b9962ed22f1096b9dcfce42aa452bc3c16d061b3c76ad07408f03b`. Popup CSS hash matches across targets: `8df2426c76c729094042c457934d60e154d382179c25b62e5e3989b87c0dd685`.
+- The current Figma-aligned shell slice is committed in PR #102: shared tokens, 360px popup, compact source context, separate Export/Collections/Tasks tabs, palette swatches and updated workbench base. Native popup comparisons for 3.25.0 and 4.0 were captured earlier in this task. The complete 122-screen, both-theme and all-state visual acceptance remains open.
+- Issue #101 was updated with this checkpoint. Its authoritative release roll-up remains **0/27 accepted**. These local and CI checks are evidence for implementation and smoke coverage only; they do not close live integration, full visual, performance, migration/rollback, security or store publication gates.
+- The Firefox live QA probe for DNS Shop previously returned HTTP 403. This is recorded as source access denial; no protection was bypassed. The old Chrome versions are disabled rather than removed, preserving their data.
 - Do not mark any of the 27 issue #101 criteria accepted until the corresponding live/release evidence is attached to #101. Keep an explicit PASS / FAIL / BLOCKED / NOT TESTED / NOT IMPLEMENTED status for each browser/provider/mode/field in the private QA report; publish only sanitized technical fixtures and aggregate evidence.
 
 ## Next sequence
 
-1. Reconcile this matrix against the full latest #101 body/comments, the current PR diffs and all linked issue criteria; keep stable 3.x untouched.
-2. Bring shared tokens and the Essential/Compact Pro shell into alignment with the current Figma source. Verify the installed Firefox native popup first, then the same scenarios in Chrome.
-3. Implement and verify the current Workspace and Settings Figma screens in focused slices, retaining existing data and actions.
-4. Continue remaining storage/job/network/security/provider gates in ROADMAP order and record evidence per provider and browser.
-5. Commit reviewed slices on the feature branch with required attribution; push, confirm exact-SHA CI and update existing PR/issues. Do not merge or publish until all acceptance gates pass.
+1. Continue current Figma screen-by-screen review; refine Essential/Compact Pro and implement the Workspace and Settings screens with existing behavior and data intact.
+2. Verify each changed native Firefox popup first and the same scenario in Chrome, then Firefox Stable, Zen and Edge when available. Keep screenshots tied to the exact build and matched viewport/theme.
+3. Continue storage/job/network/security/provider gates in ROADMAP order; record browser/site/mode/field evidence, including honest BLOCKED results for inaccessible live sources.
+4. Add comparable performance measurements, migration/rollback evidence and package-signature/split checks; distinguish fixture results from live results.
+5. Continue focused changes through existing PRs and Issues with required attribution. Do not merge to `main`, tag, publish or mark any #101 criterion accepted until all release gates pass.
