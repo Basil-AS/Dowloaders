@@ -111,6 +111,11 @@ async function run(theme, locale) {
     await integrationSearch.fill('citilink');
     assert.equal(await integrationRows.count(),1,'Integration search filters provider rows by name');
     assert.equal(await integrationRows.first().getByText('Ситилинк',{exact:true}).count(),1,'Localized provider label remains visible after filtering');
+    for (const [provider,expectedGroup] of [['ggsel',lang==='ru'?'Магазины · Россия':'Stores · Russia'],['plati',lang==='ru'?'Магазины · Россия':'Stores · Russia'],['noon',lang==='ru'?'Магазины · UAE':'Stores · UAE']]) {
+      await integrationSearch.fill(provider);
+      assert.equal(await integrationRows.count(),1,`${provider} resolves to one integration`);
+      assert.equal(await integrationRows.first().evaluate(row=>row.closest('.integration-group')?.getAttribute('aria-label')),expectedGroup,`${provider} is classified under the correct region`);
+    }
     await integrationSearch.fill('');
     const files = await ctx.newPage();
     await files.goto(new URL('files.html', optionsUrl).href);

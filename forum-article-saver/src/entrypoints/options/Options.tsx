@@ -179,7 +179,7 @@ export function Options() {
     ...pages.map(([id,r,e,path]):[string,string,string,string]=>[id,r,e,path]),
     ...sections.filter(([id])=>!pages.some(page=>page[0]===id)).map(([id,label]):[string,string,string,string]=>[id,label,label,'M5 5h14M5 12h14M5 19h14']),
   ];
-  const uaeMarkets=new Set(['ggsel','plati','jumbo','carrefour','virgin','sharafdg','emax','noon','amazon']);
+  const uaeMarkets=new Set(['jumbo','carrefour','virgin','sharafdg','emax','noon','amazon']);
   type IntegrationItem={id:string;name:string;group:string;href:string;icon?:string};
   const marketplaceRows=Object.entries(marketplaces).map(([id,m])=>({id,name:m.label,group:ru?'Товары':'Products',href:'#ozon'}));
   const integrationGroups:{key:string;label:string;items:IntegrationItem[]}[]=[
