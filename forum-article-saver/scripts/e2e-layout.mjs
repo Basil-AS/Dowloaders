@@ -70,9 +70,26 @@ async function run(theme, locale) {
   try {
     const lang = locale.split('-')[0];
     const { pop } = await openPopup(ctx, SITES.habr.url);
+    const installedVersion=await pop.evaluate(()=>chrome.runtime.getManifest().version);
+    const versionMark=pop.locator('.version-mark');
+    assert.equal(await versionMark.innerText(),`v${installedVersion}`,'Popup displays the installed manifest version');
+    assert.equal(await versionMark.getAttribute('aria-label'),`${lang==='ru'?'Версия':'Version'} ${installedVersion}`,'Version is localized for assistive technology');
     const options = await ctx.newPage();
     await options.goto(optionsUrl);
     await options.locator('#o-lang').waitFor();
+    await options.goto(optionsUrl+'#appearance');
+    await options.locator('#o-preset').waitFor();
+    const paletteValues=await options.locator('#o-preset option').evaluateAll(items=>items.map(item=>item.value));
+    assert.deepEqual(paletteValues,['sage','graphite','slate','lavender','sand'],'All five palettes are available');
+    const paletteColors=[];
+    for(const preset of paletteValues){
+      const previousColor=await options.evaluate(()=>getComputedStyle(document.documentElement).getPropertyValue('--accent').trim());
+      await options.locator('#o-preset').selectOption(preset);
+      await options.waitForFunction(({expected,previous})=>document.querySelector('#o-preset')?.value===expected&&
+        (expected==='sage'||getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()!==previous),{expected:preset,previous:previousColor});
+      paletteColors.push(await options.evaluate(()=>getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()));
+    }
+    assert.equal(new Set(paletteColors).size,5,'Each palette updates the visible accent color');
     const files = await ctx.newPage();
     await files.goto(new URL('files.html', optionsUrl).href);
     await files.getByText(lang === 'ru' ? 'Нет готовых файлов' : 'No prepared files').waitFor();

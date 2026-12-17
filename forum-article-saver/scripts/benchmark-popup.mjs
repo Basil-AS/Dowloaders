@@ -33,7 +33,7 @@ if (process.argv.includes('--check-size')) {
   process.exit(0);
 }
 
-function installMocks() {
+function installMocks(manifest) {
   const calls = window.counts = { messages: 0, reads: 0, writes: 0, longTasks: 0, workRequests: 0 };
   const event = { addListener() {}, removeListener() {} };
   const storage = {
@@ -47,7 +47,7 @@ function installMocks() {
     storage: { local: storage, sync: storage, session: storage, onChanged: event },
     i18n: { getUILanguage: () => 'en' },
     runtime: {
-      id: 'benchmark', getURL: name => new URL(name, location.href).href,
+      id: 'benchmark', getManifest: () => manifest, getURL: name => new URL(name, location.href).href,
       getPlatformInfo: async () => ({ os: 'linux' }), onMessage: event,
       async sendMessage(message) { calls.messages++; if (message.type === "fas/work") calls.workRequests++; return null; },
     },
@@ -97,7 +97,7 @@ try {
   const results = { cold: [], warm: [] };
   for (let i = 0; i < n; i++) {
     const context = await browser.newContext({ viewport: { width: 400, height: 600 }, locale: 'en-US' });
-    await context.addInitScript(installMocks);
+    await context.addInitScript(installMocks, JSON.parse(read('manifest.json')));
     for (const samples of Object.values(results)) {
       const page = await context.newPage();
       const session = await context.newCDPSession(page);
