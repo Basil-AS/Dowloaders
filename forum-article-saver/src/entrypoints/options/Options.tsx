@@ -2,6 +2,7 @@ import './options.css';
 import { lazy, Suspense } from 'preact/compat';
 import { AccentSelect } from '../../ui/ThemeToggle';
 import {AppHeader} from '../../ui/AppHeader';
+import {ProviderFavicon} from '../../ui/ProviderFavicon';
 import { PromptPreview, AnalysisPromptButton } from '../../ui/AnalysisPromptButton';
 import type { AnalysisKind } from '../../core/analysis-prompt';
 import { marketplaces } from '../../core/marketplaces';
@@ -29,7 +30,16 @@ import {useConfirmDialog} from '../../ui/ConfirmDialog';
 
 type BoolKey = 'comments' | 'attachments' | 'links' | 'code' | 'quotes' | 'metaHeader' | 'generic' | 'history';
 const TOKENS = ['{date}', '{time}', '{site}', '{title}', '{id}', '{count}'];
-const SITE_ROWS = [['Хабр', 'habr.com'], ['Reddit', 'reddit.com'], ['4PDA', '4pda.to'], ['Discourse', 'ntc.party, meta.discourse.org …']];
+const SITE_ROWS:[string,string][]=[['Хабр','habr.com'],['Reddit','reddit.com'],['4PDA','4pda.to'],['Discourse','ntc.party, meta.discourse.org …']];
+const COMMUNITY_ROWS:{id:string;name:string;icon:string;group:'article'|'forum'|'github';href:string}[]=[
+  {id:'habr',name:'Хабр',icon:'habr',group:'article',href:'#content'},
+  {id:'reddit',name:'Reddit',icon:'reddit',group:'article',href:'#content'},
+  {id:'fourpda',name:'4PDA',icon:'fourpda',group:'forum',href:'#cache'},
+  {id:'discourse',name:'Discourse',icon:'discourse',group:'forum',href:'#content'},
+  {id:'ntc',name:'NTCParty',icon:'ntc',group:'forum',href:'#content'},
+  {id:'xda',name:'XDA',icon:'xda',group:'forum',href:'#content'},
+  {id:'github',name:'GitHub',icon:'github',group:'github',href:'#github'},
+];
 
 function Setting(props: { label: string; hint?: string; stack?: boolean; labelId?: string; children: ComponentChildren; for?: string }) {
   return (
@@ -169,12 +179,23 @@ export function Options() {
     ...pages.map(([id,r,e,path]):[string,string,string,string]=>[id,r,e,path]),
     ...sections.filter(([id])=>!pages.some(page=>page[0]===id)).map(([id,label]):[string,string,string,string]=>[id,label,label,'M5 5h14M5 12h14M5 19h14']),
   ];
-  const catalog=[
-    ...Object.values(marketplaces).map(m=>[m.label,ru?'Товары':'Products']),
-    ...['RuStore','AppGallery','Google Play','Chrome Web Store','Firefox Add-ons','Edge Add-ons'].map(n=>[n,ru?'Приложения':'Apps']),
-    ...Object.values(conversationProviders).map(p=>[p.name,ru?'Диалоги':'Chats']),
-    ...SITE_ROWS, ['GitHub','github.com'], ['XenForo','xdaforums.com']
-  ].filter(row=>row.join(' ').toLowerCase().includes(filter.trim().toLowerCase()));
+  const uaeMarkets=new Set(['ggsel','plati','jumbo','carrefour','virgin','sharafdg','emax','noon','amazon']);
+  type IntegrationItem={id:string;name:string;group:string;href:string;icon?:string};
+  const marketplaceRows=Object.entries(marketplaces).map(([id,m])=>({id,name:m.label,group:ru?'Товары':'Products',href:'#ozon'}));
+  const integrationGroups:{key:string;label:string;items:IntegrationItem[]}[]=[
+    {key:'russia',label:ru?'Магазины · Россия':'Stores · Russia',items:marketplaceRows.filter(item=>!uaeMarkets.has(item.id))},
+    {key:'uae',label:ru?'Магазины · UAE':'Stores · UAE',items:marketplaceRows.filter(item=>uaeMarkets.has(item.id))},
+    {key:'community',label:ru?'Сообщества и разработка':'Community & development',items:COMMUNITY_ROWS.map(item=>({...item,group:item.group==='github'?'GitHub':item.group==='forum'?(ru?'Форумы':'Forums'):(ru?'Статьи':'Articles')}))},
+    {key:'ai',label:ru?'ИИ и сервисы':'AI & services',items:Object.values(conversationProviders).map(p=>({id:p.id,name:p.name,group:ru?'Диалоги':'Conversations',href:'#prompts'}))},
+    {key:'stores',label:ru?'Магазины приложений и расширений':'App and extension stores',items:[
+      {id:'googleplay',name:'Google Play',group:'APK / APKS',href:browser.runtime.getURL('/store.html')},
+      {id:'rustore',name:'RuStore',group:'APK / APKS',href:browser.runtime.getURL('/store.html')},
+      {id:'appgallery',name:'AppGallery',group:'APK',href:browser.runtime.getURL('/store.html')},
+      {id:'chromewebstore',name:'Chrome Web Store',group:'CRX',href:browser.runtime.getURL('/store.html')},
+      {id:'firefoxaddons',name:'Firefox Add-ons',group:'XPI',href:browser.runtime.getURL('/store.html')},
+      {id:'edgeaddons',name:'Edge Add-ons',group:'CRX',href:browser.runtime.getURL('/store.html')},
+    ]},
+  ].map(group=>({...group,items:(group.items as IntegrationItem[]).filter(item=>(item.name+' '+item.group+' '+item.id).toLowerCase().includes(filter.trim().toLowerCase()))})).filter(group=>group.items.length);
   return (
     <main class={`opt options-workspace${monitor ? ' monitoring' : diagnostics?' diagnostics-mode':''}`}>
       <AppHeader variant="workspace" lang={lang} theme={s.theme} onTheme={theme=>set({theme})} version={version} subtitle={!extra&&!monitor&&!diagnostics?tr('o_title'):undefined}
@@ -200,15 +221,14 @@ export function Options() {
           </>}
           {section==='integrations'&&<>
             <input class="field" type="search" aria-label={ru?'Поиск интеграций':'Search integrations'} placeholder={ru?'Сайт или категория':'Site or category'} value={filter} onInput={e=>setFilter(e.currentTarget.value)}/>
-            {catalog.length?catalog.map(([name,group])=>{
-              const shop=group===(ru?'Товары':'Products');
-              const store=group===(ru?'Приложения':'Apps');
-              const href=shop?'#ozon':store?browser.runtime.getURL('/store.html'):name==='GitHub'?'#github':name==='4PDA'?'#cache':'#content';
-              return <a class="catalog-row integration" href={href} key={name}>
-                <span><strong>{name}</strong><small>{group} · {shop?'MD / JSON':store?(name==='Firefox Add-ons'?'XPI':name==='Chrome Web Store'||name==='Edge Add-ons'?'CRX':name==='AppGallery'?'APK':name==='Google Play'?'APK / APKS · ARM64':'APK / APKS'):'TXT / MD / JSON / HTML'}</small></span>
-                <span aria-hidden="true">›</span>
-              </a>;
-            }):<p>{ru?'Ничего не найдено':'No matches'}</p>}
+            {integrationGroups.length?integrationGroups.map(group=><section class="integration-group" key={group.key} aria-label={group.label}>
+              <h3>{group.label}</h3>
+              {group.items.map(item=><a class="catalog-row integration" href={item.href} key={item.id}>
+                <ProviderFavicon provider={item.icon??item.id} label={item.name}/>
+                <span class="integration-name"><strong>{item.name}</strong><small>{ru?'Настройки интеграции':'Integration settings'}</small></span>
+                <span class="integration-chevron" aria-hidden="true">›</span>
+              </a>)}
+            </section>):<p>{ru?'Ничего не найдено':'No matches'}</p>}
           </>}
           {section==='prompts'&&<>
             <div class="btn-row">

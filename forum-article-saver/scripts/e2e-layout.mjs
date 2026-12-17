@@ -92,6 +92,26 @@ async function run(theme, locale) {
       paletteColors.push(await options.evaluate(()=>getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()));
     }
     assert.equal(new Set(paletteColors).size,5,'Each palette updates the visible accent color');
+    await options.goto(optionsUrl+'#integrations');
+    const integrationRows=options.locator('.integration-group .integration');
+    await integrationRows.first().waitFor();
+    assert.equal(await options.locator('.integration-group').count(),5,'Integration catalog is grouped by provider domain');
+    assert.equal(await integrationRows.count(),37,'Integration catalog lists the complete Figma provider inventory');
+    const faviconImages=options.locator('.integration .provider-favicon');
+    for(let index=0;index<await faviconImages.count();index++){
+      const icon=faviconImages.nth(index);
+      await icon.scrollIntoViewIfNeeded();
+      await icon.evaluate(image=>image.decode());
+    }
+    const faviconState=await faviconImages.evaluateAll(images=>images.map(image=>({loaded:image.complete&&image.naturalWidth>0,src:image.currentSrc,alt:image.alt})));
+    const extensionBase=options.url().replace(/\/options\.html(?:[?#].*)?$/,'');
+    assert.ok(faviconState.every(image=>image.loaded&&image.alt===''&&image.src.startsWith(extensionBase+'/favicons/')),'Provider favicons load locally without external requests: '+JSON.stringify(faviconState.filter(image=>!image.loaded||image.alt!==''||!image.src.startsWith(extensionBase+'/favicons/'))));
+    await checkFocus(options,'.integration');
+    const integrationSearch=options.getByRole('searchbox',{name:lang==='ru'?'Поиск интеграций':'Search integrations'});
+    await integrationSearch.fill('citilink');
+    assert.equal(await integrationRows.count(),1,'Integration search filters provider rows by name');
+    assert.equal(await integrationRows.first().getByText('Ситилинк',{exact:true}).count(),1,'Localized provider label remains visible after filtering');
+    await integrationSearch.fill('');
     const files = await ctx.newPage();
     await files.goto(new URL('files.html', optionsUrl).href);
     await files.getByText(lang === 'ru' ? 'Нет готовых файлов' : 'No prepared files').waitFor();

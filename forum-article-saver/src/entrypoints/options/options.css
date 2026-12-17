@@ -294,6 +294,17 @@ html[data-mobile="true"] .options-workspace .field:not(textarea) { min-height:44
 .options-workspace .integration {grid-template-columns:minmax(0,1fr) 16px;gap:8px;padding:7px 4px}
 .options-workspace .integration strong {font-weight:550;font-size:13px}
 .options-workspace .integration small {font-size:11px}
+.options-workspace section.integration-group { margin: 0; padding: 0; background: transparent; border: 0; border-radius: 0; }
+.options-workspace .integration-group h3 { margin: 10px 0 8px; color: var(--fg-2); font-size: 11px; font-weight: 500; line-height: 17px; }
+.options-workspace .integration-group:first-of-type h3 { margin-top: 0; }
+.options-workspace .integration { display:grid; grid-template-columns:28px minmax(0,1fr) 16px; align-items:center; gap:10px; min-height:42px; margin-bottom:12px; padding:0; border:0; }
+.options-workspace .integration:hover { background:transparent; }
+.options-workspace .integration-name { display:grid; gap:1px; min-width:0; }
+.options-workspace .integration-name strong { color:var(--fg); font-size:13px; font-weight:550; line-height:19px; }
+.options-workspace .integration-name small { color:var(--fg-2); font-size:11px; line-height:16px; }
+.provider-favicon { display:block; width:28px; height:28px; border-radius:6px; object-fit:contain; }
+.provider-favicon-fallback { display:grid; place-items:center; background:var(--muted-surface); color:var(--fg-2); font-size:12px; }
+.integration-chevron { justify-self:end; color:var(--fg-2); font-size:18px; line-height:1; }
 .options-workspace .btn-row > a.btn {text-decoration:none}
 @media(max-width:900px){
  .options-workspace .sidebar .workspace-tabs {display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:10px}
