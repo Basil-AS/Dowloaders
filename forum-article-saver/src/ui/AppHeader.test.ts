@@ -8,7 +8,7 @@ describe('shared application header',()=>{
     render(h(AppHeader,{variant:'popup',lang:'ru',theme:'dark',onTheme,version:'4.0.0',settingsLabel:'Настройки',openSettings},h('div',{class:'where'},'Example site')),root);
     try{
       expect(root.querySelector('header.head .wordmark')?.textContent).toBe('Dowloaders');
-      expect(root.querySelector('.version-mark')?.textContent).toBe('v4.0.0');
+      expect(root.querySelector('.version-mark')?.textContent).toBe('4.0');
       expect(root.querySelector('.version-mark')?.getAttribute('aria-label')).toBe('Версия 4.0.0');
       expect(root.querySelector('.where')?.textContent).toBe('Example site');
       await act(async()=>{root.querySelector<HTMLButtonElement>('[aria-label="Переключить тему"]')!.click();});
@@ -22,7 +22,7 @@ describe('shared application header',()=>{
     render(h(AppHeader,{variant:'workspace',lang:'en',theme:'light',onTheme:vi.fn(),onSettings,version:'4.0.0',subtitle:'Settings',status:h('span',{role:'status'},'Saved')}),root);
     try{
       expect(root.querySelector('header.opt-head h1')?.textContent).toBe('Dowloaders · Settings');
-      expect(root.querySelector('.version-mark')?.textContent).toBe('v4.0.0');
+      expect(root.querySelector('.version-mark')?.textContent).toBe('4.0');
       expect(root.querySelector('[role=status]')?.textContent).toBe('Saved');
       expect(root.querySelectorAll('button')).toHaveLength(2);
       expect(root.querySelector('[aria-label="Change theme"]')).not.toBeNull();
@@ -37,7 +37,7 @@ it('shares identity, navigation and theme controls in independent tools without 
   render(h(AppHeader,{variant:'utility',lang:'en',theme:'light',onTheme,version:'4.0.0',sectionLabel:'Downloads',links:[{label:'Workspace',href:'options.html#downloads'}]}),root);
   try{
     expect(root.querySelector('.utility-section')?.textContent).toBe('Downloads');
-    expect(root.querySelector('.version-mark')?.textContent).toBe('v4.0.0');
+    expect(root.querySelector('.version-mark')?.textContent).toBe('4.0');
     expect(root.querySelector('nav a')?.getAttribute('href')).toBe('options.html#downloads');
     expect(root.querySelector('h1')).toBeNull();
     expect(root.querySelector('[aria-label="Change theme"]')).not.toBeNull();

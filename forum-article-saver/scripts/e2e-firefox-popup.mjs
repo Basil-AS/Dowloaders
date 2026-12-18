@@ -114,7 +114,7 @@ try {
   // narrow portrait, large-font and landscape viewports in real Gecko layout.
   for (const width of [280,320,360,393,600,800]) {
     const mobile = await browser.newPage({ viewport: { width, height: 760 }, hasTouch: true });
-    await mobile.setContent('<!doctype html><html data-mobile="true"><body class="popup-page"><div id="app">' +
+    await mobile.setContent('<!doctype html><html data-mobile="true"><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body class="popup-page"><div id="app">' +
       '<main class="popup"><header class="head"><div class="head-top">' +
       '<div class="where"><b>ChatGPT</b><span>conversation</span></div>' +
       '<div class="head-actions"><button class="icon-btn">Theme</button><button class="icon-btn">Settings</button></div>' +

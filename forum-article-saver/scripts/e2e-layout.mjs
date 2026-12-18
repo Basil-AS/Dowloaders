@@ -72,7 +72,7 @@ async function run(theme, locale) {
     const { pop } = await openPopup(ctx, SITES.habr.url);
     const installedVersion=await pop.evaluate(()=>chrome.runtime.getManifest().version);
     const versionMark=pop.locator('.version-mark');
-    assert.equal(await versionMark.innerText(),`v${installedVersion}`,'Popup displays the installed manifest version');
+    assert.equal(await versionMark.innerText(),installedVersion.split('.').slice(0,2).join('.'),'Popup displays a compact major.minor version');
     assert.equal(await versionMark.getAttribute('aria-label'),`${lang==='ru'?'Версия':'Version'} ${installedVersion}`,'Version is localized for assistive technology');
     const options = await ctx.newPage();
     await options.goto(optionsUrl);

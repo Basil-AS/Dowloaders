@@ -6,7 +6,6 @@ import {AppHeader} from '../../ui/AppHeader';
 import { androidRuntime } from '../../core/platform-runtime';
 import { openPreparedFiles } from '../../core/export-delivery';
 import { useConfirmDialog } from '../../ui/ConfirmDialog';
-import { DiagnosticsPanel } from './DiagnosticsPanel';
 import { ActiveWorkPanel } from './ActiveWorkPanel';
 import { cacheStatsLabel, summarizePages, type PageMeta } from '../../core/page-cache';
 import { cacheRequest } from '../../core/page-cache-client';
@@ -19,7 +18,7 @@ import { EXT, FORMAT_LABEL, FORMATS } from '../../core/format';
 import { count, type Key } from '../../core/i18n';
 import type { Action, DetectResult, Msg, RunResult, TabPhase } from '../../core/messages';
 import type { DocKind, ExtractOptions, Progress } from '../../core/types';
-import { IconCopy, IconDownload } from '../../ui/icons';
+import { IconCopy, IconDownload, IconHistory, IconTasks } from '../../ui/icons';
 import { Radios } from '../../ui/Radios';
 import { fmtWhen, useHistory, useSettings } from '../../ui/hooks';
 import { resolveActiveWebTabId, uniqueWebTabId, webTabId, type TabCandidate } from '../../core/tab-target';
@@ -360,7 +359,7 @@ export function App() {
 
       {store && <StorePanel key={store.store + ':' + store.id} target={store} ru={lang === 'ru'}
         onOpen={query => browser.tabs.create({ url: browser.runtime.getURL('/store.html') + '?' + query })} />}
-      {(market || site) && <nav class="compact-nav" aria-label={lang==='ru'?'Разделы расширения':'Extension sections'}>
+      {market && <nav class="compact-nav" aria-label={lang==='ru'?'Разделы расширения':'Extension sections'}>
         { [['export','Экспорт','Export'],['collections','Коллекции','Collections'],['tasks','Задачи','Tasks']].map(([key,ru,en])=>
           <button key={key} type="button" aria-pressed={pane===key} aria-controls={`popup-${key}`} onClick={()=>setPane(key!)}>{lang==='ru'?ru:en}</button>) }
       </nav>}
@@ -469,6 +468,10 @@ export function App() {
             <summary>{lang==='ru'?'Дополнительно':'More options'}</summary>
             {site.kind!=='conversation'&&<label class="row">{tr('o_links')}<input type="checkbox" checked={s.links} onChange={event=>patch({links:event.currentTarget.checked})}/></label>}
             <label class="row">{tr('o_meta')}<input type="checkbox" checked={s.metaHeader} onChange={event=>patch({metaHeader:event.currentTarget.checked})}/></label>
+            <div class="essential-extra-actions">
+              <button type="button" class="link small" disabled={running} onClick={allTabs} title={tr('p_allTabsHint')} aria-label={tr('p_allTabs')}>{tr('p_allTabs')}</button>
+              <a class="link small" href={browser.runtime.getURL('/store.html')} target="_blank" rel="noopener">{lang==='ru'?'Загрузки':'Downloads'}</a>
+            </div>
             <p class="fname mono" title={fileHint}>{fileHint}</p>
           </details>
           <section class="save">
@@ -552,13 +555,17 @@ export function App() {
         )}
       </details>
 
-      <footer class="foot">
-        <a class="link" href={browser.runtime.getURL('/options.html')+'#tasks'} target="_blank" rel="noopener">{lang==='ru'?'Задачи':'Tasks'}</a>
-        <a class="link" href={browser.runtime.getURL('/options.html')+'#history'} target="_blank" rel="noopener">{lang==='ru'?'История':'History'}</a>
-        <a class="link" href={browser.runtime.getURL('/store.html')} target="_blank" rel="noopener">{lang==='ru'?'Загрузки':'Downloads'}</a>
-        <button class="link" disabled={running} onClick={allTabs} title={tr('p_allTabsHint')} aria-label={tr('p_allTabs')}>{lang==='ru'?'Все вкладки':'All tabs'}</button>
-      </footer>
-      <DiagnosticsPanel ru={lang==='ru'}/>
+      {!market && <footer class="foot">
+        {site ? <>
+          <a class="link" href={browser.runtime.getURL('/options.html')+'#tasks'} target="_blank" rel="noopener"><IconTasks/>{lang==='ru'?'Задачи':'Tasks'}</a>
+          <a class="link" href={browser.runtime.getURL('/options.html')+'#history'} target="_blank" rel="noopener"><IconHistory/>{lang==='ru'?'История':'History'}</a>
+        </> : <>
+          <a class="link" href={browser.runtime.getURL('/options.html')+'#tasks'} target="_blank" rel="noopener">{lang==='ru'?'Задачи':'Tasks'}</a>
+          <a class="link" href={browser.runtime.getURL('/options.html')+'#history'} target="_blank" rel="noopener">{lang==='ru'?'История':'History'}</a>
+          <a class="link" href={browser.runtime.getURL('/store.html')} target="_blank" rel="noopener">{lang==='ru'?'Загрузки':'Downloads'}</a>
+          <button class="link" disabled={running} onClick={allTabs} title={tr('p_allTabsHint')} aria-label={tr('p_allTabs')}>{lang==='ru'?'Все вкладки':'All tabs'}</button>
+        </>}
+      </footer>}
     </main>
   );
 }

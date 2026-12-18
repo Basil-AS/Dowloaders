@@ -26,11 +26,10 @@ const bg = page => page.evaluate(() => getComputedStyle(document.querySelector('
   const dark = await launch({ colorScheme: 'dark', locale: 'en-US' });
   const { pop } = await openPopup(dark, SITES.habr.url);
   await check('source context uses its local favicon and Figma-aligned compact row',async()=>{
-    const navFollowsContext=await pop.locator('.compact-nav').evaluate(nav=>!!(nav.compareDocumentPosition(document.querySelector('.source-context'))&4));
-    assert.ok(navFollowsContext,'section navigation should precede the detected source context');
-    const widths=await pop.locator('.compact-nav > button').evaluateAll(buttons=>buttons.map(button=>button.getBoundingClientRect().width));
-    assert.equal(widths.length,3);
-    assert.ok(Math.max(...widths)-Math.min(...widths)<=1,'navigation segments should have equal widths: '+widths.join(', '));
+    assert.equal(await pop.locator('.compact-nav').count(),0,'Essential uses the footer task/history navigation');
+    assert.equal(await pop.locator('.foot a').count(),2);
+    assert.ok(await pop.getByRole('link',{name:'Tasks'}).isVisible());
+    assert.ok(await pop.getByRole('link',{name:'History'}).isVisible());
     assert.equal(await pop.locator('.source-name b').innerText(),'Хабр');
     assert.equal(await pop.locator('.source-kind').innerText(),'article');
     const favicon=pop.locator('.source-favicon img');
@@ -265,6 +264,7 @@ await check('история: очистка', async () => {
 });
 for (const k of ['discourse', 'reddit', '4pda']) await (await ctx.newPage()).goto(SITES[k].url);
 await check('все вкладки: сохраняет известные площадки', async () => {
+  await hp.locator('.export-details summary').click();
   await hp.getByRole('button', { name: 'Сохранить все вкладки' }).click();
   await hp.waitForFunction(() => /Сохранено вкладок: \d+ из \d+/.test(document.querySelector('.status p')?.textContent ?? ''), null, { timeout: 30000 });
   const m = (await hp.textContent('.status p')).match(/(\d+) из (\d+)/);

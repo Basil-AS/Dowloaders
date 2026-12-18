@@ -1,6 +1,6 @@
 // Real packaged extension, three independent content-script jobs, no live websites.
 import assert from 'node:assert/strict';
-import {launch,openPopup,cleanup, waitForValue } from './harness.mjs';
+import {launch,openPopup,optionsUrl,cleanup, waitForValue } from './harness.mjs';
 const ctx=await launch();
 const ozon='https://www.ozon.ru';
 const ali='https://aliexpress.ru';
@@ -52,12 +52,12 @@ try{
       w.marketplace.some(x=>x.site==='AliExpress'&&x.item===aliId)&&
       w.tabs.some(x=>x.tabId===chId&&x.phase.kind==='run'&&x.phase.site==='ChatGPT');
   },{ozId,aliId,chId},{timeout:8000});
-  await ch.pop.getByRole('button',{name:'Задачи',exact:true}).click();
-  await ch.pop.locator('.active-work').waitFor({timeout:4000});
+  const tasksPage=await ctx.newPage();await tasksPage.goto(optionsUrl+'#tasks');
+  await tasksPage.locator('.active-work').waitFor({timeout:4000});
   // Active task details intentionally start collapsed. Verify the compact
   // summaries and use their actual controls before inspecting individual IDs.
   for(const [market,id] of [['Ozon',ozId],['AliExpress',aliId]]){
-    const row=ch.pop.locator('.active-work .work-row').filter({has:ch.pop.getByText(market,{exact:true})});
+    const row=tasksPage.locator('.active-work .work-row').filter({has:tasksPage.getByText(market,{exact:true})});
     const details=row.locator('details.work-details');
     await details.locator('summary').waitFor({timeout:8000});
     assert.equal(await details.getAttribute('open'),null,'task details start collapsed');
@@ -69,22 +69,21 @@ try{
   o.release();a.release();
   await waitForValue(oz.pop,async()=> (await chrome.runtime.sendMessage({type:'fas/ozon-snapshot'}))?.products.length===1,null,{timeout:6000});
   await waitForValue(al.pop,async()=> (await globalThis.__fasReadRecording('aliSession'))?.products.some(p=>p.source==='product'),null,{timeout:6000});
-  await ch.pop.getByRole('button',{name:'Остановить Ozon',exact:true}).click();
+  await tasksPage.getByRole('button',{name:'Остановить Ozon',exact:true}).click();
   await waitForValue(oz.pop,async()=> (await chrome.runtime.sendMessage({type:'fas/ozon-snapshot'}))?.active===false,null,{timeout:6000});
   assert.equal(await ch.pop.evaluate(tabId=>chrome.action.getBadgeText({tabId}),chId),badge,'Ozon stop must not clear ChatGPT badge');
   assert.equal(await al.pop.evaluate(async()=> (await globalThis.__fasReadRecording('aliSession')).active),true);
   assert.equal(await oz.pop.evaluate(async()=> (await chrome.runtime.sendMessage({type:'fas/ozon-snapshot'})).products.length),1,'Global stop preserves saved data');
-  await ch.pop.locator('.debug-panel summary').click();
-  await ch.pop.getByRole('button',{name:'Коллекции',exact:true}).click();
-  await ch.pop.locator('.active-work').waitFor({timeout:4000});
-  await ch.pop.getByLabel('Сайт',{exact:true}).selectOption('Ozon');
-  await ch.pop.getByLabel('Уровень',{exact:true}).selectOption('success');
-  await ch.pop.locator('.debug-event').filter({hasText:'Остановить'}).first().waitFor({timeout:8000});
-  assert.equal(await ch.pop.locator('.debug-event').filter({hasText:'AliExpress'}).count(),0);
-  await ch.pop.getByRole('button',{name:'Очистить Ozon',exact:true}).waitFor({timeout:8000});
-  await ch.pop.getByRole('button',{name:'Очистить Ozon',exact:true}).click();
-  await ch.pop.getByRole('dialog').getByRole('button',{name:'Удалить',exact:true}).click();
-  await waitForValue(ch.pop,async()=>!(await chrome.runtime.sendMessage({type:'fas/ozon-snapshot'})));
+  const diagnosticsPage=await ctx.newPage();await diagnosticsPage.goto(optionsUrl+'#diagnostics');
+  await diagnosticsPage.getByLabel('Сайт',{exact:true}).selectOption('Ozon');
+  await diagnosticsPage.getByLabel('Уровень',{exact:true}).selectOption('success');
+  await diagnosticsPage.locator('.debug-event').filter({hasText:'Остановить'}).first().waitFor({timeout:8000});
+  assert.equal(await diagnosticsPage.locator('.debug-event').filter({hasText:'AliExpress'}).count(),0);
+  await tasksPage.goto(optionsUrl+'#collections');
+  await tasksPage.getByRole('button',{name:'Очистить Ozon',exact:true}).waitFor({timeout:8000});
+  await tasksPage.getByRole('button',{name:'Очистить Ozon',exact:true}).click();
+  await tasksPage.getByRole('dialog').getByRole('button',{name:'Удалить',exact:true}).click();
+  await waitForValue(tasksPage,async()=>!(await chrome.runtime.sendMessage({type:'fas/ozon-snapshot'})));
   assert.equal(await al.pop.evaluate(async()=> (await globalThis.__fasReadRecording('aliSession')).active),true);
   // Close the initiating popup before the chat finishes.
   await ch.pop.close();

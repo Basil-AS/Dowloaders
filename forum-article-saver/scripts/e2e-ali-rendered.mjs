@@ -1,6 +1,6 @@
 // Synthetic SSR shell + normal browser hydration. No live marketplace traffic.
 import assert from 'node:assert/strict';
-import {launchLocal,openPopup,cleanup, waitForValue } from './harness.mjs';
+import {launchLocal,openPopup,optionsUrl,cleanup, waitForValue } from './harness.mjs';
 const origin='https://aliexpress.ru',search=origin+'/wholesale?SearchText=fixture';
 const ids=['5550000000001','5550000000002'];
 const sku='12000000000000001';
@@ -55,9 +55,9 @@ try{
   assert.equal(requests.filter(r=>r.dest!=='document').length,1,'only first HTML shell is fetched');
   assert.deepEqual(requests.filter(r=>r.dest==='document').map(r=>r.id),ids);
   await waitForValue(pop,async()=>!(await chrome.tabs.query({})).some(t=>t.url?.includes('/item/')),null,{timeout:5000});
-  const debug=pop.locator('details.debug-panel');
-  assert.equal(await debug.evaluate(e=>e.open),false,'diagnostics must be collapsed initially');
-  await debug.locator('summary').click();
+  const diagnostics=await ctx.newPage();await diagnostics.goto(optionsUrl+'#diagnostics');
+  const debug=diagnostics.locator('details.debug-panel');
+  assert.equal(await debug.evaluate(e=>e.open),true,'standalone diagnostics start expanded');
   await debug.getByText('HTML_SHELL',{exact:false}).first().waitFor();
   assert.ok(report.events.some(e=>e.code==='HTML_SHELL'&&e.detail?.status===200&&e.detail?.skeleton===true));
   assert.equal(report.events.filter(e=>e.stage==='render-result'&&e.code==='OK').length,2);

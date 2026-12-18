@@ -34,6 +34,16 @@ export const IconCopy = () => (
     <path d="M10.5 5.5v-2a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2" />
   </svg>
 );
+export const IconTasks = () => (
+  <svg class="i" viewBox="0 0 16 16" aria-hidden="true">
+    <path d="m2 3.5 1 1 2-2M7 3.5h7M2 8l1 1 2-2m2 1h7m-12 5 1 1 2-2m2 1h7" />
+  </svg>
+);
+export const IconHistory = () => (
+  <svg class="i" viewBox="0 0 16 16" aria-hidden="true">
+    <path d="M2 4.5V1.8M2 4.5h2.7M2.4 4.7A6 6 0 1 1 2 9m6-5v4l2.5 1.5" />
+  </svg>
+);
 export const IconPause = P('M5 3.5v9M11 3.5v9');
 export const IconPlay = P('M5 3.5 12.5 8 5 12.5z');
 export const IconStop = P('M4 4h8v8H4z');

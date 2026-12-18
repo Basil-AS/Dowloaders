@@ -45,9 +45,9 @@ try{
  assert.match(await duplicate.pop.textContent('.status'),/уже сохраняется/);
  const protectedClear=await b.pop.evaluate(()=>chrome.runtime.sendMessage({type:'fas/page-cache-clear',scope:'https://4pda.to|888|20'}));
  assert.equal(protectedClear.ok,false,'Cannot delete a cache while another tab owns its export');
- await b.pop.getByRole('button',{name:'Задачи',exact:true}).click();
- await b.pop.locator('.active-work').waitFor({timeout:4000});
- await b.pop.getByRole('button',{name:'Остановить экспорт',exact:true}).click();
+ const tasksPage=await ctx.newPage();await tasksPage.goto(optionsUrl+'#tasks');
+ await tasksPage.locator('.active-work').waitFor({timeout:4000});
+ await tasksPage.getByRole('button',{name:'Остановить экспорт',exact:true}).click();
  await waitForValue(b.pop,async id=>(await chrome.runtime.sendMessage({type:'fas/state',tabId:id}))?.kind==='cancelled',slowId,{timeout:10000});
  hold=false;release();
  await slow.pop.close();await slow.page.close();await duplicate.pop.close();await duplicate.page.close();
