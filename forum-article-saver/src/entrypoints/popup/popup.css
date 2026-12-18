@@ -436,7 +436,15 @@ html:not([data-mobile="true"]) > body.popup-page .popup {
 .popup .wordmark { font-size: 13px; font-weight: 620; }
 .popup .version-mark { font-size: 9px; opacity: .68; }
 .popup .wordmark svg { width: 16px; height: 16px; }
-.popup .source-context { display: flex; align-items: center; min-height: 36px; }
+.popup .source-context { display: flex; align-items: center; min-height: 20px; padding-block:0; }
+.popup .source-identity { display:flex; align-items:center; gap:6px; width:100%; min-width:0; min-height:20px; }
+.popup .source-favicon { width:16px; height:16px; flex:none; border-radius:4px; background:transparent; }
+.popup .source-favicon .provider-favicon { width:16px; height:16px; border-radius:4px; }
+.popup .source-favicon .provider-favicon-fallback { width:16px; height:16px; font-size:9px; }
+.popup .source-name { display:flex; flex:1 1 auto; min-width:0; }
+.popup .source-name b { font-size:13px; }
+.popup .source-kind { flex:0 1 auto; max-width:48%; margin-inline-start:auto; overflow:hidden; color:var(--fg-2); font-size:12px; text-overflow:ellipsis; white-space:nowrap; }
+.popup .source-verified { display:none; }
 .popup .where { padding: 0; font-size: 13px; }
 .popup .page-title { display: none; }
 .popup .compact-nav {
@@ -446,15 +454,19 @@ html:not([data-mobile="true"]) > body.popup-page .popup {
   display: flex;
   flex-wrap: nowrap;
   gap: 2px;
-  margin: 0 -13px;
-  padding: 6px 11px 5px;
+  margin: 0;
+  padding: 3px;
   background: var(--bg);
-  border-bottom: 1px solid var(--line);
+  border:0;
+  border-radius:6px;
+  background:var(--muted-surface);
 }
 .popup .compact-nav > button {
-  min-height: 30px;
-  padding: 0 9px;
-  border: 0;
+  flex:1 1 0;
+  min-width:0;
+  min-height: 26px;
+  padding: 0 6px;
+  border:1px solid transparent;
   border-radius: 4px;
   color: var(--fg-2);
   font-size: 12px;
@@ -462,8 +474,9 @@ html:not([data-mobile="true"]) > body.popup-page .popup {
 }
 .popup .compact-nav > button[aria-pressed="true"] {
   color: var(--fg);
-  background: var(--muted-surface);
-  box-shadow: inset 0 -2px var(--accent);
+  border-color:var(--line-strong);
+  background:var(--bg);
+  box-shadow:none;
 }
 .popup .compact-nav .analysis-prompt-control { margin-inline-start: auto; }
 .popup-workspace-pane { display: grid; min-width: 0; align-content: start; }

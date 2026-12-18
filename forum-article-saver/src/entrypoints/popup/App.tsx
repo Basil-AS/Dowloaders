@@ -367,8 +367,8 @@ export function App() {
       <section class="source-context" aria-label={lang==='ru'?'Текущая страница':'Current page'}>
         {sourceName ? <div class="source-identity">
           <div class="source-favicon"><ProviderFavicon provider={provider} label={sourceName}/></div>
-          <div class="source-name"><b>{sourceName}</b><span>{sourceKind}</span></div>
-          <svg class="source-verified" viewBox="0 0 16 16" role="img" aria-label={lang==='ru'?'Источник распознан':'Source detected'}><circle cx="8" cy="8" r="6"/><path d="m5 8 2 2 4-4"/></svg>
+          <div class="source-name"><b>{sourceName}</b></div>
+          <span class="source-kind">{sourceKind}</span>
         </div> : <div class="where"><span>{site === null ? tr('p_unsupported') : lang==='ru'?'Определяю страницу…':'Detecting page…'}</span></div>}
         {site && <h1 class="sr-only" title={site.title || site.label}>{site.title || site.label}</h1>}
       </section>
