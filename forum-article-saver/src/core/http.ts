@@ -68,16 +68,18 @@ async function fetchRetryInternal<T>(f: typeof fetch, url: string, init: Request
   const { tries = 4, baseDelay = 800, timeoutMs = 30_000, blockStatuses = [] } = opts;
   if (!Number.isSafeInteger(tries) || tries < 1) throw new RangeError('Invalid attempt count');
   if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 300_000) throw new RangeError('Invalid request timeout');
+  const callerSignal=init.signal&&opts.signal&&init.signal!==opts.signal?AbortSignal.any([init.signal,opts.signal]):init.signal??opts.signal;
+  const requestInit=callerSignal===init.signal?init:{...init,signal:callerSignal};
   const safe = /^(GET|HEAD)$/i.test(init.method ?? 'GET');
   let last: unknown;
   for (let i = 1; i <= tries; i++) {
-    init.signal?.throwIfAborted();
+    callerSignal?.throwIfAborted();
     const deadline = new AbortController();
     const timeout = setTimeout(() => deadline.abort(new DOMException('Request timed out', 'TimeoutError')), timeoutMs);
-    const signal = init.signal ? AbortSignal.any([init.signal, deadline.signal]) : deadline.signal;
+    const signal = callerSignal ? AbortSignal.any([callerSignal, deadline.signal]) : deadline.signal;
     try {
-      const res = await abortable(f(url, { credentials: 'include', ...init, signal }), signal);
-      init.signal?.throwIfAborted();
+      const res = await abortable(f(url, { credentials: 'include', ...requestInit, signal }), signal);
+      callerSignal?.throwIfAborted();
       if (!res.ok || blockStatuses.includes(res.status)) {
         const after = parseRetryAfter(res.headers?.get?.('retry-after'));
         // No consumer will read this response. Release the stream before retrying.
@@ -90,10 +92,10 @@ async function fetchRetryInternal<T>(f: typeof fetch, url: string, init: Request
       return consume?await consume(res,signal):res;
     } catch (e) {
       last = e;
-      init.signal?.throwIfAborted();
+      callerSignal?.throwIfAborted();
       if (!safe || i === tries || !retryable(e)) break;
       clearTimeout(timeout);
-      await sleep(baseDelay * i,init.signal??undefined);
+      await sleep(baseDelay * i,callerSignal??undefined);
     } finally {
       clearTimeout(timeout);
     }

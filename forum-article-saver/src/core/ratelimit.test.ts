@@ -38,6 +38,21 @@ describe('fetchRetry: лимиты', () => {
       expect(post).toHaveBeenCalledOnce();
     }finally{vi.useRealTimers();}
   });
+  it('honors FetchOpts.signal and combines it with RequestInit.signal',async()=>{
+    const optionController=new AbortController();
+    const fromOptions=vi.fn<typeof fetch>(()=>new Promise<Response>(()=>{}));
+    const optionPending=fetchRetry(fromOptions,'u',{}, {tries:3,signal:optionController.signal});
+    optionController.abort(new DOMException('cancelled through options','AbortError'));
+    await expect(optionPending).rejects.toMatchObject({name:'AbortError',message:'cancelled through options'});
+    expect(fromOptions).toHaveBeenCalledOnce();
+
+    const initController=new AbortController(),secondOptionController=new AbortController();
+    const fromEither=vi.fn<typeof fetch>(()=>new Promise<Response>(()=>{}));
+    const combinedPending=fetchRetry(fromEither,'u',{signal:initController.signal},{tries:3,signal:secondOptionController.signal});
+    secondOptionController.abort(new DOMException('cancelled through either signal','AbortError'));
+    await expect(combinedPending).rejects.toMatchObject({name:'AbortError',message:'cancelled through either signal'});
+    expect(fromEither).toHaveBeenCalledOnce();
+  });
   it('rejects invalid request deadlines',async()=>{
     await expect(fetchRetry(fetch,'u',{}, {timeoutMs:0})).rejects.toThrow('Invalid request timeout');
     await expect(fetchRetry(fetch,'u',{}, {timeoutMs:300_001})).rejects.toThrow('Invalid request timeout');
