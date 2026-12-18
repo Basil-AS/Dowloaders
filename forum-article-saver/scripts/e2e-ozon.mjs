@@ -51,13 +51,9 @@ try {
   await waitCount(1);
   await waitBadge(1,first);
   const initialId = await pop.evaluate(async () => (await chrome.runtime.sendMessage({type:'fas/ozon-snapshot'})).id);
-  await pop.locator('.ozon-advanced-details > summary').click();
-  await pop.locator('.ozon-collection-settings > summary').click();
-  const toggle = pop.locator('#ozon-collect-listings');
-  await toggle.check();
-  await waitForValue(pop, async () => (await chrome.runtime.sendMessage({type:'fas/ozon-snapshot'}))?.listingEnabled === true);
-  await toggle.uncheck();
-  await waitForValue(pop, async () => (await chrome.runtime.sendMessage({type:'fas/ozon-snapshot'}))?.listingEnabled === false);
+  assert.equal(await pop.locator('.ozon-advanced-details').count(),0,'active product recording matches the compact recording surface');
+  assert.equal(await pop.locator('.ozon-session-details').count(),0,'recording details remain in the workspace while the popup shows compact controls');
+  assert.ok(await pop.locator('.popup').evaluate(e=>e.getBoundingClientRect().height <= 410),'active product popup fits the 403px Figma compact surface');
   assert.equal(await pop.evaluate(async () => (await chrome.runtime.sendMessage({type:'fas/ozon-snapshot'})).id), initialId);
   await waitCount(1);
   const next = ctx.waitForEvent('page');

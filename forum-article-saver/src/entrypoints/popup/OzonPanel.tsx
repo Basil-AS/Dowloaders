@@ -220,7 +220,7 @@ export function OzonPanel({ tabId, lang, format, onFormat }: Props) {
       </div>}
       <CommerceCardActions ru={ru} busy={busy} layout="compact" primaryLabel={l('Сохранить товар','Save product')}
         download={()=>void current('download')} copy={()=>void current('copy')} ai={()=>void current('ai')}/>
-      <details class="ozon-advanced-details">
+      {!session?.active && <details class="ozon-advanced-details">
       <summary>{l('Дополнительно', 'More options')}</summary>
       <details class="ozon-meta ozon-product-details">
         <summary>{l('Данные товара', 'Product details')}</summary>
@@ -240,7 +240,7 @@ export function OzonPanel({ tabId, lang, format, onFormat }: Props) {
         <button class="btn" disabled={busy} onClick={() => void current('details')}>{l('Подгрузить подробности', 'Load details')}</button>
       </details>
       {collectionSettings}
-      </details>
+      </details>}
     </>}
     {(product === undefined || product === null) && collectionSettings}
     {sellerProfile && <details class="ozon-meta">
@@ -269,7 +269,7 @@ export function OzonPanel({ tabId, lang, format, onFormat }: Props) {
       </button>
       <button class="icon-btn" type="button" aria-label={l('Стоп и скачать','Stop & download')} disabled={busy} onClick={()=>void run('fas/ozon-stop')}><IconStop/></button>
     </div>}
-    {!!session?.active && <details class="ozon-session-details" open={!!listingPage}>
+    {!!session?.active && (!product || !!listingPage) && <details class="ozon-session-details" open={!!listingPage}>
       <summary>{l('Подробнее о записи','Recording details')}</summary>
       {!!product&&!session.paused&&<button class="btn" disabled={busy} onClick={() => void run('fas/ozon-add')}>{l('Обновить товар', 'Refresh product')}</button>}
       <div class="ozon-summary" role="status" aria-live="polite">
@@ -307,11 +307,11 @@ export function OzonPanel({ tabId, lang, format, onFormat }: Props) {
         <p class="muted small">{l('Если счётчик равен нулю, прокрутите страницу с товарами. Проверьте разрешение доступа к Ozon.', 'If zero, scroll the product listing and check Ozon access permission.')}</p>}
       </div>
     </details>}
-    <div class="market-downloads">
+    {!session?.active && <div class="market-downloads">
     {!session?.active&&<button class="btn primary" disabled={busy} onClick={() => void start()}>{l('Начать запись', 'Start recording')}</button>}
     {!session?.active&&!!(session?.mobileCandidates?.length||session?.listingQueue?.length)&&<button class="btn" disabled={busy} onClick={()=>void run('fas/ozon-resume')}>{l('Продолжить очередь','Resume queue')}</button>}
     {!session?.active && (!!session?.products.length || !!session?.sellers?.length) && <button class="btn" disabled={busy} onClick={() => void exportSession(session)}>{l('Скачать собранное', 'Export collected')}</button>}
-    </div>
+    </div>}
     {!session?.active && (!!session?.products.length || !!session?.sellers?.length || !!session?.listingQueue?.length || !!session?.mobileCandidates?.length) && <button class="link" disabled={busy} onClick={()=>ask(l('Удалить собранные товары, магазины и очередь?','Delete collected products, stores and queue?'),()=>void run('fas/ozon-clear'))}>{l('Очистить запись', 'Clear recording')}</button>}
     {retryCopy !== null && <button class="btn primary" type="button" onClick={()=>{
       void copyTextToClipboard(retryCopy).then(()=>{
