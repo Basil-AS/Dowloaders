@@ -49,6 +49,7 @@ export interface FetchOpts {
   baseDelay?: number;
   /** Maximum time for one request attempt; each safe retry receives a fresh deadline. */
   timeoutMs?: number;
+  signal?:AbortSignal;
   /** Дополнительные коды, которые на этой площадке означают блокировку (4PDA: 403). */
   blockStatuses?: readonly number[];
 }
@@ -63,7 +64,7 @@ const retryable = (e: unknown) => {
  * fetch с повторами для 5xx и сетевых ошибок. 429 (и блокирующие коды) не повторяются: это сигнал остановиться,
  * иначе каждая следующая попытка только затягивает бан. Бросается RateLimitError, решать, ждать ли, — адаптеру.
  */
-export async function fetchRetry(f: typeof fetch, url: string, init: RequestInit = {}, opts: FetchOpts = {}): Promise<Response> {
+async function fetchRetryInternal<T>(f: typeof fetch, url: string, init: RequestInit = {}, opts: FetchOpts = {}, consume?: (response:Response,signal:AbortSignal)=>Promise<T>): Promise<Response|T> {
   const { tries = 4, baseDelay = 800, timeoutMs = 30_000, blockStatuses = [] } = opts;
   if (!Number.isSafeInteger(tries) || tries < 1) throw new RangeError('Invalid attempt count');
   if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 300_000) throw new RangeError('Invalid request timeout');
@@ -86,7 +87,7 @@ export async function fetchRetry(f: typeof fetch, url: string, init: RequestInit
         }
         throw new HttpError(res.status, url);
       }
-      return res;
+      return consume?await consume(res,signal):res;
     } catch (e) {
       last = e;
       init.signal?.throwIfAborted();
@@ -100,14 +101,16 @@ export async function fetchRetry(f: typeof fetch, url: string, init: RequestInit
   throw last;
 }
 
+export async function fetchRetry(f: typeof fetch, url: string, init: RequestInit = {}, opts: FetchOpts = {}): Promise<Response> {
+  return await fetchRetryInternal(f,url,init,opts) as Response;
+}
+
 export async function getJSON<T = any>(f: typeof fetch, url: string, opts: FetchOpts = {}): Promise<T> {
-  const res = await fetchRetry(f, url, { headers: { Accept: 'application/json' } }, { tries: 3, baseDelay: 600, ...opts });
-  return (await res.json()) as T;
+  return await fetchRetryInternal<T>(f,url,{headers:{Accept:'application/json'},signal:opts.signal},{tries:3,baseDelay:600,...opts},(res,signal)=>abortable(res.json() as Promise<T>,signal)) as T;
 }
 
 export async function getText(f: typeof fetch, url: string, encoding = 'utf-8', opts: FetchOpts = {}): Promise<string> {
-  const res = await fetchRetry(f, url, {}, opts);
-  return new TextDecoder(encoding).decode(await res.arrayBuffer());
+  return await fetchRetryInternal<string>(f,url,{signal:opts.signal},opts,async(res,signal)=>new TextDecoder(encoding).decode(await abortable(res.arrayBuffer(),signal))) as string;
 }
 
 /**

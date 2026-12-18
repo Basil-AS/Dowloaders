@@ -1,6 +1,7 @@
 // @vitest-environment node
 import {describe,it,expect} from 'vitest';
 import {retailJsonSpec} from './retail-json-export';
+import {renderRetailExport} from './retail-export';
 import {buildJsonCollectionBlob,formatJsonCollection} from './json-collection';
 import type {UaePageCapture,UaeProduct} from './uae-marketplaces';
 import type {UaeSession} from './uae-session-model';
@@ -19,5 +20,14 @@ describe('retail JSON envelopes',()=>{
     expect(data).toEqual(JSON.parse(formatJsonCollection(spec)));
     expect(data).toMatchObject({schemaVersion:1,collection:{mode:'manual',completed:1,pending:0,failed:1,errors:[{url:'https://example.test/product/2',error:'DETAILS_MISSING'}]},qualityCoverage:{total:1}});
     expect(data).not.toHaveProperty('sourceTabId');
+  });
+  it('preserves selected and available product variants in JSON and Markdown exports',async()=>{
+    const withOptions={...product,optionGroups:[{name:'Цвет',options:[{label:'Серый',selected:true},{label:'Чёрный',selected:false}]}]};
+    const capture={...page,market:'dns' as const,products:[withOptions]};
+    const json=JSON.parse(await (await buildJsonCollectionBlob(retailJsonSpec(capture))).text());
+    const markdown=renderRetailExport(capture,'md',true);
+    expect(json.products[0].optionGroups).toEqual(withOptions.optionGroups);
+    expect(markdown).toContain('- Цвет: Серый (выбран)');
+    expect(markdown).toContain('- Цвет: Чёрный');
   });
 });

@@ -114,6 +114,22 @@ describe('retail page identity',()=>{
   });
 });
 
+describe('DNS and Citilink product options',()=>{
+  it.each([
+    ['dns','https://www.dns-shop.ru/product/1fcb01c652cdf20e/example/'],
+    ['citilink','https://www.citilink.ru/product/example-2135351/'],
+  ] as const)('captures only labelled public variants on %s', (market,url)=>{
+    const options='<main><h1>Notebook</h1><meta itemprop="sku" content="SKU-1"><div itemprop="price">9990 ₽</div><fieldset><legend>Цвет корпуса</legend><label><input type="radio" name="color" checked> Серый</label><label><input type="radio" name="color"> Чёрный</label></fieldset><label>Объём памяти<select name="memory"><option value="8">8 ГБ</option><option value="16" selected>16 ГБ</option></select></label><fieldset><legend>Покупка</legend><label><input type="radio" name="payment" checked> Рассрочка</label><label><input type="radio" name="payment"> Кредит</label></fieldset><input type="hidden" value="PRIVATE_FORM_VALUE"></main>';
+    const doc=new DOMParser().parseFromString(`<link rel="canonical" href="${url}">${options}`,'text/html');
+    const product=readUaePage(doc,url)?.products[0];
+    expect(product?.optionGroups).toEqual([
+      {name:'Цвет корпуса',options:[{label:'Серый',selected:true},{label:'Чёрный',selected:false}]},
+      {name:'Объём памяти',options:[{label:'8 ГБ',selected:false},{label:'16 ГБ',selected:true}]},
+    ]);
+    expect(JSON.stringify(product)).not.toContain('PRIVATE_FORM_VALUE');
+  });
+});
+
 describe('shared retail field semantics',()=>{
   it('keeps offer range separate from original price and rating count separate from reviews',()=>{
     const url='https://uae.sharafdg.com/product/example/';
