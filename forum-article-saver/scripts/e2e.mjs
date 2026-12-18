@@ -25,17 +25,26 @@ const bg = page => page.evaluate(() => getComputedStyle(document.querySelector('
 {
   const dark = await launch({ colorScheme: 'dark', locale: 'en-US' });
   const { pop } = await openPopup(dark, SITES.habr.url);
-  await check('source context uses its local favicon and Figma-aligned compact row',async()=>{
+  await check('source context uses its local favicon and Figma-aligned provider tile',async()=>{
     assert.equal(await pop.locator('.compact-nav').count(),0,'Essential uses the footer task/history navigation');
     assert.equal(await pop.locator('.foot a').count(),2);
+    assert.equal(await pop.locator('.analysis-prompt-control [aria-haspopup="dialog"]').count(),0,'prompt preview moves into the advanced disclosure');
+    assert.equal(await pop.locator('.analysis-prompt-control dialog').evaluate(dialog=>dialog.open),false,'prompt preview starts closed');
     assert.ok(await pop.getByRole('link',{name:'Tasks'}).isVisible());
     assert.ok(await pop.getByRole('link',{name:'History'}).isVisible());
     assert.equal(await pop.locator('.source-name b').innerText(),'Хабр');
     assert.equal(await pop.locator('.source-kind').innerText(),'article');
+    assert.equal(await pop.locator('.source-identity-article').count(),1);
+    assert.equal(await pop.locator('.source-identity-article > .i').count(),1,'recognized site has a check indicator');
     const favicon=pop.locator('.source-favicon img');
     await favicon.evaluate(image=>image.decode());
     assert.match(await favicon.getAttribute('src'),/\/favicons\/habr-com\.png$/);
-    assert.equal(await favicon.evaluate(image=>image.getBoundingClientRect().width),16);
+    assert.equal(await pop.locator('.source-favicon').evaluate(el=>el.getBoundingClientRect().width),36);
+    assert.equal(await favicon.evaluate(image=>image.getBoundingClientRect().width),21);
+    await pop.locator('.export-details > summary').click();
+    await pop.getByRole('button',{name:'Preview prompt'}).click();
+    assert.equal(await pop.getByRole('dialog',{name:'Preview prompt'}).isVisible(),true);
+    await pop.getByRole('dialog').getByRole('button',{name:'Close'}).click();
   });
   await check('браузер dark + en-US → popup тёмный и на английском', async () => {
     assert.equal(await bg(pop), 'rgb(41, 43, 45)');

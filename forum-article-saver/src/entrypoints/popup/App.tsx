@@ -18,7 +18,7 @@ import { EXT, FORMAT_LABEL, FORMATS } from '../../core/format';
 import { count, type Key } from '../../core/i18n';
 import type { Action, DetectResult, Msg, RunResult, TabPhase } from '../../core/messages';
 import type { DocKind, ExtractOptions, Progress } from '../../core/types';
-import { IconCopy, IconDownload, IconHistory, IconTasks } from '../../ui/icons';
+import { IconCheckCircle, IconCopy, IconDownload, IconHistory, IconTasks } from '../../ui/icons';
 import { Radios } from '../../ui/Radios';
 import { fmtWhen, useHistory, useSettings } from '../../ui/hooks';
 import { resolveActiveWebTabId, uniqueWebTabId, webTabId, type TabCandidate } from '../../core/tab-target';
@@ -65,6 +65,7 @@ export function App() {
   const [marketKind,setMarketKind]=useState<MarketplacePageKind|null>(null);
   const [revision,setRevision]=useState(0);
   const [pane,setPane]=useState('export');
+  const [promptPreview,setPromptPreview]=useState<(()=>void)|null>(null);
   const [panel,setPanel]=useState<typeof import('./MarketPanel') | null>(null);
   const [panelError,setPanelError]=useState(false);
   useEffect(()=>{
@@ -364,10 +365,10 @@ export function App() {
           <button key={key} type="button" aria-pressed={pane===key} aria-controls={`popup-${key}`} onClick={()=>setPane(key!)}>{lang==='ru'?ru:en}</button>) }
       </nav>}
       <section class="source-context" aria-label={lang==='ru'?'Текущая страница':'Current page'}>
-        {sourceName ? <div class="source-identity">
+        {sourceName ? <div class={`source-identity${site&&!market?' source-identity-article':''}`}>
           <div class="source-favicon"><ProviderFavicon provider={provider} label={sourceName}/></div>
-          <div class="source-name"><b>{sourceName}</b></div>
-          <span class="source-kind">{sourceKind}</span>
+          <div class="source-name"><b>{sourceName}</b>{site&&!market&&<span class="source-kind">{sourceKind}</span>}</div>
+          {site&&!market?<IconCheckCircle/>:<span class="source-kind">{sourceKind}</span>}
         </div> : <div class="where"><span>{site === null ? tr('p_unsupported') : lang==='ru'?'Определяю страницу…':'Detecting page…'}</span></div>}
         {site && <h1 class="sr-only" title={site.title || site.label}>{site.title || site.label}</h1>}
       </section>
@@ -471,6 +472,7 @@ export function App() {
             <div class="essential-extra-actions">
               <button type="button" class="link small" disabled={running} onClick={allTabs} title={tr('p_allTabsHint')} aria-label={tr('p_allTabs')}>{tr('p_allTabs')}</button>
               <a class="link small" href={browser.runtime.getURL('/store.html')} target="_blank" rel="noopener">{lang==='ru'?'Загрузки':'Downloads'}</a>
+              <button type="button" class="link small" onClick={()=>promptPreview?.()}>{lang==='ru'?'Просмотреть промпт':'Preview prompt'}</button>
             </div>
             <p class="fname mono" title={fileHint}>{fileHint}</p>
           </details>
@@ -484,7 +486,7 @@ export function App() {
                 <IconCopy />
                 {tr('p_copy')}
               </button>
-              <AnalysisPromptButton kind={analysisKind({marketplace:false,siteId:site.id,kind:site.kind,mode})} lang={lang} format={analysisFormat(s.format,false)}/>
+              <AnalysisPromptButton kind={analysisKind({marketplace:false,siteId:site.id,kind:site.kind,mode})} lang={lang} format={analysisFormat(s.format,false)} previewButton={false} onPreviewAvailable={setPromptPreview}/>
             </div>
           </section>
         </div>

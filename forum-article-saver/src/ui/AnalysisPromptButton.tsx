@@ -4,7 +4,7 @@ import { buildAnalysisPrompt, type AnalysisKind } from '../core/analysis-prompt'
 import type { Format, Lang } from '../core/types';
 import { IconSparkles } from './icons';
 
-type Props = { kind: AnalysisKind; lang: Lang; format: Format; labelled?: boolean };
+type Props = { kind: AnalysisKind; lang: Lang; format: Format; labelled?: boolean; previewButton?: boolean; onPreviewAvailable?: (open:()=>void)=>void };
 
 export function PromptPreview({ kind, lang, format }: Props) {
   const prompt = buildAnalysisPrompt(kind, lang, format);
@@ -25,6 +25,7 @@ export function AnalysisPromptButton(props: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [status, setStatus] = useState<'idle' | 'copied' | 'error'>('idle');
   useEffect(() => { setStatus('idle'); }, [kind, lang, format]);
+  useEffect(() => { props.onPreviewAvailable?.(() => () => dialog.current?.showModal()); }, [props.onPreviewAvailable]);
   useEffect(() => {
     if (status === 'idle') return;
     const timer = setTimeout(() => setStatus('idle'), 2500);
@@ -50,12 +51,12 @@ export function AnalysisPromptButton(props: Props) {
       {status === 'copied' ? '✓' : status === 'error' ? '!' : props.labelled?(ru?'Промпт для ИИ':'AI prompt'):<IconSparkles />}
     </button>
     <span class="analysis-prompt-notice" role="status">{notice}</span>
-    <button type="button" class="icon-btn" aria-haspopup="dialog" aria-label={preview}
+    {props.previewButton!==false&&<button type="button" class="icon-btn" aria-haspopup="dialog" aria-label={preview}
       title={preview} onClick={() => dialog.current?.showModal()}>
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
         <path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3"/>
       </svg>
-    </button>
+    </button>}
     <dialog ref={dialog} aria-label={preview}
       style={{width:'90%', background:'var(--surface)', color:'var(--fg)', border:'1px solid var(--line)', borderRadius:'10px', textAlign:'left'}}>
       <strong>{preview} · {format.toUpperCase()}</strong>

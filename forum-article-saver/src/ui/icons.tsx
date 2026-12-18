@@ -44,6 +44,12 @@ export const IconHistory = () => (
     <path d="M2 4.5V1.8M2 4.5h2.7M2.4 4.7A6 6 0 1 1 2 9m6-5v4l2.5 1.5" />
   </svg>
 );
+export const IconCheckCircle = () => (
+  <svg class="i" viewBox="0 0 16 16" aria-hidden="true">
+    <circle cx="8" cy="8" r="6" />
+    <path d="m5.5 8 1.7 1.7 3.4-3.5" />
+  </svg>
+);
 export const IconPause = P('M5 3.5v9M11 3.5v9');
 export const IconPlay = P('M5 3.5 12.5 8 5 12.5z');
 export const IconStop = P('M4 4h8v8H4z');
