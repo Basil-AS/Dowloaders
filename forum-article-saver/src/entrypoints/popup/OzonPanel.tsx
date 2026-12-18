@@ -180,54 +180,7 @@ export function OzonPanel({ tabId, lang, format, onFormat }: Props) {
     } catch (e) { setStatus((e as Error).message); }
     finally { setBusy(false); }
   };
-  return <>
-    {product === undefined ? <p class="muted small">{l('Проверка карточки…', 'Detecting product…')}</p> : product === null ? (
-      listingPage ? <p class="muted small">{l('Выдача Ozon', 'Ozon listing')} · {listingPage === 'search' ? l('поиск', 'search') : listingPage === 'category' ? l('категория', 'category') : l('продавец', 'seller')}</p> :
-      <p class="muted small">{l('Откройте карточку товара', 'Open a product page')}</p>
-    ) : <>
-      <div class="ozon-summary">
-        <CustomsPreview product={product} ru={ru} compact/>
-      </div>
-      {!listingPage&&<div class="ozon-format-row">
-        <span id="ozon-format-label">{l('Формат','Format')}</span>
-        <Radios<OzonProductFormat> name="ozon-output-format" labelledBy="ozon-format-label" value={format} onChange={onFormat}
-          options={[["md","MD"],["txt","TXT"],["json","JSON"]]}/>
-      </div>}
-      <CommerceCardActions ru={ru} busy={busy} layout="compact" primaryLabel={l('Сохранить товар','Save product')}
-        download={()=>void current('download')} copy={()=>void current('copy')} ai={()=>void current('ai')}/>
-      <details class="ozon-meta ozon-product-details">
-        <summary>{l('Данные товара', 'Product details')}</summary>
-        <h3 class="ozon-title">{product.title}</h3>
-        <WatchButton product={product} ru={ru} tabId={tabId} onRead={p=>{if('cardPrice' in p)setProduct(p);}}/>
-        <p class="muted small num">#{product.sku}</p>
-        {!!product.categoryPath?.length&&<p class="muted small">{product.categoryPath.join(' › ')}</p>}
-        {priceDetails&&<p class="muted small">{priceDetails.label} · {priceDetails.payment} · {priceDetails.duty}</p>}
-        <p class="muted small">{product.cardPriceLabel ?? l('Льготная цена', 'Discounted price')}: {money(product.cardPrice)} · {l('Обычная', 'Regular')}: {money(product.price)}</p>
-        <p class="muted small">★ {product.rating ?? '—'} · {product.reviewCount ?? '—'} {l('отзывов', 'reviews')} · {product.seller?.name ?? '—'}</p>
-        <p class="muted small">{l('Магазин', 'Seller')}: {product.seller?.name ?? '—'}{product.seller?.premium === true ? ' · Premium' : ''}</p>
-        <p class="muted small">{l('Заказов магазина', 'Seller orders')}: {product.seller?.orders ?? '—'} · {l('Работает с Ozon', 'On Ozon')}: {product.seller?.tenure ?? '—'} · {l('Отзывов о магазине', 'Seller reviews')}: {product.seller?.reviewCountText ?? '—'}</p>
-        <p class="muted small">{l('Средний рейтинг товаров продавца', 'Seller product average')}: {product.seller?.productAverageRating ?? '—'} · {l('Купили товар', 'Product purchases')}: {product.purchasesCount ?? '—'}</p>
-        <p class="muted small">{l('Доставка', 'Delivery')}: {product.deliveries?.length ? product.deliveries.map(d => [d.method,d.etaText,d.costText].filter(Boolean).join(' · ')).join('; ') : '—'}</p>
-        <p class="muted small">{l('Международная доставка', 'International shipping')}: {product.globalDelivery === true ? l('да', 'yes') : l('не установлено', 'unknown')}</p>
-        <p class="muted small">{l('Характеристик', 'Specifications')}: {product.characteristics.length} · {l('Нет данных', 'Missing')}: {missingFields(product).length}</p>
-        <button class="btn" disabled={busy} onClick={() => void current('details')}>{l('Подгрузить подробности', 'Load details')}</button>
-      </details>
-    </>}
-    {sellerProfile && <details class="ozon-meta">
-      <summary>{l('Данные магазина', 'Store details')}: {sellerProfile.name}</summary>
-      <p class="muted small">Premium: {sellerProfile.premium ? l('да', 'yes') : '—'} · ★ {sellerProfile.rating ?? '—'}</p>
-      <p class="muted small">{l('Заказов', 'Orders')}: {sellerProfile.orders ?? '—'} · {l('Отзывы магазина', 'Store reviews')}: {sellerProfile.reviewCountText ?? '—'}</p>
-      <p class="muted small">{l('Работает с Ozon', 'On Ozon')}: {sellerProfile.tenure ?? '—'} · {l('Средний рейтинг товаров', 'Product average rating')}: {sellerProfile.productAverageRating ?? '—'}</p>
-      {sellerProfile.verifiedBrands && <p class="muted small">{l('Проверенные бренды магазина', 'Store verified brands')}: {sellerProfile.verifiedBrands.length ? sellerProfile.verifiedBrands.join(', ') : '—'}</p>}
-    </details>}
-    {listingPage === 'seller' && session?.active && <button class="btn" type="button" disabled={busy}
-      onClick={() => {
-        if (typeof tabId !== 'number') return;
-        void readOzonSellerTab(tabId).then(s => { setSellerProfile(s); return run('fas/ozon-add'); },
-          e => setStatus(String((e as Error).message ?? e)));
-      }}>
-      {l('Обновить данные магазина', 'Refresh store details')}
-    </button>}
+  const collectionSettings = (
     <details class="ozon-collection-settings">
     <summary>{l('Настройки сбора', 'Collection settings')}</summary>
     <div class="row">
@@ -251,6 +204,61 @@ export function OzonPanel({ tabId, lang, format, onFormat }: Props) {
     <p class="muted small"><button class="link" type="button" onClick={() => void browser.runtime.openOptionsPage()}>{l('Настроить очередь и скорость', 'Configure queue and pacing')}</button></p>
     {mobile&&<MobileQueue market="Ozon" mode={collectionMode(true,session?.active?session.mobileMode:mobileMode)} changeMode={mode=>{setMobileMode(mode);if(session?.active)void run('fas/ozon-mode',false,wantListing,mode);}} tasks={session?.active&&session.listingEnabled?(session.mobileCandidates??[]).map(t=>({...t,kind:'product' as const})):[]} tabId={tabId} current={product?.url} ru={ru} busy={busy}/>}
     </details>
+  );
+  return <>
+    {product === undefined ? <p class="muted small">{l('Проверка карточки…', 'Detecting product…')}</p> : product === null ? (
+      listingPage ? <p class="muted small">{l('Выдача Ozon', 'Ozon listing')} · {listingPage === 'search' ? l('поиск', 'search') : listingPage === 'category' ? l('категория', 'category') : l('продавец', 'seller')}</p> :
+      <p class="muted small">{l('Откройте карточку товара', 'Open a product page')}</p>
+    ) : <>
+      <div class="ozon-summary">
+        <CustomsPreview product={product} ru={ru} compact/>
+      </div>
+      {!listingPage&&<div class="ozon-format-row">
+        <span id="ozon-format-label">{l('Формат','Format')}</span>
+        <Radios<OzonProductFormat> name="ozon-output-format" labelledBy="ozon-format-label" value={format} onChange={onFormat}
+          options={[["md","MD"],["txt","TXT"],["json","JSON"]]}/>
+      </div>}
+      <CommerceCardActions ru={ru} busy={busy} layout="compact" primaryLabel={l('Сохранить товар','Save product')}
+        download={()=>void current('download')} copy={()=>void current('copy')} ai={()=>void current('ai')}/>
+      <details class="ozon-advanced-details">
+      <summary>{l('Дополнительно', 'More options')}</summary>
+      <details class="ozon-meta ozon-product-details">
+        <summary>{l('Данные товара', 'Product details')}</summary>
+        <h3 class="ozon-title">{product.title}</h3>
+        <WatchButton product={product} ru={ru} tabId={tabId} onRead={p=>{if('cardPrice' in p)setProduct(p);}}/>
+        <p class="muted small num">#{product.sku}</p>
+        {!!product.categoryPath?.length&&<p class="muted small">{product.categoryPath.join(' › ')}</p>}
+        {priceDetails&&<p class="muted small">{priceDetails.label} · {priceDetails.payment} · {priceDetails.duty}</p>}
+        <p class="muted small">{product.cardPriceLabel ?? l('Льготная цена', 'Discounted price')}: {money(product.cardPrice)} · {l('Обычная', 'Regular')}: {money(product.price)}</p>
+        <p class="muted small">★ {product.rating ?? '—'} · {product.reviewCount ?? '—'} {l('отзывов', 'reviews')} · {product.seller?.name ?? '—'}</p>
+        <p class="muted small">{l('Магазин', 'Seller')}: {product.seller?.name ?? '—'}{product.seller?.premium === true ? ' · Premium' : ''}</p>
+        <p class="muted small">{l('Заказов магазина', 'Seller orders')}: {product.seller?.orders ?? '—'} · {l('Работает с Ozon', 'On Ozon')}: {product.seller?.tenure ?? '—'} · {l('Отзывов о магазине', 'Seller reviews')}: {product.seller?.reviewCountText ?? '—'}</p>
+        <p class="muted small">{l('Средний рейтинг товаров продавца', 'Seller product average')}: {product.seller?.productAverageRating ?? '—'} · {l('Купили товар', 'Product purchases')}: {product.purchasesCount ?? '—'}</p>
+        <p class="muted small">{l('Доставка', 'Delivery')}: {product.deliveries?.length ? product.deliveries.map(d => [d.method,d.etaText,d.costText].filter(Boolean).join(' · ')).join('; ') : '—'}</p>
+        <p class="muted small">{l('Международная доставка', 'International shipping')}: {product.globalDelivery === true ? l('да', 'yes') : l('не установлено', 'unknown')}</p>
+        <p class="muted small">{l('Характеристик', 'Specifications')}: {product.characteristics.length} · {l('Нет данных', 'Missing')}: {missingFields(product).length}</p>
+        <button class="btn" disabled={busy} onClick={() => void current('details')}>{l('Подгрузить подробности', 'Load details')}</button>
+      </details>
+      {collectionSettings}
+      </details>
+    </>}
+    {(product === undefined || product === null) && collectionSettings}
+    {sellerProfile && <details class="ozon-meta">
+      <summary>{l('Данные магазина', 'Store details')}: {sellerProfile.name}</summary>
+      <p class="muted small">Premium: {sellerProfile.premium ? l('да', 'yes') : '—'} · ★ {sellerProfile.rating ?? '—'}</p>
+      <p class="muted small">{l('Заказов', 'Orders')}: {sellerProfile.orders ?? '—'} · {l('Отзывы магазина', 'Store reviews')}: {sellerProfile.reviewCountText ?? '—'}</p>
+      <p class="muted small">{l('Работает с Ozon', 'On Ozon')}: {sellerProfile.tenure ?? '—'} · {l('Средний рейтинг товаров', 'Product average rating')}: {sellerProfile.productAverageRating ?? '—'}</p>
+      {sellerProfile.verifiedBrands && <p class="muted small">{l('Проверенные бренды магазина', 'Store verified brands')}: {sellerProfile.verifiedBrands.length ? sellerProfile.verifiedBrands.join(', ') : '—'}</p>}
+    </details>}
+    {listingPage === 'seller' && session?.active && <button class="btn" type="button" disabled={busy}
+      onClick={() => {
+        if (typeof tabId !== 'number') return;
+        void readOzonSellerTab(tabId).then(s => { setSellerProfile(s); return run('fas/ozon-add'); },
+          e => setStatus(String((e as Error).message ?? e)));
+      }}>
+      {l('Обновить данные магазина', 'Refresh store details')}
+    </button>}
+
     {!!session?.active && <div class="ozon-recording-strip" role="status" aria-live="polite">
       <span class={`ozon-recording-indicator${session.paused?' is-paused':''}`} aria-hidden="true"/>
       <span class="ozon-recording-copy"><strong>{session.paused?l('Сбор приостановлен','Collection paused'):l('Запись коллекции','Collection recording')}</strong>

@@ -35,6 +35,8 @@ try {
   assert.equal(await pop.locator('.market-heading').count(),0,'product route should use the in-panel segmented format control');
   assert.equal(await pop.getByRole('button',{name:'Сохранить товар'}).count(),1);
   assert.equal(await pop.locator('.commerce-card-actions-compact > button').count(),3);
+  assert.equal(await pop.locator('.ozon-advanced-details').evaluate(e=>e.open),false,'product metadata and collection controls start collapsed');
+  assert.equal(await pop.locator('.ozon-format-row .seg label').nth(2).evaluate(e=>getComputedStyle(e).whiteSpace),'nowrap','JSON format remains on one line');
   await pop.setViewportSize({width:360,height:560});
   await assertPopupSurface(pop,'.market-panel');
   assert.equal((await pop.locator('.ozon-title').textContent())?.trim(),'Phone');
@@ -49,6 +51,7 @@ try {
   await waitCount(1);
   await waitBadge(1,first);
   const initialId = await pop.evaluate(async () => (await chrome.runtime.sendMessage({type:'fas/ozon-snapshot'})).id);
+  await pop.locator('.ozon-advanced-details > summary').click();
   await pop.locator('.ozon-collection-settings > summary').click();
   const toggle = pop.locator('#ozon-collect-listings');
   await toggle.check();

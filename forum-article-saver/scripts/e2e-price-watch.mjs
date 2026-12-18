@@ -25,6 +25,7 @@ const {ctx,close} = await launchLocal({extraHosts:{'www.ozon.ru':({url:request,h
 }});
 try {
   const {page,pop} = await openPopup(ctx,url);
+  await pop.locator('.ozon-advanced-details > summary').click();
   await pop.locator('.ozon-product-details > summary').click();
   await pop.getByRole('button',{name:'Следить за ценой'}).click();
   await pop.getByRole('button',{name:'Открыть мониторинг'}).waitFor();
