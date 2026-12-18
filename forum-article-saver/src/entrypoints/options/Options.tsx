@@ -13,6 +13,7 @@ import { CachePanel } from './CachePanel';
 import { RecoveryPanel } from './RecoveryPanel';
 import { DiagnosticsPanel } from '../popup/DiagnosticsPanel';
 import { ActiveWorkPanel } from '../popup/ActiveWorkPanel';
+import { WorkspaceOverview } from './WorkspaceOverview';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
 import { browser } from 'wxt/browser';
@@ -171,9 +172,7 @@ export function Options() {
   ] as const;
   const current=section;
   const groups = [
-    {label:ru?'Рабочая область':'Workspace', ids:['overview','collections','tasks','monitor','history']},
-    {label:ru?'Инструменты':'Tools', ids:['integrations','prompts','files','downloads','diagnostics']},
-    {label:ru?'Настройки':'Settings', ids:['appearance','content','network','ozon','github','data','cache','recovery','about']},
+    {label:'', ids:['overview','integrations','collections','tasks','monitor','prompts','history','files','appearance','content','diagnostics','downloads','network','ozon','github','data','cache','recovery','about']},
   ];
   const navPages: [string,string,string,string][] = [
     ...pages.map(([id,r,e,path]):[string,string,string,string]=>[id,r,e,path]),
@@ -198,15 +197,18 @@ export function Options() {
   ].map(group=>({...group,items:(group.items as IntegrationItem[]).filter(item=>(item.name+' '+item.group+' '+item.id).toLowerCase().includes(filter.trim().toLowerCase()))})).filter(group=>group.items.length);
   return (
     <main class={`opt options-workspace${monitor ? ' monitoring' : diagnostics?' diagnostics-mode':''}`}>
-      <AppHeader variant="workspace" lang={lang} theme={s.theme} onTheme={theme=>set({theme})} version={version} subtitle={!extra&&!monitor&&!diagnostics?tr('o_title'):undefined}
+      <AppHeader variant="workspace" lang={lang} theme={s.theme} onTheme={theme=>set({theme})} onSettings={()=>{location.hash='appearance';}} version={version} subtitle={!extra&&!monitor&&!diagnostics?tr('o_title'):undefined}
         status={<span class={`saved${saved ? ' on' : ''}`} role="status">{saved ? tr('o_saved') : ''}</span>}/>
       <aside class="sidebar">
         <div class="workspace-tabs" role="navigation" aria-label={ru?'Разделы':'Workspace'}>
           {groups.map(group=><div class="workspace-group" key={group.label}>
-            <div class="workspace-group-label">{group.label}</div>
-            {group.ids.map(id=>navPages.find(page=>page[0]===id)!).map(([id,r,e,path])=><a href={'#'+id} key={id} aria-current={current===id?'page':undefined}>
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={path}/></svg>{ru?r:e}
-            </a>)}
+            {group.ids.flatMap(id=>{
+              const [route,r,e,path]=navPages.find(page=>page[0]===id)!;
+              return [route==='appearance'?<div class="workspace-nav-divider" role="separator" aria-hidden="true" key="settings-divider"/>:null,
+                <a href={'#'+route} key={route} aria-current={current===route?'page':undefined}>
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={path}/></svg>{ru?r:e}
+                </a>];
+            })}
           </div>)}
         </div>
       </aside>
@@ -215,9 +217,7 @@ export function Options() {
         {extra && <section id={section}>
           <h2>{pages.find(([id])=>id===section)?.[ru?1:2]}</h2>
           {section==='overview'&&<>
-            <p>{ru?'Откройте страницу и нажмите значок расширения. Доступные действия зависят от сайта.':'Open a page and click the extension icon. Available actions depend on the site.'}</p>
-            <div class="btn-row spaced"><button class="btn" onClick={()=>void openPreparedFiles()}>{ru?'Готовые файлы':'Prepared files'}</button>
-              <a class="link" href="#history">{history.status==='ready'?tr('o_historyCount',{n:hist.length}):ru?'История':'History'}</a></div>
+            <WorkspaceOverview ru={ru} history={history}/>
           </>}
           {section==='integrations'&&<>
             <input class="field" type="search" aria-label={ru?'Поиск интеграций':'Search integrations'} placeholder={ru?'Сайт или категория':'Site or category'} value={filter} onInput={e=>setFilter(e.currentTarget.value)}/>
@@ -257,7 +257,7 @@ export function Options() {
                 onClear={()=>ask(ru?'Очистить всю историю сохранений?':'Clear all saved history?',()=>{void historyStore.clear().then(()=>setHistoryNote(''),()=>setHistoryNote(ru?'Не удалось очистить историю':'Could not clear history'));},ru?'Очистить':'Clear')}/>}
             {historyNote&&<p class="err small" role="status">{historyNote}</p>}
           </>}
-          {(section==='collections'||section==='tasks'||section==='overview')&&<ActiveWorkPanel key={section} view={section} ru={ru}/>}
+          {(section==='collections'||section==='tasks')&&<ActiveWorkPanel key={section} view={section} ru={ru}/>}
         </section>}
         {monitor && <Suspense fallback={<AsyncState kind="loading">{ru?'Загрузка мониторинга…':'Loading price watch…'}</AsyncState>}><WatchPanel ru={ru}/></Suspense>}
         {diagnostics&&<section id="diagnostics"><h2>{lang==='ru'?'Задачи и журнал':'Tasks and log'}</h2><ActiveWorkPanel ru={lang==='ru'}/><DiagnosticsPanel ru={lang==='ru'} standalone/></section>}

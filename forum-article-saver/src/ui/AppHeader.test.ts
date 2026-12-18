@@ -17,15 +17,17 @@ describe('shared application header',()=>{
       expect(openSettings).toHaveBeenCalledTimes(1);
     }finally{render(null,root);}
   });
-  it('keeps workspace heading, save feedback and theme action without redundant settings navigation',()=>{
-    const root=document.createElement('div');
-    render(h(AppHeader,{variant:'workspace',lang:'en',theme:'light',onTheme:vi.fn(),version:'4.0.0',subtitle:'Settings',status:h('span',{role:'status'},'Saved')}),root);
+  it('keeps workspace heading, save feedback, theme and settings actions',async()=>{
+    const root=document.createElement('div'),onSettings=vi.fn();
+    render(h(AppHeader,{variant:'workspace',lang:'en',theme:'light',onTheme:vi.fn(),onSettings,version:'4.0.0',subtitle:'Settings',status:h('span',{role:'status'},'Saved')}),root);
     try{
       expect(root.querySelector('header.opt-head h1')?.textContent).toBe('Dowloaders · Settings');
       expect(root.querySelector('.version-mark')?.textContent).toBe('v4.0.0');
       expect(root.querySelector('[role=status]')?.textContent).toBe('Saved');
-      expect(root.querySelectorAll('button')).toHaveLength(1);
+      expect(root.querySelectorAll('button')).toHaveLength(2);
       expect(root.querySelector('[aria-label="Change theme"]')).not.toBeNull();
+      await act(async()=>{root.querySelector<HTMLButtonElement>('[aria-label="Settings"]')!.click();});
+      expect(onSettings).toHaveBeenCalledTimes(1);
     }finally{render(null,root);}
   });
 });

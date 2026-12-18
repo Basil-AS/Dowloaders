@@ -11,6 +11,12 @@ try{
     {ts:1700000001000,title:'Тестовый товар',site:'Ozon',url:'https://example.test/b',filename:'b.json',format:'json',count:1},
   ];
   await page.evaluate(entries=>chrome.storage.local.set({history:entries}),entries);
+  await page.locator('.workspace-tabs a[href="#overview"]').click();
+  await page.getByRole('heading',{name:'Последние операции'}).waitFor();
+  await page.getByText('Example article',{exact:true}).waitFor();
+  assert.equal(await page.locator('.overview-recent li').count(),2);
+  assert.deepEqual([...await page.locator('.overview-recent-status').allTextContents()],['Завершено','Завершено']);
+  await page.locator('.workspace-tabs a[href="#history"]').click();
   const items=page.locator('.workspace-history li');
   await items.nth(1).waitFor();
   await page.getByRole('searchbox',{name:'Поиск в истории'}).fill('товар');
@@ -44,5 +50,5 @@ try{
   await Promise.all([page.waitForURL(url=>url.pathname.endsWith('/store.html')&&url.searchParams.get('store')==='firefox'&&url.searchParams.get('id')==='example-addon'),page.getByRole('button',{name:'Продолжить',exact:true}).click()]);
   await page.getByRole('heading',{name:'example-addon',exact:true}).waitFor();
   assert.equal(await page.locator('.utility-head').count(),1);
-  console.log('Workspace: history filtering, complete export, confirmed clear, task empty state and shared download route');
+  console.log('Workspace: overview recent operations, history filtering, complete export, confirmed clear, task empty state and shared download route');
 }finally{await ctx.close();cleanup();}

@@ -100,7 +100,7 @@ export function ActiveWorkPanel({ru,currentMarket,view='export'}:{ru:boolean;vie
   const hasCollections=Object.values(fastCollections??{}).some(s=>s&&s.count>0)||Object.values(fullCollections??{}).some(s=>s&&s.products+s.sellers>0);
   const finished=tabs.some(({phase})=>phase.kind==='done'||phase.kind==='failed'||phase.kind==='cancelled');
   if(!visible.length&&!archived.length&&active.length<=1&&!tabs.length&&!note&&!hasCollections)return loadError?view==='export'?null:unavailable:view==='export'?null:<AsyncState kind="empty">{view==='tasks'?l('Нет задач','No tasks'):l('Нет записей','No recordings')}</AsyncState>;
-  return <section class="active-work" aria-label={l('Активные задачи','Active tasks')}>
+  return <section class={`active-work${view==='overview'?' active-work-overview':''}`} aria-label={l('Активные задачи','Active tasks')}>
     <div class="work-top"><strong class="small">{l('Задачи и записи','Tasks & recordings')}{active.length?' · '+active.length:''}</strong>{archived.length>0&&<button class="link small" aria-expanded={showArchived} onClick={()=>setShowArchived(v=>!v)}>{showArchived?l('Скрыть завершённые','Hide saved'):l('Завершённые','Saved')+' ('+archived.length+')'}</button>}</div>
     {view!=='export'&&<div class="work-summary" aria-label={l('Сводка','Overview')}>
       <span>{l('В работе','Running')} <b>{running}</b></span>
@@ -115,6 +115,7 @@ export function ActiveWorkPanel({ru,currentMarket,view='export'}:{ru:boolean;vie
       if(failures.length)throw Error(failures.join('; '));
     })}>{l('Остановить все записи','Stop all recordings')}</button>}
     {[...visible,...(showArchived?archived:[])].map(({market,session,items})=><div key={market.key} class="small work-row">
+      {view==='overview'&&<svg class="overview-task-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3.5h2v2H2zM6 4.5h8M2 9h2v2H2zM6 10h8"/></svg>}
       <div class="work-top"><span><b>{market.site}</b>{session?.mode==='listing_only'?' · '+l('только выдача','listing only'):''}{session?' · '+l('собрано ','saved ')+session.count:''}
       {session&&<span class={session.paused?'warn':session.active&&session.error?'err':'muted'}> · {
         !session.active?l('остановлено','stopped'):session.paused?l('пауза','paused'):session.error?l('ошибка','error'):
@@ -133,7 +134,8 @@ export function ActiveWorkPanel({ru,currentMarket,view='export'}:{ru:boolean;vie
       </details>}
 
     </div>)}
-    {[...tabs.filter(x=>['run','paused','ready'].includes(x.phase.kind)),...tabs.filter(x=>!['run','paused','ready'].includes(x.phase.kind)).sort((a,b)=>(b.phase.updatedAt??0)-(a.phase.updatedAt??0)).slice(0,4)].map(({tabId,phase})=><div class="small" key={tabId}>
+    {[...tabs.filter(x=>['run','paused','ready'].includes(x.phase.kind)),...tabs.filter(x=>!['run','paused','ready'].includes(x.phase.kind)).sort((a,b)=>(b.phase.updatedAt??0)-(a.phase.updatedAt??0)).slice(0,4)].map(({tabId,phase})=><div class={`small${view==='overview'?' overview-tab-row':''}`} key={tabId}>
+      {view==='overview'&&<svg class="overview-task-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3.5h2v2H2zM6 4.5h8M2 9h2v2H2zM6 10h8"/></svg>}
       <b>{phase.site??l('Экспорт','Export')}</b>{' · '}
       <button class="link" onClick={()=>void browser.tabs.update(tabId,{active:true}).catch(()=>{})}>{l('вкладка','tab')} {tabId}</button>
       <div class={phase.kind==='failed'?'err work-item':phase.kind==='paused'?'warn work-item':'muted work-item'}>{

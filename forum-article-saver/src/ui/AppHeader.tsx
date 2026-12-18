@@ -6,7 +6,7 @@ import {ThemeToggle} from './ThemeToggle';
 type Common={lang:Lang;theme:Theme;onTheme:(value:Theme)=>void;version:string};
 type Props=Common&(
   {variant:'popup';settingsLabel:string;openSettings:()=>void;children?:ComponentChildren}|
-  {variant:'workspace';subtitle?:string;status?:ComponentChildren}|
+  {variant:'workspace';subtitle?:string;status?:ComponentChildren;onSettings:()=>void}|
   {variant:'utility';sectionLabel:string;links:readonly {label:string;href:string}[]}
 );
 /** Essential and Compact Pro share the popup shell; the workspace uses
@@ -27,7 +27,9 @@ export function AppHeader(props:Props){
     <div class="workspace-title">
       <BrandMark/><h1>Dowloaders{props.subtitle&&<span class="sr"> · {props.subtitle}</span>}</h1>{version}
     </div>
-    {props.status}{toggle}
+    {props.status}<div class="workspace-controls">{toggle}
+      <button type="button" class="icon-btn" title={props.lang==='ru'?'Настройки':'Settings'} aria-label={props.lang==='ru'?'Настройки':'Settings'} onClick={props.onSettings}><IconGear/></button>
+    </div>
   </header>;
   return <header class="head">
     <div class="head-top">

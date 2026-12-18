@@ -306,6 +306,56 @@ html[data-mobile="true"] .options-workspace .field:not(textarea) { min-height:44
 .provider-favicon-fallback { display:grid; place-items:center; background:var(--muted-surface); color:var(--fg-2); font-size:12px; }
 .integration-chevron { justify-self:end; color:var(--fg-2); font-size:18px; line-height:1; }
 .options-workspace .btn-row > a.btn {text-decoration:none}
+
+/* Overview follows the compact, unboxed activity lists in the current Figma page. */
+.workspace-overview { display:grid; gap:0; }
+.workspace-overview .overview-block { margin:0; padding:0; background:transparent; border:0; border-radius:0; }
+.workspace-overview .overview-block h3 { margin:0; padding:0 0 7px; color:var(--fg); font-size:16px; font-weight:600; line-height:1.45; }
+.workspace-overview .overview-block + .overview-block { margin-top:1px; border-top:1px solid var(--line); padding-top:10px; }
+.workspace-overview .active-work { gap:0; padding:0; border:0; }
+.workspace-overview .active-work > .work-top:first-child,
+.workspace-overview .active-work .work-summary,
+.workspace-overview .active-work .work-controls,
+.workspace-overview .active-work .work-details,
+.workspace-overview .active-work .work-item { display:none; }
+.workspace-overview .active-work .work-row { display:grid; grid-template-columns:16px minmax(0,1fr); align-items:center; gap:10px; min-height:46px; padding:7px 0; border:0; }
+.workspace-overview .overview-task-icon { width:16px; height:16px; color:var(--fg-2); fill:none; stroke:currentColor; stroke-width:1.35; stroke-linecap:round; stroke-linejoin:round; }
+.workspace-overview .work-row > .work-top { min-width:0; }
+.workspace-overview .work-row > .work-top > span { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.workspace-overview .overview-tab-row { display:grid; grid-template-columns:16px minmax(0,1fr); align-items:center; gap:4px 10px; min-height:46px; }
+.workspace-overview .overview-tab-row .overview-task-icon { grid-row:1 / span 2; }
+.workspace-overview .overview-tab-row > div { grid-column:2; margin:0; }
+.workspace-overview .overview-tab-row > button { display:none; }
+.overview-recent { list-style:none; margin:0; padding:0; }
+.overview-recent li { display:grid; grid-template-columns:16px minmax(0,1fr) auto; align-items:center; gap:10px; min-height:46px; }
+.overview-recent .i { width:16px; height:16px; color:var(--fg-2); }
+.overview-recent-copy { display:grid; gap:2px; min-width:0; }
+.overview-recent-title { overflow:hidden; color:var(--fg); text-overflow:ellipsis; white-space:nowrap; }
+.overview-recent-status { color:var(--success); font-size:12px; white-space:nowrap; }
+@media(max-width:480px){ .overview-recent li { grid-template-columns:16px minmax(0,1fr); gap:8px; padding-block:5px; } .overview-recent-status { grid-column:2; } }
+.options-workspace .workspace-controls { display:flex; align-items:center; gap:8px; margin-inline-start:auto; }
+
+/* Match the current Figma workspace frame: a 48px header, 184px rail and flat route surface. */
+.opt.options-workspace { width:100%; max-width:none; min-height:100vh; grid-template-columns:184px minmax(0,1fr); column-gap:0; padding:0; border:1px solid var(--line); border-radius:10px; overflow:hidden; }
+.options-workspace > .opt-head { min-height:48px; margin:0; padding:0 12px; border:0; border-radius:0; }
+.options-workspace .workspace-title { gap:8px; }
+.options-workspace .workspace-title > svg { width:16px; height:16px; }
+.options-workspace .workspace-title h1 { font-size:14px; }
+.options-workspace .sidebar { top:0; max-height:calc(100vh - 49px); padding:10px 8px; border-inline-end:1px solid var(--line); }
+.options-workspace .sidebar .workspace-tabs { gap:3px; }
+.options-workspace .sidebar .workspace-tabs a { min-height:34px; padding:6px 8px; }
+.options-workspace .workspace-group-label { display:none; }
+.workspace-nav-divider { height:1px; margin:3px 0; background:var(--line); }
+.options-workspace .settings-body { padding:20px 24px 24px; }
+.options-workspace .settings-body > section > h2 { margin:0 0 12px; font-size:22px; line-height:1.3; }
+.options-workspace .opt-head .icon-btn { margin-inline-start:0; }
+@media(min-width:901px){ .opt.options-workspace:has(.sidebar) { grid-template-columns:184px minmax(0,1fr); column-gap:0; } }
+@media(max-width:900px){
+  .opt.options-workspace { padding:0; border-radius:8px; }
+  .options-workspace > .opt-head { min-height:48px; margin:0; padding:0 12px; }
+  .options-workspace .sidebar { max-height:none; padding:0; border:0; }
+  .options-workspace .settings-body { padding:12px 16px 24px; }
+}
 @media(max-width:900px){
  .options-workspace .sidebar .workspace-tabs {display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:10px}
  .options-workspace .sidebar .workspace-tabs a {min-height:34px}
