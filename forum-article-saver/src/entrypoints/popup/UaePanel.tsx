@@ -15,7 +15,7 @@ import type { Lang } from '../../core/types';
 import {retailFields} from '../../core/retail-json-export';
 import {foreignCurrencies,useExchangeRates,RubleEquivalent,ExchangeRateNote} from '../../ui/CurrencyPreview';
 
-export function UaePanel({market,tabId,lang,format}:{market:UaeMarketId;tabId:number|null|undefined;lang:Lang;format:'md'|'json'}){
+export function UaePanel({market,tabId,lang,format,onFormat}:{market:UaeMarketId;tabId:number|null|undefined;lang:Lang;format:'md'|'txt'|'json';onFormat:(format:'md'|'txt'|'json')=>void}){
   const ru=lang==='ru',l=(r:string,e:string)=>ru?r:e;
   const ask=useConfirmDialog();
   const [page,setPage]=useState<UaePageCapture|null|undefined>(undefined),[session,setSession]=useState<UaeSession|null>(null),[working,setBusy]=useState(false),[status,setStatus]=useState('');
@@ -63,12 +63,15 @@ export function UaePanel({market,tabId,lang,format}:{market:UaeMarketId;tabId:nu
         <span class="product-value">{priceLabel(p,ru,p.currency??'')}<RubleEquivalent price={p.price} currency={p.currency} table={exchangeRates} ru={ru}/></span>
       </div>)}</div>}
       <ExchangeRateNote currencies={currencies} table={exchangeRates} ru={ru}/>
+      <div class="ozon-format-row market-format-row"><span>{l('Формат','Format')}</span><div class="seg" role="radiogroup" aria-label={l('Формат экспорта','Export format')}>
+        {(['md','txt','json'] as const).map(value=><label key={value}><input type="radio" name={market+'-format'} value={value} checked={format===value} onChange={()=>onFormat(value)}/>{value.toUpperCase()}</label>)}
+      </div></div>
       {page.products.length>8&&<p class="muted small">+{page.products.length-8}</p>}
       {page.warnings.map(x=><p class="muted small">{x}</p>)}
       {page.pageType==='listing'&&<p class="muted small">{l('Снимок охватывает только карточки, уже показанные в DOM этой страницы.','This snapshot includes only product cards currently rendered in this page DOM.')}</p>}
     </>}
     {page===null&&<p class="muted small">{l('Страница пока не содержит распознанных товаров.','No recognizable products on this page yet.')}</p>}
-    <CommerceCardActions ru={ru} busy={busy} disabled={!page?.products.length} page download={download} copy={()=>copy()} ai={single?()=>copy(true):undefined} refresh={typeof tabId==='number'?()=>{setBusy(true);void read().then(setPage,e=>setStatus(String(e))).finally(()=>setBusy(false));}:undefined}/>
+    <CommerceCardActions ru={ru} busy={busy} disabled={!page?.products.length} page={page?.pageType!=='product'} layout={single?'compact':'default'} primaryLabel={single?l('Сохранить товар','Save product'):undefined} download={download} copy={()=>copy()} ai={single?()=>copy(true):undefined} refresh={typeof tabId==='number'?()=>{setBusy(true);void read().then(setPage,e=>setStatus(String(e))).finally(()=>setBusy(false));}:undefined}/>
     {manualCard&&!session?.active&&<div class="actions"><button class="btn primary" disabled={busy} onClick={startManual}>{l('Запись по карточкам','Record visited cards')}</button></div>}
     {market==='lavka'&&session?.active&&session.mode==='manual'&&<p class="muted small" role="status">{l('Ручная запись: открывайте карточки в этой вкладке. Автоматические запросы отключены.','Manual capture: visit product cards in this tab. Automatic requests are disabled.')}</p>}
     {session?.active&&<div class="row">

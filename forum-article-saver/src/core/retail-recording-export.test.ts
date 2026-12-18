@@ -45,14 +45,16 @@ describe('paged full retail exports',()=>{
       }finally{full.mockRestore();getAll.mockRestore();}
     }finally{await store.close();}
   },30000);
-  it.each([true,false])('keeps the existing Markdown bytes and filename (ru=%s)',async(ru)=>{
+  it.each([[true,'md'],[false,'md'],[true,'txt'],[false,'txt']] as const)('exports complete Markdown/TXT bytes and filenames (ru=%s format=%s)',async(ru,format)=>{
     const source=fixture(259),store=new RecordingStore(async()=>source,crypto.randomUUID());
     try{
       const {products,tasks}=await open(store,source);
-      const result=await exportRetailRecordingPages(products,tasks,'md',ru);
-      const expected=await prepareRetailExport(retailRecordingCapture(source)!,'md',ru,source);
+      const result=await exportRetailRecordingPages(products,tasks,format,ru);
+      const expected=await prepareRetailExport(retailRecordingCapture(source)!,format,ru,source);
       expect(await result.data.text()).toBe(expected.data);
       expect(result.name).toBe(expected.name);
+      expect(result.name.endsWith('.'+format)).toBe(true);
+      expect(result.data.type).toBe(format==='txt'?'text/plain;charset=utf-8':'text/markdown;charset=utf-8');
     }finally{await store.close();}
   });
   it('rejects mixed revisions, changes during iteration and empty data',async()=>{

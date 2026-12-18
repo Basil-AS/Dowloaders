@@ -23,8 +23,8 @@
 | GitHub | Дайджест репозитория, issue, PR, обсуждение и списки. Закрытые репозитории и некоторые API требуют токен чтения | TXT, Markdown, JSON, HTML |
 | ChatGPT, Claude, Gemini, Google AI Studio | Открытый диалог. При чтении из страницы часть истории может отсутствовать | TXT, Markdown, JSON, HTML. ZIP с доступными ресурсами там, где поддерживается |
 | Ozon, Wildberries, AliExpress | Карточки, видимая выдача и запись. Мониторинг цен в Ozon, Wildberries и AliExpress | Markdown, JSON |
-| Яндекс Маркет, GGsel, Plati.market | Карточки и основная выдача. Дополнение сведений при совпадении идентификаторов предложения | Markdown, JSON |
-| Amazon.ae, noon, Jumbo, Carrefour, Virgin, Sharaf DG, Emax, Перекрёсток, ВкусВилл, Улыбка Радуги | Карточки, каталог и запись выдачи. Пересчёт иностранных цен в интерфейсе | Markdown, JSON |
+| Яндекс Маркет, GGsel, Plati.market | Карточки и основная выдача. Дополнение сведений при совпадении идентификаторов предложения | TXT, Markdown, JSON |
+| Amazon.ae, noon, Jumbo, Carrefour, Virgin, Sharaf DG, Emax, Перекрёсток, ВкусВилл, Улыбка Радуги | Карточки, каталог и запись выдачи. Пересчёт иностранных цен в интерфейсе | TXT, Markdown, JSON |
 | RuStore, AppGallery, Google Play | Загрузка с карточки приложения | APK, APKS в RuStore и Google Play |
 | Другие страницы | Универсальный режим чтения. Его можно отключить | TXT, Markdown, JSON, HTML |
 

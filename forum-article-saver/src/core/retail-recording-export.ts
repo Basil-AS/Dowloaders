@@ -6,6 +6,7 @@ import {retailMarkdownHeader,retailMarkdownRow} from './retail-export';
 import {BlobWriter,buildJsonCollectionPages} from './json-collection';
 import {listingCollectionFilename,type ExportItem} from './collection-filename';
 import {createWorkBudget} from './cooperative-work';
+import {plainTextFromMarkdown} from './plain-text';
 
 type Products=RecordingCollection<RetailRecordingMeta,UaeProduct>;
 type Tasks=RecordingCollection<RetailRecordingMeta,UaeTask>;
@@ -13,7 +14,7 @@ type Tasks=RecordingCollection<RetailRecordingMeta,UaeTask>;
 /** The two collections must come from the same authoritative revision.
  * Each iterator verifies the header before every page and at completion.
  * A changed recording never produces a partial or mixed-revision file. */
-export async function exportRetailRecordingPages(products:Products,tasks:Tasks,format:'json'|'md',ru:boolean){
+export async function exportRetailRecordingPages(products:Products,tasks:Tasks,format:'json'|'md'|'txt',ru:boolean){
   const {meta,count}=products;
   if(meta.id!==tasks.meta.id||meta.market!==tasks.meta.market||products.revision!==tasks.revision)
     throw Error('RECORDING_STORAGE_EXPORT_CHANGED');
@@ -44,12 +45,14 @@ export async function exportRetailRecordingPages(products:Products,tasks:Tasks,f
     header:retailRecordingHeader(meta,shop,count,summary),count,pages:pages(),project:retailProject(meta.market),
   },budget);
   else{
-    const writer=new BlobWriter('text/markdown;charset=utf-8');
-    writer.append(retailMarkdownHeader({shop,title:shop,pageType:'listing',observedAt:meta.startedAt},count,ru));
+    const writer=new BlobWriter(format==='txt'?'text/plain;charset=utf-8':'text/markdown;charset=utf-8');
+    const header=retailMarkdownHeader({shop,title:shop,pageType:'listing',observedAt:meta.startedAt},count,ru);
+    writer.append(format==='txt'?plainTextFromMarkdown(header):header);
     let seen=0;
     for await(const page of pages())for(const row of page){
       if(seen++>=count)throw Error('JSON_COLLECTION_COUNT');
-      writer.append(retailMarkdownRow(row,meta.market,ru)+'\n');
+      const markdown=retailMarkdownRow(row,meta.market,ru)+'\n';
+      writer.append(format==='txt'?plainTextFromMarkdown(markdown):markdown);
       const pause=budget.checkpoint();if(pause)await pause;
     }
     if(seen!==count)throw Error('JSON_COLLECTION_COUNT');
@@ -58,7 +61,7 @@ export async function exportRetailRecordingPages(products:Products,tasks:Tasks,f
   return {data,name:listingCollectionFilename(shop,count,first,titles,meta.startedAt,format,ru)};
 }
 
-export async function preparePagedRetailRecording(market:UaeMarketId,id:string,format:'json'|'md',ru:boolean){
+export async function preparePagedRetailRecording(market:UaeMarketId,id:string,format:'json'|'md'|'txt',ru:boolean){
   const {openRecordingCollections}=await import('./recording-repository');
   const view=await openRecordingCollections<RetailRecordingMeta>('uaeSession:'+market,[{name:'products'},{name:'tasks'}],id);
   if(!view||view.meta.market!==market)throw Error('RECORDING_STORAGE_EXPORT_CHANGED');

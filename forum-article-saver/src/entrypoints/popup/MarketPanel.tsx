@@ -33,19 +33,20 @@ export function MarketPanel({id,lang,format,onFormat,tabId}: {
   const selected=fast?.active?'fast':mode??(fast?'fast':'full');
   const Panel=panels[id as keyof typeof panels];
   const sharedFormat=format==='json'?'json':'md';
+  const retailFormat=format==='json'?'json':format==='txt'?'txt':'md';
   return <section class="controls market-panel" aria-label={marketplaces[id].label}>
-    {!(id==='ozon'&&productPage)&&<header class="market-heading"><label for={id+'-format'}>{ru?'Формат':'Format'}</label>
-      <select class="field" id={id+'-format'} value={sharedFormat} onChange={e=>onFormat(e.currentTarget.value==='json'?'json':'md')}>
-        <option value="md">Markdown</option><option value="json">JSON</option>
-      </select>
-    </header>}
+    {!(id==='ozon'&&productPage)&&!(id in UAE_MARKETS)&&<header class="market-heading"><label for={id+'-format'}>{ru?'Формат':'Format'}</label>
+        <select class="field" id={id+'-format'} value={sharedFormat} onChange={e=>onFormat(e.currentTarget.value==='json'?'json':'md')}>
+          <option value="md">Markdown</option><option value="json">JSON</option>
+        </select>
+      </header>}
     {!productPage&&<div class="actions" aria-label={ru?'Режим сбора':'Capture mode'}>
       <button class={'btn'+(selected==='full'?' primary':'')} aria-pressed={selected==='full'} disabled={!!fast?.active} onClick={()=>setMode('full')}>{ru?'Полный сбор':'Full capture'}</button>
       <button class={'btn'+(selected==='fast'?' primary':'')} aria-pressed={selected==='fast'} onClick={()=>setMode('fast')}>{ru?'Только выдача':'Listing only'}</button>
     </div>}
-    {selected==='fast'?<FastListingPanel market={id} tabId={tabId} session={fast} ru={ru} format={sharedFormat}/>:
+    {selected==='fast'?<FastListingPanel market={id} tabId={tabId} session={fast} ru={ru} format={id in UAE_MARKETS?retailFormat:sharedFormat}/>:
       fast===undefined?<p class="muted small">{ru?'Чтение записи…':'Reading recording…'}</p>:
-      id in UAE_MARKETS?<UaePanel market={id as UaeMarketId} tabId={tabId} lang={lang} format={sharedFormat}/>:
+      id in UAE_MARKETS?<UaePanel market={id as UaeMarketId} tabId={tabId} lang={lang} format={retailFormat} onFormat={onFormat}/>:
       id==='ozon'?<OzonPanel tabId={tabId} lang={lang} format={format} onFormat={onFormat}/>:
       Panel&&<Panel tabId={tabId} lang={lang} format={sharedFormat} onFormat={onFormat}/>}
     <details class="market-prompt-details">

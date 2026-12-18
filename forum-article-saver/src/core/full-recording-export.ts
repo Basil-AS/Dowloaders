@@ -8,18 +8,19 @@ export function requireRecording<T extends RecordingValue>(value:T|null,id:strin
   if(!value||value.id!==id)throw Error('RECORDING_STORAGE_EXPORT_CHANGED');
   return value;
 }
-export async function prepareFullRecording(market:MarketId,id:string,format:'json'|'md',ru:boolean){
+export async function prepareFullRecording(market:MarketId,id:string,format:'json'|'md'|'txt',ru:boolean){
+  const providerFormat=format==='txt'?'md':format;
   if(market==='ozon'){
     const {preparePagedOzonRecording}=await import('./ozon-recording-export');
-    return preparePagedOzonRecording(id,format,ru);
+    return preparePagedOzonRecording(id,providerFormat,ru);
   }
   if(market==='ali'){
     const {preparePagedAliRecording}=await import('./ali-recording-export');
-    return preparePagedAliRecording(id,format,ru);
+    return preparePagedAliRecording(id,providerFormat,ru);
   }
   if(market==='wb'){
     const {preparePagedWbRecording}=await import('./wb-recording-export');
-    return preparePagedWbRecording(id,format,ru);
+    return preparePagedWbRecording(id,providerFormat,ru);
   }
   const {preparePagedRetailRecording}=await import('./retail-recording-export');
   return preparePagedRetailRecording(market,id,format,ru);

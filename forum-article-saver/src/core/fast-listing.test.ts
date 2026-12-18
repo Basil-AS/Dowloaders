@@ -52,3 +52,12 @@ it('writes the full listing-only JSON with the same coverage and original observ
   const actual=JSON.parse(await file.text()),expected=JSON.parse(formatFastSession(s,'json',true,'Ozon'));
   expect({...actual,exportedAt:null}).toEqual({...expected,exportedAt:null});
 });
+
+it('formats listing-only TXT without Markdown markers and keeps identifying fields',()=>{
+  const rows=scanFastListing(doc('<div data-widget="searchResultsV2">'+tile('123456789')+'</div>'),url,pass,now);
+  const s=mergeFastRows(base(),rows,base().sourceUrl).session;
+  const text=formatFastSession(s,'txt',true,'Ozon');
+  expect(text).toContain('Example 123456789');
+  expect(text).toContain('123456789');
+  expect(text).not.toMatch(/^#{1,6}\s|^\s*[-*]\s|^\s*~{3}/m);
+});

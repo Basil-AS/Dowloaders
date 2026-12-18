@@ -55,7 +55,7 @@ export function collectionFilename({site,items,startedAt,sellers=[]}:ExportColle
 
 /** A bounded sample of distinct titles is sufficient for listing exports,
  * which do not use category paths. Retain the actual collection count. */
-export function listingCollectionFilename(site:string,count:number,first:ExportItem|undefined,titles:readonly string[],startedAt:string|undefined,format:'md'|'json',ru:boolean){
+export function listingCollectionFilename(site:string,count:number,first:ExportItem|undefined,titles:readonly string[],startedAt:string|undefined,format:'md'|'txt'|'json',ru:boolean){
   const label=count===1?(first?.title||(ru?'Товар':'Product')):titles.slice(0,2).join(' + ')||(ru?'Товары':'Products');
   return namedFile(site,label,count===1?first?.id:undefined,String(count),startedAt,format);
 }

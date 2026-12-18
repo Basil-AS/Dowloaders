@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-const dist = path.resolve('dist/chrome-mv3');
+const dist = path.resolve(process.env.FAS_EXTENSION_BUILD_DIR ?? 'dist/chrome-mv3');
 // Chromium derives an unpacked extension ID from its canonical path.
 const tmp = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'fas-e2e-'));
 const extPath = path.join(tmp, 'ext');

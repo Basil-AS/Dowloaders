@@ -3,6 +3,7 @@ import type {UaeSession} from './uae-session-model';
 import {collectionFilename} from './collection-filename';
 import {retailJsonSpec} from './retail-json-export';
 import {buildJsonCollectionBlob,formatJsonCollection} from './json-collection';
+import {plainTextFromMarkdown} from './plain-text';
 
 export function priceLabel(p:UaeProduct,ru:boolean,currency:string){
   if(p.price!=null)return (p.priceBasis==='range_minimum'?(ru?'от ':'from '):'')+p.price.toLocaleString(ru?'ru-RU':'en-GB')+' '+currency;
@@ -21,9 +22,10 @@ export function retailMarkdownRow(x:UaeProduct,market:UaePageCapture['market'],r
 export function retailMarkdownHeader(p:Pick<UaePageCapture,'shop'|'title'|'pageType'|'observedAt'>,count:number,ru:boolean){
   return [`# ${p.shop} · ${p.title}`,``,`${ru?'Тип страницы':'Page type'}: ${p.pageType}`,`${ru?'Собрано':'Collected'}: ${p.observedAt}`,`${ru?'Товаров на открытой странице':'Products on the open page'}: ${count}`,``].join('\n')+'\n';
 }
-export function renderRetailExport(p:UaePageCapture,format:'md'|'json',ru:boolean){
+export function renderRetailExport(p:UaePageCapture,format:'md'|'txt'|'json',ru:boolean){
   if(format==='json')return formatJsonCollection(retailJsonSpec(p))+'\n';
-  return retailMarkdownHeader(p,p.products.length,ru)+p.products.map(x=>retailMarkdownRow(x,p.market,ru)+'\n').join('');
+  const markdown=retailMarkdownHeader(p,p.products.length,ru)+p.products.map(x=>retailMarkdownRow(x,p.market,ru)+'\n').join('');
+  return format==='txt'?plainTextFromMarkdown(markdown):markdown;
 }
 
 export function retailRecordingCapture(s:UaeSession,title?:string):UaePageCapture|null{
@@ -33,7 +35,7 @@ export function retailRecordingCapture(s:UaeSession,title?:string):UaePageCaptur
   return {market:s.market,shop,pageType:'listing',sourceUrl:s.sourceUrl,title:title??shop,observedAt:s.startedAt,products:s.products,
     warnings:failed?[failed+' product detail requests failed.']:[]};
 }
-export async function prepareRetailExport(value:UaePageCapture,format:'md'|'json',ru:boolean,session?:UaeSession){
+export async function prepareRetailExport(value:UaePageCapture,format:'md'|'txt'|'json',ru:boolean,session?:UaeSession){
   if(!value.products.length)throw Error('EMPTY_RECORDING');
   const name=collectionFilename({site:UAE_MARKETS[value.market].label,items:value.products.map(p=>({title:p.name,id:p.sku??p.url})),
     startedAt:session?.startedAt??value.observedAt},format,ru);

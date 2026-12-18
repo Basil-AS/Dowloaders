@@ -18,7 +18,7 @@ export function useFastSession(market:MarketId){
   useEffect(()=>{const key=fastKey(market);setSession(undefined);return subscribeRecording(key,()=>readRecordingSummary(key),setSession,()=>setSession(undefined));},[market]);
   return session;
 }
-export function FastListingPanel({market,tabId,session,ru,format}:{market:MarketId;tabId:number|null|undefined;session:RecordingState|null|undefined;ru:boolean;format:'json'|'md'}){
+export function FastListingPanel({market,tabId,session,ru,format}:{market:MarketId;tabId:number|null|undefined;session:RecordingState|null|undefined;ru:boolean;format:'json'|'md'|'txt'}){
   const [probe,setProbe]=useState<FastProbe|null|undefined>(undefined),[busy,setBusy]=useState(false),[note,setNote]=useState('');
   const [prepared,setPrepared]=useState<{url:string;name:string}|null>(null);
   const preparedUrl=useRef<string|null>(null),alive=useRef(true),inFlight=useRef(false);
@@ -55,7 +55,7 @@ export function FastListingPanel({market,tabId,session,ru,format}:{market:Market
     const mobile=await androidRuntime();
     if(!mobile){
       if(!alive.current)return;
-      const blob=data instanceof Blob?data:new Blob([data],{type:format==='json'?'application/json':'text/markdown'});
+      const blob=data instanceof Blob?data:new Blob([data],{type:format==='json'?'application/json':format==='txt'?'text/plain':'text/markdown'});
       const url=URL.createObjectURL(blob);
       if(preparedUrl.current)URL.revokeObjectURL(preparedUrl.current);
       preparedUrl.current=url;setPrepared({url,name});

@@ -30,4 +30,10 @@ describe('retail JSON envelopes',()=>{
     expect(markdown).toContain('- Цвет: Серый (выбран)');
     expect(markdown).toContain('- Цвет: Чёрный');
   });
+  it('renders TXT as plain text with the same product fields',()=>{
+    const text=renderRetailExport(page,'txt',true);
+    expect(text).toContain('Example');
+    expect(text).toContain('SKU: 9007199254740993');
+    expect(text).not.toMatch(/^#{1,6}\s|^\s*[-*]\s/m);
+  });
 });
