@@ -97,11 +97,19 @@ function productOptionGroups(doc:Document,market:UaeMarketId):NonNullable<UaePro
     if(field.tagName==='SELECT'){
       const select=field as HTMLSelectElement;
       const name=labelFor(select)??clean(select.getAttribute('name')??select.getAttribute('id'),100);
-      add(name,[...select.options].map(option=>({label:clean(option.textContent,150)??'',selected:option.selected})));
+      add(name,[...select.options].filter(option=>!option.disabled).map(option=>({label:clean(option.textContent,150)??'',selected:option.selected})));
     }else{
-      const name=clean(field.querySelector('legend')?.textContent,100);
-      const options=[...field.querySelectorAll('input[type="radio"]')].map(input=>({label:clean((input as HTMLInputElement).labels?.[0]?.textContent??(input.parentElement?.tagName==='LABEL'?input.parentElement.textContent:labelFor(input)),150)??'',selected:(input as HTMLInputElement).checked}));
-      add(name,options);
+      const sets=new Map<string,HTMLInputElement[]>();
+      for(const node of field.querySelectorAll('input[type="radio"]')){
+        const input=node as HTMLInputElement;if(input.disabled)continue;
+        const key=input.name||'__default';sets.set(key,[...(sets.get(key)??[]),input]);
+      }
+      const legend=clean(field.querySelector('legend')?.textContent,100);
+      for(const [key,inputs] of sets){
+        const name=sets.size===1?legend:clean(key,100);
+        const options=inputs.map(input=>({label:clean(input.labels?.[0]?.textContent??(input.parentElement?.tagName==='LABEL'?input.parentElement.textContent:labelFor(input)),150)??'',selected:input.checked}));
+        add(name,options);
+      }
     }
   }
   return groups.length?groups:undefined;

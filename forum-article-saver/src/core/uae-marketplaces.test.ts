@@ -119,8 +119,9 @@ describe('DNS and Citilink product options',()=>{
     ['dns','https://www.dns-shop.ru/product/1fcb01c652cdf20e/example/'],
     ['citilink','https://www.citilink.ru/product/example-2135351/'],
   ] as const)('captures only labelled public variants on %s', (market,url)=>{
-    const options='<main><h1>Notebook</h1><meta itemprop="sku" content="SKU-1"><div itemprop="price">9990 ₽</div><fieldset><legend>Цвет корпуса</legend><label><input type="radio" name="color" checked> Серый</label><label><input type="radio" name="color"> Чёрный</label></fieldset><label>Объём памяти<select name="memory"><option value="8">8 ГБ</option><option value="16" selected>16 ГБ</option></select></label><fieldset><legend>Покупка</legend><label><input type="radio" name="payment" checked> Рассрочка</label><label><input type="radio" name="payment"> Кредит</label></fieldset><input type="hidden" value="PRIVATE_FORM_VALUE"></main>';
+    const options='<main><h1>Notebook</h1><meta itemprop="sku" content="SKU-1"><div itemprop="price">9990 ₽</div><fieldset><legend>Цвет корпуса</legend><label><input type="radio" name="color" checked> Серый</label><label><input type="radio" name="color"> Чёрный</label><label><input type="radio" name="other" disabled> Неактивный вариант</label></fieldset><label>Объём памяти<select name="memory"><option disabled>Выберите</option><option value="8">8 ГБ</option><option value="16" selected>16 ГБ</option></select></label><fieldset><legend>Покупка</legend><label><input type="radio" name="payment" checked> Рассрочка</label><label><input type="radio" name="payment"> Кредит</label></fieldset><input type="hidden" value="PRIVATE_FORM_VALUE"></main>';
     const doc=new DOMParser().parseFromString(`<link rel="canonical" href="${url}">${options}`,'text/html');
+    doc.querySelector('select')!.selectedIndex=2;
     const product=readUaePage(doc,url)?.products[0];
     expect(product?.optionGroups).toEqual([
       {name:'Цвет корпуса',options:[{label:'Серый',selected:true},{label:'Чёрный',selected:false}]},
