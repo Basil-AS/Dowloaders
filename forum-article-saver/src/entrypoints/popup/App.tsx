@@ -323,15 +323,6 @@ export function App() {
   return (
     <main class="popup" data-pane={pane} data-site-state={store ? 'store' : market?(!MarketPanel&&!panelError?'loading':marketplaces[market].state):site===undefined?'loading':site?'ready':'unsupported'}>
       <AppHeader variant="popup" lang={lang} theme={s.theme} onTheme={theme=>patch({theme})} version={browser.runtime.getManifest().version} settingsLabel={tr('p_settings')} openSettings={()=>void browser.runtime.openOptionsPage()} />
-      <section class="source-context" aria-label={lang==='ru'?'Текущая страница':'Current page'}>
-        {sourceName ? <div class="source-identity">
-          <div class="source-favicon"><ProviderFavicon provider={provider} label={sourceName}/></div>
-          <div class="source-name"><b>{sourceName}</b><span>{sourceKind}</span></div>
-          <svg class="source-verified" viewBox="0 0 16 16" role="img" aria-label={lang==='ru'?'Источник распознан':'Source detected'}><circle cx="8" cy="8" r="6"/><path d="m5 8 2 2 4-4"/></svg>
-        </div> : <div class="where"><span>{site === null ? tr('p_unsupported') : lang==='ru'?'Определяю страницу…':'Detecting page…'}</span></div>}
-        {site && <h1 class="sr-only" title={site.title || site.label}>{site.title || site.label}</h1>}
-      </section>
-
       {mobile&&<nav class="mobile-workspace" aria-label={lang==='ru'?'Разделы':'Workspace'}>
         <button class="btn" disabled={typeof tabId!=='number'} onClick={()=>void browser.tabs.update(tabId!,{active:true}).catch(()=>setRevision(v=>v+1))}>{lang==='ru'?'К странице':'Back to page'}</button>
         <button class="btn" onClick={()=>void openPreparedFiles()}>{lang==='ru'?'Готовые файлы':'Prepared files'}</button>
@@ -370,6 +361,14 @@ export function App() {
           <button key={key} type="button" aria-pressed={pane===key} aria-controls={`popup-${key}`} onClick={()=>setPane(key!)}>{lang==='ru'?ru:en}</button>) }
         {(market||site)&&<AnalysisPromptButton kind={analysisKind({marketplace:!!market,siteId:site?.id,kind:site?.kind,mode})} lang={lang} format={analysisFormat(s.format,!!market)}/>}
       </nav>}
+      <section class="source-context" aria-label={lang==='ru'?'Текущая страница':'Current page'}>
+        {sourceName ? <div class="source-identity">
+          <div class="source-favicon"><ProviderFavicon provider={provider} label={sourceName}/></div>
+          <div class="source-name"><b>{sourceName}</b><span>{sourceKind}</span></div>
+          <svg class="source-verified" viewBox="0 0 16 16" role="img" aria-label={lang==='ru'?'Источник распознан':'Source detected'}><circle cx="8" cy="8" r="6"/><path d="m5 8 2 2 4-4"/></svg>
+        </div> : <div class="where"><span>{site === null ? tr('p_unsupported') : lang==='ru'?'Определяю страницу…':'Detecting page…'}</span></div>}
+        {site && <h1 class="sr-only" title={site.title || site.label}>{site.title || site.label}</h1>}
+      </section>
       <div id="popup-collections" class="popup-workspace-pane" hidden={pane!=='collections'}>
         {pane==='collections'&&<ActiveWorkPanel key={pane} ru={lang==='ru'} currentMarket={market} view="collections"/>}
       </div>
