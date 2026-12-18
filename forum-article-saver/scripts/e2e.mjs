@@ -26,6 +26,8 @@ const bg = page => page.evaluate(() => getComputedStyle(document.querySelector('
   const dark = await launch({ colorScheme: 'dark', locale: 'en-US' });
   const { pop } = await openPopup(dark, SITES.habr.url);
   await check('source identity uses its local provider favicon and accessible detected status',async()=>{
+    const navFollowsContext=await pop.locator('.compact-nav').evaluate(nav=>!!(nav.compareDocumentPosition(document.querySelector('.source-context'))&4));
+    assert.ok(navFollowsContext,'section navigation should precede the detected source context');
     assert.equal(await pop.locator('.source-name b').innerText(),'Хабр');
     assert.equal(await pop.locator('.source-name > span').innerText(),'article');
     const favicon=pop.locator('.source-favicon img');
