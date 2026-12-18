@@ -195,7 +195,7 @@ export function OzonPanel({ tabId, lang, format, onFormat }: Props) {
       </div>}
       <CommerceCardActions ru={ru} busy={busy} layout="compact" primaryLabel={l('Сохранить товар','Save product')}
         download={()=>void current('download')} copy={()=>void current('copy')} ai={()=>void current('ai')}/>
-      <details class="ozon-meta">
+      <details class="ozon-meta ozon-product-details">
         <summary>{l('Данные товара', 'Product details')}</summary>
         <h3 class="ozon-title">{product.title}</h3>
         <WatchButton product={product} ru={ru} tabId={tabId} onRead={p=>{if('cardPrice' in p)setProduct(p);}}/>

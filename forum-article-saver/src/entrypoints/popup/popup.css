@@ -537,3 +537,6 @@ html:not([data-mobile="true"]) > body.popup-page .popup {
 .popup .ozon-collection-settings > summary,
 .popup .ozon-session-details > summary { cursor:pointer; color:var(--fg-2); font-size:12px; line-height:1.5; }
 .popup .ozon-collection-settings[open] { display:grid; gap:8px; }
+.popup:has(.ozon-format-row) .foot,
+.popup:has(.ozon-format-row) .debug-panel,
+.popup:has(.ozon-format-row) .market-prompt-details { display:none; }

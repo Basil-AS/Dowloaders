@@ -25,6 +25,7 @@ try{
  const original=[];
  for(const url of [oz,ali,wb]){
    const pair=await openPopup(ctx,url);
+   if(url===oz)await pair.pop.locator('.ozon-product-details > summary').click();
    await pair.pop.getByRole('button',{name:'Следить за ценой'}).click();
    await pair.pop.getByRole('button',{name:'Открыть мониторинг'}).waitFor();
    original.push(pair);
