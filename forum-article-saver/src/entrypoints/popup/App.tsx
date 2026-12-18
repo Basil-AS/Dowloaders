@@ -359,7 +359,6 @@ export function App() {
       {(market || site) && <nav class="compact-nav" aria-label={lang==='ru'?'Разделы расширения':'Extension sections'}>
         { [['export','Экспорт','Export'],['collections','Коллекции','Collections'],['tasks','Задачи','Tasks']].map(([key,ru,en])=>
           <button key={key} type="button" aria-pressed={pane===key} aria-controls={`popup-${key}`} onClick={()=>setPane(key!)}>{lang==='ru'?ru:en}</button>) }
-        {(market||site)&&<AnalysisPromptButton kind={analysisKind({marketplace:!!market,siteId:site?.id,kind:site?.kind,mode})} lang={lang} format={analysisFormat(s.format,!!market)}/>}
       </nav>}
       <section class="source-context" aria-label={lang==='ru'?'Текущая страница':'Current page'}>
         {sourceName ? <div class="source-identity">
@@ -478,6 +477,7 @@ export function App() {
                 <IconCopy />
                 {tr('p_copy')}
               </button>
+              <AnalysisPromptButton kind={analysisKind({marketplace:false,siteId:site.id,kind:site.kind,mode})} lang={lang} format={analysisFormat(s.format,false)}/>
             </div>
           </section>
         </div>

@@ -7,6 +7,8 @@ import { AliPanel } from './AliPanel';
 import { WbPanel } from './WbPanel';
 import { UaePanel } from './UaePanel';
 import { UAE_MARKETS, type UaeMarketId } from '../../core/uae-marketplaces';
+import {analysisKind,analysisFormat} from '../../core/analysis-prompt';
+import {AnalysisPromptButton} from '../../ui/AnalysisPromptButton';
 
 type Format = 'md'|'json';
 const panels = {ozon:OzonPanel, ali:AliPanel, wb:WbPanel};
@@ -33,5 +35,9 @@ export function MarketPanel({id,lang,format,onFormat,tabId}: {
     {selected==='fast'?<FastListingPanel market={id} tabId={tabId} session={fast} ru={ru} format={format}/>:
       fast===undefined?<p class="muted small">{ru?'Чтение записи…':'Reading recording…'}</p>:
       id in UAE_MARKETS?<UaePanel market={id as UaeMarketId} tabId={tabId} lang={lang} format={format}/>:<Panel tabId={tabId} lang={lang} format={format} onFormat={onFormat}/>}
+    <details class="market-prompt-details">
+      <summary>{ru?'Промпт для ИИ':'AI analysis prompt'}</summary>
+      <AnalysisPromptButton kind={analysisKind({marketplace:true})} lang={lang} format={analysisFormat(format,true)}/>
+    </details>
   </section>;
 }

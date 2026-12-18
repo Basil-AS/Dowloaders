@@ -54,6 +54,8 @@ const bg = page => page.evaluate(() => getComputedStyle(document.querySelector('
     assert.equal(await bg(p2), 'rgb(248, 248, 247)');
   });
   await check('compact AI prompt button follows article export format', async () => {
+    assert.equal(await pop.locator('.compact-nav .analysis-prompt-control').count(),0,'AI action must not consume a navigation segment');
+    assert.equal(await pop.locator('.save .analysis-prompt-control').count(),1,'AI action should sit with the article export actions');
     await pop.evaluate(()=>{Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async text=>{window.__analysisPrompt=text;}}});});
     const button=pop.getByRole('button',{name:'Copy AI analysis prompt'});
     for(const [label,prefix] of [

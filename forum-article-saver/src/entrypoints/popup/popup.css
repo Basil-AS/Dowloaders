@@ -317,6 +317,9 @@ html[data-mobile="true"] .market-panel .link { min-height: 36px; }
 .popup .market-panel .small{line-height:1.35}
 .popup .market-panel .market-stats{padding:5px 7px;gap:4px 6px;font-size:12px;background:var(--bg);border:1px solid var(--line);border-radius:var(--radius-control)}
 .popup .market-panel .market-downloads{gap:5px}
+.popup .market-prompt-details { border-top:1px solid var(--line); padding-top:6px; }
+.popup .market-prompt-details > summary { cursor:pointer; color:var(--fg-2); font-size:12px; }
+.popup .market-prompt-details[open] { display:grid; gap:6px; }
 html[data-mobile="true"] .popup .page-title{font-size:19px}
 
 .popup .where b {
