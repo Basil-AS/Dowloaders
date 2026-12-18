@@ -34,5 +34,8 @@ export const IconCopy = () => (
     <path d="M10.5 5.5v-2a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2" />
   </svg>
 );
+export const IconPause = P('M5 3.5v9M11 3.5v9');
+export const IconPlay = P('M5 3.5 12.5 8 5 12.5z');
+export const IconStop = P('M4 4h8v8H4z');
 
 export const BrandMark=()=><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M2 7 12 2l10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg>;

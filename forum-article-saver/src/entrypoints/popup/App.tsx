@@ -381,7 +381,7 @@ export function App() {
       <div id="popup-export" class="popup-workspace-pane" hidden={pane!=='export'}>
       {market && panelError && <button class="btn" onClick={()=>setRevision(v=>v+1)}>{lang==='ru'?'Повторить загрузку панели':'Retry loading panel'}</button>}
       {market && MarketPanel && <MarketPanel key={String(tabId)+':'+revision} id={market} tabId={tabId} lang={lang}
-        format={s.format==='json'?'json':'md'} onFormat={format=>patch({format})}/>}
+        format={s.format==='json'?'json':s.format==='txt'?'txt':'md'} onFormat={format=>patch({format})}/>}
       {!market && !store && site === null && (
         <section>
           <p class="muted">{tabId === null

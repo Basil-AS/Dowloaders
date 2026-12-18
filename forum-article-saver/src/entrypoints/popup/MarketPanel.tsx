@@ -4,6 +4,7 @@ import {FastListingPanel,useFastSession} from './FastListingPanel';
 import type { Lang } from '../../core/types';
 import { marketplaces, type MarketId } from '../../core/marketplaces';
 import { OzonPanel } from './OzonPanel';
+import type { OzonProductFormat } from '../../core/ozon';
 import { AliPanel } from './AliPanel';
 import { WbPanel } from './WbPanel';
 import { UaePanel } from './UaePanel';
@@ -12,8 +13,8 @@ import {analysisKind,analysisFormat} from '../../core/analysis-prompt';
 import {AnalysisPromptButton} from '../../ui/AnalysisPromptButton';
 import {marketplacePageKind} from '../../core/marketplace-page-kind';
 
-type Format = 'md'|'json';
-const panels = {ozon:OzonPanel, ali:AliPanel, wb:WbPanel};
+type Format = OzonProductFormat;
+const panels = {ali:AliPanel, wb:WbPanel};
 export function MarketPanel({id,lang,format,onFormat,tabId}: {
   id:MarketId; lang:Lang; format:Format; onFormat:(format:Format)=>void; tabId:number|null|undefined;
 }) {
@@ -31,19 +32,22 @@ export function MarketPanel({id,lang,format,onFormat,tabId}: {
   // The explicit full/fast selection is retained when a live recording stops.
   const selected=fast?.active?'fast':mode??(fast?'fast':'full');
   const Panel=panels[id as keyof typeof panels];
+  const sharedFormat=format==='json'?'json':'md';
   return <section class="controls market-panel" aria-label={marketplaces[id].label}>
-    <header class="market-heading"><label for={id+'-format'}>{ru?'Формат':'Format'}</label>
-      <select class="field" id={id+'-format'} value={format} onChange={e=>onFormat(e.currentTarget.value==='json'?'json':'md')}>
+    {!(id==='ozon'&&productPage)&&<header class="market-heading"><label for={id+'-format'}>{ru?'Формат':'Format'}</label>
+      <select class="field" id={id+'-format'} value={sharedFormat} onChange={e=>onFormat(e.currentTarget.value==='json'?'json':'md')}>
         <option value="md">Markdown</option><option value="json">JSON</option>
       </select>
-    </header>
+    </header>}
     {!productPage&&<div class="actions" aria-label={ru?'Режим сбора':'Capture mode'}>
       <button class={'btn'+(selected==='full'?' primary':'')} aria-pressed={selected==='full'} disabled={!!fast?.active} onClick={()=>setMode('full')}>{ru?'Полный сбор':'Full capture'}</button>
       <button class={'btn'+(selected==='fast'?' primary':'')} aria-pressed={selected==='fast'} onClick={()=>setMode('fast')}>{ru?'Только выдача':'Listing only'}</button>
     </div>}
-    {selected==='fast'?<FastListingPanel market={id} tabId={tabId} session={fast} ru={ru} format={format}/>:
+    {selected==='fast'?<FastListingPanel market={id} tabId={tabId} session={fast} ru={ru} format={sharedFormat}/>:
       fast===undefined?<p class="muted small">{ru?'Чтение записи…':'Reading recording…'}</p>:
-      id in UAE_MARKETS?<UaePanel market={id as UaeMarketId} tabId={tabId} lang={lang} format={format}/>:<Panel tabId={tabId} lang={lang} format={format} onFormat={onFormat}/>}
+      id in UAE_MARKETS?<UaePanel market={id as UaeMarketId} tabId={tabId} lang={lang} format={sharedFormat}/>:
+      id==='ozon'?<OzonPanel tabId={tabId} lang={lang} format={format} onFormat={onFormat}/>:
+      Panel&&<Panel tabId={tabId} lang={lang} format={sharedFormat} onFormat={onFormat}/>}
     <details class="market-prompt-details">
       <summary>{ru?'Промпт для ИИ':'AI analysis prompt'}</summary>
       <AnalysisPromptButton kind={analysisKind({marketplace:true})} lang={lang} format={analysisFormat(format,true)}/>

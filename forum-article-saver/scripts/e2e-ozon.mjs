@@ -28,14 +28,18 @@ try {
   });
   const { page, pop } = await openPopup(ctx, first);
   const detected = pop.locator('.ozon-title');
-  await detected.waitFor();
+  await detected.waitFor({state:'attached'});
   assert.equal(await pop.locator('.source-kind').innerText(),'Карточка товара');
   await pop.waitForFunction(()=>document.querySelector('.market-panel > .actions[aria-label="Режим сбора"]')===null);
+  assert.equal(await pop.locator('input[name="ozon-output-format"]').count(),3);
+  assert.equal(await pop.locator('.market-heading').count(),0,'product route should use the in-panel segmented format control');
+  assert.equal(await pop.getByRole('button',{name:'Сохранить товар'}).count(),1);
+  assert.equal(await pop.locator('.commerce-card-actions-compact > button').count(),3);
   await pop.setViewportSize({width:360,height:560});
   await assertPopupSurface(pop,'.market-panel');
-  assert.match(await pop.locator('section[aria-label="Ozon"]').innerText(), /Phone/);
+  assert.equal((await pop.locator('.ozon-title').textContent())?.trim(),'Phone');
   assert.match(await pop.locator('section[aria-label="Ozon"]').innerText(), /104\s*245/);
-  await pop.locator('#ozon-format').selectOption('json');
+  await pop.locator('input[name="ozon-output-format"][value="json"]').check();
   await pop.getByRole('button',{name:'Начать запись'}).click();
   const waitCount = n => waitForValue(pop,async n => (await chrome.runtime.sendMessage({type:'fas/ozon-snapshot'}))?.products?.length === n,n,{timeout:15000});
   const waitBadge = (n, url) => waitForValue(pop,async ({n,url}) => {
@@ -45,6 +49,7 @@ try {
   await waitCount(1);
   await waitBadge(1,first);
   const initialId = await pop.evaluate(async () => (await chrome.runtime.sendMessage({type:'fas/ozon-snapshot'})).id);
+  await pop.locator('.ozon-collection-settings > summary').click();
   const toggle = pop.locator('#ozon-collect-listings');
   await toggle.check();
   await waitForValue(pop, async () => (await chrome.runtime.sendMessage({type:'fas/ozon-snapshot'}))?.listingEnabled === true);

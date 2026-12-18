@@ -9,6 +9,7 @@ import { extractOzonCustomsPayment, type OzonCustomsPayment } from './ozon-custo
 import {isOzonUrl,ozonSku} from './ozon-routes';
 export {isOzonUrl,ozonSku,OZON_ORIGINS} from './ozon-routes';
 export type OzonFormat = 'md' | 'json';
+export type OzonProductFormat = OzonFormat | 'txt';
 export interface OzonSeller {
   name: string | null;
   url: string | null;
@@ -572,7 +573,7 @@ function ozonJsonSpec(products:OzonProduct[],profiles:readonly OzonSeller[],rate
   return {header:{...summary.finish(collection),sellers:[...registry.sellers].map(ozonSellerRecord)},rows:products,
     project:ozonJsonProject(rate,collection,p=>p.seller?registry.idFor(p.seller):null)};
 }
-export function formatOzonProductsFile(products:OzonProduct[],format:OzonFormat,profiles:readonly OzonSeller[]=[],rate:CustomsRate|null=null,collection?:OzonExportCollection):string|Promise<Blob>{
+export function formatOzonProductsFile(products:OzonProduct[],format:OzonProductFormat,profiles:readonly OzonSeller[]=[],rate:CustomsRate|null=null,collection?:OzonExportCollection):string|Promise<Blob>{
   return format==='json'?buildJsonCollectionBlob(ozonJsonSpec(products,profiles,rate,collection)):formatOzonProducts(products,format,profiles,rate,collection);
 }
 const ozonMarkdownMoney = (v: number | null, currency: string | null) => v === null ? '—' :
@@ -644,10 +645,30 @@ export function ozonMarkdownHead(sellerCount:number,collection?:OzonExportCollec
 }
 export const ozonMarkdownProductsHead=(count:number)=>'\n\n## Товары ('+count+')\n\n';
 export const OZON_PRODUCT_SEPARATOR='\n\n---\n\n';
-export function formatOzonProducts(products:OzonProduct[],format:OzonFormat,profiles:readonly OzonSeller[]=[],rate:CustomsRate|null=null,collection?:OzonExportCollection):string{
+export function formatOzonProducts(products:OzonProduct[],format:OzonProductFormat,profiles:readonly OzonSeller[]=[],rate:CustomsRate|null=null,collection?:OzonExportCollection):string{
   if(format==='json')return formatJsonCollection(ozonJsonSpec(products,profiles,rate,collection));
   const registry=sellerIndex(products,profiles);
   const sellers=[...registry.sellers].map(([id,s])=>ozonMarkdownSeller(id,s)).join('\n\n');
   const body=products.map(p=>ozonMarkdownProduct(p,rate,p.seller?registry.idFor(p.seller):null)).join(OZON_PRODUCT_SEPARATOR);
-  return ozonMarkdownHead(registry.sellers.size,collection)+'\n\n'+(sellers||'Нет данных')+ozonMarkdownProductsHead(products.length)+body+'\n';
+  const markdown=ozonMarkdownHead(registry.sellers.size,collection)+'\n\n'+(sellers||'Нет данных')+ozonMarkdownProductsHead(products.length)+body+'\n';
+  if(format==='md')return markdown;
+  const links:string[]=[];
+  return markdown
+    .replace(/\[([^\]]+)\]\(([^)]+)\)/g,(_match,label,url)=>{
+      const marker=`\u0000LINK${links.length}\u0000`;
+      links.push(`${label} (${url})`);
+      return marker;
+    })
+    .replace(/^#{1,6}\s+/gm,'')
+    .replace(/^\s*[-*]\s+/gm,'')
+    .replace(/^\s*>\s?/gm,'')
+    .replace(/\*\*(.+?)\*\*/g,'$1')
+    .replace(/__(.+?)__/g,'$1')
+    .replace(/(?<![\w])_([^_\n]+)_(?![\w])/g,'$1')
+    .replace(/(?<![\w])\*([^*\n]+)\*(?![\w])/g,'$1')
+    .replace(/`+/g,'')
+    .replace(/\\([\\*_`\[\]<>|])/g,'$1')
+    .replace(/^[-=]{3,}$/gm,'—')
+    .replace(/\u0000LINK(\d+)\u0000/g,(_match,index)=>links[Number(index)]??'')
+    .replace(/\n{3,}/g,'\n\n');
 }

@@ -68,6 +68,7 @@ try {
   await pop.getByText('Выдача Ozon', {exact:false}).waitFor();
   assert.equal(await pop.locator('.source-kind').innerText(),'Выдача товаров');
   await pop.locator('.market-panel > .actions[aria-label]').waitFor();
+  await pop.locator('.ozon-collection-settings > summary').click();
   await pop.locator('#ozon-collect-listings').check();
   await pop.locator('#ozon-format').selectOption('json');
   await pop.getByRole('button', {name:'Начать запись'}).click();
@@ -124,12 +125,12 @@ try {
     await Promise.race([thirdStarted,new Promise((_,reject)=>{requestTimer=setTimeout(()=>reject(new Error('Third detail request did not start')),10000);})]);
   } finally {clearTimeout(requestTimer);}
   assert.ok(activeRequests>0,'pause must interrupt an in-flight detail request');
-  await pop.getByRole('button',{name:'Пауза',exact:true}).click();
+  await pop.getByRole('button',{name:'Пауза записи',exact:true}).click();
   await waitForValue(pop,async()=> (await chrome.runtime.sendMessage({type:'fas/ozon-snapshot'}))?.paused===true);
   releaseThird();
   await pop.waitForTimeout(4000);
   const paused=await readSession();assert.equal(paused.products.length,2);assert.ok(paused.listingQueue.some(t=>t.sku==='3103'),'paused work remains durable');
-  await pop.getByRole('button',{name:'Продолжить',exact:true}).click();
+  await pop.getByRole('button',{name:'Продолжить запись',exact:true}).click();
   s = await waitForProducts(3);
   assert.equal(s.products.length,3);
   assert.equal(fetched.filter(id=>id==='3103').length,2,'resume retries the unfinished request exactly once');

@@ -6,7 +6,7 @@ import type { Product } from '../core/price-watch';
 import { CurrencyPreview } from './CurrencyPreview';
 
 /** Shared headline in all three marketplace panels. */
-export function CustomsPreview({product,ru}:{product:Product;ru:boolean}){
+export function CustomsPreview({product,ru,compact=false}:{product:Product;ru:boolean;compact?:boolean}){
   const input=customsInput(product);
   const [snapshot,setSnapshot]=useState<{product:Product;value:CustomsSnapshot}|null>(null);
   useEffect(()=>{
@@ -22,9 +22,11 @@ export function CustomsPreview({product,ru}:{product:Product;ru:boolean}){
   return <div class="product-total">
     <strong class="product-total-amount num">{label.amount}</strong>
     <CurrencyPreview price={t.displayAmount} currency={product.currency} ru={ru}/>
-    <p class="muted small">{label.label} · {label.payment}</p>
-    <p class="muted small">{label.duty}</p>
-    {product.price!=null&&t.paymentBasis!=='regular'&&<p class="muted small">{ru?'Обычная цена: ':'Regular price: '}{money(product.price)}</p>}
-    {product.originalPrice!=null&&product.originalPrice!==product.price&&<p class="muted small">{ru?'До скидки: ':'Before discount: '}<del>{money(product.originalPrice)}</del></p>}
+    {!compact&&<>
+      <p class="muted small">{label.label} · {label.payment}</p>
+      <p class="muted small">{label.duty}</p>
+      {product.price!=null&&t.paymentBasis!=='regular'&&<p class="muted small">{ru?'Обычная цена: ':'Regular price: '}{money(product.price)}</p>}
+      {product.originalPrice!=null&&product.originalPrice!==product.price&&<p class="muted small">{ru?'До скидки: ':'Before discount: '}<del>{money(product.originalPrice)}</del></p>}
+    </>}
   </div>;
 }
