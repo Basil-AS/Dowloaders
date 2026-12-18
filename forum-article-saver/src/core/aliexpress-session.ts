@@ -1,4 +1,5 @@
 import {assertRecordingTarget} from './recording-control-target';
+import {parseAliSessionMessage} from './aliexpress-session-boundary';
 import {claimablePending,claimPending,ownsPending,releasePending,jobGeneration,nextJobGeneration,sameJobRun,createTaskLookup,type JobLease} from './job-engine';
 import {registerJobRecovery,needsJobRecovery} from './job-recovery';
 import {withMarketRequest} from './marketplace-queue';
@@ -324,8 +325,9 @@ export function installAliRecording(refreshBadge:(tabId?:number)=>Promise<void>)
   });
   browser.tabs.onActivated.addListener(info=>{void capture(info.tabId).catch(()=>{});kick();});
   browser.runtime.onMessage.addListener((raw:unknown,sender,reply)=>{
-    if(!raw||typeof raw!=='object')return;
-    const m=raw as {type?:string;sessionId?:string;capture?:AliCapture;tabId?:number;replace?:boolean;includeListing?:boolean;mobileMode?:QueueMode};
+    const message=parseAliSessionMessage(raw);
+    if(!message)return;
+    const m=message as {type?:string;sessionId?:string;capture?:AliCapture;tabId?:number;replace?:boolean;includeListing?:boolean;mobileMode?:QueueMode};
     if(m.type==='fas/ali-wake'){
       if(sender.tab?.id==null||isPriceHelperTab(sender.tab.id)||sender.frameId!==0||!aliKind(sender.url)){reply(false);return;}
       void getAliSession().then(s=>{if(s?.active&&s.id===m.sessionId){kick();reply(true);}else reply(false);},()=>reply(false));
