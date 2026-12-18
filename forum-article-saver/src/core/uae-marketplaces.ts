@@ -116,14 +116,19 @@ function productOptionGroups(doc:Document,market:UaeMarketId):NonNullable<UaePro
 }
 function productPage(doc:Document,url:URL,market:UaeMarketId):UaeProduct|null{
   let structured:UaeProduct|null=null;
-  for(const s of doc.querySelectorAll('script[type="application/ld+json"]')){try{const found:UaeProduct[]=[];const visit=(x:unknown)=>{if(Array.isArray(x)){x.forEach(visit);return;}const o=obj(x);const p=productNode(o,url,market,'product');if(p)found.push(p);if(o['@graph'])visit(o['@graph']);};visit(JSON.parse(s.textContent??''));const match=found.find(p=>uaeProductKey(p.url,market)===uaeProductKey(url,market));if(match){structured=match;break;}}catch{/* Keep trying the page's product metadata. */}}
+  const citilinkId=market==='citilink'?url.pathname.match(/-([a-z0-9]{6,12})\/?$/i)?.[1]??null:null;
+  for(const s of doc.querySelectorAll('script[type="application/ld+json"]')){try{const found:UaeProduct[]=[];const visit=(x:unknown)=>{if(Array.isArray(x)){x.forEach(visit);return;}const o=obj(x),type=arr(o['@type']).map(String);const schemaId=identifier(o.sku??o.mpn??o.productID,150);const schemaUrl=o.url??o['@id']??(citilinkId&&type.some(v=>v.toLowerCase()==='product')&&schemaId===citilinkId?url.href:undefined);const p=productNode(schemaUrl===undefined?o:{...o,url:schemaUrl},url,market,'product');if(p)found.push(p);if(o['@graph'])visit(o['@graph']);};visit(JSON.parse(s.textContent??''));const match=found.find(p=>uaeProductKey(p.url,market)===uaeProductKey(url,market));if(match){structured=match;break;}}catch{/* Keep trying the page's product metadata. */}}
   const name=text(doc,['meta[property="og:title"]','h1','[itemprop="name"]'])??structured?.name;if(!name)return null;
   const sku=identifier(doc.querySelector('[itemprop="sku"]')?.getAttribute('content')??doc.querySelector('meta[property="product:retailer_item_id"]')?.getAttribute('content'),150);
   const meta=(selector:string)=>doc.querySelector(selector)?.getAttribute('content')??null;
-  const actualSku=sku??identifier(meta('meta[property="product:id"]')??meta('meta[property="product:mpn"]')??meta('meta[property="product:retailer_part_no"]'),150)??(market==='ulybka'?identifier(url.pathname.match(/\/([^/]+)\/$/)?.[1]):null);
+  const actualSku=sku??identifier(meta('meta[property="product:id"]')??meta('meta[property="product:mpn"]')??meta('meta[property="product:retailer_part_no"]'),150)??(market==='ulybka'?identifier(url.pathname.match(/\/([^/]+)\/$/)?.[1]):market==='citilink'?citilinkId:null);
   const pageText=clean(doc.querySelector('main')?.textContent??doc.body?.textContent,20000)??'';
   const visiblePrice=pageText.match(/[\d][\d\s\u00a0.,]*\s*(?:₽|руб(?:\.|лей|ля|лями)?)/i)?.[0];
-  const price=numeric(doc.querySelector('[itemprop="price"]')?.getAttribute('content'))??numeric(meta('meta[property="product:price:amount"]'))??numeric(text(doc,['[itemprop="price"]','[data-testid*="price"]','[class*="price"]']))??numeric(visiblePrice);
+  const citilinkCurrentPrices=market==='citilink'?[...doc.querySelectorAll('main [data-meta-price]')].filter(node=>!node.closest('[data-meta-product-id]')&&node.getAttribute('data-meta-is-total')==='notTotal'):[];
+  const citilinkCurrentPrice=citilinkCurrentPrices.length===1?numeric(citilinkCurrentPrices[0]?.getAttribute('data-meta-price')):null;
+  const price=market==='citilink'
+    ?citilinkCurrentPrice??numeric(doc.querySelector('[itemprop="price"]')?.getAttribute('content'))??numeric(meta('meta[property="product:price:amount"]'))
+    :numeric(doc.querySelector('[itemprop="price"]')?.getAttribute('content'))??numeric(meta('meta[property="product:price:amount"]'))??numeric(text(doc,['[itemprop="price"]','[data-testid*="price"]','[class*="price"]']))??numeric(visiblePrice);
   if(price===null&&!actualSku&&!structured)return null;
   const canonical=safeProductUrl(doc.querySelector('link[rel="canonical"]')?.getAttribute('href')??url.href,url,market);if(!canonical||uaeProductKey(canonical,market)!==uaeProductKey(url,market))return null;
   if(structured?.sku&&actualSku&&structured.sku!==actualSku)return null;

@@ -131,6 +131,20 @@ describe('DNS and Citilink product options',()=>{
   });
 });
 
+describe('Citilink live product identity and price',()=>{
+  it('uses the product page offer and URL SKU instead of a recommendation card price',()=>{
+    const url='https://www.citilink.ru/product/elektronnaya-kniga-digma-verse-6-2135351/';
+    const ld={'@type':'Product',name:'Электронная книга Digma luma',sku:'2135351',brand:{'@type':'Brand',name:'Digma'},offers:{'@type':'Offer',price:'9990',priceCurrency:'RUB'}};
+    const doc=new DOMParser().parseFromString(`<link rel="canonical" href="${url}"><main><h1>Электронная книга Digma luma</h1><div class="Price_PriceContainer"><span data-meta-price="9990" data-meta-is-total="notTotal">9990 ₽</span><span class="Price_OldPrice">11 990 ₽</span></div><div data-meta-name="SnippetProductVerticalLayout" data-meta-product-id="2135350"><span data-meta-price="9490" data-meta-is-total="notTotal">9490 ₽</span></div><script type="application/ld+json">${JSON.stringify(ld)}</script></main>`,'text/html');
+    expect(readUaePage(doc,url)?.products[0]).toMatchObject({sku:'2135351',name:'Электронная книга Digma luma',price:9990,currency:'RUB',source:'product'});
+  });
+  it('does not guess a detail price from recommendation cards when product evidence is ambiguous',()=>{
+    const url='https://www.citilink.ru/product/elektronnaya-kniga-digma-verse-6-2135351/';
+    const doc=new DOMParser().parseFromString(`<link rel="canonical" href="${url}"><main><h1>Электронная книга Digma luma</h1><div data-meta-name="SnippetProductVerticalLayout" data-meta-product-id="2135350"><span class="price">9490₽</span></div></main>`,'text/html');
+    expect(readUaePage(doc,url)?.products[0]).toMatchObject({sku:'2135351',price:null});
+  });
+});
+
 describe('shared retail field semantics',()=>{
   it('keeps offer range separate from original price and rating count separate from reviews',()=>{
     const url='https://uae.sharafdg.com/product/example/';
