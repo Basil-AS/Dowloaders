@@ -5,7 +5,7 @@ import {browser} from 'wxt/browser';
 import {marketplaces,type MarketId} from './marketplaces';
 import {FAST_BATCH,FAST_BYTES,FAST_LIMIT,fastKey,fastListingMarket,fastScopeHash,validFastRow,type FastRow,type FastSession} from './fast-listing';
 import {assertFastModeAllowed,withCommerceModeLock} from './commerce-mode';
-import {parseFastListingMessage} from './fast-listing-session-boundary';
+import {authorizeRuntimeMessage,parseRuntimeMessage} from './runtime-rpc';
 import {probeFastTab,watchFastTab,flushFastTab} from './pipeline';
 
 const markets=Object.keys(marketplaces) as MarketId[];
@@ -39,8 +39,11 @@ export function installFastListingRecording(){
     if(!await watchFastTab(s.sourceTabId,s).catch(()=>false))await pause(s,'SOURCE_TAB_UNAVAILABLE');
   };
   browser.runtime.onMessage.addListener((raw:unknown,sender,reply)=>{
-    const parsed=parseFastListingMessage(raw);
+    const parsed=parseRuntimeMessage('fastListing',raw);
     if(!parsed)return;
+    if(!authorizeRuntimeMessage('fastListing',parsed,sender,browser.runtime.getURL('/'),browser.runtime.id)){
+      reply(['fas/fast-observed','fas/fast-source-changed'].includes((parsed as {type?:string}).type??'')?{accepted:[]}:{error:'FORBIDDEN'});return;
+    }
     const m=parsed as {type:string;market?:MarketId;sessionId?:string;generation?:number;scopeHash?:string;rows?:FastRow[];tabId?:number;replace?:boolean};
     if(!isMarket(m.market))return;
     const market=m.market;

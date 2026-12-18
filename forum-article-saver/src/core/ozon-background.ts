@@ -12,7 +12,7 @@ export class OzonBackgroundUnavailable extends Error {
 }
 
 export interface OzonBackgroundApi {
-  sendMessage(message: { type: string; tabId?: number; replace?: boolean; enabled?: boolean; mobileMode?: 'guided'|'auto' }): Promise<unknown>;
+  sendMessage(message: { type: string; tabId?: number; sessionId?: string; replace?: boolean; enabled?: boolean; mobileMode?: 'guided'|'auto' }): Promise<unknown>;
 }
 
 export async function sendOzonControl(

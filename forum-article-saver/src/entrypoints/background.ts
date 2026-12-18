@@ -22,7 +22,7 @@ import { HostGate } from '../core/gate';
 import { acceptsExportPhase,canCancelExportPhase } from '../core/export-lifecycle';
 import { resolveActiveWebTabId } from '../core/tab-target';
 import type { BgFetchResult, GateReply, Msg, TabPhase, WorkOverview } from '../core/messages';
-import { authorizeBackgroundSender, parseBackgroundMessage } from '../core/background-message-boundary';
+import { authorizeRuntimeMessage, parseRuntimeMessage } from '../core/runtime-rpc';
 
 const MENU_ID = 'fas-save';
 
@@ -200,8 +200,8 @@ export default defineBackground(() => {
 
   // прогресс из content-скрипта → бейдж иконки
   browser.runtime.onMessage.addListener((raw: unknown, sender, sendResponse) => {
-    const msg=parseBackgroundMessage(raw);
-    if(!msg||!authorizeBackgroundSender(msg,sender,browser.runtime.getURL('/')))return;
+    const msg=parseRuntimeMessage('background',raw);
+    if(!msg||!authorizeRuntimeMessage('background',msg,sender,browser.runtime.getURL('/'),browser.runtime.id))return;
     if(msg.type==='fas/recovery-status'){
       if(!sender.url?.startsWith(browser.runtime.getURL('/')))return;
       void recoveryStartup.then(result=>sendResponse({result:result??null}),()=>sendResponse({result:null}));return true;

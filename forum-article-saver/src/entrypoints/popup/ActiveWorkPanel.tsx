@@ -3,6 +3,7 @@ import {lazy,Suspense} from 'preact/compat';
 import { browser } from 'wxt/browser';
 import { useConfirmDialog } from '../../ui/ConfirmDialog';
 import type { Msg,WorkOverview } from '../../core/messages';
+import { authorizeRuntimeMessage, parseRuntimeMessage } from '../../core/runtime-rpc';
 import { canCancelExportPhase } from '../../core/export-lifecycle';
 import { sendOzonControl } from '../../core/ozon-background';
 import {UAE_MARKETS} from '../../core/retail-routes';
@@ -62,7 +63,7 @@ export function ActiveWorkPanel({ru,currentMarket,view='export'}:{ru:boolean;vie
     const changed=(changes:Record<string,unknown>)=>{
       if(Object.keys(changes).some(key=>/session|phase|record|work|listing|ozonStateV4/i.test(key)))wake();
     };
-    const message=(m:unknown)=>{ if((m as {type?:string})?.type==='fas/phase')wake(); };
+    const message=(raw:unknown,sender:{url?:string;frameId?:number;tab?:{id?:number};incognito?:boolean})=>{ const m=parseRuntimeMessage('background',raw);if(m&&m.type==='fas/phase'&&authorizeRuntimeMessage('background',m,sender,browser.runtime.getURL('/'),browser.runtime.id))wake(); };
     document.addEventListener('visibilitychange',wake);
     browser.storage.onChanged.addListener(changed);
     browser.runtime.onMessage.addListener(message);
@@ -83,7 +84,8 @@ export function ActiveWorkPanel({ru,currentMarket,view='export'}:{ru:boolean;vie
   };
   const marketCommand=async(market:Market,action:'stop'|'clear'|'pause'|'resume')=>{
     const fast=work?.sessions?.[market.key]?.mode==='listing_only';
-    const msg=fast?{type:'fas/fast-'+action,market:market.key}:Object.hasOwn(UAE_MARKETS,market.key)?{type:'fas/uae-'+action,market:market.key}:{type:'fas/'+market.key+'-'+action};
+    const sessionId=work?.fullCollections?.[market.key]?.id;
+    const msg=fast?{type:'fas/fast-'+action,market:market.key}:Object.hasOwn(UAE_MARKETS,market.key)?{type:'fas/uae-'+action,market:market.key,sessionId}:{type:'fas/'+market.key+'-'+action,sessionId};
     // No tab ID: stopping from another site must not capture a new card.
     const r=market.key==='ozon'&&!fast?await sendOzonControl({sendMessage:m=>browser.runtime.sendMessage(m)},msg):
       await browser.runtime.sendMessage(msg) as {error?:string;session?:unknown}|undefined;

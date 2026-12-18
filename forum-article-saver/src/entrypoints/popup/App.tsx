@@ -17,6 +17,7 @@ import { buildFilename } from '../../core/filename';
 import { EXT, FORMAT_LABEL, FORMATS } from '../../core/format';
 import { count, type Key } from '../../core/i18n';
 import type { Action, DetectResult, Msg, RunResult, TabPhase } from '../../core/messages';
+import { authorizeRuntimeMessage, parseRuntimeMessage } from '../../core/runtime-rpc';
 import type { DocKind, ExtractOptions, Progress } from '../../core/types';
 import { IconCheckCircle, IconCopy, IconDownload, IconHistory, IconTasks } from '../../ui/icons';
 import { Radios } from '../../ui/Radios';
@@ -115,7 +116,8 @@ export function App() {
     if (typeof tabId !== 'number') return;
     exportId.current=undefined;
     const onMsg = (raw: unknown, sender: { tab?: { id?: number };frameId?:number }) => {
-      const m = raw as Msg;
+      const m = parseRuntimeMessage('background', raw);
+      if(!m||!authorizeRuntimeMessage('background',m,sender,browser.runtime.getURL('/'),browser.runtime.id))return;
       if(sender.tab?.id!==tabId||sender.frameId!==0)return;
       if(m.type==='fas/phase'&&m.phase.kind==='run')exportId.current=m.phase.runId;
       if (m.type === 'fas/progress' && exportId.current===m.runId) setProg(m.progress);
@@ -161,7 +163,8 @@ export function App() {
       apply(ph);
     },()=>{});
     const onPhase = (raw: unknown, sender: { tab?: { id?: number };frameId?:number }) => {
-      const m = raw as Msg;
+      const m = parseRuntimeMessage('background', raw);
+      if(!m||!authorizeRuntimeMessage('background',m,sender,browser.runtime.getURL('/'),browser.runtime.id))return;
       if (m.type === 'fas/phase' && sender.tab?.id === tabId && sender.frameId===0 && (m.phase.kind==='run'||exportId.current===m.phase.runId)) apply(m.phase);
     };
     browser.runtime.onMessage.addListener(onPhase as never);

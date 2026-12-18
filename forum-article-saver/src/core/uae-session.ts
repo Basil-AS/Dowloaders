@@ -1,5 +1,5 @@
 import {assertRecordingTarget} from './recording-control-target';
-import {parseUaeSessionMessage} from './uae-session-boundary';
+import {authorizeRuntimeMessage,parseRuntimeMessage} from './runtime-rpc';
 import {claimablePending,claimPending,ownsPending,releasePending,jobGeneration,nextJobGeneration,createTaskLookup} from './job-engine';
 import {registerJobRecovery,needsJobRecovery} from './job-recovery';
 import {readRecording,readRecordingSummary,writeRecording,patchRecordingTaskLease} from './recording-repository';
@@ -94,8 +94,11 @@ export function installUaeRecording(){
   }
 
   browser.runtime.onMessage.addListener((raw:unknown,sender,reply)=>{
-    const parsed=parseUaeSessionMessage(raw);
+    const parsed=parseRuntimeMessage('uaeSession',raw);
     if(!parsed)return;
+    if(!authorizeRuntimeMessage('uaeSession',parsed,sender,browser.runtime.getURL('/'),browser.runtime.id)){
+      const type=(parsed as {type?:string}).type;reply(type==='fas/uae-candidates'?{accepted:[]}:type==='fas/uae-visited'?{accepted:false}:{error:'FORBIDDEN'});return;
+    }
     const m=parsed as {type?:string;market?:UaeMarketId;sessionId?:string;sourceUrl?:string;tabId?:number;replace?:boolean;enabled?:boolean;mode?:UaeCaptureMode;product?:UaeProduct;candidates?:UaeProduct[]};
     if(m.type==='fas/uae-visited'){
       const productUrl=uaeProductKey(sender.url??'','lavka');

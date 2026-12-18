@@ -1,5 +1,6 @@
 import type { Msg } from './messages';
 import type { Format } from './types';
+import { UAE_MARKETS } from './retail-routes';
 const record = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 const text = (v: unknown, max = 4096): v is string => typeof v === 'string' && v.length > 0 && v.length <= max;
 const bool = (v: unknown): boolean => typeof v === 'boolean';
@@ -31,6 +32,7 @@ export function parseContentMessage(raw: unknown): Msg | null {
     if (raw.type.endsWith('-copy') && !format(raw.format)) return null;
     return raw as Msg;
   }
+  if (raw.type === 'fas/uae-fetch') return text(raw.url) && typeof raw.market === 'string' && Object.hasOwn(UAE_MARKETS, raw.market) ? raw as Msg : null;
   if (URL_TYPES.has(raw.type)) return text(raw.url) && (raw.market === undefined || text(raw.market, 40)) ? raw as Msg : null;
   switch (raw.type) {
     case 'fas/cancel-run': return text(raw.runId, 80) ? raw as Msg : null;

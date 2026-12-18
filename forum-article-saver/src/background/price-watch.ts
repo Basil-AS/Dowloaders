@@ -12,7 +12,7 @@ import {watchRepository,type WatchRepository} from '../core/watch-storage';
 import type {WatchMetadata} from '../core/price-history-store';
 import {createSerialExecutor} from '../core/serial-executor';
 import { fell, INTERVAL, pricePoint, WATCH_PREFIX, isWatchMinutes, watchMinutes, nextWatchCheck, retryWatchCheck, recoverWatchSchedule, appendObservation, watchTarget, watchOrigins, priceVariantKey, type Watch, type Product, type ObservationSource, type PricePoint } from '../core/price-watch';
-import { authorizePriceWatchSender, parsePriceWatchMessage } from '../core/price-watch-boundary';
+import { authorizeRuntimeMessage, parseRuntimeMessage } from '../core/runtime-rpc';
 
 const alarm='price-watch';
 const key=(id:string)=>WATCH_PREFIX+id;
@@ -158,8 +158,8 @@ export function installPriceWatch(repo:WatchRepository=watchRepository){
   browser.runtime.onInstalled.addListener(schedule);
   const initialized=schedule().catch(()=>{void logDiagnostic({site:'Extension',stage:'price-check',code:'STORAGE_ERROR'});});
   browser.runtime.onMessage.addListener((raw,sender,reply)=>{
-    const msg=parsePriceWatchMessage(raw);
-    if(!msg||!authorizePriceWatchSender(sender,browser.runtime.getURL('/')))return;
+    const msg=parseRuntimeMessage('priceWatch',raw);
+    if(!msg||!authorizeRuntimeMessage('priceWatch',msg,sender,browser.runtime.getURL('/'),browser.runtime.id))return;
     if(msg.action==='customs-rate'||msg.action==='customs-preview'){
       void(async()=>{
         if(msg.action==='customs-rate')return {rate:await getCbrRate(msg.refresh===true)};
