@@ -61,3 +61,31 @@ it('retains the chosen palette without a browser accent and ignores late replies
     vi.unstubAllGlobals();
   }
 });
+
+it('updates the system theme accent when the operating-system preference changes', () => {
+  let dark = false;
+  const listeners = new Set<() => void>();
+  const media = {
+    get matches() { return dark; },
+    addEventListener: (_: string, listener: () => void) => listeners.add(listener),
+    removeEventListener: (_: string, listener: () => void) => listeners.delete(listener),
+  };
+  vi.stubGlobal('matchMedia', () => media);
+  const root = document.documentElement;
+  const previous = root.style.cssText;
+  const stop = watchAccent({theme:'system', preset:'sage', accent:'preset'});
+  try {
+    expect(root.style.getPropertyValue('--primary')).toBe('#34483E');
+    dark = true;
+    listeners.forEach(listener => listener());
+    expect(root.style.getPropertyValue('--primary')).toBe('#414A45');
+    dark = false;
+    listeners.forEach(listener => listener());
+    expect(root.style.getPropertyValue('--primary')).toBe('#34483E');
+  } finally {
+    stop();
+    expect(listeners.size).toBe(0);
+    root.style.cssText = previous;
+    vi.unstubAllGlobals();
+  }
+});
