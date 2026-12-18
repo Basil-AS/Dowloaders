@@ -140,7 +140,7 @@ function productPage(doc:Document,url:URL,market:UaeMarketId):UaeProduct|null{
   dom.composition=Object.entries(props).find(([k])=>/^(состав|ингредиенты|composition|ingredients|inci)$/i.test(k))?.[1]??labelledComposition(dom.description);
   dom.images=dom.image?[dom.image]:[];
   if(!structured)return dom;
-  return {...dom,...structured,sku:structured.sku??dom.sku,price:structured.price??dom.price,currency:structured.currency??dom.currency,
+  return {...dom,...structured,sku:structured.sku??dom.sku,price:market==='citilink'?dom.price??structured.price:structured.price??dom.price,currency:structured.currency??dom.currency,
     originalPrice:dom.originalPrice,priceBasis:structured.price!=null?structured.priceBasis:undefined,brand:structured.brand??dom.brand,availability:structured.availability??dom.availability,
     description:structured.description??dom.description,composition:structured.composition??dom.composition,
     image:structured.image??dom.image,images:[...new Set([...(structured.images??[]),...(dom.images??[])])],
