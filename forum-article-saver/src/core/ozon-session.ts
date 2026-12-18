@@ -1,4 +1,5 @@
 import {assertRecordingTarget} from './recording-control-target';
+import {parseOzonSessionMessage} from './ozon-session-boundary';
 import { ozonRepository } from './ozon-repository';
 import { claimable, claimOzonJob, ownsOzonClaim } from './ozon-queue-model';
 import {activateFullMode} from './commerce-mode';
@@ -400,8 +401,9 @@ export function installOzonRecording(refreshBadge: (tabId?: number) => Promise<v
   }).catch(()=>{});
 
   browser.runtime.onMessage.addListener((raw: unknown, sender, reply) => {
-    if(!raw||typeof raw!=='object')return;
-    const m = raw as {
+    const parsed=parseOzonSessionMessage(raw);
+    if(!parsed)return;
+    const m = parsed as {
       type?: string; sessionId?: string; product?: OzonProduct; tabId?: number;
       replace?: boolean; enabled?: boolean; sourceUrl?: string;mobileMode?:QueueMode;
       candidates?: OzonListingCandidate[]; foundResults?: boolean; candidateCount?: number; hasCandidates?: boolean;
