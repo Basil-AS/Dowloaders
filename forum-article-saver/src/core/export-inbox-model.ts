@@ -1,6 +1,22 @@
 export const INBOX_MAX_FILE=32*1024*1024,INBOX_MAX_BYTES=96*1024*1024,INBOX_MAX_ITEMS=12;
 export interface ExportMeta{id:string;filename:string;at:number;size:number;mime:string;copyable:boolean}
 export interface ExportFile extends ExportMeta{blob:Blob}
+export interface PreparedExportRequest { type: 'fas/prepare-file'; filename: string; data: ArrayBuffer }
+export interface ExportInboxSender { url?: string; frameId?: number; tab?: { id?: number; incognito?: boolean } }
+/** Runtime check for the untrusted file transfer crossing into the extension inbox. */
+export function parsePreparedExportRequest(raw: unknown): PreparedExportRequest | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const m = raw as Record<string, unknown>;
+  const filename = exportName(m.filename);
+  if (m.type !== 'fas/prepare-file' || !filename || !(m.data instanceof ArrayBuffer) ||
+      m.data.byteLength < 1 || m.data.byteLength > INBOX_MAX_FILE) return null;
+  return { type: 'fas/prepare-file', filename, data: m.data };
+}
+export function authorizeExportInboxSender(sender: ExportInboxSender, extensionRoot: string): boolean {
+  if (sender.tab?.incognito) return false;
+  if (sender.url?.startsWith(extensionRoot)) return true;
+  return sender.frameId === 0 && Number.isSafeInteger(sender.tab?.id) && /^https?:\/\//i.test(sender.url ?? '');
+}
 const allowed=/\.(?:txt|md|json|html|csv|zip)$/i;
 export function exportName(raw:unknown):string|null{
   if(typeof raw!=='string')return null;
