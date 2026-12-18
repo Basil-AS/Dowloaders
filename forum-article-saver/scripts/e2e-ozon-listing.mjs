@@ -66,6 +66,8 @@ try {
   });
   const { page, pop } = await openPopup(ctx, search);
   await pop.getByText('Выдача Ozon', {exact:false}).waitFor();
+  assert.equal(await pop.locator('.source-name > span').innerText(),'Выдача товаров');
+  await pop.locator('.market-panel > .actions[aria-label]').waitFor();
   await pop.locator('#ozon-collect-listings').check();
   await pop.locator('#ozon-format').selectOption('json');
   await pop.getByRole('button', {name:'Начать запись'}).click();

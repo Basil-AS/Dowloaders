@@ -29,6 +29,8 @@ try {
   const { page, pop } = await openPopup(ctx, first);
   const detected = pop.locator('.ozon-title');
   await detected.waitFor();
+  assert.equal(await pop.locator('.source-name > span').innerText(),'Карточка товара');
+  await pop.waitForFunction(()=>document.querySelector('.market-panel > .actions[aria-label="Режим сбора"]')===null);
   await pop.setViewportSize({width:360,height:560});
   await assertPopupSurface(pop,'.market-panel');
   assert.match(await pop.locator('section[aria-label="Ozon"]').innerText(), /Phone/);

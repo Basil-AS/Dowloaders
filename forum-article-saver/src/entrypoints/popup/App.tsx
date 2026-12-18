@@ -1,6 +1,7 @@
 import { detectStore } from '../../sites/stores';
 import { StorePanel } from '../../ui/StorePanel';
 import { detectMarketplace, marketplaces, type MarketId } from '../../core/marketplaces';
+import {marketplacePageKind,type MarketplacePageKind} from '../../core/marketplace-page-kind';
 import {AppHeader} from '../../ui/AppHeader';
 import { androidRuntime } from '../../core/platform-runtime';
 import { openPreparedFiles } from '../../core/export-delivery';
@@ -62,6 +63,7 @@ export function App() {
   const [tabId, setTabId] = useState<number | null | undefined>(undefined);
   const [store, setStore] = useState<ReturnType<typeof detectStore>>(null);
   const [market,setMarket]=useState<MarketId|null>(null);
+  const [marketKind,setMarketKind]=useState<MarketplacePageKind|null>(null);
   const [revision,setRevision]=useState(0);
   const [pane,setPane]=useState('export');
   const [panel,setPanel]=useState<typeof import('./MarketPanel') | null>(null);
@@ -170,7 +172,8 @@ export function App() {
   useEffect(() => {
     setStore(null);
     if (generic === undefined || tabId === undefined) return;
-    if (tabId === null) {setMarket(null);return setSite(null);}
+    if (tabId === null) {setMarket(null);setMarketKind(null);return setSite(null);}
+    setMarketKind(null);
     let alive = true;
     void browser.tabs.get(tabId).then(async tab => {
       if(!alive)return;
@@ -191,6 +194,7 @@ export function App() {
       setStore(target);
       const detected=info?.marketplace ?? detectMarketplace(url);
       setMarket(detected);
+      setMarketKind(detected?marketplacePageKind(detected,url):null);
       if (detected || (target && !generic)) { setSite(null); return; }
       return detect(tabId, generic).then(
       d => {
@@ -317,7 +321,7 @@ export function App() {
     : '';
   const sourceName = store?.name ?? (market ? marketplaces[market].label : site?.label);
   const sourceKind = store ? (lang==='ru'?'Приложение или расширение':'App or extension')
-    : market ? (lang==='ru'?'Товарный каталог':'Product catalog')
+    : market ? (marketKind==='product'?(lang==='ru'?'Карточка товара':'Product page'):marketKind==='store'?(lang==='ru'?'Профиль продавца':'Seller profile'):marketKind==='listing'?(lang==='ru'?'Выдача товаров':'Product listing'):(lang==='ru'?'Товарный каталог':'Product catalog'))
     : site ? tr(mode && site.modes ? modeKey(mode) : KIND[site.kind]) : '';
 
   return (
