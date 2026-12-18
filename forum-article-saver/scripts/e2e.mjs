@@ -25,9 +25,17 @@ const bg = page => page.evaluate(() => getComputedStyle(document.querySelector('
 {
   const dark = await launch({ colorScheme: 'dark', locale: 'en-US' });
   const { pop } = await openPopup(dark, SITES.habr.url);
+  await check('source identity uses its local provider favicon and accessible detected status',async()=>{
+    assert.equal(await pop.locator('.source-name b').innerText(),'Хабр');
+    assert.equal(await pop.locator('.source-name > span').innerText(),'article');
+    const favicon=pop.locator('.source-favicon img');
+    await favicon.evaluate(image=>image.decode());
+    assert.match(await favicon.getAttribute('src'),/\/favicons\/habr-com\.png$/);
+    assert.equal(await pop.getByRole('img',{name:'Source detected'}).count(),1);
+  });
   await check('браузер dark + en-US → popup тёмный и на английском', async () => {
     assert.equal(await bg(pop), 'rgb(41, 43, 45)');
-    assert.match(await pop.textContent('.where'), /article/);
+    assert.match(await pop.textContent('.source-name > span'), /article/);
     assert.ok(await saveBtn(pop).isVisible());
   });
   const opt = await dark.newPage();

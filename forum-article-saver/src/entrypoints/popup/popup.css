@@ -186,6 +186,15 @@ html[data-mobile="true"] .popup .article-export .save .actions { grid-template-c
 .popup .where { padding-top: 3px; font-size: 11px; }
 .popup .where b { color: var(--accent); font-size: 11px; font-weight: 650; }
 .popup .page-title { max-width: 340px; font-size: 13px; font-weight: 600; }
+.popup .source-context { min-width:0; padding-block:5px 8px; }
+.popup .source-identity { display:grid; grid-template-columns:36px minmax(0,1fr) 16px; align-items:center; gap:8px; min-height:36px; }
+.popup .source-favicon { display:grid; place-items:center; width:36px; height:36px; overflow:hidden; border-radius:8px; background:var(--muted-surface); }
+.popup .source-favicon .provider-favicon { display:block; width:21px; height:21px; border-radius:6px; object-fit:contain; }
+.popup .source-favicon .provider-favicon-fallback { width:21px; height:21px; font-size:11px; }
+.popup .source-name { display:grid; min-width:0; gap:1px; overflow:hidden; }
+.popup .source-name b { overflow:hidden; color:var(--fg); font-size:13px; font-weight:600; text-overflow:ellipsis; white-space:nowrap; }
+.popup .source-name > span { overflow:hidden; color:var(--fg-2); font-size:12px; text-overflow:ellipsis; white-space:nowrap; }
+.popup .source-verified { width:16px; height:16px; fill:none; stroke:var(--success); stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round; }
 .popup .compact-nav {
   position: sticky;
   top: -8px;

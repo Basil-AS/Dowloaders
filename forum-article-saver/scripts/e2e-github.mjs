@@ -41,7 +41,7 @@ await opt.locator('#o-tpl').blur();
 {
   const { page, pop } = await openPopup(ctx, `${GH}/o/r`);
   await check('репозиторий: определён, компактный режим и формат', async () => {
-    assert.match(await pop.textContent('.where'), /GitHub.*код репозитория/);
+    assert.match(await pop.textContent('.source-identity'), /GitHub.*код репозитория/i);
     assert.equal(await pop.locator('#mode option').count(), 4);
     assert.match(await pop.textContent('.popup'), /TXT · дерево и файлы/);
   });
@@ -84,7 +84,7 @@ await check('токен в настройках: Authorization на api.github.c
 {
   const { page, pop } = await openPopup(ctx, `${GH}/o/r/issues/5`);
   await check('issue: режим «Эта страница», описание и комментарии', async () => {
-    assert.match(await pop.textContent('.where'), /GitHub.*эта страница/);
+    assert.match(await pop.textContent('.source-identity'), /GitHub.*эта страница/i);
     const out = await download(page, pop);
     assert.match(out.text, /^Падает при старте\nhttps:\/\/github\.com\/o\/r\/issues\/5\nСостояние: closed \| Автор: ann \| Дата: 2024-05-01 10:00 \| Метки: bug\n\nОписание проблемы\n\nКомментарии 2\n\nbob 2024-05-01 11:00\nВоспроизвёл\n\ncat 12:00\nИсправлено в main\n$/);
   });
@@ -122,7 +122,7 @@ await check('без токена: все обсуждения недоступн
     console.error('GitHub no-token diagnostic', JSON.stringify({
       tokenPresent: await pop.evaluate(async () => !!(await chrome.storage.local.get('ghToken')).ghToken),
       tabId: new URL(pop.url()).searchParams.get('tabId'),
-      site: await pop.locator('.where').innerText(),
+      site: await pop.locator('.source-identity').innerText(),
       mode: await pop.locator('#mode').inputValue().catch(() => null),
       body: (await pop.locator('.popup').innerText()).slice(0, 1000),
     }));

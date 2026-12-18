@@ -26,6 +26,7 @@ import { isFirefoxAndroid } from '../../core/platform';
 import { copyTextToClipboard } from '../../core/clipboard';
 import { analysisKind, analysisFormat } from '../../core/analysis-prompt';
 import { AnalysisPromptButton } from '../../ui/AnalysisPromptButton';
+import { ProviderFavicon } from '../../ui/ProviderFavicon';
 
 type Status = { kind: 'idle' | 'run' | 'ok' | 'err' | 'paused' | 'ready'; text: string };
 
@@ -309,22 +310,25 @@ export function App() {
   const amountText = s.percent >= 100 ? tr('p_amountAll') : tr('p_amountLast', { n: s.percent });
   const modeKey = (m: string) => `mode_${m}` as Key;
   const setGh = (p: Partial<typeof s.github>) => patch({ github: { ...s.github, ...p } });
+  const provider = store
+    ? ({play:'googleplay',rustore:'rustore',gallery:'appgallery',chrome:'chromewebstore',firefox:'firefoxaddons',edge:'edgeaddons'} as Record<string,string>)[store.store] ?? store.store
+    : market ? market
+    : site ? ({'4pda':'fourpda'} as Record<string,string>)[site.id] ?? site.id
+    : '';
+  const sourceName = store?.name ?? (market ? marketplaces[market].label : site?.label);
+  const sourceKind = store ? (lang==='ru'?'Приложение или расширение':'App or extension')
+    : market ? (lang==='ru'?'Товарный каталог':'Product catalog')
+    : site ? tr(mode && site.modes ? modeKey(mode) : KIND[site.kind]) : '';
 
   return (
     <main class="popup" data-pane={pane} data-site-state={store ? 'store' : market?(!MarketPanel&&!panelError?'loading':marketplaces[market].state):site===undefined?'loading':site?'ready':'unsupported'}>
       <AppHeader variant="popup" lang={lang} theme={s.theme} onTheme={theme=>patch({theme})} version={browser.runtime.getManifest().version} settingsLabel={tr('p_settings')} openSettings={()=>void browser.runtime.openOptionsPage()} />
       <section class="source-context" aria-label={lang==='ru'?'Текущая страница':'Current page'}>
-          <div class="where">
-            {store ? <b>{store.name}</b> : market ? <b>{marketplaces[market].label}</b> : site ? (
-              <>
-                <b>{site.label}</b>
-                <span aria-hidden="true">·</span>
-                <span>{mode && site.modes ? tr(modeKey(mode)).toLowerCase() : tr(KIND[site.kind])}</span>
-              </>
-            ) : (
-              <span>{site === null ? tr('p_unsupported') : lang==='ru'?'Определяю страницу…':'Detecting page…'}</span>
-            )}
-          </div>
+        {sourceName ? <div class="source-identity">
+          <div class="source-favicon"><ProviderFavicon provider={provider} label={sourceName}/></div>
+          <div class="source-name"><b>{sourceName}</b><span>{sourceKind}</span></div>
+          <svg class="source-verified" viewBox="0 0 16 16" role="img" aria-label={lang==='ru'?'Источник распознан':'Source detected'}><circle cx="8" cy="8" r="6"/><path d="m5 8 2 2 4-4"/></svg>
+        </div> : <div class="where"><span>{site === null ? tr('p_unsupported') : lang==='ru'?'Определяю страницу…':'Detecting page…'}</span></div>}
         {site && <h1 class="sr-only" title={site.title || site.label}>{site.title || site.label}</h1>}
       </section>
 
