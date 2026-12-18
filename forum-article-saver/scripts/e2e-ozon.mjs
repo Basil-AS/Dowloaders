@@ -51,9 +51,16 @@ try {
   await waitCount(1);
   await waitBadge(1,first);
   const initialId = await pop.evaluate(async () => (await chrome.runtime.sendMessage({type:'fas/ozon-snapshot'})).id);
-  assert.equal(await pop.locator('.ozon-advanced-details').count(),0,'active product recording matches the compact recording surface');
+  assert.equal(await pop.locator('.ozon-advanced-details').count(),1,'active product keeps its collapsed details and collection controls available');
+  assert.equal(await pop.locator('.ozon-advanced-details').evaluate(e=>e.open),false,'active product details remain collapsed by default');
+  const activeHeight = await pop.locator('.popup').evaluate(e=>e.getBoundingClientRect().height);
+  assert.ok(activeHeight <= 450,`active product popup remains compact with collapsed actions available (${activeHeight}px)`);
+  await pop.locator('.ozon-advanced-details > summary').click();
+  assert.equal(await pop.locator('.ozon-advanced-details').evaluate(e=>e.open),true,'active product details can be opened from the recording strip');
+  assert.equal(await pop.locator('.ozon-product-details').count(),1,'active recording preserves product details disclosure');
+  assert.equal(await pop.locator('.ozon-collection-settings input[role="switch"]').count(),1,'active recording preserves collection settings');
+  await pop.locator('.ozon-advanced-details > summary').click();
   assert.equal(await pop.locator('.ozon-session-details').count(),0,'recording details remain in the workspace while the popup shows compact controls');
-  assert.ok(await pop.locator('.popup').evaluate(e=>e.getBoundingClientRect().height <= 410),'active product popup fits the 403px Figma compact surface');
   assert.equal(await pop.evaluate(async () => (await chrome.runtime.sendMessage({type:'fas/ozon-snapshot'})).id), initialId);
   await waitCount(1);
   const next = ctx.waitForEvent('page');

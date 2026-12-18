@@ -220,7 +220,7 @@ export function OzonPanel({ tabId, lang, format, onFormat }: Props) {
       </div>}
       <CommerceCardActions ru={ru} busy={busy} layout="compact" primaryLabel={l('Сохранить товар','Save product')}
         download={()=>void current('download')} copy={()=>void current('copy')} ai={()=>void current('ai')}/>
-      {!session?.active && <details class="ozon-advanced-details">
+      <details class="ozon-advanced-details">
       <summary>{l('Дополнительно', 'More options')}</summary>
       <details class="ozon-meta ozon-product-details">
         <summary>{l('Данные товара', 'Product details')}</summary>
@@ -240,7 +240,7 @@ export function OzonPanel({ tabId, lang, format, onFormat }: Props) {
         <button class="btn" disabled={busy} onClick={() => void current('details')}>{l('Подгрузить подробности', 'Load details')}</button>
       </details>
       {collectionSettings}
-      </details>}
+      </details>
     </>}
     {(product === undefined || product === null) && collectionSettings}
     {sellerProfile && <details class="ozon-meta">
