@@ -1,5 +1,7 @@
 import type {OzonSession} from './ozon-session';
 import type {RecordingReadView} from './recording-store';
+import type {JobLease} from './job-engine';
+import type {OzonListingJob} from './ozon-queue-model';
 
 const collections=['products','sellers','listingQueue','mobileCandidates'] as const;
 type Collection=typeof collections[number];
@@ -265,5 +267,28 @@ export class OzonStore {
     });
     this.cache={header,session};
     return {summary:ozonSummary(header.meta,header.counts.products,header.revision,header.counts.sellers),writes};
+  }
+
+  /** Persist a queue lease with one addressed row write. Claim/release traffic
+   * must not diff every product and queue entry on each worker transition. */
+  async patchListingLease(previous:OzonSession,job:OzonListingJob,lease:JobLease|undefined){
+    const base=this.cache;
+    if(!base||base.session!==previous||!previous.listingQueue)throw failure('STALE');
+    const index=previous.listingQueue.indexOf(job);
+    if(index<0)throw failure('STALE_JOB');
+    const task=job;
+    const queue=previous.listingQueue.slice(),updated={...task,lease};queue[index]=updated;
+    const session={...previous,listingQueue:queue};
+    const header={...base.header,revision:base.header.revision+1};
+    await transaction(await this.open(),['head','listingQueue'],'readwrite',async tx=>{
+      const current=await request<Header>(tx.objectStore('head').get('current'));
+      if(current.revision!==base.header.revision||current.meta?.id!==previous.id)throw failure('STALE');
+      const row=await request<Stored|undefined>(tx.objectStore('listingQueue').get(task.sku));
+      if(!row||JSON.stringify(row.value)!==JSON.stringify(task))throw failure('STALE_JOB');
+      tx.objectStore('listingQueue').put({order:row.order,value:updated},task.sku);
+      tx.objectStore('head').put(header,'current');
+    });
+    this.cache={header,session};
+    return {summary:ozonSummary(header.meta,header.counts.products,header.revision,header.counts.sellers),writes:1,visitedRows:1,session};
   }
 }

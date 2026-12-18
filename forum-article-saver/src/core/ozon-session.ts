@@ -100,6 +100,11 @@ export function installOzonRecording(refreshBadge: (tabId?: number) => Promise<v
       void logDiagnostic({site:'Ozon',stage:'queue-result',code:'STORAGE_ERROR'});
     });
   };
+  const writeListingLease=async(before:OzonSession,task:ListingJob,lease:ListingJob['lease'])=>{
+    // Lease-only changes are addressed by SKU in IndexedDB. They do not alter
+    // the UI summary, so skip the cross-context storage notification.
+    await ozonRepository.patchListingLease(before,task,lease);
+  };
   const put = (id: string, product: OzonProduct, tabId?: number, expectedGeneration?:number) => serialize(async () => {
     const s = await getOzonSession();
     if (!s?.active || s.paused || s.id !== id || (expectedGeneration!==undefined&&generation(s)!==expectedGeneration) || (product.captureSource?.kind === 'listing' && !s.listingEnabled)) return false;
@@ -183,7 +188,7 @@ export function installOzonRecording(refreshBadge: (tabId?: number) => Promise<v
           const item=outstanding(s).find(t=>claimable(t,g,Date.now())&&!inFlight.has(listingJobKey(t)));
           if(!item)return;
           const claimed=claimOzonJob(item,g,owner,Date.now());
-          await write(s,{...s,listingQueue:outstanding(s).map(t=>t===item?claimed:t)},false);
+          await writeListingLease(s,item,claimed.lease);
           inFlight.add(listingJobKey(claimed));
           return claimed;
         }),
@@ -278,7 +283,8 @@ export function installOzonRecording(refreshBadge: (tabId?: number) => Promise<v
             // A navigation or cancelled transport may leave the job in the queue.
             await serialize(async()=>{
               const s=await getOzonSession();if(!sameRun(s,id,g)||!matches(s,job))return;
-              await write(s,{...s,listingQueue:outstanding(s).map(t=>t.lease?.token===job.lease?.token?{...t,lease:undefined}:t)},false);
+              const current=outstanding(s).find(t=>t.lease?.token===job.lease?.token);
+              if(current)await writeListingLease(s,current,undefined);
             });
           }
         },

@@ -31,7 +31,7 @@ try{
     assert.equal(captured.tasks.length,1,`${store.id}: recommendations must be skipped`);
     assert.equal(captured.products.length,1);
     assert.equal(captured.products[0].currency,'RUB');
-    await pop.locator(`#${store.id}-format`).selectOption('json');
+    await pop.locator(`input[name="${store.id}-format"][value="json"]`).check();
     const download=pop.waitForEvent('download',{timeout:15000});download.catch(()=>{});
     await pop.getByRole('button',{name:'Стоп и скачать'}).click();
     const exported=JSON.parse(fs.readFileSync(await (await download).path(),'utf8'));

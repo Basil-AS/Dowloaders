@@ -69,6 +69,22 @@ describe('Ozon durable storage',()=>{
     expect(await a.read()).toEqual(completed);
     await a.close();await b.close();
   });
+  it('patches one persistent listing lease by SKU in a 10000-job queue',async()=>{
+    const source=fixture(),name=crypto.randomUUID();
+    source.listingQueue=Array.from({length:10000},(_,i)=>({...job,sku:String(10000+i),url:`https://ozon.ru/product/item-${10000+i}/`,position:i+1}));
+    const db=new OzonStore(async()=>source,name),peer=new OzonStore(async()=>source,name),before=(await db.read())!,stale=(await peer.read())!;
+    const target=before.listingQueue![9999]!,claimed=claimOzonJob(target,0,'worker',1000);
+    const result=await db.patchListingLease(before,target,claimed.lease);
+    expect(result).toMatchObject({writes:1,visitedRows:1});
+    expect(result.session.listingQueue![9999]).toEqual(claimed);
+    expect(await db.summary()).toMatchObject({revision:1,productCount:1});
+    await expect(peer.patchListingLease(stale,stale.listingQueue![9999]!,claimed.lease)).rejects.toThrow('STALE');
+    expect((await peer.read())?.listingQueue?.[9999]).toEqual(claimed);
+    await peer.close();await db.close();
+    const reopened=new OzonStore(async()=>source,name);
+    await expect(reopened.read()).resolves.toMatchObject({listingQueue:[...source.listingQueue!.slice(0,9999),claimed]});
+    await reopened.close();
+  },30000);
   it('aborts on quota failure and preserves the previous result and queue',async()=>{
     const db=new OzonStore(async()=>fixture(),crypto.randomUUID());
     const previous=(await db.read())!;

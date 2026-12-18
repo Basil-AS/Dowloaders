@@ -550,7 +550,7 @@ html:not([data-mobile="true"]) > body.popup-page .popup {
 .popup .ozon-collection-settings[open] { display:grid; gap:8px; }
 .popup:has(.compact-nav) .foot,
 .popup:has(.compact-nav) .debug-panel,
-.popup:has(.market-panel .ozon-format-row) .market-prompt-details { display:none; }
+.popup .market-panel[data-market="ozon"]:has(.ozon-product-details) .market-prompt-details { display:none; }
 .popup .wordmark svg { width:16px; height:16px; }
 .popup:has(.compact-nav) .article-export .controls { border:1px solid var(--line); }
 .popup .source-context:has(.source-identity-article) { display:block; min-height:36px; margin-block-start:14px; }

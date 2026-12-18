@@ -34,7 +34,7 @@ export function MarketPanel({id,lang,format,onFormat,tabId}: {
   const Panel=panels[id as keyof typeof panels];
   const sharedFormat=format==='json'?'json':'md';
   const retailFormat=format==='json'?'json':format==='txt'?'txt':'md';
-  return <section class="controls market-panel" aria-label={marketplaces[id].label}>
+  return <section class="controls market-panel" data-market={id} aria-label={marketplaces[id].label}>
     {!(id==='ozon'&&productPage)&&!(id in UAE_MARKETS)&&<header class="market-heading"><label for={id+'-format'}>{ru?'Формат':'Format'}</label>
         <select class="field" id={id+'-format'} value={sharedFormat} onChange={e=>onFormat(e.currentTarget.value==='json'?'json':'md')}>
           <option value="md">Markdown</option><option value="json">JSON</option>
