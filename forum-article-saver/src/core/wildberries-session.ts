@@ -1,4 +1,5 @@
 import {assertRecordingTarget} from './recording-control-target';
+import {parseWbSessionMessage} from './wildberries-session-boundary';
 import {claimablePending,claimPending,ownsPending,releasePending,jobGeneration,nextJobGeneration,sameJobRun,createTaskLookup,type JobLease} from './job-engine';
 import {registerJobRecovery,needsJobRecovery} from './job-recovery';
 import {readRecording,readRecordingSummary,writeRecording,patchRecordingTaskLease} from './recording-repository';
@@ -158,8 +159,9 @@ export function installWbRecording(refreshBadge:(tabId?:number)=>Promise<void>){
   browser.tabs.onActivated.addListener(info=>{if(!isWbHelperTab(info.tabId)&&!isPriceHelperTab(info.tabId))void capture(info.tabId).then(kick);});
   registerJobRecovery(KEY,async()=>{const s=await readRecordingSummary(KEY),active=needsJobRecovery(s);if(active&&s?.pending)kick();return active;});
   browser.runtime.onMessage.addListener((raw:unknown,sender,reply)=>{
-    if(!raw||typeof raw!=='object')return;
-    const m=raw as {type?:string;sessionId?:string;capture?:WbCapture;tabId?:number;replace?:boolean;includeListing?:boolean;mobileMode?:QueueMode};
+    const parsed=parseWbSessionMessage(raw);
+    if(!parsed)return;
+    const m=parsed as {type?:string;sessionId?:string;capture?:WbCapture;tabId?:number;replace?:boolean;includeListing?:boolean;mobileMode?:QueueMode};
     if(m.type==='fas/wb-observed'){
       const id=sender.tab?.id,url=sender.url;
       if(id==null||isPriceHelperTab(id)||isWbHelperTab(id)||sender.frameId!==0||!url||!m.sessionId||!m.capture||!wbKind(url)){reply(false);return;}
