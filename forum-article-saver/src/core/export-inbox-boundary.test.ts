@@ -14,6 +14,7 @@ describe('export inbox message boundary', () => {
     expect(authorizeExportInboxSender({ url: 'https://example.org/', frameId: 0, tab: { id: 2 } }, root)).toBe(true);
     expect(authorizeExportInboxSender({ url: 'https://example.org/', frameId: 1, tab: { id: 2 } }, root)).toBe(false);
     expect(authorizeExportInboxSender({ url: 'https://example.org/', frameId: 0, tab: { id: 2, incognito: true } }, root)).toBe(false);
+    expect(authorizeExportInboxSender({ url: root + 'popup.html', incognito: true }, root)).toBe(false);
     expect(authorizeExportInboxSender({ url: root + 'popup.html' }, root)).toBe(true);
   });
 });

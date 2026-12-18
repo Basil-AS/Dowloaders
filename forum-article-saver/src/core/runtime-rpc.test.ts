@@ -28,4 +28,14 @@ describe('shared runtime RPC capability registry', () => {
     expect(authorizeRuntimeMessage('ozonSession',control,extension,root,'id')).toBe(true);
     expect(authorizeRuntimeMessage('ozonSession',control,page,root,'id')).toBe(false);
   });
+  it('rejects private-context messages before they can write persistent state',()=>{
+    const root='moz-extension://id/',privatePage={url:'https://aliexpress.ru/item/100000.html',frameId:0,tab:{id:4,incognito:true}},privateUi={id:'id',url:root+'popup.html',incognito:true};
+    const ali=parseRuntimeMessage('aliSession',{type:'fas/ali-observed',sessionId:'s',capture:{kind:'product',pageKey:'https://aliexpress.ru/item/100000.html',products:[],sellers:[]}})!;
+    const phase=parseRuntimeMessage('background',{type:'fas/progress',progress:{done:1,total:1}})!;
+    const cache=parseRuntimeMessage('pageCache',{type:'fas/page-cache-read',scope:'https://4pda.to|1|20',page:0})!;
+    expect(authorizeRuntimeMessage('aliSession',ali,privatePage,root,'id')).toBe(false);
+    expect(authorizeRuntimeMessage('background',phase,privatePage,root,'id')).toBe(false);
+    expect(authorizeRuntimeMessage('pageCache',cache,{...privatePage,url:'https://4pda.to/forum/index.php?showtopic=1'},root,'id')).toBe(false);
+    expect(authorizeRuntimeMessage('background',parseRuntimeMessage('background',{type:'fas/work'})!,privateUi,root,'id')).toBe(false);
+  });
 });

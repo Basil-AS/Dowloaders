@@ -5,6 +5,43 @@ import { abortable, fetchRetry, parseRetryAfter, PausedError, RateLimitError, ru
 const res = (status: number, headers: Record<string, string> = {}) => new Response(status === 200 ? 'ok' : '', { status, headers });
 
 describe('fetchRetry: лимиты', () => {
+  it('bounds a stalled request attempt and clears its deadline', async()=>{
+    vi.useFakeTimers();
+    try{
+      const f=vi.fn<typeof fetch>(()=>new Promise<Response>(()=>{}));
+      const pending=fetchRetry(f,'u',{}, {tries:1,timeoutMs:25});
+      const timed=expect(pending).rejects.toMatchObject({name:'TimeoutError'});
+      await vi.advanceTimersByTimeAsync(25);
+      await timed;
+      expect(f).toHaveBeenCalledOnce();
+      expect(vi.getTimerCount()).toBe(0);
+    }finally{vi.useRealTimers();}
+  });
+  it('retries a timed-out safe read with a fresh per-attempt deadline',async()=>{
+    const f=vi.fn<typeof fetch>().mockImplementationOnce(()=>new Promise<Response>(()=>{})).mockResolvedValueOnce(res(200));
+    const response=await fetchRetry(f,'u',{}, {tries:2,timeoutMs:10,baseDelay:1});
+    expect(response.status).toBe(200);
+    expect(f).toHaveBeenCalledTimes(2);
+  });
+  it('keeps caller abort distinct from a request deadline and never retries writes', async()=>{
+    const controller=new AbortController();
+    const waiting=fetchRetry(vi.fn<typeof fetch>(()=>new Promise<Response>(()=>{})),'u',{signal:controller.signal},{tries:3,timeoutMs:1000});
+    controller.abort(new DOMException('cancelled','AbortError'));
+    await expect(waiting).rejects.toMatchObject({name:'AbortError'});
+    const post=vi.fn<typeof fetch>(()=>new Promise<Response>(()=>{}));
+    vi.useFakeTimers();
+    try{
+      const pending=fetchRetry(post,'u',{method:'POST'},{tries:3,timeoutMs:10});
+      const timed=expect(pending).rejects.toMatchObject({name:'TimeoutError'});
+      await vi.advanceTimersByTimeAsync(10);
+      await timed;
+      expect(post).toHaveBeenCalledOnce();
+    }finally{vi.useRealTimers();}
+  });
+  it('rejects invalid request deadlines',async()=>{
+    await expect(fetchRetry(fetch,'u',{}, {timeoutMs:0})).rejects.toThrow('Invalid request timeout');
+    await expect(fetchRetry(fetch,'u',{}, {timeoutMs:300_001})).rejects.toThrow('Invalid request timeout');
+  });
   it('429 не повторяется и несёт Retry-After', async () => {
     const f = vi.fn().mockResolvedValue(res(429, { 'retry-after': '30' }));
     const err = await fetchRetry(f as never, 'u', {}, { tries: 4, baseDelay: 1 }).catch(e => e);

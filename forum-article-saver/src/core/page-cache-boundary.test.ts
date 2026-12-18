@@ -20,6 +20,9 @@ describe('page cache message boundary', () => {
     expect(authorizePageCacheSender(request, sender, root)).toBe(true);
     expect(authorizePageCacheSender(request, { ...sender, frameId: 2 }, root)).toBe(false);
     expect(authorizePageCacheSender(request, { ...sender, url: 'https://example.org/' }, root)).toBe(false);
+    expect(authorizePageCacheSender(request, { ...sender, incognito: true }, root)).toBe(false);
+    expect(authorizePageCacheSender(request, { ...sender, tab: { ...sender.tab, incognito: true } }, root)).toBe(false);
+    expect(authorizePageCacheSender(request, { url: root + 'popup.html', incognito: true }, root)).toBe(false);
     expect(authorizePageCacheSender(request, { url: root + 'popup.html' }, root)).toBe(true);
   });
 });

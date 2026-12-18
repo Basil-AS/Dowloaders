@@ -47,6 +47,8 @@ export function parseRetryAfter(v: string | null | undefined, now = Date.now()):
 export interface FetchOpts {
   tries?: number;
   baseDelay?: number;
+  /** Maximum time for one request attempt; each safe retry receives a fresh deadline. */
+  timeoutMs?: number;
   /** Дополнительные коды, которые на этой площадке означают блокировку (4PDA: 403). */
   blockStatuses?: readonly number[];
 }
@@ -62,14 +64,18 @@ const retryable = (e: unknown) => {
  * иначе каждая следующая попытка только затягивает бан. Бросается RateLimitError, решать, ждать ли, — адаптеру.
  */
 export async function fetchRetry(f: typeof fetch, url: string, init: RequestInit = {}, opts: FetchOpts = {}): Promise<Response> {
-  const { tries = 4, baseDelay = 800, blockStatuses = [] } = opts;
+  const { tries = 4, baseDelay = 800, timeoutMs = 30_000, blockStatuses = [] } = opts;
   if (!Number.isSafeInteger(tries) || tries < 1) throw new RangeError('Invalid attempt count');
+  if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 300_000) throw new RangeError('Invalid request timeout');
   const safe = /^(GET|HEAD)$/i.test(init.method ?? 'GET');
   let last: unknown;
   for (let i = 1; i <= tries; i++) {
     init.signal?.throwIfAborted();
+    const deadline = new AbortController();
+    const timeout = setTimeout(() => deadline.abort(new DOMException('Request timed out', 'TimeoutError')), timeoutMs);
+    const signal = init.signal ? AbortSignal.any([init.signal, deadline.signal]) : deadline.signal;
     try {
-      const res = await f(url, { credentials: 'include', ...init });
+      const res = await abortable(f(url, { credentials: 'include', ...init, signal }), signal);
       init.signal?.throwIfAborted();
       if (!res.ok || blockStatuses.includes(res.status)) {
         const after = parseRetryAfter(res.headers?.get?.('retry-after'));
@@ -85,7 +91,10 @@ export async function fetchRetry(f: typeof fetch, url: string, init: RequestInit
       last = e;
       init.signal?.throwIfAborted();
       if (!safe || i === tries || !retryable(e)) break;
+      clearTimeout(timeout);
       await sleep(baseDelay * i,init.signal??undefined);
+    } finally {
+      clearTimeout(timeout);
     }
   }
   throw last;

@@ -5,7 +5,7 @@ export type BackgroundMessage = Msg | { type: 'fas/recovery-status' };
 export interface MessageSenderLike {
   url?: string;
   frameId?: number;
-  tab?: { id?: number };
+  tab?: { id?: number; incognito?: boolean };
   incognito?: boolean;
 }
 
@@ -93,12 +93,12 @@ const PAGE_ONLY = new Set(['fas/progress', 'fas/gate', 'fas/ban', 'fas/phase', '
 
 /** Gate each background route by the sender class it is designed to serve. */
 export function authorizeBackgroundSender(message: BackgroundMessage, sender: MessageSenderLike, extensionRoot: string): boolean {
+  if (sender.incognito === true || sender.tab?.incognito === true) return false;
   const isExtension = typeof sender.url === 'string' && sender.url.startsWith(extensionRoot);
   const pageUrl = typeof sender.url === 'string' && /^https?:\/\//i.test(sender.url) ? sender.url : undefined;
   const isTopPage = !!pageUrl && integer(sender.tab?.id, 2_147_483_647) && sender.frameId === 0;
   if (EXTENSION_ONLY.has(message.type)) return isExtension;
   if (PAGE_ONLY.has(message.type) && !isTopPage) return false;
-  if (message.type === 'fas/history-add' && sender.incognito) return false;
   if (message.type === 'fas/fetch' && !isExtension && !isTopPage) return false;
   if (message.type === 'fas/diagnostic' && !isExtension && !isTopPage) return false;
   if (message.type === 'fas/gate' || message.type === 'fas/ban') {

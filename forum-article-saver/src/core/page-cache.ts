@@ -21,7 +21,7 @@ export type PageCacheRequest =
   | { type: 'fas/page-cache-read'; scope: string; page: number }
   | { type: 'fas/page-cache-write'; snapshot: PageSnapshot }
   | { type: 'fas/page-cache-clear'; scope?: string };
-export interface PageCacheSender { url?: string; frameId?: number; tab?: { id?: number } }
+export interface PageCacheSender { url?: string; frameId?: number; incognito?: boolean; tab?: { id?: number; incognito?: boolean } }
 const isRecord = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x);
 /** Validate untrusted extension messages before they reach the persistent cache. */
 export function parsePageCacheRequest(raw: unknown): PageCacheRequest | null {
@@ -46,6 +46,7 @@ export function parsePageCacheRequest(raw: unknown): PageCacheRequest | null {
 }
 /** Only the extension UI or a top-level 4PDA page may inspect or modify its scoped cache. */
 export function authorizePageCacheSender(message: PageCacheRequest, sender: PageCacheSender, extensionRoot: string): boolean {
+  if (sender.incognito === true || sender.tab?.incognito === true) return false;
   const own = !!sender.url?.startsWith(extensionRoot);
   if (own) return true;
   if (sender.frameId !== 0 || !Number.isSafeInteger(sender.tab?.id) || !sender.url || !/^https?:\/\//i.test(sender.url)) return false;

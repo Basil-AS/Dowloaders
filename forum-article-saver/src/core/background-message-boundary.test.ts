@@ -32,5 +32,6 @@ describe('background runtime message boundary',()=>{
     const history=parseBackgroundMessage({type:'fas/history-add',entry:{ts:1,title:'T',url:'https://example.test/a',site:'Site',filename:'a.md',count:1,format:'md'}})!;
     expect(authorizeBackgroundSender(history,page,root)).toBe(true);
     expect(authorizeBackgroundSender(history,{...page,incognito:true},root)).toBe(false);
+    expect(authorizeBackgroundSender(history,{...page,tab:{...page.tab,incognito:true}},root)).toBe(false);
   });
 });

@@ -59,6 +59,9 @@ const extensionPage = (s: RuntimeRpcSender, root: string, id: string) => s.id ==
 /** Enforce the sender class declared by each capability before its handler runs. */
 export function authorizeRuntimeMessage<K extends RuntimeRpcRoute>(route: K, message: ReturnType<(typeof validators)[K]>, sender: RuntimeRpcSender, extensionRoot: string, extensionId: string): boolean {
   if (!message) return false;
+  // Private-window pages and extension UIs must not persist page-derived data
+  // into the normal profile's recordings, cache, history or monitoring state.
+  if (sender.incognito === true || sender.tab?.incognito === true) return false;
   switch (route) {
     case 'background': return authorizeBackgroundSender(message as never, sender, extensionRoot);
     case 'content': return authorizeContentMessageSender(sender, extensionId);
