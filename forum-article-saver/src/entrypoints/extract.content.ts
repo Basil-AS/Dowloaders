@@ -11,6 +11,7 @@ import { wbPageKey } from '../core/wildberries';
 import { aliPageKey } from '../core/aliexpress';
 import { copyAliPage, createAliWatcher, fetchAliDocument, readAliPage, readRenderedAliPage, revealAliDetails } from '../core/aliexpress-content';
 import { pageCache } from '../core/page-cache-client';
+import { authorizeContentMessageSender, parseContentMessage } from '../core/content-message-boundary';
 import { createOzonListingWatcher, fetchOzonListingProduct } from '../core/ozon-listing-content';
 import { ozonListingType } from '../core/ozon-listing';
 import { parseOzonSellerPage } from '../core/ozon-details';
@@ -125,7 +126,9 @@ export default defineContentScript({
     const ctx = (clear = false): Ctx => ({ url: new URL(location.href), doc: document, fetch: makeGated(clear), bgFetch, cache, pageCache });
 
     const onMessage = (raw: unknown, _sender: unknown, sendResponse: (r: unknown) => void) => {
-      const msg = raw as Msg;
+      if (!authorizeContentMessageSender(_sender as {id?:string},browser.runtime.id)) return;
+      const msg = parseContentMessage(raw);
+      if (!msg) return;
 
       if (msg.type === 'fas/ping') {
         sendResponse(true);
