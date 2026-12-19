@@ -41,7 +41,7 @@ export function OzonPanel({ tabId, lang, format, onFormat }: Props) {
   const [product, setProduct] = useState<OzonProduct | null | undefined>(undefined);
   const [working, setBusy] = useState(false);
   const [status, setStatus] = useState('');
-  const {exporting,downloadRecording}=useMarketDownload('ozon',format==='json'?'json':'md',ru,setStatus);
+  const {exporting,downloadRecording}=useMarketDownload('ozon',format,ru,setStatus);
   const busy=working||exporting;
   const [storageError,setStorageError]=useState(false);
   const [backgroundUnavailable, setBackgroundUnavailable] = useState(false);

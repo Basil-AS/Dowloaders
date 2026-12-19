@@ -118,6 +118,22 @@ try {
   await waitBadge('',first);
   assert.equal(saved.products.length,2);
   await assertWorkspaceCollection(ctx,'ozon',data);
+  // TXT is a distinct export contract for full recordings, not a Markdown
+  // blob carrying a .txt extension.
+  await pop.getByRole('button',{name:'Очистить запись'}).click();
+  await pop.getByRole('dialog').getByRole('button',{name:'Удалить',exact:true}).click();
+  await waitForValue(pop,async()=>!(await chrome.runtime.sendMessage({type:'fas/ozon-snapshot'})));
+  await pop.locator('input[name="ozon-output-format"][value="txt"]').check();
+  await pop.getByRole('button',{name:'Начать запись'}).click();
+  await waitCount(1);
+  const txtDl=pop.waitForEvent('download',{timeout:15000});
+  txtDl.catch(()=>{});
+  await pop.getByRole('button',{name:'Стоп и скачать'}).click();
+  const txtDownload=await txtDl,txt=fs.readFileSync(await txtDownload.path(),'utf8');
+  assert.ok(txtDownload.suggestedFilename().endsWith('.txt'));
+  assert.match(txt,/Phone/);
+  assert.doesNotMatch(txt,/^#{1,6}\s|^~~~json$/m);
+  await pop.waitForFunction(()=>document.querySelector('.market-panel [role="status"]')?.textContent?.includes('В файле: 1 товар'));
   // A non-product page stays non-product even after opening the popup.
   const other = await ctx.newPage();
   await other.goto(popupUrl);
