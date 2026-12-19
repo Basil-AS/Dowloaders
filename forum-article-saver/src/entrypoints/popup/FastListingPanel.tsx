@@ -12,6 +12,7 @@ import {deliverExport,deliveryLabel} from '../../core/export-delivery';
 import {androidRuntime} from '../../core/platform-runtime';
 import {copyTextToClipboard} from '../../core/clipboard';
 import {useConfirmDialog} from '../../ui/ConfirmDialog';
+import {verifiedExportCountLabel} from '../../ui/collection-export-status';
 
 export function useFastSession(market:MarketId){
   const [session,setSession]=useState<RecordingState|null|undefined>(undefined);
@@ -51,7 +52,7 @@ export function FastListingPanel({market,tabId,session,ru,format}:{market:Market
       await copyTextToClipboard(formatFastSession(value,format,ru,shop));setNote(l('Скопировано','Copied'));return;
     }
     setNote(l('Подготовка файла…','Preparing file…'));
-    const {data,name}=await prepareFastRecording(market,id,format,ru);
+    const {data,name,manifest}=await prepareFastRecording(market,id,format,ru);
     const mobile=await androidRuntime();
     if(!mobile){
       if(!alive.current)return;
@@ -61,11 +62,13 @@ export function FastListingPanel({market,tabId,session,ru,format}:{market:Market
       preparedUrl.current=url;setPrepared({url,name});
       // Keep a real save link for both a stopped recording and repeated export.
       // A direct browser download may be suppressed after async serialization.
-      if(!manual)setNote(deliveryLabel(await deliverExport(blob,name,format,false),ru));
-      else setNote(l('Файл готов','File ready'));
+      const countNote=format==='json'&&manifest?verifiedExportCountLabel(manifest,ru):'';
+      if(!manual){const delivery=deliveryLabel(await deliverExport(blob,name,format,false),ru);setNote([countNote,delivery].filter(Boolean).join(' · '));}
+      else setNote(countNote||l('Файл готов','File ready'));
       return;
     }
-    setNote(deliveryLabel(await deliverExport(data,name,format,true),ru));
+    const delivery=deliveryLabel(await deliverExport(data,name,format,true),ru),countNote=format==='json'&&manifest?verifiedExportCountLabel(manifest,ru):'';
+    setNote([countNote,delivery].filter(Boolean).join(' · '));
   };
   const command=async(action:string,replace=false,download=false)=>{
     if(inFlight.current)return;inFlight.current=true;

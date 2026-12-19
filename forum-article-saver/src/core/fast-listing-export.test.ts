@@ -21,12 +21,14 @@ describe('paged listing file exports',()=>{
     try{
       const view=(await store.openCollection<FastSessionHeader,FastRow>(fastKey('ozon'),'rows',session.id,4))!;
       for(const format of ['md','txt','json'] as const){
-        const {data,name}=await exportFastCollection(view,format,true,'Ozon');
+        const {data,name,manifest}=await exportFastCollection(view,format,true,'Ozon');
         const actual=await data.text(),expected=formatFastSession(session,format,true,'Ozon');
         if(format==='md'||format==='txt')expect(actual).toBe(expected);
         else expect({...JSON.parse(actual),exportedAt:null}).toEqual({...JSON.parse(expected),exportedAt:null});
         expect(name).toBe(collectionFilename({site:'Ozon',items:session.rows.map(r=>({id:r.key,title:('title' in r.product?r.product.title:r.product.name)??r.key})),startedAt:at},format,true));
         if(format==='txt'){expect(name.endsWith('.txt')).toBe(true);expect(data.type).toBe('text/plain;charset=utf-8');expect(actual).not.toMatch(/^#{1,6}\s|^\s*[-*]\s|^\s*~{3}/m);}
+        if(format==='json')expect(manifest).toMatchObject({primary:{key:'products',expected:n,written:n},arrays:[],status:'stopped',scope:'ozon:listing:fixture',revision:view.revision});
+        else expect(manifest).toBeUndefined();
       }
     }finally{await store.close();}
   });

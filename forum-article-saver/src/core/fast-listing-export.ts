@@ -1,6 +1,6 @@
 import type {RecordingCollection} from './recording-store';
 import {fastJsonHeader,fastProject,fastMarkdownHeader,fastMarkdownRow,type FastSessionHeader,type FastRow} from './fast-listing';
-import {buildJsonCollectionPages,BlobWriter} from './json-collection';
+import {buildJsonCollectionPagesWithManifest,BlobWriter,type JsonExportCountManifest} from './json-collection';
 import {listingCollectionFilename,type ExportItem} from './collection-filename';
 import {createWorkBudget} from './cooperative-work';
 import {plainTextFromMarkdown} from './plain-text';
@@ -22,8 +22,13 @@ export async function exportFastCollection(view:RecordingCollection<FastSessionH
       yield page;
     }
   }
-  let data:Blob;
-  if(format==='json')data=await buildJsonCollectionPages({header:fastJsonHeader(meta,count,shop),count,pages:pages(),project});
+  let data:Blob,manifest:JsonExportCountManifest|undefined;
+  if(format==='json'){
+    const result=await buildJsonCollectionPagesWithManifest({header:fastJsonHeader(meta,count,shop),count,pages:pages(),project},{
+      status:meta.active?(meta.paused?'paused':'running'):'stopped',scope:`${meta.market}:listing:${meta.scopeHash}`,revision:view.revision,
+    });
+    data=result.blob;manifest=result.manifest;
+  }
   else{
     const writer=new BlobWriter(format==='txt'?'text/plain;charset=utf-8':'text/markdown;charset=utf-8'),budget=createWorkBudget();
     const header=fastMarkdownHeader(meta,count,ru,shop);
@@ -38,5 +43,5 @@ export async function exportFastCollection(view:RecordingCollection<FastSessionH
     if(seen!==count)throw Error('JSON_COLLECTION_COUNT');
     data=writer.finish();
   }
-  return {data,name:listingCollectionFilename(shop,count,first,titles,meta.startedAt,format,ru)};
+  return {data,name:listingCollectionFilename(shop,count,first,titles,meta.startedAt,format,ru),...(manifest?{manifest}:{})};
 }
