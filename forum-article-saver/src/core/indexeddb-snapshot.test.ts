@@ -2,6 +2,7 @@
 import 'fake-indexeddb/auto';
 import {afterEach,describe,expect,it,vi} from 'vitest';
 import {serializeIndexedDbSnapshot,serializeSnapshotValue,verifyIndexedDbSnapshot,SNAPSHOT_DATABASES,SNAPSHOT_FORMAT,SNAPSHOT_FORMAT_VERSION} from './indexeddb-snapshot';
+import {indexedDbBackupFilename,prepareIndexedDbBackup} from './indexeddb-backup';
 
 const decode=(bytes:Uint8Array)=>JSON.parse(new TextDecoder().decode(bytes));
 const removeDatabase=(name:string)=>new Promise<void>((resolve,reject)=>{
@@ -60,6 +61,16 @@ describe('read-only IndexedDB snapshot',()=>{
     expect(snapshot.manifest.databases).toEqual([]);
     expect(open).not.toHaveBeenCalled();
     expect(await indexedDB.databases()).toEqual(before);
+  });
+
+  it('prepares only a verified local backup with accurate database and row totals',async()=>{
+    await createDatabase('fas-export-inbox',{files:[{key:'one',value:{ok:true}},{key:'two',value:{ok:true}}],meta:[{key:'ready',value:true}]});
+    const backup=await prepareIndexedDbBackup({now:()=>new Date('2026-12-19T05:30:45.123Z')});
+    const verified=await verifyIndexedDbSnapshot(backup.bytes);
+    expect(backup).toMatchObject({databaseCount:1,recordCount:3,createdAt:'2026-12-19T05:30:45.123Z'});
+    expect(verified.manifest.totalEncodedBytes).toBe(backup.bytes.byteLength);
+    expect(indexedDbBackupFilename(backup.createdAt)).toBe('dowloaders-4.0-backup-20261219T053045Z.json');
+    expect(()=>indexedDbBackupFilename('invalid')).toThrow('IDB_BACKUP_INVALID_DATE');
   });
 
   it('preserves Blob and ArrayBuffer bytes in the encoded snapshot',async()=>{

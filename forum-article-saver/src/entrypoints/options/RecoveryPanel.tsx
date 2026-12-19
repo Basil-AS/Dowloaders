@@ -4,10 +4,13 @@ import {useConfirmDialog} from '../../ui/ConfirmDialog';
 import {marketplaces} from '../../core/marketplaces';
 import {RECOVERY_MARKETS,RECOVERY_REQUEST,RECOVERY_RESULT,parseRecoveryRequest,type RecoveryRequest,type RecoveryResult,type RecoveryScope,type RecoveryAction} from '../../core/recovery-model';
 import {requestRecovery,abandonRecovery} from '../../core/recovery-runtime';
+import {indexedDbBackupFilename,prepareIndexedDbBackup} from '../../core/indexeddb-backup';
 
 export function RecoveryPanel({ru}:{ru:boolean}){
   const l=(r:string,e:string)=>ru?r:e,ask=useConfirmDialog(),lock=useRef(false);
   const [scope,setScope]=useState<RecoveryScope>('all'),[busy,setBusy]=useState(false);
+  const [backupBusy,setBackupBusy]=useState(false),[backupNote,setBackupNote]=useState(''),[backupFile,setBackupFile]=useState<{url:string;name:string}|null>(null);
+  const backupLock=useRef(false),backupUrl=useRef(''),alive=useRef(false);
   const [result,setResult]=useState<RecoveryResult|undefined>(),[pending,setPending]=useState<RecoveryRequest|null>(null);
   const [invalid,setInvalid]=useState(false),[error,setError]=useState('');
   useEffect(()=>{
@@ -24,6 +27,22 @@ export function RecoveryPanel({ru}:{ru:boolean}){
     void browser.runtime.sendMessage({type:'fas/recovery-status'}).then(()=>read(),()=>{});
     return()=>{live=false;browser.storage.onChanged.removeListener(changed);};
   },[ru]);
+  useEffect(()=>{alive.current=true;return()=>{alive.current=false;if(backupUrl.current)URL.revokeObjectURL(backupUrl.current);};},[]);
+  const createBackup=async()=>{
+    if(backupLock.current||busy||held)return;
+    backupLock.current=true;setBackupBusy(true);setBackupFile(null);setBackupNote(l('Подготовка и проверка копии…','Preparing and verifying backup…'));
+    try{
+      const prepared=await prepareIndexedDbBackup();
+      const url=URL.createObjectURL(new Blob([prepared.bytes.slice().buffer as ArrayBuffer],{type:'application/json'}));
+      const name=indexedDbBackupFilename(prepared.createdAt);
+      if(!alive.current){URL.revokeObjectURL(url);return;}
+      if(backupUrl.current)URL.revokeObjectURL(backupUrl.current);
+      backupUrl.current=url;setBackupFile({url,name});
+      setBackupNote(l(`Проверена копия: ${prepared.databaseCount} баз, ${prepared.recordCount} записей. Скачивание начнётся после нажатия «Сохранить».`,`Verified backup: ${prepared.databaseCount} databases, ${prepared.recordCount} records. Click Save to download.`));
+    }catch{
+      if(alive.current)setBackupNote(l('Не удалось создать или проверить резервную копию. Данные не изменены.','Could not create or verify the backup. No data was changed.'));
+    }finally{backupLock.current=false;if(alive.current)setBackupBusy(false);}
+  };
   const run=async(action:RecoveryAction,target:RecoveryScope='all')=>{
     if(lock.current)return;lock.current=true;setBusy(true);setError('');
     try{await requestRecovery(action,target);}
@@ -39,6 +58,13 @@ export function RecoveryPanel({ru}:{ru:boolean}){
   return <section id="recovery">
     <h2>{l('Восстановление и сброс','Recovery and reset')}</h2>
     <p class="muted small">{l('Если очередь зависла, кнопки не отвечают или состояние повреждено, начните с мягкого восстановления. Перезапуск прерывает незавершённые операции; вкладки сайтов не закрываются. После него снова откройте настройки.','If a queue is stuck, controls fail, or state is damaged, start with safe recovery. Reload interrupts unfinished operations without closing website tabs. Reopen settings afterwards.')}</p>
+    <div class="setting stack">
+      <span class="label">{l('Резервная копия локальных данных','Local data backup')}</span>
+      <p class="hint">{l('Собирает существующие базы расширения в JSON, проверяет размеры и SHA-256 и ничего не изменяет. Базы читаются отдельно; активный сбор может продолжиться во время копирования.','Collects existing extension databases into JSON, verifies sizes and SHA-256, and changes no data. Databases are read separately; an active capture may continue while the backup is prepared.')}</p>
+      <div class="ctl"><button class="btn" disabled={busy||held||backupBusy} onClick={()=>void createBackup()}>{backupBusy?l('Подготовка…','Preparing…'):l('Подготовить резервную копию','Prepare backup')}</button>
+        {backupFile&&<a class="btn primary" href={backupFile.url} download={backupFile.name}>{l('Сохранить копию','Save backup')}</a>}</div>
+      {backupNote&&<p role="status" class="muted small">{backupNote}</p>}
+    </div>
     {held&&<div class="setting stack"><p role="status" class="warn small">{result?.status==='failed'||invalid?l('Восстановление не завершено. Часть изменений могла сохраниться. Сборщики заблокированы до повтора или отмены.','Recovery did not finish. Some changes may already be committed. Collectors are blocked until retry or cancellation.'):l('Запрос восстановления сохранён. Если расширение не перезапустилось, отключите и включите его в браузере.','Recovery request saved. If the extension did not reload, disable and re-enable it in the browser.')}{result?.error==='DATABASE'?' · '+l('Закройте другие страницы расширения.','Close other extension pages.'):''}</p>
       <div class="btn-row">{pending&&<button class="btn sm" disabled={busy} onClick={()=>ask(l('Повторить незавершённое восстановление?','Retry unfinished recovery?'),()=>void run(pending.action,pending.scope),l('Повторить','Retry'))}>{l('Повторить восстановление','Retry recovery')}</button>}
       <button class="btn sm" disabled={busy} onClick={()=>ask(l('Отменить оставшиеся действия? Уже удалённое не восстановится.','Cancel remaining actions? Already deleted data will not be restored.'),()=>void cancel(),l('Отменить запрос','Cancel request'))}>{l('Отменить запрос','Cancel request')}</button></div></div>}
