@@ -4,6 +4,7 @@ import { AccentSelect } from '../../ui/ThemeToggle';
 import {AppHeader} from '../../ui/AppHeader';
 import {WorkspaceIcons,type WorkspaceIconName} from '../../ui/icons';
 import {ProviderFavicon} from '../../ui/ProviderFavicon';
+import {PreparedFilesSummary} from '../../ui/PreparedFilesSummary';
 import { PromptPreview, AnalysisPromptButton, PromptLanguageSelect } from '../../ui/AnalysisPromptButton';
 import type { AnalysisKind } from '../../core/analysis-prompt';
 import { marketplaces } from '../../core/marketplaces';
@@ -264,8 +265,8 @@ export function Options() {
             <PromptPreview kind={kind} lang={lang} promptLang={promptLang} format={s.format}/>
           </>}
           {section==='files'&&<>
-            <p class="muted small">{ru?'Подготовленные экспорты хранятся локально.':'Prepared exports are stored locally.'}</p>
-            <div class="btn-row"><a class="btn primary" href={browser.runtime.getURL('/files.html')}>{ru?'Открыть готовые файлы':'Open prepared files'}</a><a class="btn" href="#downloads">{ru?'Загрузить пакет по ссылке':'Download package by URL'}</a></div>
+            <PreparedFilesSummary lang={lang}/>
+            <div class="btn-row"><a class="btn" href="#downloads">{ru?'Загрузить пакет по ссылке':'Download package by URL'}</a></div>
           </>}
           {section==='downloads'&&<>
             <p class="muted small">{ru?'Скачивание APK, APKS, CRX и XPI по ссылке магазина без установки пакета.':'Download APK, APKS, CRX and XPI from a store listing without installing the package.'}</p>

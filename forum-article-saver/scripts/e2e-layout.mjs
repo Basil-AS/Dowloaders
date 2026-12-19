@@ -131,23 +131,14 @@ async function run(theme, locale) {
       assert.equal(await integrationRows.first().evaluate(row=>row.closest('.integration-group')?.getAttribute('aria-label')),expectedGroup,`${provider} is classified under the correct region`);
     }
     await integrationSearch.fill('');
-    await options.goto(optionsUrl+'#files');
-    await options.getByRole('link',{name:lang==='ru'?'Открыть готовые файлы':'Open prepared files'}).waitFor();
-    if(process.env.FAS_LAYOUT_SHOTS){fs.mkdirSync(process.env.FAS_LAYOUT_SHOTS,{recursive:true});await options.screenshot({path:path.join(process.env.FAS_LAYOUT_SHOTS,`workspace-files-${theme}-${locale}.png`)});}
-    await options.getByRole('link',{name:lang==='ru'?'Загрузить пакет по ссылке':'Download package by URL'}).click();
-    await options.locator('#downloads').waitFor();
-    await options.locator('input[type="url"],input[type="text"]').first().waitFor();
-    await options.goto(optionsUrl+'#content');
-    const settingsTabs=options.locator('.settings-subnav-group');
-    assert.equal(await settingsTabs.count(),4,'Settings use the four Figma subnavigation groups');
-    assert.equal(await options.locator('.settings-subnav-link').count(),9,'Every existing advanced settings route remains reachable from nested navigation');
-    const files = await ctx.newPage();
-    await files.goto(new URL('files.html', optionsUrl).href);
-    await files.getByText(lang === 'ru' ? 'Нет готовых файлов' : 'No prepared files').waitFor();
     const filename = 'Очень-длинное-название-статьи-с-подробным-описанием-и-безопасным-именем-файла-'.repeat(2) + '.md';
-    await files.evaluate(name => new Promise((resolve, reject) => {
+    await options.evaluate(name => new Promise((resolve, reject) => {
       const open = indexedDB.open('fas-export-inbox');
       open.onerror = () => reject(open.error);
+      open.onupgradeneeded = () => {
+        if(!open.result.objectStoreNames.contains('files'))open.result.createObjectStore('files',{keyPath:'id'});
+        if(!open.result.objectStoreNames.contains('meta'))open.result.createObjectStore('meta',{keyPath:'id'});
+      };
       open.onsuccess = () => {
         const db = open.result;
         const tx = db.transaction(['files', 'meta'], 'readwrite');
@@ -159,6 +150,28 @@ async function run(theme, locale) {
         tx.onerror = () => reject(tx.error);
       };
     }), filename);
+    await options.goto(optionsUrl+'#files');
+    const preparedRows=options.locator('.prepared-summary-row');
+    await preparedRows.first().waitFor();
+    assert.equal(await preparedRows.count(),1,'Workspace Files reads the persisted prepared-file metadata');
+    assert.equal(await preparedRows.first().getByText(filename,{exact:true}).count(),1,'Workspace Files shows the real stored filename');
+    const fileSearch=options.getByRole('searchbox',{name:lang==='ru'?'Поиск файлов':'Search files'});
+    await fileSearch.fill('md');
+    assert.equal(await preparedRows.count(),1,'Workspace Files search also matches the actual file format');
+    await fileSearch.fill('does-not-exist');
+    await options.getByText(lang==='ru'?'Файлы не найдены':'No matching files').waitFor();
+    await fileSearch.fill('');
+    await options.getByRole('link',{name:lang==='ru'?'Открыть папку':'Open folder'}).waitFor();
+    if(process.env.FAS_LAYOUT_SHOTS){fs.mkdirSync(process.env.FAS_LAYOUT_SHOTS,{recursive:true});await options.screenshot({path:path.join(process.env.FAS_LAYOUT_SHOTS,`workspace-files-${theme}-${locale}.png`)});}
+    await options.getByRole('link',{name:lang==='ru'?'Загрузить пакет по ссылке':'Download package by URL'}).click();
+    await options.locator('#downloads').waitFor();
+    await options.locator('input[type="url"],input[type="text"]').first().waitFor();
+    await options.goto(optionsUrl+'#content');
+    const settingsTabs=options.locator('.settings-subnav-group');
+    assert.equal(await settingsTabs.count(),4,'Settings use the four Figma subnavigation groups');
+    assert.equal(await options.locator('.settings-subnav-link').count(),9,'Every existing advanced settings route remains reachable from nested navigation');
+    const files = await ctx.newPage();
+    await files.goto(new URL('files.html', optionsUrl).href);
     await files.getByRole('button', { name: lang === 'ru' ? 'Обновить' : 'Refresh' }).click();
     await files.getByRole('heading', { name: filename }).waitFor();
     await pop.getByRole('button', { name: /^(Сохранить как|Save as)/ }).waitFor();
