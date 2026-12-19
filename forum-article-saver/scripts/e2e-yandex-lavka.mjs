@@ -25,7 +25,8 @@ try{
   const completed=n=>waitForValue(pop,async ({key,n})=>{
     const s=await globalThis.__fasReadRecording(key);return s?.products?.filter(x=>x.source==='product').length===n&&s.tasks?.filter(x=>x.state==='done').length===n;
   },{key,n},{timeout:20000});
-  await pop.getByText('Example Milk',{exact:false}).first().waitFor();
+  const productPrice=pop.locator('.product-price');await productPrice.waitFor();
+  assert.equal(await productPrice.getAttribute('aria-label'),'Example Milk');
   await pop.getByRole('button',{name:'Запись по карточкам'}).click();
   await completed(1);
   await page.goto(url(products[1]));await completed(2);

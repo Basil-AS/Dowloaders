@@ -30,7 +30,12 @@ try{
   if(screenshotDir)await pop.locator('.popup').screenshot({path:`${screenshotDir}/amazon-compact-md.png`,omitBackground:true,scale:'css'});
   if(screenshotDir){
     const {pop:productPopup}=await openPopup(ctx,product);
-    await productPopup.getByText('Amazon laptop').first().waitFor();
+    await productPopup.locator('.product-price').waitFor();
+    assert.equal(await productPopup.locator('.market-panel').evaluate(el=>el.classList.contains('has-product-page')),true);
+    assert.equal(await productPopup.locator('.market-prompt-details').count(),1);
+    assert.equal(await productPopup.getByRole('button',{name:'Для ИИ'}).count(),1);
+    const productPopupHeight=await productPopup.locator('.popup').evaluate(el=>el.getBoundingClientRect().height);
+    assert.ok(productPopupHeight<=435,`Compact Pro product popup is ${productPopupHeight}px; Figma frame is 435px`);
     const productFormats=productPopup.locator('.market-format-row .seg');
     await productFormats.locator('label').first().click();
     assert.equal(await productFormats.locator('input[value="md"]').isChecked(),true);
@@ -64,5 +69,20 @@ try{
   assert.ok(textFile.suggestedFilename().endsWith('.txt'));
   assert.match(text,/Amazon laptop/);assert.match(text,/B0C1234XYZ/);
   assert.doesNotMatch(text,/^#{1,6}\s|^\s*[-*]\s/m);
+  await pop.getByRole('button',{name:'Только выдача',exact:true}).click();
+  const fastFormats=pop.locator('.market-format-row .seg');
+  assert.deepEqual((await fastFormats.locator('label').allTextContents()).map(text=>text.trim()),['MD','TXT','JSON']);
+  await fastFormats.locator('input[value="txt"]').check();
+  const fastKey='fastListing:amazon';
+  await pop.getByRole('button',{name:'Начать быстрый сбор',exact:true}).click();
+  await pop.locator('.fast-listing-panel').getByText(/Собрано/).waitFor({timeout:15000});
+  const fastSession=await pop.evaluate(async key=>globalThis.__fasReadRecording(key),fastKey);
+  assert.equal(fastSession?.rows?.length,1);assert.equal(fastSession?.rows?.[0]?.product?.sku,'B0C1234XYZ');
+  const fastDownload=pop.waitForEvent('download',{timeout:15000});fastDownload.catch(()=>{});
+  await pop.getByRole('button',{name:'Стоп и скачать'}).click();
+  const fastFile=await fastDownload,fastText=fs.readFileSync(await fastFile.path(),'utf8');
+  assert.ok(fastFile.suggestedFilename().endsWith('.txt'));
+  assert.match(fastText,/Amazon laptop/);assert.match(fastText,/B0C1234XYZ/);
+  assert.doesNotMatch(fastText,/^#{1,6}\s|^\s*[-*]\s/m);
   console.log('✓ Amazon.ae scoped results, ASIN normalization, queued details, recommendation exclusion and JSON/TXT export');
 }finally{await ctx.close();cleanup();}

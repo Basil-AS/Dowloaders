@@ -14,6 +14,7 @@ import { formatCompactProduct, formatCompactProductForAi } from '../../core/comp
 import type { Lang } from '../../core/types';
 import {retailFields} from '../../core/retail-json-export';
 import {foreignCurrencies,useExchangeRates,RubleEquivalent,ExchangeRateNote} from '../../ui/CurrencyPreview';
+import {RetailFormatControl} from '../../ui/RetailFormatControl';
 
 export function UaePanel({market,tabId,lang,format,onFormat}:{market:UaeMarketId;tabId:number|null|undefined;lang:Lang;format:'md'|'txt'|'json';onFormat:(format:'md'|'txt'|'json')=>void}){
   const ru=lang==='ru',l=(r:string,e:string)=>ru?r:e;
@@ -54,18 +55,16 @@ export function UaePanel({market,tabId,lang,format,onFormat}:{market:UaeMarketId
   const stats=useMemo(()=>session?{discovered:session.products.length,details:session.products.filter(p=>p.source==='product').length,pending:session.tasks.filter(t=>t.state==='pending').length,failed:session.tasks.filter(t=>t.state==='failed').length}:null,[session]);
   return <>
     {page===undefined&&<p class="muted small">{l('Чтение открытой страницы…','Reading the open page…')}</p>}
-    {page&&<><h3>{page.title||visibleProducts[0]?.name}</h3><p class="muted small">{page.pageType==='product'?l('Карточка товара','Product page'):page.pageType==='listing'?l('Каталог / поиск','Catalog / search'):l('Другой раздел сайта','Other page')} · {l('товаров на странице: ','products on page: ')}{page.products.length}</p>
+    {page&&<>{page.pageType!=='product'&&<><h3>{page.title||visibleProducts[0]?.name}</h3><p class="muted small">{page.pageType==='listing'?l('Каталог / поиск','Catalog / search'):l('Другой раздел сайта','Other page')} · {l('товаров на странице: ','products on page: ')}{page.products.length}</p></>}
       {page.pageType==='product'&&visibleProducts.length===1 ? visibleProducts.map(p=>
-        <div class="product-price"><strong>{priceLabel(p,ru,p.currency??'')}</strong>
+        <div class="product-price" role="group" aria-label={p.name} title={p.name}><strong>{priceLabel(p,ru,p.currency??'')}</strong>
           <RubleEquivalent price={p.price} currency={p.currency} table={exchangeRates} ru={ru}/></div>
       ):<div class="product-list" aria-label={l('Товары на странице','Products on page')}>{visibleProducts.map(p=><div class="product-row" key={p.url}>
         <span class="product-name" title={p.name}>{p.name}</span>
         <span class="product-value">{priceLabel(p,ru,p.currency??'')}<RubleEquivalent price={p.price} currency={p.currency} table={exchangeRates} ru={ru}/></span>
       </div>)}</div>}
       <ExchangeRateNote currencies={currencies} table={exchangeRates} ru={ru}/>
-      <div class="ozon-format-row market-format-row"><span>{l('Формат','Format')}</span><div class="seg" role="radiogroup" aria-label={l('Формат экспорта','Export format')}>
-        {(['md','txt','json'] as const).map(value=><label key={value}><input type="radio" name={market+'-format'} value={value} checked={format===value} onChange={()=>onFormat(value)}/>{value.toUpperCase()}</label>)}
-      </div></div>
+      <RetailFormatControl market={market} lang={lang} value={format} onChange={onFormat}/>
       {page.products.length>8&&<p class="muted small">+{page.products.length-8}</p>}
       {page.warnings.map(x=><p class="muted small">{x}</p>)}
       {page.pageType==='listing'&&<p class="muted small">{l('Снимок охватывает только карточки, уже показанные в DOM этой страницы.','This snapshot includes only product cards currently rendered in this page DOM.')}</p>}
