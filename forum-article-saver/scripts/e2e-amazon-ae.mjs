@@ -28,23 +28,21 @@ try{
   const formats=pop.locator('.market-format-row .seg');
   assert.deepEqual((await formats.locator('label').allTextContents()).map(text=>text.trim()),['MD','TXT','JSON']);
   if(screenshotDir)await pop.locator('.popup').screenshot({path:`${screenshotDir}/amazon-compact-md.png`,omitBackground:true,scale:'css'});
-  if(screenshotDir){
-    const {pop:productPopup}=await openPopup(ctx,product);
-    await productPopup.locator('.product-price').waitFor();
-    assert.equal(await productPopup.locator('.market-panel').evaluate(el=>el.classList.contains('has-product-page')),true);
-    assert.equal(await productPopup.locator('.market-prompt-details').count(),1);
-    assert.equal(await productPopup.getByRole('button',{name:'Для ИИ'}).count(),1);
-    const productPopupHeight=await productPopup.locator('.popup').evaluate(el=>el.getBoundingClientRect().height);
-    assert.ok(productPopupHeight<=435,`Compact Pro product popup is ${productPopupHeight}px; Figma frame is 435px`);
-    const productFormats=productPopup.locator('.market-format-row .seg');
-    await productFormats.locator('label').first().click();
-    assert.equal(await productFormats.locator('input[value="md"]').isChecked(),true);
-    if(screenshotDir)await productPopup.locator('.popup').screenshot({path:`${screenshotDir}/amazon-product-compact-md.png`,omitBackground:true,scale:'css'});
-    await productFormats.locator('label').nth(1).click();
-    assert.equal(await productFormats.locator('input[value="txt"]').isChecked(),true);
-    await productPopup.locator('.popup').screenshot({path:`${screenshotDir}/amazon-product-compact-txt.png`,omitBackground:true,scale:'css'});
-    await productPopup.close();
-  }
+  const {pop:productPopup}=await openPopup(ctx,product);
+  await productPopup.locator('.product-price').waitFor();
+  assert.equal(await productPopup.locator('.market-panel').evaluate(el=>el.classList.contains('has-product-page')),true);
+  assert.equal(await productPopup.locator('.market-prompt-details').count(),1);
+  assert.equal(await productPopup.getByRole('button',{name:'Для ИИ'}).count(),1);
+  const productPopupHeight=await productPopup.locator('.popup').evaluate(el=>el.getBoundingClientRect().height);
+  assert.ok(productPopupHeight<=435,`Compact Pro product popup is ${productPopupHeight}px; Figma frame is 435px`);
+  const productFormats=productPopup.locator('.market-format-row .seg');
+  await productFormats.locator('label').first().click();
+  assert.equal(await productFormats.locator('input[value="md"]').isChecked(),true);
+  if(screenshotDir)await productPopup.locator('.popup').screenshot({path:`${screenshotDir}/amazon-product-compact-md.png`,omitBackground:true,scale:'css'});
+  await productFormats.locator('label').nth(1).click();
+  assert.equal(await productFormats.locator('input[value="txt"]').isChecked(),true);
+  if(screenshotDir)await productPopup.locator('.popup').screenshot({path:`${screenshotDir}/amazon-product-compact-txt.png`,omitBackground:true,scale:'css'});
+  await productPopup.close();
   await formats.locator('input[value="json"]').check({force:true});
   await pop.getByRole('button',{name:'Начать запись выдачи'}).click();
   const key='uaeSession:amazon';
