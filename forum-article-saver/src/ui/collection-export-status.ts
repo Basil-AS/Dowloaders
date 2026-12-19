@@ -9,7 +9,7 @@ export function collectionExportErrorLabel(error:unknown,ru:boolean):string{
   return ru?'Не удалось подготовить файл. Повторите.':'Could not prepare file. Retry.';
 }
 
-/** Count feedback is shown only when the JSON serializer completed its exact
+/** Count feedback is shown only when the serializer completed its exact
  * expected-vs-emitted checks. This describes the file, not unfinished queue work. */
 export function verifiedExportCountLabel(manifest:JsonExportCountManifest,ru:boolean):string{
   const products=manifest.primary.written;

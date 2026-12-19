@@ -3,7 +3,7 @@ import {UAE_MARKETS,type UaeMarketId,type UaeProduct} from './uae-marketplaces';
 import type {UaeTask} from './uae-session-model';
 import {addRetailTask,emptyRetailTaskSummary,retailCurrencyConversion,retailProject,retailRecordingHeader,type RetailRecordingMeta} from './retail-json-export';
 import {retailMarkdownHeader,retailMarkdownRow} from './retail-export';
-import {BlobWriter,buildJsonCollectionPagesWithManifest,type JsonExportCountManifest} from './json-collection';
+import {BlobWriter,buildJsonCollectionPagesWithManifest,verifiedExportCountManifest,type JsonExportCountManifest} from './json-collection';
 import {listingCollectionFilename,type ExportItem} from './collection-filename';
 import {createWorkBudget} from './cooperative-work';
 import {plainTextFromMarkdown} from './plain-text';
@@ -63,6 +63,9 @@ export async function exportRetailRecordingPages(products:Products,tasks:Tasks,f
     }
     if(seen!==count)throw Error('JSON_COLLECTION_COUNT');
     data=writer.finish();
+    countManifest=verifiedExportCountManifest({expected:count,written:seen},[],{
+      status:meta.paused?'paused':meta.active?'running':'stopped',scope:`retail:${meta.market}${meta.mode?':'+meta.mode:''}`,revision:products.revision,
+    });
   }
   return {data,name:listingCollectionFilename(shop,count,first,titles,meta.startedAt,format,ru),...(countManifest?{countManifest}:{})};
 }

@@ -59,7 +59,7 @@ describe('paged Wildberries workspace export',()=>{
       const view=await open(store,source);
       const result=await exportWbRecordingPages(view,'md',false);
       expect(await result.data.text()).toBe(formatWb(source.products,source.sellers,'md',summarizeWb(source)));
-      expect(result).not.toHaveProperty('countManifest');
+      expect(result.countManifest).toMatchObject({primary:{expected:n,written:n},arrays:[{key:'sellers',expected:source.sellers.length,written:source.sellers.length}],status:'stopped',scope:'market:wildberries',revision:view.revision});
       expect(result.name).toBe(filename(source,'md',false));
       if(!n){
         const json=JSON.parse(await (await exportWbRecordingPages(view,'json',true)).data.text());

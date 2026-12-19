@@ -5,7 +5,7 @@ import {createAliSummary,type AliRecordingMeta} from './aliexpress-session-model
 import {createCollectionNaming} from './collection-filename';
 import {moscowDate} from './customs';
 import {needsExportRate,readExportRate} from './customs-export-rate';
-import {BlobWriter,buildJsonCollectionPagesWithManifest,type JsonExportCountManifest} from './json-collection';
+import {BlobWriter,buildJsonCollectionPagesWithManifest,verifiedExportCountManifest,type JsonExportCountManifest} from './json-collection';
 import {createWorkBudget} from './cooperative-work';
 import {scanRecording,mapRecordingPages} from './recording-export-pages';
 
@@ -36,10 +36,14 @@ export async function exportAliRecordingPages(view:RecordingReadView<AliRecordin
   else{
     const writer=new BlobWriter('text/markdown;charset=utf-8');
     writer.append(aliMarkdownHeader(sellers.count,collection).join('\n'));
-    await scanRecording(sellers,s=>writer.append('\n'+aliMarkdownSeller(s).join('\n')),budget);
+    let sellerCount=0,productCount=0;
+    await scanRecording(sellers,s=>{writer.append('\n'+aliMarkdownSeller(s).join('\n'));sellerCount++;},budget);
     writer.append('\n'+aliMarkdownProductsHeader(products.count).join('\n'));
-    await scanRecording(products,p=>writer.append('\n'+aliMarkdownProduct(p,rate).join('\n')),budget);
+    await scanRecording(products,p=>{writer.append('\n'+aliMarkdownProduct(p,rate).join('\n'));productCount++;},budget);
     data=writer.finish();
+    countManifest=verifiedExportCountManifest({expected:products.count,written:productCount},[{key:'sellers',expected:sellers.count,written:sellerCount}],{
+      status:view.meta.paused?'paused':view.meta.active?'running':'stopped',scope:'market:aliexpress',revision:view.revision,
+    });
   }
   return {data,name:naming.finish(format,ru),...(countManifest?{countManifest}:{})};
 }

@@ -7,7 +7,7 @@ import {describeOzon,ozonRecordingCollection} from './ozon-export';
 import {createCollectionNaming} from './collection-filename';
 import {moscowDate} from './customs';
 import {needsExportRate,readExportRate} from './customs-export-rate';
-import {BlobWriter,buildJsonCollectionPagesWithManifest,type JsonExportCountManifest} from './json-collection';
+import {BlobWriter,buildJsonCollectionPagesWithManifest,verifiedExportCountManifest,type JsonExportCountManifest} from './json-collection';
 import {createWorkBudget} from './cooperative-work';
 import {scanRecording} from './recording-export-pages';
 
@@ -57,15 +57,19 @@ export async function exportOzonRecordingPages(view:RecordingReadView<OzonRecord
   }else{
     const writer=new BlobWriter('text/markdown;charset=utf-8');
     writer.append(ozonMarkdownHead(registry.sellers.size,collection)+'\n\n');
-    let first=true;
+    let first=true,sellerCount=0;
     for(const [id,s] of registry.sellers){
       writer.append((first?'':'\n\n')+ozonMarkdownSeller(id,s));first=false;
+      sellerCount++;
       const pause=budget.checkpoint();if(pause)await pause;
     }
     if(first)writer.append('Нет данных');
     writer.append(ozonMarkdownProductsHead(products.count));index=0;
     await scanRecording(products,p=>{writer.append((index?OZON_PRODUCT_SEPARATOR:'')+ozonMarkdownProduct(p,rate,idFor(p,index)));index++;},budget);
     writer.append('\n');data=writer.finish();
+    countManifest=verifiedExportCountManifest({expected:products.count,written:index},[{key:'sellers',expected:registry.sellers.size,written:sellerCount}],{
+      status:view.meta.paused?'paused':view.meta.active?'running':'stopped',scope:view.meta.recordingScope?'market:ozon:'+view.meta.recordingScope:'market:ozon',revision:view.revision,
+    });
   }
   return {data,name:naming.finish(format,ru),...(countManifest?{countManifest}:{})};
 }

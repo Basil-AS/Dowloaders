@@ -57,9 +57,12 @@ describe('paged Ozon full workspace export',()=>{
   it.each([0,1,259])('preserves exact Markdown and filename including seller-only exports (%i products)',async(n)=>{
     const source=fixture(n),store=new OzonStore(async()=>source,crypto.randomUUID());
     try{
-      const result=await exportOzonRecordingPages((await store.openCollections(source.id))!,'md',false),expected=await prepareOzonRecording(source,'md',false);
+      const view=(await store.openCollections(source.id))!,result=await exportOzonRecordingPages(view,'md',false),expected=await prepareOzonRecording(source,'md',false);
       expect(await result.data.text()).toBe(expected.data);expect(result.name).toBe(expected.name);
-      expect(result).not.toHaveProperty('countManifest');
+      const sellers=result.countManifest?.arrays[0];
+      expect(sellers?.expected).toBeGreaterThan(0);
+      expect(sellers?.written).toBe(sellers?.expected);
+      expect(result.countManifest).toMatchObject({primary:{expected:n,written:n},status:'stopped',scope:'market:ozon:listing',revision:view.revision});
       if(!n){
         const value=JSON.parse(await (await exportOzonRecordingPages((await store.openCollections(source.id))!,'json',true)).data.text());
         expect(value.products).toEqual([]);expect(value.sellers).toHaveLength(4);

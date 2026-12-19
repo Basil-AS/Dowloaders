@@ -74,7 +74,7 @@ describe('paged AliExpress workspace export',()=>{
       const view=await open(store,source);
       const result=await exportAliRecordingPages(view,'md',false);
       expect(await result.data.text()).toBe(formatAli(source.products,source.sellers,'md',summarizeAli(source)));
-      expect(result).not.toHaveProperty('countManifest');
+      expect(result.countManifest).toMatchObject({primary:{expected:n,written:n},arrays:[{key:'sellers',expected:source.sellers.length,written:source.sellers.length}],status:'stopped',scope:'market:aliexpress',revision:view.revision});
       expect(result.name).toBe(filename(source,'md',false));
       if(!n){
         const json=JSON.parse(await (await exportAliRecordingPages(view,'json',true)).data.text());

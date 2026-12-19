@@ -50,6 +50,22 @@ export interface JsonExportCountManifest {
   scope?:string;
   revision?:string|number;
 }
+/** Create a count report for non-JSON serializers after their independently
+ * iterated source collections have been verified. JSON uses the writer below
+ * so its counts are tied directly to serialized array lengths. */
+export function verifiedExportCountManifest(
+  primary:{expected:number;written:number},
+  arrays:{key:string;expected:number;written:number}[],
+  metadata:JsonExportCountMetadata={},
+):JsonExportCountManifest{
+  if(!Number.isSafeInteger(primary.expected)||primary.expected<0||primary.written!==primary.expected||
+    arrays.some(a=>!a.key||!Number.isSafeInteger(a.expected)||a.expected<0||a.written!==a.expected))
+    throw Error('JSON_COLLECTION_COUNT');
+  return {primary:{key:'products',...primary},arrays:arrays.map(a=>({...a})),
+    ...(metadata.status!==undefined?{status:metadata.status}:{}),
+    ...(metadata.scope!==undefined?{scope:metadata.scope}:{}),
+    ...(metadata.revision!==undefined?{revision:metadata.revision}:{})};
+}
 /** The iterable may perform short, revision-fenced IndexedDB reads. No
  * file is returned if iteration, validation or projection fails. */
 export async function buildJsonCollectionPages<T,R extends QualityRow>(spec:JsonCollectionPages<T,R>,budget=createWorkBudget()):Promise<Blob>{

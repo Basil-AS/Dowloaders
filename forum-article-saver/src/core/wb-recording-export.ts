@@ -6,7 +6,7 @@ import {createWbSummary,type WbRecordingMeta} from './wildberries-session-model'
 import {createCollectionNaming} from './collection-filename';
 import {moscowDate} from './customs';
 import {needsExportRate,readExportRate} from './customs-export-rate';
-import {BlobWriter,buildJsonCollectionPagesWithManifest,type JsonExportCountManifest} from './json-collection';
+import {BlobWriter,buildJsonCollectionPagesWithManifest,verifiedExportCountManifest,type JsonExportCountManifest} from './json-collection';
 import {createWorkBudget} from './cooperative-work';
 
 export async function exportWbRecordingPages(view:RecordingReadView<WbRecordingMeta>,format:'json'|'md',ru:boolean){
@@ -33,9 +33,13 @@ export async function exportWbRecordingPages(view:RecordingReadView<WbRecordingM
   else{
     const writer=new BlobWriter('text/markdown;charset=utf-8');
     writer.append('# Wildberries\n');
-    await scanRecording(products,p=>writer.append('\n'+wbMarkdownProduct(p,rate).join('\n')),budget);
-    await scanRecording(sellers,s=>writer.append('\n'+wbMarkdownSeller(s).join('\n')),budget);
+    let productCount=0,sellerCount=0;
+    await scanRecording(products,p=>{writer.append('\n'+wbMarkdownProduct(p,rate).join('\n'));productCount++;},budget);
+    await scanRecording(sellers,s=>{writer.append('\n'+wbMarkdownSeller(s).join('\n'));sellerCount++;},budget);
     data=writer.finish();
+    countManifest=verifiedExportCountManifest({expected:products.count,written:productCount},[{key:'sellers',expected:sellers.count,written:sellerCount}],{
+      status:view.meta.paused?'paused':view.meta.active?'running':'stopped',scope:'market:wildberries',revision:view.revision,
+    });
   }
   return {data,name:naming.finish(format,ru),...(countManifest?{countManifest}:{})};
 }
