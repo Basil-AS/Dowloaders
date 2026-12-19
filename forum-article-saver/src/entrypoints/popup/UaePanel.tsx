@@ -27,17 +27,18 @@ export function UaePanel({market,tabId,lang,format,onFormat}:{market:UaeMarketId
   useEffect(()=>{let live=true;setPage(undefined);setStatus('');void read().then(p=>{if(live)setPage(p);},e=>{if(live){setPage(null);setStatus(String(e?.message??e));}});return()=>{live=false;};},[tabId,market]);
   useEffect(()=>{setSession(null);return subscribeRecording('uaeSession:'+market,()=>getUaeSession(market),setSession,()=>setStatus(l('Не удалось прочитать запись','Could not read recording')));},[market]);
   const visibleProducts=page?.products.slice(0,8)??[];
-  const currencies=foreignCurrencies(visibleProducts),exchangeRates=useExchangeRates(currencies);
+  const currencies=useMemo(()=>[...new Set([...foreignCurrencies(page?.products??[]),...foreignCurrencies(session?.products??[])])],[page?.products,session?.products]);
+  const exchangeRates=useExchangeRates(currencies);
   const sourceUrl=page?.sourceUrl??'';
   const canRecord=uaeListingMarket(sourceUrl)===market;
   const manualCard=market==='lavka'&&page?.pageType==='product'&&page.products.length===1;
   const capture=():UaePageCapture|null=>page?.products.length?page:null;
-  const download=()=>{const value=capture();if(value)void downloadPage(()=>prepareRetailExport(value,format,ru));};
-  const downloadSession=(s=session)=>s?downloadRecording(s.id):Promise.resolve();
+  const download=()=>{const value=capture();if(value)void downloadPage(()=>prepareRetailExport(value,format,ru,undefined,exchangeRates));};
+  const downloadSession=(s=session)=>s?downloadRecording(s.id,exchangeRates):Promise.resolve();
   const single=page?.pageType==='product'&&page.products.length===1?page.products[0]:undefined;
   const copy=(forAi=false)=>{
     const value=capture();if(!value)return;
-    const text=single?(forAi?formatCompactProductForAi:formatCompactProduct)(single,{ru,fields:retailFields(market),rates:exchangeRates}):renderRetailExport(value,format,ru);
+    const text=single?(forAi?formatCompactProductForAi:formatCompactProduct)(single,{ru,fields:retailFields(market),rates:exchangeRates}):renderRetailExport(value,format,ru,exchangeRates);
     setBusy(true);void copyTextToClipboard(text).then(()=>setStatus(l('Скопировано','Copied')),e=>setStatus(String(e))).finally(()=>setBusy(false));
   };
   const command=async(type:'fas/uae-start'|'fas/uae-add'|'fas/uae-stop'|'fas/uae-pause'|'fas/uae-resume'|'fas/uae-clear'|'fas/uae-listing-mode'|'fas/uae-queue-clear',replace=false,enabled?:boolean,mode?:UaeCaptureMode)=>{

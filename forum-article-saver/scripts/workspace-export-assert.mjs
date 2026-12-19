@@ -16,7 +16,11 @@ export async function assertWorkspaceCollection(ctx,market,expected){
     const saving=workspace.waitForEvent('download',{timeout:15000});saving.catch(()=>{});
     await link.click();
     const result=JSON.parse(await readFile(await (await saving).path(),'utf8'));
-    assert.deepEqual(result.products,expected.products,market+' full products must survive workspace export');
+    // A dated display conversion belongs to the downloaded snapshot only; it
+    // is not written back into the authoritative stored product rows.
+    const storedRows=rows=>rows.map(({priceInRUBIndicative,...row})=>row);
+    assert.deepEqual(result.products,storedRows(expected.products),market+' source products must survive workspace export');
+    assert.ok(!result.products.some(row=>Object.hasOwn(row,'priceInRUBIndicative')),market+' workspace data must not acquire transient FX values');
     assert.deepEqual(result.sellers,expected.sellers,market+' sellers must survive workspace export');
     assert.deepEqual(result.collection,expected.collection,market+' collection coverage must remain unchanged');
     assert.deepEqual(result.qualityCoverage,expected.qualityCoverage,market+' field quality coverage must remain unchanged');

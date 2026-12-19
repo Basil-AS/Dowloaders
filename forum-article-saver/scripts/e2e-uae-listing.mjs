@@ -88,7 +88,9 @@ try{
   const file=await download,data=JSON.parse(fs.readFileSync(await file.path(),'utf8'));
   assert.equal(data.collection.completed,1);assert.equal(data.products[0].sku,'01ABC');
   assert.equal(data.products[0].currency,'AED');assert.equal(data.products[0].price,2499);
-  assert.ok(!JSON.stringify(data).includes('62475')&&!JSON.stringify(data).includes('fx:cbr-rates'),'UI conversion must never enter export');
+  assert.equal(data.currencyConversion.source,'cbr');assert.equal(data.currencyConversion.effectiveDate,new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Moscow'}));
+  assert.equal(data.products[0].priceInRUBIndicative,62475,'dated indicative conversion is separate from original price');
+  assert.ok(!JSON.stringify(data).includes('fx:cbr-rates'),'internal cache keys must never enter export');
   await assertWorkspaceCollection(ctx,'emax',data);
   console.log('✓ UAE listing watcher, recommendation exclusion, queued same-store detail fetch, persistent progress and JSON export');
 }finally{releaseFirst();await ctx.close();cleanup();}

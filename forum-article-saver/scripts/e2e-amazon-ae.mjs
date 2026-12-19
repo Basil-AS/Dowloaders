@@ -42,6 +42,12 @@ try{
   await productFormats.locator('label').nth(1).click();
   assert.equal(await productFormats.locator('input[value="txt"]').isChecked(),true);
   if(screenshotDir)await productPopup.locator('.popup').screenshot({path:`${screenshotDir}/amazon-product-compact-txt.png`,omitBackground:true,scale:'css'});
+  const productDownload=productPopup.waitForEvent('download',{timeout:15000});productDownload.catch(()=>{});
+  await productPopup.getByRole('button',{name:'Сохранить товар'}).click();
+  const productFile=await productDownload,productText=fs.readFileSync(await productFile.path(),'utf8');
+  assert.ok(productFile.suggestedFilename().endsWith('.txt'));
+  assert.match(productText,/Ориентировочно в рублях/);
+  assert.match(productText,/Банк России · \d{4}-\d{2}-\d{2}/);
   await productPopup.close();
   await formats.locator('input[value="json"]').check({force:true});
   await pop.getByRole('button',{name:'Начать запись выдачи'}).click();

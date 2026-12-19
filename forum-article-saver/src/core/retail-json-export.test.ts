@@ -2,6 +2,7 @@
 import {describe,it,expect} from 'vitest';
 import {retailJsonSpec} from './retail-json-export';
 import {renderRetailExport} from './retail-export';
+import {moscowDate,type ExchangeRates} from './exchange-rates';
 import {buildJsonCollectionBlob,formatJsonCollection} from './json-collection';
 import type {UaePageCapture,UaeProduct} from './uae-marketplaces';
 import type {UaeSession} from './uae-session-model';
@@ -35,5 +36,24 @@ describe('retail JSON envelopes',()=>{
     expect(text).toContain('Example');
     expect(text).toContain('SKU: 9007199254740993');
     expect(text).not.toMatch(/^#{1,6}\s|^\s*[-*]\s/m);
+  });
+  it('exports dated, sourced indicative currency conversions without replacing source prices',()=>{
+    const date=moscowDate(),captured={...page,observedAt:new Date().toISOString()},rates:ExchangeRates={rates:{AED:24.5},effectiveDate:date,requestDate:date,fetchedAt:Date.now(),source:'cbr'};
+    const markdown=renderRetailExport(captured,'md',true,rates);
+    expect(markdown).toContain('Банк России · '+date);
+    expect(markdown).toContain('Ориентировочно в рублях: ≈ 2 450 ₽');
+    const data=JSON.parse(renderRetailExport(captured,'json',true,rates));
+    expect(data.currencyConversion).toMatchObject({basis:'indicative',target:'RUB',source:'cbr',effectiveDate:date,rates:{AED:24.5}});
+    expect(data.products[0]).toMatchObject({price:100,currency:'AED',priceInRUBIndicative:2450});
+    const minimum={...product,priceBasis:'range_minimum' as const};
+    const minimumExport=JSON.parse(renderRetailExport({...captured,products:[minimum]},'json',true,rates));
+    expect(minimumExport.products[0]).not.toHaveProperty('priceInRUBIndicative');
+    const stale={...rates,requestDate:'2020-01-01'};
+    const staleExport=JSON.parse(renderRetailExport(captured,'json',true,stale));
+    expect(staleExport).not.toHaveProperty('currencyConversion');
+    expect(staleExport.products[0]).not.toHaveProperty('priceInRUBIndicative');
+    const oldCapture=JSON.parse(renderRetailExport(page,'json',true,rates));
+    expect(oldCapture).not.toHaveProperty('currencyConversion');
+    expect(oldCapture.products[0]).not.toHaveProperty('priceInRUBIndicative');
   });
 });

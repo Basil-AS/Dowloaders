@@ -3,6 +3,7 @@ import type {MarketId} from '../core/marketplaces';
 import {prepareFullRecording} from '../core/full-recording-export';
 import {deliverExport,deliveryLabel} from '../core/export-delivery';
 import {collectionExportErrorLabel} from './collection-export-status';
+import type {ExchangeRates} from '../core/exchange-rates';
 
 type Prepared={data:string|Blob;name:string};
 
@@ -22,5 +23,5 @@ export function useMarketDownload(market:MarketId,format:'md'|'txt'|'json',ru:bo
     }catch(error){if(alive.current)setStatus(collectionExportErrorLabel(error,ru));}
     finally{locked.current=false;if(alive.current)setExporting(false);}
   };
-  return {exporting,downloadPage:run,downloadRecording:(id:string)=>run(()=>prepareFullRecording(market,id,format,ru))};
+  return {exporting,downloadPage:run,downloadRecording:(id:string,rates?:ExchangeRates|null)=>run(()=>rates===undefined?prepareFullRecording(market,id,format,ru):prepareFullRecording(market,id,format,ru,rates))};
 }

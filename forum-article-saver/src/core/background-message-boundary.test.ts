@@ -12,6 +12,12 @@ describe('background runtime message boundary',()=>{
     expect(parseBackgroundMessage({type:'fas/fetch',url:'javascript:alert(1)'})).toBeNull();
   });
 
+  it('bounds exchange-rate requests to the same 20-code limit used by the rate service',()=>{
+    const codes=(length:number)=>Array.from({length},(_,i)=>'A'+String.fromCharCode(65+Math.floor(i/26))+String.fromCharCode(65+i%26));
+    expect(parseBackgroundMessage({type:'fas/exchange-rates',currencies:codes(20)})).not.toBeNull();
+    expect(parseBackgroundMessage({type:'fas/exchange-rates',currencies:codes(21)})).toBeNull();
+  });
+
   it('accepts a valid progress event only from a top-level web tab',()=>{
     const message=parseBackgroundMessage({type:'fas/progress',runId:'run-1',progress:{done:2,total:5,current:'Page 2'}})!;
     expect(authorizeBackgroundSender(message,page,root)).toBe(true);

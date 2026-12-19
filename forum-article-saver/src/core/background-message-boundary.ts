@@ -55,7 +55,7 @@ export function parseBackgroundMessage(raw: unknown): BackgroundMessage | null {
   switch (raw.type) {
     case 'fas/recovery-status': return raw as BackgroundMessage;
     case 'fas/exchange-rates':
-      if (raw.currencies !== undefined && (!Array.isArray(raw.currencies) || raw.currencies.length > 12 || raw.currencies.some(c => typeof c !== 'string' || !/^[A-Z]{3}$/.test(c)))) return null;
+      if (raw.currencies !== undefined && (!Array.isArray(raw.currencies) || raw.currencies.length > 20 || raw.currencies.some(c => typeof c !== 'string' || !/^[A-Z]{3}$/.test(c)))) return null;
       return raw as BackgroundMessage;
     case 'fas/progress':
       return progress(raw.progress) && (raw.runId === undefined || text(raw.runId, 80)) ? raw as BackgroundMessage : null;

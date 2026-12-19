@@ -7,6 +7,7 @@ import type {UaeSession,UaeTask} from './uae-session-model';
 import type {RetailRecordingMeta} from './retail-json-export';
 import {exportRetailRecordingPages} from './retail-recording-export';
 import {retailRecordingCapture,prepareRetailExport} from './retail-export';
+import {moscowDate,type ExchangeRates} from './exchange-rates';
 
 const key='uaeSession:emax',stamp='2026-01-01T00:00:00Z';
 const product=(i:number):UaeProduct=>({
@@ -55,6 +56,29 @@ describe('paged full retail exports',()=>{
       expect(result.name).toBe(expected.name);
       expect(result.name.endsWith('.'+format)).toBe(true);
       expect(result.data.type).toBe(format==='txt'?'text/plain;charset=utf-8':'text/markdown;charset=utf-8');
+    }finally{await store.close();}
+  });
+  it('keeps rate source and date through paged JSON and Markdown exports',async()=>{
+    const now=new Date().toISOString(),source={...fixture(2),startedAt:now,stoppedAt:now},store=new RecordingStore(async()=>source,crypto.randomUUID());
+    const date=moscowDate(),rates:ExchangeRates={rates:{AED:24.5},effectiveDate:date,requestDate:date,fetchedAt:Date.now(),source:'cbr'};
+    try{
+      const {products,tasks}=await open(store,source);
+      const json=JSON.parse(await (await exportRetailRecordingPages(products,tasks,'json',true,rates)).data.text());
+      expect(json.currencyConversion).toMatchObject({source:'cbr',effectiveDate:date,rates:{AED:24.5}});
+      expect(json.products[1]).toMatchObject({price:1,currency:'AED',priceInRUBIndicative:24.5});
+      const markdown=await (await exportRetailRecordingPages(products,tasks,'md',true,rates)).data.text();
+      expect(markdown).toContain('Банк России · '+date);
+      expect(markdown).toContain('Ориентировочно в рублях: ≈ 24,5 ₽');
+    }finally{await store.close();}
+  });
+  it('does not attach a current FX rate to a historical recording',async()=>{
+    const source=fixture(1),store=new RecordingStore(async()=>source,crypto.randomUUID());
+    const date=moscowDate(),rates:ExchangeRates={rates:{AED:24.5},effectiveDate:date,requestDate:date,fetchedAt:Date.now(),source:'cbr'};
+    try{
+      const {products,tasks}=await open(store,source);
+      const json=JSON.parse(await (await exportRetailRecordingPages(products,tasks,'json',true,rates)).data.text());
+      expect(json).not.toHaveProperty('currencyConversion');
+      expect(json.products[0]).not.toHaveProperty('priceInRUBIndicative');
     }finally{await store.close();}
   });
   it('rejects mixed revisions, changes during iteration and empty data',async()=>{
