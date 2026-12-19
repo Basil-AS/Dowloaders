@@ -1,4 +1,5 @@
 import { render } from 'preact';
+import { getManifestVersionName } from '../../core/build-metadata';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { browser } from 'wxt/browser';
 import { fallbackLink, parseTarget,storeFormat } from '../../sites/stores';
@@ -54,7 +55,7 @@ function StorePage() {
   }, []);
   useEffect(()=>{document.title=(ru?'Загрузки':'Downloads')+' · Dowloaders';},[ru]);
   if(!s)return null;
-  const header=<AppHeader variant="utility" lang={lang} theme={s.theme} onTheme={theme=>patch({theme})} version={browser.runtime.getManifest().version}
+  const header=<AppHeader variant="utility" lang={lang} theme={s.theme} onTheme={theme=>patch({theme})} version={browser.runtime.getManifest().version} versionName={getManifestVersionName(browser.runtime.getManifest())}
     sectionLabel={ru?'Загрузки':'Downloads'}
     links={[{label:ru?'Рабочая область':'Workspace',href:browser.runtime.getURL('/options.html')+'#downloads'},
       {label:ru?'Готовые файлы':'Prepared files',href:browser.runtime.getURL('/files.html')},

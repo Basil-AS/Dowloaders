@@ -3,7 +3,7 @@ import type {Lang,Theme} from '../core/types';
 import {BrandMark,IconGear} from './icons';
 import {ThemeToggle} from './ThemeToggle';
 
-type Common={lang:Lang;theme:Theme;onTheme:(value:Theme)=>void;version:string};
+type Common={lang:Lang;theme:Theme;onTheme:(value:Theme)=>void;version:string;versionName?:string};
 type Props=Common&(
   {variant:'popup';settingsLabel:string;openSettings:()=>void;children?:ComponentChildren}|
   {variant:'workspace';subtitle?:string;status?:ComponentChildren;onSettings:()=>void}|
@@ -14,7 +14,7 @@ type Props=Common&(
 export function AppHeader(props:Props){
   const toggle=<ThemeToggle lang={props.lang} theme={props.theme} onChange={props.onTheme}/>;
   const shortVersion=props.version.split('.').slice(0,2).join('.');
-  const version=<span class="version-mark" aria-label={`${props.lang==='ru'?'Версия':'Version'} ${props.version}`}>{shortVersion}</span>;
+  const version=<span class="version-mark" aria-label={`${props.lang==='ru'?'Версия':'Version'} ${props.version}`} title={props.versionName}>{shortVersion}</span>;
   const brand=<div class="brand-row"><strong class="wordmark"><BrandMark/>Dowloaders</strong>{version}</div>;
   if(props.variant==='utility')return <header class="utility-head">
     {brand}

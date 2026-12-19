@@ -1,4 +1,5 @@
 import '../../ui/ui.css';
+import { getManifestVersionName } from '../../core/build-metadata';
 import { render } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { browser } from 'wxt/browser';
@@ -87,7 +88,7 @@ function App(){
   if(!s)return null;
   const disabled=state!=='ready'||busy;
   return <main class="prepared-files">
-    <AppHeader variant="utility" lang={lang} theme={s.theme} onTheme={theme=>patch({theme})} version={browser.runtime.getManifest().version} sectionLabel={title}
+    <AppHeader variant="utility" lang={lang} theme={s.theme} onTheme={theme=>patch({theme})} version={browser.runtime.getManifest().version} versionName={getManifestVersionName(browser.runtime.getManifest())} sectionLabel={title}
       links={[{label:l('Рабочая область','Workspace'),href:browser.runtime.getURL('/options.html')+'#overview'},{label:l('Загрузки','Downloads'),href:browser.runtime.getURL('/store.html')}]}/>
     <div class="prepared-heading"><h1>{title}</h1><button class="btn sm" disabled={busy||state==='loading'} onClick={()=>refresh(true)}>{l('Обновить','Refresh')}</button></div>
     <p class="muted small">{l('Файлы хранятся локально до удаления.','Files stay on this device until deleted.')}</p>

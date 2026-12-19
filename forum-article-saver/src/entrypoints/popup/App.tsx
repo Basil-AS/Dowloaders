@@ -1,4 +1,5 @@
 import { detectStore } from '../../sites/stores';
+import { getManifestVersionName } from '../../core/build-metadata';
 import { StorePanel } from '../../ui/StorePanel';
 import { detectMarketplace, marketplaces, type MarketId } from '../../core/marketplaces';
 import {marketplacePageKind,type MarketplacePageKind} from '../../core/marketplace-page-kind';
@@ -344,7 +345,7 @@ export function App() {
 
   return (
     <main class="popup" data-pane={pane} data-site-state={store ? 'store' : market?(!MarketPanel&&!panelError?'loading':marketplaces[market].state):site===undefined?'loading':site?'ready':'unsupported'}>
-      <AppHeader variant="popup" lang={lang} theme={s.theme} onTheme={theme=>patch({theme})} version={browser.runtime.getManifest().version} settingsLabel={tr('p_settings')} openSettings={()=>void browser.runtime.openOptionsPage()} />
+      <AppHeader variant="popup" lang={lang} theme={s.theme} onTheme={theme=>patch({theme})} version={browser.runtime.getManifest().version} versionName={getManifestVersionName(browser.runtime.getManifest())} settingsLabel={tr('p_settings')} openSettings={()=>void browser.runtime.openOptionsPage()} />
       {mobile&&<nav class="mobile-workspace" aria-label={lang==='ru'?'Разделы':'Workspace'}>
         <button class="btn" disabled={typeof tabId!=='number'} onClick={()=>void browser.tabs.update(tabId!,{active:true}).catch(()=>setRevision(v=>v+1))}>{lang==='ru'?'К странице':'Back to page'}</button>
         <button class="btn" onClick={()=>void openPreparedFiles()}>{lang==='ru'?'Готовые файлы':'Prepared files'}</button>

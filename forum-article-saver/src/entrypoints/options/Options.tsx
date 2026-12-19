@@ -4,6 +4,7 @@ import { AccentSelect } from '../../ui/ThemeToggle';
 import {AppHeader} from '../../ui/AppHeader';
 import {WorkspaceIcons,type WorkspaceIconName} from '../../ui/icons';
 import {groupWorkspaceMarketEntries} from '../../ui/workspace-market-catalog';
+import {getManifestVersionName} from '../../core/build-metadata';
 import {ProviderFavicon} from '../../ui/ProviderFavicon';
 import {PreparedFilesSummary} from '../../ui/PreparedFilesSummary';
 import { PromptPreview, AnalysisPromptButton, PromptLanguageSelect } from '../../ui/AnalysisPromptButton';
@@ -214,7 +215,7 @@ export function Options() {
   ].map(group=>({...group,items:(group.items as IntegrationItem[]).filter(item=>(item.name+' '+item.group+' '+item.id).toLowerCase().includes(filter.trim().toLowerCase()))})).filter(group=>group.items.length);
   return (
     <main class={`opt options-workspace${monitor ? ' monitoring' : diagnostics?' diagnostics-mode':''}`}>
-      <AppHeader variant="workspace" lang={lang} theme={s.theme} onTheme={theme=>set({theme})} onSettings={()=>{location.hash='appearance';}} version={version} subtitle={!extra&&!monitor&&!diagnostics?tr('o_title'):undefined}
+      <AppHeader variant="workspace" lang={lang} theme={s.theme} onTheme={theme=>set({theme})} onSettings={()=>{location.hash='appearance';}} version={version} versionName={getManifestVersionName(browser.runtime.getManifest())} subtitle={!extra&&!monitor&&!diagnostics?tr('o_title'):undefined}
         status={<span class={`saved${saved ? ' on' : ''}`} role="status">{saved ? tr('o_saved') : ''}</span>}/>
       <aside class="sidebar">
         <div class="workspace-tabs" role="navigation" aria-label={ru?'Разделы':'Workspace'}>

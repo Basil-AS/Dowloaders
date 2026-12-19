@@ -5,11 +5,12 @@ import {AppHeader} from './AppHeader';
 describe('shared application header',()=>{
   it('keeps the popup context and provides accessible independent actions',async()=>{
     const root=document.createElement('div'),onTheme=vi.fn(),openSettings=vi.fn();
-    render(h(AppHeader,{variant:'popup',lang:'ru',theme:'dark',onTheme,version:'4.0.0',settingsLabel:'Настройки',openSettings},h('div',{class:'where'},'Example site')),root);
+    render(h(AppHeader,{variant:'popup',lang:'ru',theme:'dark',onTheme,version:'4.0.0',versionName:'4.0.0 (abcdef012345)',settingsLabel:'Настройки',openSettings},h('div',{class:'where'},'Example site')),root);
     try{
       expect(root.querySelector('header.head .wordmark')?.textContent).toBe('Dowloaders');
       expect(root.querySelector('.version-mark')?.textContent).toBe('4.0');
       expect(root.querySelector('.version-mark')?.getAttribute('aria-label')).toBe('Версия 4.0.0');
+      expect(root.querySelector('.version-mark')?.getAttribute('title')).toBe('4.0.0 (abcdef012345)');
       expect(root.querySelector('.where')?.textContent).toBe('Example site');
       await act(async()=>{root.querySelector<HTMLButtonElement>('[aria-label="Переключить тему"]')!.click();});
       expect(onTheme).toHaveBeenCalledWith('light');expect(openSettings).not.toHaveBeenCalled();

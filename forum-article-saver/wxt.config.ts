@@ -2,6 +2,7 @@ import { defineConfig } from 'wxt';
 import { fileURLToPath } from 'node:url';
 import preact from '@preact/preset-vite';
 import { hardenedVendorDom } from './scripts/harden-vendor-dom.mjs';
+import { resolveBuildIdentity } from './scripts/build-identity';
 
 export default defineConfig({
   zip: { excludeSources: ['releases/**', 'PLAN-*.md', '**/__pycache__/**'] },
@@ -22,6 +23,7 @@ export default defineConfig({
       if (typeof manifest.description !== 'string' || manifest.description.length > 132) {
         throw new Error('Invalid manifest.description: Chrome Web Store maximum is 132 characters');
       }
+      manifest.version_name = `${manifest.version ?? '4.0.0'} (${resolveBuildIdentity()})`;
       manifest.host_permissions = ['https://api.github.com/*', 'https://raw.githubusercontent.com/*', 'https://www.cbr.ru/*', 'https://www.cbr-xml-daily.ru/*', 'https://api.frankfurter.dev/*', 'https://open.er-api.com/*'];
       // Самораспространение (подписанный на AMO unlisted-XPI): Firefox сам проверяет обновления по этой ссылке.
       // В версию для каталога AMO её класть нельзя — там обновления ведёт сам каталог.
