@@ -1,14 +1,15 @@
 // @vitest-environment node
 import 'fake-indexeddb/auto';
 import {afterEach,describe,expect,it,vi} from 'vitest';
-import {restoreIndexedDbSnapshot,IndexedDbRestoreError,type RestoreOptions} from './indexeddb-restore';
+import {restoreIndexedDbSnapshot as restorePublic} from './indexeddb-restore';
+import {restoreIndexedDbSnapshotCore as restoreCore,IndexedDbRestoreError,type RestoreCoreOptions} from './indexeddb-restore-core';
 import {serializeIndexedDbSnapshot,SNAPSHOT_DATABASES,type IndexedDbSnapshot,type SnapshotStore} from './indexeddb-snapshot';
 
 type Row={key?:IDBValidKey;value:unknown};
 type StoreSpec={name:string;keyPath?:string|string[]|null;autoIncrement?:boolean;indexes?:{name:string;keyPath:string|string[];unique?:boolean;multiEntry?:boolean}[];rows:Row[]};
 const allowLegacy=async()=>{};
-const allowSchema:RestoreOptions['assertSchemaSupported']=async()=>{}; // Tests explicitly accept their locally constructed fixture schemas.
-const restore=(input:Uint8Array|string,overrides:Partial<RestoreOptions>={})=>restoreIndexedDbSnapshot(input,{
+const allowSchema:RestoreCoreOptions['assertSchemaSupported']=async()=>{}; // Low-level core tests use locally constructed fixture schemas.
+const restore=(input:Uint8Array|string,overrides:Partial<RestoreCoreOptions>={})=>restoreCore(input,{
   assertLegacySourcesSafe:allowLegacy,assertSchemaSupported:allowSchema,...overrides,
 });
 const deleteDatabase=(name:string)=>new Promise<void>((resolve,reject)=>{
@@ -72,6 +73,12 @@ const seedStores=(suffix:string):StoreSpec[]=>[
 afterEach(async()=>{await clearDatabases();vi.restoreAllMocks();});
 
 describe('guarded IndexedDB restore',()=>{
+  it('public restore always applies the code-owned schema registry before touching IndexedDB',async()=>{
+    const bytes=await makeBackup([{name:'fas-recordings-v4',stores:seedStores('unsupported-fixture')}]);
+    const open=vi.spyOn(indexedDB,'open'),databases=vi.spyOn(indexedDB,'databases');
+    await expect(restorePublic(bytes,{assertLegacySourcesSafe:allowLegacy})).rejects.toThrow('IDB_SCHEMA_UNSUPPORTED');
+    expect(open).not.toHaveBeenCalled();expect(databases).not.toHaveBeenCalled();
+  });
   it('decodes the full archive before opening destinations and requires a legacy-source gate',async()=>{
     const bytes=await makeBackup([{name:'fas-recordings-v4',stores:seedStores('source')}]);
     const open=vi.spyOn(indexedDB,'open');
