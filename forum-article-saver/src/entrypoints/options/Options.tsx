@@ -2,6 +2,7 @@ import './options.css';
 import { lazy, Suspense } from 'preact/compat';
 import { AccentSelect } from '../../ui/ThemeToggle';
 import {AppHeader} from '../../ui/AppHeader';
+import {WorkspaceIcons,type WorkspaceIconName} from '../../ui/icons';
 import {ProviderFavicon} from '../../ui/ProviderFavicon';
 import { PromptPreview, AnalysisPromptButton, PromptLanguageSelect } from '../../ui/AnalysisPromptButton';
 import type { AnalysisKind } from '../../core/analysis-prompt';
@@ -55,8 +56,8 @@ function Setting(props: { label: string; hint?: string; stack?: boolean; labelId
   );
 }
 
-const settingsSections = ['appearance','content','files','network','ozon','github','data','cache','recovery','about'];
-const workspaceSections = ['overview','integrations','tasks','collections','prompts','history','monitor','diagnostics','downloads'];
+const settingsSections = ['appearance','content','file-settings','network','ozon','github','data','cache','recovery','about'];
+const workspaceSections = ['overview','integrations','tasks','collections','prompts','history','monitor','diagnostics','downloads','files'];
 const readSection = () => {
   const id = location.hash.slice(1);
   return [...settingsSections,...workspaceSections].includes(id) ? id : 'appearance';
@@ -73,7 +74,7 @@ export function Options() {
   const [filter,setFilter]=useState('');
   const [kind,setKind]=useState<AnalysisKind>('article');
   const [promptLang,setPromptLang]=useState<Lang>(lang);
-  const extra=['overview','integrations','tasks','collections','prompts','history','downloads'].includes(section);
+  const extra=['overview','integrations','tasks','collections','prompts','history','downloads','files'].includes(section);
 
   useEffect(() => {
     const change = () => setSection(readSection());
@@ -155,33 +156,39 @@ export function Options() {
 
   const version = browser.runtime.getManifest().version;
   const sections: [string,string][] = [
-    ['appearance', tr('o_appearance')], ['content', tr('o_content')], ['files', tr('o_files')],
+    ['appearance', tr('o_appearance')], ['content', tr('o_content')], ['file-settings', tr('o_files')],
     ['network', tr('o_network')], ['ozon', lang === 'ru' ? 'Маркетплейсы' : 'Marketplaces'],
     ['github', tr('o_github')], ['data', tr('o_data')], ['cache', tr('o_cache')], ['recovery', lang==='ru'?'Восстановление':'Recovery'], ['about', tr('o_about')],
   ];
   const ru=lang==='ru';
   const pages=[
-    ['overview','Обзор','Overview','M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z'],
-    ['integrations','Интеграции','Integrations','M9 15l6-6M10 7l2-2a5 5 0 0 1 7 7l-2 2M14 17l-2 2a5 5 0 0 1-7-7l2-2'],
-    ['collections','Коллекции','Collections','M2 6h7l2 2h11v12H2z'],
-    ['tasks','Задачи','Tasks','M3 6l2 2 4-5M12 6h9M3 16l2 2 4-5M12 16h9'],
-    ['monitor','Мониторинг цен','Price watch','M3 3v18h18M6 15l5-6 4 3 6-8'],
-    ['prompts','ИИ и промпты','AI prompts','M10 4l2 7 7 2-7 2-2 7-2-7-6-2 6-2zM19 2v6m-3-3h6'],
-    ['history','История','History','M3 12a9 9 0 1 0 3-7L3 8M3 3v5h5m4-1v6l4 2'],
-    ['files','Файлы','Files','M5 2h9l5 5v15H5zM14 2v6h5M9 13h6m-6 4h6'],
-    ['downloads','Загрузки','Downloads','M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4'],
-    ['appearance','Оформление','Appearance','M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20v20'],
-    ['content','Настройки','Settings','M3 7h6m4 0h8M3 17h10m4 0h4M9 5h4v4H9zM13 15h4v4h-4z'],
-    ['diagnostics','Диагностика','Diagnostics','M2 12h5l3-9 4 18 3-9h5']
+    ['overview','Обзор','Overview','overview'],
+    ['integrations','Интеграции','Integrations','integrations'],
+    ['collections','Коллекции','Collections','collections'],
+    ['tasks','Задачи','Tasks','tasks'],
+    ['monitor','Мониторинг цен','Price watch','monitor'],
+    ['prompts','ИИ и промпты','AI prompts','prompts'],
+    ['history','История','History','history'],
+    ['files','Файлы','Files','files'],
+    ['appearance','Оформление','Appearance','appearance'],
+    ['content','Настройки','Settings','settings'],
+    ['diagnostics','Диагностика','Diagnostics','diagnostics']
   ] as const;
   const current=section;
   const groups = [
-    {label:'', ids:['overview','integrations','collections','tasks','monitor','prompts','history','files','appearance','content','diagnostics','downloads','network','ozon','github','data','cache','recovery','about']},
+    {label:'', ids:['overview','integrations','collections','tasks','monitor','prompts','history','files','appearance','content','diagnostics']},
   ];
-  const navPages: [string,string,string,string][] = [
-    ...pages.map(([id,r,e,path]):[string,string,string,string]=>[id,r,e,path]),
-    ...sections.filter(([id])=>!pages.some(page=>page[0]===id)).map(([id,label]):[string,string,string,string]=>[id,label,label,'M5 5h14M5 12h14M5 19h14']),
+  const navPages: [string,string,string,WorkspaceIconName][] = [
+    ...pages.map(([id,r,e,icon]):[string,string,string,WorkspaceIconName]=>[id,r,e,icon]),
+    ...sections.filter(([id])=>!pages.some(page=>page[0]===id)).map(([id,label]):[string,string,string,WorkspaceIconName]=>[id,label,label,'settings']),
   ];
+  const settingsTabGroups = [
+    {label:ru?'Основные':'General', ids:['content']},
+    {label:ru?'Экспорт':'Export', ids:['file-settings']},
+    {label:ru?'Сеть':'Network', ids:['network','ozon']},
+    {label:ru?'Данные':'Data', ids:['github','data','cache','recovery','about']},
+  ];
+  const inSettings=settingsSections.includes(section);
   const uaeMarkets=new Set(['jumbo','carrefour','virgin','sharafdg','emax','noon','amazon']);
   type IntegrationItem={id:string;name:string;group:string;href:string;icon?:string};
   const marketplaceRows=Object.entries(marketplaces).map(([id,m])=>({id,name:m.label,group:ru?'Товары':'Products',href:'#ozon'}));
@@ -207,10 +214,11 @@ export function Options() {
         <div class="workspace-tabs" role="navigation" aria-label={ru?'Разделы':'Workspace'}>
           {groups.map(group=><div class="workspace-group" key={group.label}>
             {group.ids.flatMap(id=>{
-              const [route,r,e,path]=navPages.find(page=>page[0]===id)!;
+              const [route,r,e,icon]=navPages.find(page=>page[0]===id)!;
+              const Icon=WorkspaceIcons[icon];
               return [route==='appearance'?<div class="workspace-nav-divider" role="separator" aria-hidden="true" key="settings-divider"/>:null,
                 <a href={'#'+route} key={route} aria-current={current===route?'page':undefined}>
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={path}/></svg>{ru?r:e}
+                  <Icon size={16} strokeWidth={1.6} aria-hidden="true"/>{ru?r:e}
                 </a>];
             })}
           </div>)}
@@ -218,6 +226,16 @@ export function Options() {
       </aside>
 
       <div class="settings-body">
+        {inSettings&&<nav class="settings-subnav" aria-label={ru?'Настройки':'Settings'}>
+          {settingsTabGroups.map(group=><div class="settings-subnav-group" key={group.label}>
+            <span class="settings-subnav-label">{group.label}</span>
+            {group.ids.map(id=>{
+              const entry=sections.find(([key])=>key===id);
+              if(!entry)return null;
+              return <a class="settings-subnav-link" href={'#'+id} aria-current={section===id?'page':undefined} key={id}>{entry[1]}</a>;
+            })}
+          </div>)}
+        </nav>}
         {extra && <section id={section}>
           <h2>{pages.find(([id])=>id===section)?.[ru?1:2]}</h2>
           {section==='overview'&&<>
@@ -244,6 +262,10 @@ export function Options() {
               <AnalysisPromptButton kind={kind} lang={lang} promptLang={promptLang} format={s.format}/>
             </div>
             <PromptPreview kind={kind} lang={lang} promptLang={promptLang} format={s.format}/>
+          </>}
+          {section==='files'&&<>
+            <p class="muted small">{ru?'Подготовленные экспорты хранятся локально.':'Prepared exports are stored locally.'}</p>
+            <div class="btn-row"><a class="btn primary" href={browser.runtime.getURL('/files.html')}>{ru?'Открыть готовые файлы':'Open prepared files'}</a><a class="btn" href="#downloads">{ru?'Загрузить пакет по ссылке':'Download package by URL'}</a></div>
           </>}
           {section==='downloads'&&<>
             <p class="muted small">{ru?'Скачивание APK, APKS, CRX и XPI по ссылке магазина без установки пакета.':'Download APK, APKS, CRX and XPI from a store listing without installing the package.'}</p>
@@ -304,7 +326,7 @@ export function Options() {
           </Setting>
         </section>}
 
-        {section==='files'&&<section id="files">
+        {section==='file-settings'&&<section id="file-settings">
           <h2>{tr('o_files')}</h2>
           <div class="btn-row"><button class="btn" onClick={()=>void openPreparedFiles()}>{ru?'Готовые файлы':'Prepared files'}</button><a class="btn" href="#downloads">{ru?'Скачать пакет по ссылке':'Download package by URL'}</a></div>
           <Setting label={tr('o_template')} hint={tr('o_templateHint')} stack for="o-tpl">

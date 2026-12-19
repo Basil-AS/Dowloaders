@@ -99,6 +99,18 @@ async function run(theme, locale) {
     await integrationRows.first().waitFor();
     assert.equal(await options.locator('.integration-group').count(),5,'Integration catalog is grouped by provider domain');
     assert.equal(await integrationRows.count(),37,'Integration catalog lists the complete Figma provider inventory');
+    const workspaceIcons=await options.locator('.sidebar .workspace-tabs a > svg').evaluateAll(nodes=>nodes.map(node=>({
+      className:node.getAttribute('class')??'',viewBox:node.getAttribute('viewBox'),
+      strokeWidth:node.getAttribute('stroke-width'),strokeLinecap:node.getAttribute('stroke-linecap'),
+    })));
+    assert.equal(workspaceIcons.length,11,'Primary workspace navigation matches the 11 Figma destinations; download and advanced settings routes stay nested');
+    assert.equal(workspaceIcons.length,await options.locator('.sidebar .workspace-tabs a').count(),'Every workspace route has one functional icon');
+    assert.ok(workspaceIcons.every(icon=>icon.className.includes('lucide')&&icon.viewBox==='0 0 24 24'&&icon.strokeWidth==='1.6'&&icon.strokeLinecap==='round'),
+      'Workspace controls use the shared Lucide line-icon style: '+JSON.stringify(workspaceIcons.filter(icon=>!icon.className.includes('lucide')||icon.viewBox!=='0 0 24 24'||icon.strokeWidth!=='1.6'||icon.strokeLinecap!=='round')));
+    if(process.env.FAS_LAYOUT_SHOTS){
+      fs.mkdirSync(process.env.FAS_LAYOUT_SHOTS,{recursive:true});
+      await options.screenshot({path:path.join(process.env.FAS_LAYOUT_SHOTS,`workspace-integrations-${theme}-${locale}.png`),fullPage:true});
+    }
     const faviconImages=options.locator('.integration .provider-favicon');
     for(let index=0;index<await faviconImages.count();index++){
       const icon=faviconImages.nth(index);
@@ -119,6 +131,16 @@ async function run(theme, locale) {
       assert.equal(await integrationRows.first().evaluate(row=>row.closest('.integration-group')?.getAttribute('aria-label')),expectedGroup,`${provider} is classified under the correct region`);
     }
     await integrationSearch.fill('');
+    await options.goto(optionsUrl+'#files');
+    await options.getByRole('link',{name:lang==='ru'?'Открыть готовые файлы':'Open prepared files'}).waitFor();
+    if(process.env.FAS_LAYOUT_SHOTS){fs.mkdirSync(process.env.FAS_LAYOUT_SHOTS,{recursive:true});await options.screenshot({path:path.join(process.env.FAS_LAYOUT_SHOTS,`workspace-files-${theme}-${locale}.png`)});}
+    await options.getByRole('link',{name:lang==='ru'?'Загрузить пакет по ссылке':'Download package by URL'}).click();
+    await options.locator('#downloads').waitFor();
+    await options.locator('input[type="url"],input[type="text"]').first().waitFor();
+    await options.goto(optionsUrl+'#content');
+    const settingsTabs=options.locator('.settings-subnav-group');
+    assert.equal(await settingsTabs.count(),4,'Settings use the four Figma subnavigation groups');
+    assert.equal(await options.locator('.settings-subnav-link').count(),9,'Every existing advanced settings route remains reachable from nested navigation');
     const files = await ctx.newPage();
     await files.goto(new URL('files.html', optionsUrl).href);
     await files.getByText(lang === 'ru' ? 'Нет готовых файлов' : 'No prepared files').waitFor();
@@ -183,7 +205,7 @@ async function run(theme, locale) {
       await checkControls(files, '.utility-nav a, .utility-nav button, .prepared-heading button, .prepared-filters input, .prepared-filters select, .prepared-item .actions a, .prepared-item .actions button, footer a', `Files ${locale} ${width}px`);
       const overflow = await files.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1);
       assert.equal(overflow, false, `Prepared file name overflows at ${width}px`);
-      for (const section of ['content', 'files', 'network', 'ozon', 'github', 'data', 'cache', 'about', 'prompts']) {
+      for (const section of ['content', 'file-settings', 'network', 'ozon', 'github', 'data', 'cache', 'recovery', 'about', 'prompts']) {
         await options.goto(optionsUrl + '#' + section);
         const root = options.locator('#' + section);
         await root.waitFor();

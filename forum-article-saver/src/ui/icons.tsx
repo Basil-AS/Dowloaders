@@ -1,3 +1,35 @@
+import {
+  ChartNoAxesCombined,
+  Download,
+  Files,
+  Folder,
+  History,
+  LayoutDashboard,
+  ListTodo,
+  Network,
+  Palette,
+  Puzzle,
+  Settings2,
+  Sparkles,
+} from 'lucide-preact';
+
+/** Lucide navigation glyphs used by the workspace and diagnostic screens. */
+export const WorkspaceIcons = {
+  overview: LayoutDashboard,
+  integrations: Puzzle,
+  collections: Folder,
+  tasks: ListTodo,
+  monitor: ChartNoAxesCombined,
+  prompts: Sparkles,
+  history: History,
+  files: Files,
+  downloads: Download,
+  appearance: Palette,
+  settings: Settings2,
+  diagnostics: Network,
+} as const;
+export type WorkspaceIconName = keyof typeof WorkspaceIcons;
+
 const P = (d: string) => () => (
   <svg class="i" viewBox="0 0 16 16" aria-hidden="true">
     <path d={d} />
