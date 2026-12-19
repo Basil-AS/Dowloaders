@@ -102,10 +102,11 @@ try{
     });cache.close();
     await chrome.storage.local.set({'priceWatch:fixture':{invalid:true},fasDiagnosticLog:[{at:Date.now(),site:'Extension',stage:'control',code:'OK'}]});
   });
-  await page.locator('#recovery').getByRole('button',{name:'Подготовить резервную копию',exact:true}).click();
+  await page.goto(optionsUrl+'#data');await page.locator('#data').waitFor();
+  await page.locator('#data').getByRole('button',{name:'Создать резервную копию',exact:true}).click();
   await page.getByRole('status').filter({hasText:'Проверена копия:'}).waitFor();
   const backupDownload=page.waitForEvent('download');backupDownload.catch(()=>{});
-  await page.locator('#recovery').getByRole('link',{name:'Сохранить копию',exact:true}).click();
+  await page.locator('#data').getByRole('link',{name:'Сохранить копию',exact:true}).click();
   const backupFile=await backupDownload,backupBytes=await readFile(await backupFile.path());
   assert.match(backupFile.suggestedFilename(),/^dowloaders-4\.0-backup-\d{8}T\d{6}Z\.json$/);
   const snapshot=JSON.parse(backupBytes.toString('utf8'));
@@ -113,6 +114,7 @@ try{
   assert.equal(snapshot.manifest.totalEncodedBytes,backupBytes.byteLength);
   assert.ok(snapshot.databases.some(db=>db.name==='fas-export-inbox'&&db.stores.some(store=>store.name==='files'&&JSON.stringify(store.records).includes('Zml4dHVyZQ=='))));
   const beforeResetCounts=snapshot.databases.map(db=>[db.name,db.stores.map(store=>[store.name,store.count])]);
+  await page.goto(url);await page.locator('#recovery').waitFor();
   await perform('Сбросить локальные данные','Удалить локальные данные');
   s=await local(page,['uaeSession:lavka','priceWatch:fixture','history','ghToken','priceBlock:Ozon','recoveryFixtureKeep']);
   for(const key of ['uaeSession:lavka','priceWatch:fixture','history'])assert.equal(s[key],undefined);

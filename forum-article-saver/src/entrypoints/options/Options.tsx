@@ -11,6 +11,7 @@ const WatchPanel=lazy(()=>import('./WatchPanel').then(m=>({default:m.WatchPanel}
 const StoreUrlForm=lazy(()=>import('../../ui/StoreUrlForm').then(m=>({default:m.StoreUrlForm})));
 import { CachePanel } from './CachePanel';
 import { RecoveryPanel } from './RecoveryPanel';
+import {BackupPanel} from './BackupPanel';
 import { DiagnosticsPanel } from '../popup/DiagnosticsPanel';
 import { ActiveWorkPanel } from '../popup/ActiveWorkPanel';
 import { WorkspaceOverview } from './WorkspaceOverview';
@@ -385,6 +386,7 @@ export function Options() {
 
         {section==='data'&&<section id="data">
           <h2>{tr('o_data')}</h2>
+          <BackupPanel ru={ru}/>
           {toggle('history', 'o_history')}
           {history.status==='error'&&<AsyncState kind="error" action={history.retry} actionLabel={ru?'Повторить':'Retry'}>{ru?'Не удалось загрузить историю.':'Could not load history.'}</AsyncState>}
           <div class="btn-row">
