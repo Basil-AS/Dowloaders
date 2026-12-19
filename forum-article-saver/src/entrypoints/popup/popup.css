@@ -499,6 +499,7 @@ html:not([data-mobile="true"]) > body.popup-page .popup {
 .popup .active-work .work-row { padding: 8px 0; border-top: 1px solid var(--line); }
 .popup .active-work .work-summary { border-radius: 5px; }
 .popup .status { padding: 7px 0 0; }
+.popup .offline-retry { width:100%; min-height:38px; margin-block:8px; border-radius:6px; }
 .popup .recent { margin-top: 7px; }
 @media (max-width: 340px) {
   .popup .compact-nav { overflow-x: auto; }

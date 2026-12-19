@@ -4,10 +4,21 @@ import { buildAnalysisPrompt, type AnalysisKind } from '../core/analysis-prompt'
 import type { Format, Lang } from '../core/types';
 import { IconSparkles } from './icons';
 
-type Props = { kind: AnalysisKind; lang: Lang; format: Format; labelled?: boolean; previewButton?: boolean; onPreviewAvailable?: (open:()=>void)=>void };
+type Props = { kind: AnalysisKind; lang: Lang; promptLang?: Lang; format: Format; labelled?: boolean; previewButton?: boolean; onPreviewAvailable?: (open:()=>void)=>void };
 
-export function PromptPreview({ kind, lang, format }: Props) {
-  const prompt = buildAnalysisPrompt(kind, lang, format);
+export function PromptLanguageSelect({lang,value,onChange}:{lang:Lang;value:Lang;onChange:(value:Lang)=>void}) {
+  const label=lang==='ru'?'Язык':'Language';
+  return <label class="prompt-language-select">
+    <span>{label}</span>
+    <select class="field" aria-label={label} value={value} onChange={event=>onChange(event.currentTarget.value as Lang)}>
+      <option value="ru">Русский</option>
+      <option value="en">English</option>
+    </select>
+  </label>;
+}
+
+export function PromptPreview({ kind, lang, promptLang = lang, format }: Props) {
+  const prompt = buildAnalysisPrompt(kind, promptLang, format);
   return <>
     <p class="small">{lang === 'ru'
       ? 'Копируется только инструкция. Файл приложите самостоятельно.'
@@ -20,11 +31,11 @@ export function PromptPreview({ kind, lang, format }: Props) {
 
 /** Both paths use the same local template. No page content or clipboard reads. */
 export function AnalysisPromptButton(props: Props) {
-  const { kind, lang, format } = props;
+  const { kind, lang, promptLang = lang, format } = props;
   const ru = lang === 'ru';
   const dialog = useRef<HTMLDialogElement>(null);
   const [status, setStatus] = useState<'idle' | 'copied' | 'error'>('idle');
-  useEffect(() => { setStatus('idle'); }, [kind, lang, format]);
+  useEffect(() => { setStatus('idle'); }, [kind, lang, promptLang, format]);
   useEffect(() => { props.onPreviewAvailable?.(() => () => dialog.current?.showModal()); }, [props.onPreviewAvailable]);
   useEffect(() => {
     if (status === 'idle') return;
@@ -38,7 +49,7 @@ export function AnalysisPromptButton(props: Props) {
     : status === 'error' ? (ru ? 'Выделите текст промпта и скопируйте вручную' : 'Select the prompt and copy manually') : '';
   async function copy() {
     try {
-      await copyTextToClipboard(buildAnalysisPrompt(kind, lang, format));
+      await copyTextToClipboard(buildAnalysisPrompt(kind, promptLang, format));
       setStatus('copied');
     } catch {
       setStatus('error');

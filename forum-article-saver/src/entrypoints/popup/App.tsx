@@ -58,6 +58,9 @@ export function App() {
   const { s, lang, patch, tr } = useSettings();
   const ask=useConfirmDialog();
   const [mobile,setMobile]=useState(isFirefoxAndroid(navigator.userAgent));
+  const [online,setOnline]=useState(navigator.onLine);
+  const [offlineRetry,setOfflineRetry]=useState<{action:Action;options:Partial<ExtractOptions>}|null>(null);
+  useEffect(()=>{const on=()=>setOnline(true),off=()=>setOnline(false);window.addEventListener('online',on);window.addEventListener('offline',off);return()=>{window.removeEventListener('online',on);window.removeEventListener('offline',off);};},[]);
   useEffect(()=>{void androidRuntime().then(setMobile);},[]);
   const hist = useHistory(3);
   const [tabId, setTabId] = useState<number | null | undefined>(undefined);
@@ -232,11 +235,13 @@ export function App() {
   const isDigest = mode === 'digest';
   const needsToken = mode === 'discussions' && !hasToken;
 
-  const finish = async (res: RunResult, action: Action) => {
+  const finish = async (res: RunResult, action: Action, options: Partial<ExtractOptions>) => {
     if(res.started)return;
     setProg(null);
     const caveat = res.warnings?.[0];
+    if(res.paused||res.cancelled){setOfflineRetry(null);}
     if (res.manualDownload && res.ok) {
+      setOfflineRetry(null);
       setMobileReady(true);setInboxReady(!!res.inboxId);
       setPaused(null);
       return setStatus({kind:'ready',text:(res.inboxId?(lang==='ru'?'Файл готов':'File ready'):(lang==='ru'?'Файл готов на исходной странице':'File ready on source page'))+(caveat?' · '+caveat:'')});
@@ -247,7 +252,12 @@ export function App() {
     }
     setPaused(null);
     if(res.cancelled)return setStatus({kind:'idle',text:res.error??''});
-    if (!res.ok) return setStatus({ kind: 'err', text: tr('p_failed', { msg: res.error ?? '' }) });
+    if (!res.ok) {
+      if(!navigator.onLine)setOfflineRetry({action,options});
+      else setOfflineRetry(null);
+      return setStatus({ kind: 'err', text: tr('p_failed', { msg: res.error ?? '' }) });
+    }
+    setOfflineRetry(!navigator.onLine?{action,options}:null);
     if (action === 'copy' && res.text != null) {
       try {
         await copyTextToClipboard(res.text);
@@ -274,6 +284,7 @@ export function App() {
     own.current = true;
     setStatus({ kind: 'run', text: tr('p_saving') });
     setMobileReady(false);setInboxReady(false);
+    setOfflineRetry(null);
     setCopyRetry(null);
     setProg({ done: 0, total: 0 });
     setPaused(null);
@@ -283,8 +294,9 @@ export function App() {
         // Continue the content-side task with the source in the foreground.
         // Completion is independent of the lifetime of this popup.
         await browser.tabs.update(tabId,{active:true}).catch(()=>{});
-      }else await finish(result,action);
+      }else await finish(result,action,over);
     } catch (e) {
+      if(!navigator.onLine)setOfflineRetry({action,options:over});
       setStatus({ kind: 'err', text: tr('p_failed', { msg: (e as Error).message ?? String(e) }) });
     } finally {
       own.current = false;
@@ -512,7 +524,9 @@ export function App() {
           }, e => setStatus({kind:'err',text:String((e as Error).message ?? e)}));
         }}>{lang === 'ru' ? 'Копировать готовый текст' : 'Copy prepared text'}</button>
       </section>}
-      <div class="status" aria-live="polite" hidden={!running && !status.text}>
+      <div class="status" aria-live="polite" hidden={!running && !status.text && online}>
+        {!online&&<p class="warn" role="status">{lang==='ru'?'Нет подключения к интернету. Локальные данные доступны; сетевые действия можно повторить после подключения.':'You are offline. Local data remains available; retry network actions after reconnecting.'}</p>}
+        {offlineRetry&&<button type="button" class="btn primary offline-retry" disabled={!online||running} aria-label={lang==='ru'?'Повторить после восстановления сети':'Retry after reconnecting'} onClick={()=>{const pending=offlineRetry;setOfflineRetry(null);void go(pending.action,pending.options);}}>{lang==='ru'?'Повторить':'Retry'}</button>}
         {running && !!prog?.total && (
           <div class="progress" role="progressbar" aria-label={tr('p_saving')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
             <i style={{ width: `${pct}%` }} />

@@ -3,7 +3,7 @@ import { lazy, Suspense } from 'preact/compat';
 import { AccentSelect } from '../../ui/ThemeToggle';
 import {AppHeader} from '../../ui/AppHeader';
 import {ProviderFavicon} from '../../ui/ProviderFavicon';
-import { PromptPreview, AnalysisPromptButton } from '../../ui/AnalysisPromptButton';
+import { PromptPreview, AnalysisPromptButton, PromptLanguageSelect } from '../../ui/AnalysisPromptButton';
 import type { AnalysisKind } from '../../core/analysis-prompt';
 import { marketplaces } from '../../core/marketplaces';
 import {conversationProviders} from '../../sites/conversation-catalog';
@@ -22,7 +22,7 @@ import { buildFilename } from '../../core/filename';
 import { EXT, FORMAT_LABEL, FORMATS } from '../../core/format';
 import { deliverExport,openPreparedFiles } from '../../core/export-delivery';
 import { count, type Key } from '../../core/i18n';
-import type { ImageMode, OzonOptions, Settings, Theme } from '../../core/types';
+import type { ImageMode, Lang, OzonOptions, Settings, Theme } from '../../core/types';
 import { Radios } from '../../ui/Radios';
 import { fmtWhen, useConfirm, useHistoryState, useSettings } from '../../ui/hooks';
 import {HistoryList} from '../../ui/HistoryList';
@@ -71,6 +71,7 @@ export function Options() {
   const diagnostics = section === 'diagnostics';
   const [filter,setFilter]=useState('');
   const [kind,setKind]=useState<AnalysisKind>('article');
+  const [promptLang,setPromptLang]=useState<Lang>(lang);
   const extra=['overview','integrations','tasks','collections','prompts','history','downloads'].includes(section);
 
   useEffect(() => {
@@ -78,6 +79,8 @@ export function Options() {
     window.addEventListener('hashchange', change);
     return () => window.removeEventListener('hashchange', change);
   }, []);
+
+  useEffect(() => setPromptLang(lang), [lang]);
 
   useEffect(() => { window.scrollTo(0,0); }, [section]);
   const [saved, setSaved] = useState(false);
@@ -236,9 +239,10 @@ export function Options() {
                 {['article','conversation','discussion','commerce','repository','auto'].map((k,i)=><option value={k}>{ru?['Статья','Диалог','Обсуждение','Товары','Репозиторий','Авто'][i]:k}</option>)}
               </select>
               <span>{FORMAT_LABEL[s.format]}</span>
-              <AnalysisPromptButton kind={kind} lang={lang} format={s.format}/>
+              <PromptLanguageSelect lang={lang} value={promptLang} onChange={setPromptLang}/>
+              <AnalysisPromptButton kind={kind} lang={lang} promptLang={promptLang} format={s.format}/>
             </div>
-            <PromptPreview kind={kind} lang={lang} format={s.format}/>
+            <PromptPreview kind={kind} lang={lang} promptLang={promptLang} format={s.format}/>
           </>}
           {section==='downloads'&&<>
             <p class="muted small">{ru?'Скачивание APK, APKS, CRX и XPI по ссылке магазина без установки пакета.':'Download APK, APKS, CRX and XPI from a store listing without installing the package.'}</p>

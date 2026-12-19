@@ -12,6 +12,7 @@ async function checkControls(page, selector, description) {
     if (!controls.length) return ['missing controls'];
     const boxes = [];
     for (const control of controls) {
+      if (!control.getClientRects().length || getComputedStyle(control).visibility === 'hidden') continue;
       const box = control.getBoundingClientRect();
       const name = control.innerText.trim() || control.getAttribute('aria-label') || control.id;
       if (!box.width || !box.height || box.left < -1 || box.right > document.documentElement.clientWidth + 1) {
@@ -26,6 +27,7 @@ async function checkControls(page, selector, description) {
       }
       boxes.push({ name, box });
     }
+    if (!boxes.length) issues.push('no visible controls');
     return issues;
   });
   assert.deepEqual(errors, [], description);
@@ -170,7 +172,7 @@ async function run(theme, locale) {
       await checkControls(files, '.utility-nav a, .utility-nav button, .prepared-heading button, .prepared-filters input, .prepared-filters select, .prepared-item .actions a, .prepared-item .actions button, footer a', `Files ${locale} ${width}px`);
       const overflow = await files.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1);
       assert.equal(overflow, false, `Prepared file name overflows at ${width}px`);
-      for (const section of ['content', 'files', 'network', 'ozon', 'github', 'data', 'cache', 'about']) {
+      for (const section of ['content', 'files', 'network', 'ozon', 'github', 'data', 'cache', 'about', 'prompts']) {
         await options.goto(optionsUrl + '#' + section);
         const root = options.locator('#' + section);
         await root.waitFor();
@@ -277,6 +279,23 @@ async function run(theme, locale) {
       await options.goto(optionsUrl);
       await options.locator('#o-lang').waitFor();
     }
+    await options.goto(optionsUrl+'#prompts');
+    const promptLanguage=options.locator('.prompt-language-select select');
+    await promptLanguage.waitFor();
+    const uiLanguage=await options.locator('html').getAttribute('lang');
+    const settingLanguage=await options.evaluate(async()=>((await chrome.storage.sync.get('settings')).settings?.lang??null));
+    const selectedPromptLanguage=lang==='ru'?'en':'ru';
+    await promptLanguage.selectOption(selectedPromptLanguage);
+    const promptTextarea=options.locator('#prompts textarea');
+    const expectedPrefix=selectedPromptLanguage==='ru'?'Разбери приложенный':'Analyze the attached';
+    await options.waitForFunction(prefix=>document.querySelector('#prompts textarea')?.value.startsWith(prefix),expectedPrefix);
+    assert.equal(await options.locator('html').getAttribute('lang'),uiLanguage,'Changing prompt language must not change UI language');
+    assert.equal(await options.evaluate(async()=>((await chrome.storage.sync.get('settings')).settings?.lang??null)),settingLanguage,'Prompt language must not persist to global settings');
+    await options.evaluate(()=>{Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async text=>{window.__copiedPrompt=text;}}});});
+    await options.locator('#prompts .analysis-prompt-control .analysis-prompt').click();
+    await waitForValue(options,()=>typeof window.__copiedPrompt==='string');
+    assert.ok((await options.evaluate(()=>window.__copiedPrompt)).startsWith(expectedPrefix),'Copy must use selected prompt language');
+    if(process.env.FAS_LAYOUT_SHOTS)await options.locator('#prompts').screenshot({path:path.join(process.env.FAS_LAYOUT_SHOTS,`prompt-language-${theme}-${locale}.png`)});
     await checkFocus(options, '.workspace-tabs a');
     await checkFocus(pop, '.head button');
     await checkPreparedFocus(files);

@@ -80,6 +80,8 @@
 .options-workspace .setting .label { font-weight: 550; }
 .options-workspace .setting .hint { line-height: 1.5; }
 .options-workspace .setting .ctl { min-width: 0; max-width: 100%; }
+.prompt-language-select { display: grid; flex: 1 1 100%; gap: 3px; align-content: start; color: var(--fg-2); font-size: 11px; }
+.prompt-language-select .field { width: 100%; min-width: 0; color: var(--fg); font-size: 13px; }
 .options-workspace .seg { grid-auto-columns: minmax(0, auto); }
 .options-workspace .seg label { min-width: 0; padding: 6px 9px; text-align: center; }
 .options-workspace .field:not(textarea) { min-height: 34px; }
