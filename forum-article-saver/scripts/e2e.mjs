@@ -186,12 +186,12 @@ await check('браузер ru-RU → настройки на русском, с
 });
 await opt.getByLabel('Markdown').check({ force: true });
 await opt.waitForTimeout(300);
-await opt.goto(optionsUrl+'#files');
+await opt.goto(optionsUrl+'#file-settings');
 await check('настройки: превью имени получило .md', async () => assert.ok((await opt.textContent('.preview .mono')).endsWith('.md')));
 await opt.goto(optionsUrl);
 await opt.waitForSelector('.opt');
 await check('настройки: значение пережило перезагрузку', async () => assert.equal(await opt.getByLabel('Markdown').isChecked(), true));
-await opt.goto(optionsUrl+'#files');
+await opt.goto(optionsUrl+'#file-settings');
 await check('настройки: шаблон имени — вставка поля кликом', async () => {
   await opt.getByRole('button', { name: '{id}' }).click();
   await opt.waitForTimeout(200);

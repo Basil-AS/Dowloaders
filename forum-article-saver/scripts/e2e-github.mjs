@@ -32,7 +32,7 @@ const resetCounters = () => { st.rawCalls.length = 0; st.apiCalls.length = 0; st
 
 // ───── 1. настройки: формат txt, без токена ─────
 const opt = await ctx.newPage();
-await opt.goto(optionsUrl+'#files');
+await opt.goto(optionsUrl+'#file-settings');
 await opt.waitForSelector('.opt');
 await opt.locator('#o-tpl').fill('{title}');
 await opt.locator('#o-tpl').blur();

@@ -41,7 +41,9 @@ try{
   await page.locator('.workspace-tabs a[href="#tasks"]').click();
   await page.getByText('Нет задач',{exact:true}).waitFor();
   assert.equal(await page.locator('.settings-body > section[id]').count(),1);
-  await page.locator('.workspace-tabs a[href="#downloads"]').click();
+  await page.locator('.workspace-tabs a[href="#files"]').click();
+  await page.locator('.prepared-summary[aria-label="Готовые файлы"]').waitFor();
+  await page.getByRole('link',{name:'Загрузить пакет по ссылке'}).click();
   const urlInput=page.getByRole('textbox',{name:'Ссылка магазина'});
   await urlInput.fill('https://example.test/unsupported');
   await page.getByRole('button',{name:'Продолжить',exact:true}).click();
