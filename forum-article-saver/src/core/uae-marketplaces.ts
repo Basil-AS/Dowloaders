@@ -6,6 +6,8 @@ import {UAE_MARKETS,uaeMarketFromUrl as marketFromUrl,uaeProductKey,uaeListingMa
 export {UAE_MARKETS,uaeMarketFromUrl,uaeProductKey,uaeListingMarket,uaeCardIdentity,type UaeMarketId} from './retail-routes';
 export interface RetailPriceObservation{kind:'displayed'|'base'|'pay'|'discount'|'old'|'structured_offer';amount:number;currency:string;source:'listing'|'product';evidence:string;observedAt:string}
 export interface RetailDeliveryEstimate{type:string;dateFrom:string|null;dateTo:string|null}
+export interface RetailDuration{min:number|null;max:number|null;unit:string|null}
+export interface RetailShippingDetails{cost:number|null;currency:string|null;destinationCountry:string|null;handlingTime:RetailDuration|null;transitTime:RetailDuration|null}
 export interface UaeProduct{
   sku:string|null; name:string; url:string; price:number|null; currency:string|null;
   originalPrice:number|null; availability:string|null; brand:string|null; description:string|null;
@@ -18,7 +20,7 @@ export interface UaeProduct{
   displayedPrice?:number|null; displayedPriceLabel?:string|null; displayedPriceBasis?:'ya_pay'|'unknown'|'minimum'|'selected_option'; payPrice?:number|null; discountPrice?:number|null; basePrice?:number|null; structuredOfferPrice?:number|null;
   priceObservations?:RetailPriceObservation[]; listingPriceObservations?:RetailPriceObservation[];
   ratingScope?:'unknown';ratingScopeLabel?:string|null;purchasesCount?:number|null;purchasesLabel?:string|null;questionsCount?:number|null;stockCount?:number|null;crossBorder?:boolean|null;sponsored?:boolean|null;
-  deliveries?:RetailDeliveryEstimate[];deliveryCosts?:{type:string;amount:number;currency:string}[];couponLabels?:string[];
+  deliveries?:RetailDeliveryEstimate[];deliveryCosts?:{type:string;amount:number;currency:string}[];shippingDetails?:RetailShippingDetails;couponLabels?:string[];
   observedAt?:string;parserVersion?:string;fieldEvidence?:Record<string,string>;detailsStatus?:'unconfirmed';
   reviewCountLabel?:string|null;optionGroups?:{name:string|null;options:{label:string;selected:boolean}[]}[];
 }
@@ -53,12 +55,23 @@ function productNode(raw:unknown,base:URL,market:UaeMarketId,source:UaeProduct['
   if(!name||!url)return null;
   const offer=Array.isArray(p.offers)?obj(p.offers[0]):obj(p.offers);
   const aggregate=obj(p.aggregateRating),brand=obj(p.brand);
+  const shipping=arr(offer.shippingDetails).map(obj).find(x=>Object.keys(x).length>0);
+  const shippingRate=obj(shipping?.shippingRate),shippingDestination=obj(shipping?.shippingDestination);
+  const duration=(value:unknown):RetailDuration|null=>{
+    const time=obj(value),min=numeric(time.minValue),max=numeric(time.maxValue),unit=clean(time.unitCode??time.unitText,24);
+    if(min===null&&max===null&&!unit)return null;
+    return {min,max,unit};
+  };
+  const shippingCost=numeric(shippingRate.value),shippingCurrency=clean(shippingRate.currency??offer.priceCurrency,8);
+  const destinationCountry=clean(typeof shipping?.shippingDestination==='string'?shipping.shippingDestination:shippingDestination.addressCountry,8);
+  const handlingTime=duration(obj(shipping?.deliveryTime).handlingTime),transitTime=duration(obj(shipping?.deliveryTime).transitTime);
+  const shippingDetails=shipping?{cost:shippingCost,currency:shippingCurrency,destinationCountry,handlingTime,transitTime}:undefined;
   const images=[...new Set(arr(p.image).map(v=>safeImage(typeof v==='string'?v:obj(v).contentUrl??obj(v).url,base,market)).filter((v):v is string=>!!v))];
   const low=numeric(offer.lowPrice),high=numeric(offer.highPrice);
   const priceRange=low!=null&&high!=null&&low<=high?{low,high}:null;
   const spec:Record<string,string>={};
   for(const rawProp of arr(p.additionalProperty)){const x=obj(rawProp),k=clean(x.name,100),v=clean(x.value,300);if(k&&v)spec[k]=v;}
-  return {sku:identifier(p.sku??p.mpn??p.productID),name,url,price:numeric(offer.price??offer.lowPrice),currency:clean(offer.priceCurrency,8),originalPrice:null,priceRange,priceBasis:numeric(offer.price)!=null?'listed':priceRange?'range_minimum':undefined,availability:clean(offer.availability,100),brand:clean(brand.name??brand,150),description:clean(p.description),composition:clean(p.ingredients??p.composition,12000)??Object.entries(spec).find(([k])=>/^(состав|ингредиенты|composition|ingredients|inci)$/i.test(k))?.[1]??labelledComposition(clean(p.description)),image:images[0]??null,images,rating:numeric(aggregate.ratingValue),reviewCount:numeric(aggregate.reviewCount),ratingCount:numeric(aggregate.ratingCount),specifications:spec,source};
+  return {sku:identifier(p.sku??p.mpn??p.productID),name,url,price:numeric(offer.price??offer.lowPrice),currency:clean(offer.priceCurrency,8),originalPrice:null,priceRange,priceBasis:numeric(offer.price)!=null?'listed':priceRange?'range_minimum':undefined,availability:clean(offer.availability,100),brand:clean(brand.name??brand,150),description:clean(p.description),composition:clean(p.ingredients??p.composition,12000)??Object.entries(spec).find(([k])=>/^(состав|ингредиенты|composition|ingredients|inci)$/i.test(k))?.[1]??labelledComposition(clean(p.description)),image:images[0]??null,images,rating:numeric(aggregate.ratingValue),reviewCount:numeric(aggregate.reviewCount),ratingCount:numeric(aggregate.ratingCount),specifications:spec,source,...(shippingDetails?{shippingDetails,...(shippingCost!==null&&shippingCurrency?{deliveryCosts:[{type:'shipping',amount:shippingCost,currency:shippingCurrency}]}:{})}:{})};
 }
 function safeImage(raw:unknown,base:URL,market:UaeMarketId):string|null{
   if(typeof raw!=='string'||!raw.trim())return null;
@@ -70,16 +83,68 @@ function jsonProducts(doc:Document,base:URL,market:UaeMarketId):UaeProduct[]{
   for(const s of doc.querySelectorAll('script[type="application/ld+json"]')){try{visit(JSON.parse(s.textContent??''));}catch{/* Ignore malformed or non-product JSON-LD. */}}
   return out;
 }
+const VARIANT_FIELD=/\b(?:color|colour|size|memory|storage|capacity|model|variant)\b|цвет|размер|памят|объ[её]м|модел|комплект|вариант|диагонал/i;
+/** Read only explicitly labelled, user-facing variant selectors on DNS and
+ * Citilink. Generic tabs, finance controls and hidden form values are not
+ * product variants and are intentionally excluded. */
+function productOptionGroups(doc:Document,market:UaeMarketId):NonNullable<UaeProduct['optionGroups']>|undefined{
+  if(market!=='dns'&&market!=='citilink')return undefined;
+  const root=doc.querySelector('main')??doc,groups:NonNullable<UaeProduct['optionGroups']>=[];
+  const labelFor=(el:Element)=>{
+    const direct=clean(el.getAttribute('aria-label')??el.getAttribute('title'),100);
+    if(direct)return direct;
+    const id=el.getAttribute('id'),label=id?[...doc.querySelectorAll('label[for]')].find(item=>item.getAttribute('for')===id):null;
+    if(label)return clean(label.textContent,100);
+    const wrapper=el.closest('label');
+    if(!wrapper)return null;
+    const copy=wrapper.cloneNode(true) as HTMLLabelElement;
+    copy.querySelectorAll('select,input').forEach(control=>control.remove());
+    return clean(copy.textContent,100);
+  };
+  const add=(name:string|null,options:{label:string;selected:boolean}[])=>{
+    if(!name||!VARIANT_FIELD.test(name)||options.length<2)return;
+    const unique=[...new Map(options.filter(o=>o.label).map(o=>[o.label,o])).values()].slice(0,50);
+    if(unique.length>=2)groups.push({name,options:unique});
+  };
+  for(const field of root.querySelectorAll('select,fieldset')){
+    if(field.tagName==='SELECT'){
+      const select=field as HTMLSelectElement;
+      const name=labelFor(select)??clean(select.getAttribute('name')??select.getAttribute('id'),100);
+      add(name,[...select.options].filter(option=>!option.disabled).map(option=>({label:clean(option.textContent,150)??'',selected:option.selected})));
+    }else{
+      const sets=new Map<string,HTMLInputElement[]>();
+      for(const node of field.querySelectorAll('input[type="radio"]')){
+        const input=node as HTMLInputElement;if(input.disabled)continue;
+        const key=input.name||'__default';sets.set(key,[...(sets.get(key)??[]),input]);
+      }
+      const legend=clean(field.querySelector('legend')?.textContent,100);
+      for(const [key,inputs] of sets){
+        const name=sets.size===1?legend:clean(key,100);
+        const options=inputs.map(input=>({label:clean(input.labels?.[0]?.textContent??(input.parentElement?.tagName==='LABEL'?input.parentElement.textContent:labelFor(input)),150)??'',selected:input.checked}));
+        add(name,options);
+      }
+    }
+  }
+  return groups.length?groups:undefined;
+}
 function productPage(doc:Document,url:URL,market:UaeMarketId):UaeProduct|null{
   let structured:UaeProduct|null=null;
-  for(const s of doc.querySelectorAll('script[type="application/ld+json"]')){try{const found:UaeProduct[]=[];const visit=(x:unknown)=>{if(Array.isArray(x)){x.forEach(visit);return;}const o=obj(x);const p=productNode(o,url,market,'product');if(p)found.push(p);if(o['@graph'])visit(o['@graph']);};visit(JSON.parse(s.textContent??''));const match=found.find(p=>uaeProductKey(p.url,market)===uaeProductKey(url,market));if(match){structured=match;break;}}catch{/* Keep trying the page's product metadata. */}}
+  const citilinkId=market==='citilink'?url.pathname.match(/-([a-z0-9]{6,12})\/?$/i)?.[1]??null:null;
+  for(const s of doc.querySelectorAll('script[type="application/ld+json"]')){try{const found:UaeProduct[]=[];const visit=(x:unknown)=>{if(Array.isArray(x)){x.forEach(visit);return;}const o=obj(x),type=arr(o['@type']).map(String);const schemaId=identifier(o.sku??o.mpn??o.productID,150);const schemaUrl=o.url??o['@id']??(citilinkId&&type.some(v=>v.toLowerCase()==='product')&&schemaId===citilinkId?url.href:undefined);const p=productNode(schemaUrl===undefined?o:{...o,url:schemaUrl},url,market,'product');if(p)found.push(p);if(o['@graph'])visit(o['@graph']);};visit(JSON.parse(s.textContent??''));const match=found.find(p=>uaeProductKey(p.url,market)===uaeProductKey(url,market));if(match){structured=match;break;}}catch{/* Keep trying the page's product metadata. */}}
   const name=text(doc,['meta[property="og:title"]','h1','[itemprop="name"]'])??structured?.name;if(!name)return null;
   const sku=identifier(doc.querySelector('[itemprop="sku"]')?.getAttribute('content')??doc.querySelector('meta[property="product:retailer_item_id"]')?.getAttribute('content'),150);
   const meta=(selector:string)=>doc.querySelector(selector)?.getAttribute('content')??null;
-  const actualSku=sku??identifier(meta('meta[property="product:id"]')??meta('meta[property="product:mpn"]')??meta('meta[property="product:retailer_part_no"]'),150)??(market==='ulybka'?identifier(url.pathname.match(/\/([^/]+)\/$/)?.[1]):null);
+  const actualSku=sku??identifier(meta('meta[property="product:id"]')??meta('meta[property="product:mpn"]')??meta('meta[property="product:retailer_part_no"]'),150)??(market==='ulybka'?identifier(url.pathname.match(/\/([^/]+)\/$/)?.[1]):market==='citilink'?citilinkId:null);
   const pageText=clean(doc.querySelector('main')?.textContent??doc.body?.textContent,20000)??'';
   const visiblePrice=pageText.match(/[\d][\d\s\u00a0.,]*\s*(?:₽|руб(?:\.|лей|ля|лями)?)/i)?.[0];
-  const price=numeric(doc.querySelector('[itemprop="price"]')?.getAttribute('content'))??numeric(meta('meta[property="product:price:amount"]'))??numeric(text(doc,['[itemprop="price"]','[data-testid*="price"]','[class*="price"]']))??numeric(visiblePrice);
+  const citilinkCurrentPrices=market==='citilink'?[...doc.querySelectorAll('main [data-meta-price]')].filter(node=>!node.closest('[data-meta-product-id]')&&node.getAttribute('data-meta-is-total')==='notTotal'):[];
+  const citilinkCurrentPrice=citilinkCurrentPrices.length===1?numeric(citilinkCurrentPrices[0]?.getAttribute('data-meta-price')):null;
+  const itempropPrice=numeric(doc.querySelector('[itemprop="price"]')?.getAttribute('content'));
+  const metaPrice=numeric(meta('meta[property="product:price:amount"]'));
+  const visibleProductPrice=numeric(text(doc,['[itemprop="price"]','[data-testid*="price"]','[class*="price"]'])??visiblePrice);
+  const price=market==='citilink'
+    ?citilinkCurrentPrice??itempropPrice??metaPrice
+    :itempropPrice??metaPrice??visibleProductPrice;
   if(price===null&&!actualSku&&!structured)return null;
   const canonical=safeProductUrl(doc.querySelector('link[rel="canonical"]')?.getAttribute('href')??url.href,url,market);if(!canonical||uaeProductKey(canonical,market)!==uaeProductKey(url,market))return null;
   if(structured?.sku&&actualSku&&structured.sku!==actualSku)return null;
@@ -87,14 +152,20 @@ function productPage(doc:Document,url:URL,market:UaeMarketId):UaeProduct|null{
   const originalPrice=numeric(meta('meta[property="product:original_price:amount"]'))??numeric(meta('meta[property="product:price:original_price:amount"]'))??numeric(meta('meta[property="product:price:original_amount"]'));
   const currency=(UAE_MARKETS[market] as {currency?:string}).currency??'AED';
   const dom:UaeProduct={sku:actualSku,name,url:canonical,price,currency:clean(doc.querySelector('[itemprop="priceCurrency"]')?.getAttribute('content')??meta('meta[property="product:price:currency"]')??currency,8),originalPrice:originalPrice!=null&&price!=null&&originalPrice>price?originalPrice:null,availability:clean(doc.querySelector('[itemprop="availability"]')?.getAttribute('href')??meta('meta[property="product:availability"]')??text(doc,['[class*="stock"]','[class*="availability"]']),100),brand:clean(doc.querySelector('[itemprop="brand"]')?.textContent??meta('meta[property="product:brand"]'),150),description:clean(doc.querySelector('[itemprop="description"]')?.textContent??meta('meta[property="product:description"]')??meta('meta[name="description"]')),image:safeImage(meta('meta[property="product:image"]')??meta('meta[property="og:image"]'),url,market),rating:numeric(doc.querySelector('[itemprop="ratingValue"]')?.getAttribute('content')),reviewCount:numeric(doc.querySelector('[itemprop="reviewCount"]')?.getAttribute('content')),specifications:props,source:'product'};
+  const domPriceEvidence=market==='citilink'&&citilinkCurrentPrice!=null?'dom:citilink-current-price':itempropPrice!=null?'microdata:price':metaPrice!=null?'meta:product-price':visibleProductPrice!=null?'dom:visible-price':null;
+  dom.fieldEvidence={...(domPriceEvidence?{price:domPriceEvidence}:{})};
+  dom.optionGroups=productOptionGroups(doc,market);
+  if(dom.optionGroups?.length)dom.fieldEvidence={...dom.fieldEvidence,optionGroups:'dom:labelled-variant-control'};
   dom.composition=Object.entries(props).find(([k])=>/^(состав|ингредиенты|composition|ingredients|inci)$/i.test(k))?.[1]??labelledComposition(dom.description);
   dom.images=dom.image?[dom.image]:[];
   if(!structured)return dom;
-  return {...dom,...structured,sku:structured.sku??dom.sku,price:structured.price??dom.price,currency:structured.currency??dom.currency,
+  const selectedPrice=market==='citilink'?dom.price??structured.price:structured.price??dom.price;
+  const selectedPriceEvidence=selectedPrice==null?undefined:market==='citilink'&&dom.price!=null?dom.fieldEvidence?.price:structured.price!=null?'jsonld:offer-price':dom.fieldEvidence?.price;
+  return {...dom,...structured,sku:structured.sku??dom.sku,price:selectedPrice,currency:structured.currency??dom.currency,
     originalPrice:dom.originalPrice,priceBasis:structured.price!=null?structured.priceBasis:undefined,brand:structured.brand??dom.brand,availability:structured.availability??dom.availability,
     description:structured.description??dom.description,composition:structured.composition??dom.composition,
     image:structured.image??dom.image,images:[...new Set([...(structured.images??[]),...(dom.images??[])])],
-    rating:structured.rating??dom.rating,reviewCount:structured.reviewCount??dom.reviewCount,specifications:{...dom.specifications,...structured.specifications}};
+    rating:structured.rating??dom.rating,reviewCount:structured.reviewCount??dom.reviewCount,specifications:{...dom.specifications,...structured.specifications},fieldEvidence:{...structured.fieldEvidence,...dom.fieldEvidence,...(selectedPriceEvidence?{price:selectedPriceEvidence}:{})}};
 }
 /** Amazon renders the same price twice for accessibility. Read only one
  * representation and keep whole + fraction within the same offer. */

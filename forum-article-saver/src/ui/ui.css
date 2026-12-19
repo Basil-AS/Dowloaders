@@ -1,94 +1,25 @@
-/* Дизайн-система расширения.
-   Тема: по умолчанию как в браузере (prefers-color-scheme); явный выбор ставит data-theme на <html>.
-   Палитра задаётся семантическими переменными. */
-:root {
-  color-scheme: light;
-  --bg: #F8F8F7;
-  --surface: #FFFFFF;
-  --muted-surface: #ECEDEA;
-  --divider: #DEDFDC;
-  --control-border: #858B85;
-  --selected: #FFFFFF;
-  --text: #242725;
-  --muted: #636962;
-  --primary: #34483E;
-  --on-primary: #F6F8F6;
-  --primary-border: #34483E;
-  --focus: #567B65;
-  --success: #35744F;
-  --warning: #805D26;
-  --error: #A43C40;
-  --primary-hover: #40564A;
-  --fg-2: #4c5451; --accent: #34594e; --accent-hover: #294e43; --accent-fg: #ffffff;
-  --accent-soft: #e0f0ed; --track: #dde4e5;
-  --motion: 120ms;
-  --fg: var(--text);
-  --fg-3: var(--muted);
-  --line: var(--divider);
-  --line-strong: var(--control-border);
-  --danger: var(--error);
-  --warn: var(--warning);
-  --ok: var(--success);
-  --series-teal: #0b7a6f;
-  --series-blue: #5067ab;
-  --series-amber: #956014;
-  --series-pink: #a54379;
-  --series-green: #54782f;
-  --series-violet: #7755a2;
-  --font: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif;
-  --mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
-  --radius-control: 5px;
-  --radius-card: 8px;
-  --radius-small: 4px;
-  --r: var(--radius-control);
-}
+@import './tokens.css';
 
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    color-scheme: dark;
-    --bg: #25282B;
-    --surface: #2C3033;
-    --muted-surface: #343739;
-    --divider: #3B4146;
-    --control-border: #81888A;
-    --selected: #494D50;
-    --text: #E5E8E5;
-    --muted: #ACB2AE;
-    --primary: #414A45;
-    --on-primary: #E5E8E5;
-    --primary-border: #77837C;
-    --focus: #9BAFA2;
-    --success: #9BC5A8;
-    --warning: #D5B681;
-    --error: #E1A1A4;
-    --primary-hover: #505C54;
-    --fg-2: #bdc4c0; --accent: #a2c7bc; --accent-hover: #b2d7cc; --accent-fg: #1c2320;
-    --accent-soft: #374843; --track: #41464a;
-    --series-teal: #58c8b7; --series-blue: #9eadfa; --series-amber: #e9ac5b; --series-pink: #e78ab6; --series-green: #9ec871; --series-violet: #c3a0eb;
-  }
-}
-:root[data-theme="dark"] {
-  color-scheme: dark;
-  --bg: #25282B;
-  --surface: #2C3033;
-  --muted-surface: #343739;
-  --divider: #3B4146;
-  --control-border: #81888A;
-  --selected: #494D50;
-  --text: #E5E8E5;
-  --muted: #ACB2AE;
-  --primary: #414A45;
-  --on-primary: #E5E8E5;
-  --primary-border: #77837C;
-  --focus: #9BAFA2;
-  --success: #9BC5A8;
-  --warning: #D5B681;
-  --error: #E1A1A4;
-  --primary-hover: #505C54;
-  --fg-2: #bdc4c0; --accent: #a2c7bc; --accent-hover: #b2d7cc; --accent-fg: #1c2320;
-  --accent-soft: #374843; --track: #41464a;
-  --series-teal: #58c8b7; --series-blue: #9eadfa; --series-amber: #e9ac5b; --series-pink: #e78ab6; --series-green: #9ec871; --series-violet: #c3a0eb;
-}
+.btn { min-height: 34px; padding-inline: 10px; font-weight: 550; }
+.btn.primary { min-height: 38px; box-shadow: none; }
+.icon-btn { width: 30px; height: 30px; border-radius: var(--radius-control); }
+.field { min-height: 34px; border-radius: var(--radius-control); }
+.version-mark { font: 10px/1 var(--mono); letter-spacing: .01em; opacity: .58; }
+.wordmark { font-size: 13px; letter-spacing: -.015em; }
+.wordmark svg, .workspace-title img { width: 21px; height: 21px; }
+.head, .opt-head, .utility-head { border-color: var(--line); }
+.page-title { font-size: 14px; letter-spacing: -.01em; }
+.controls, .active-work, .recent, .store-panel, .market-panel, .article-export { box-shadow: none; }
+.controls { gap: 8px; padding: 8px; border-radius: var(--radius-md); }
+.seg { border-radius: var(--radius-sm); }
+.seg label { min-height: 30px; }
+.recent li { padding-block: 6px; }
+.work-row { padding-block: 6px; }
+.work-controls .btn { min-height: 28px; }
+.price-chart, .hist-list { border-radius: var(--radius-md); }
+.price-chart { padding: 8px; }
+.workspace-history li { padding-block: 7px; }
+::selection { color: var(--fg); }
 
 @supports (color: color-mix(in srgb, white, black)) {
   :root, :root:not([data-theme="light"]), :root[data-theme="dark"] {
@@ -99,6 +30,14 @@
 .accent-select label { margin-inline-end:auto; }
 .accent-select select { max-width:100%; min-width:0; }
 .accent-select input { cursor:pointer; padding:0; border:0; width:32px; height:28px; }
+.palette-picker { display:flex; align-items:center; gap:14px; min-width:0; margin:0; padding:10px 0; border:0; border-top:1px solid var(--line); }
+.palette-picker legend { float:left; width:calc(40% - 7px); padding:0; color:var(--fg); font-weight:500; }
+.palette-options { display:flex; align-items:center; gap:8px; }
+.palette-swatch { display:grid; place-items:center; width:25px; height:25px; padding:3px; border:1px solid var(--line-strong); border-radius:50%; background:var(--surface); cursor:pointer; }
+.palette-swatch span { width:15px; height:15px; border-radius:50%; background:var(--swatch); }
+.palette-swatch[aria-pressed="true"] { outline:2px solid var(--focus); outline-offset:2px; border-color:var(--surface); }
+.palette-swatch:hover { transform:translateY(-1px); }
+.palette-swatch:focus-visible { outline:2px solid var(--focus); outline-offset:3px; }
 .theme-toggle svg.i, .analysis-prompt svg.i { width:19px; height:19px; stroke-width:1.8; }
 * { box-sizing: border-box; }
 html { background: var(--bg); }
@@ -173,7 +112,7 @@ input.field[type=number] { width: 84px; font-variant-numeric: tabular-nums; }
 /* Firefox sizes WebExtension popups from the BODY's preferred width, before
    Preact has loaded settings. A width only on .popup, especially when capped
    by 100vw, can make Firefox/Zen compute a circular ~0px popup viewport. */
-body.popup-page { width: 380px; min-width: 380px; max-width: 380px; overflow-x: hidden; }
+body.popup-page { width: 360px; min-width: 360px; max-width: 360px; overflow-x: hidden; }
 body.popup-page #app { width: 100%; min-width: 0; }
 .popup { width: 100%; min-width: 0; max-height: 560px; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 14px; }
 .head { display: grid; gap: 6px; }
@@ -293,7 +232,7 @@ kbd { padding: 1px 6px; border: 1px solid var(--line-strong); border-bottom-widt
 
 /* Firefox for Android: the action popup may be a full browser tab. Use an
    explicit Android UA marker so a 32px desktop/Zen toolbar probe keeps its
-   stable 380px preferred width (the cyclic-width regression must not return).
+   stable 360px preferred width (the cyclic-width regression must not return).
    These rules also cover mobile landscape and browser font enlargement. */
 html[data-mobile="true"] { width:100%; min-width:0; overflow-x:hidden; }
 html[data-mobile="true"] body,
@@ -589,3 +528,42 @@ html[data-mobile="true"] .active-work .work-controls .btn{min-height:40px}
 /* Shared desktop control density; touch targets are unchanged. */
 html:not([data-mobile="true"]) .btn:not(.sm) {min-height:32px;padding-inline:11px}
 .sr-only {position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
+
+/* Shared compact feedback and task overview. Status is always conveyed by text. */
+.async-state{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:7px;padding:8px 0;color:var(--fg-2);font-size:12px;overflow-wrap:anywhere}.async-state.error{color:var(--danger)}.async-state .btn{min-height:28px;flex-shrink:0}.work-summary{display:flex;flex-wrap:wrap;gap:6px 16px;padding:5px 0;border-block:1px solid var(--line);font-size:12px;color:var(--fg-2)}.work-summary b{margin-inline-start:3px;color:var(--fg);font-variant-numeric:tabular-nums}.active-work .work-controls .btn:disabled{opacity:.6}html[data-mobile="true"] .async-state .btn,html[data-mobile="true"] .active-work .work-controls .btn{min-height:44px}
+
+/* Standalone tools use the same compact identity, palette and controls. */
+.utility-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding-bottom:10px;min-width:0}
+.utility-head .wordmark{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;white-space:nowrap}
+.version-mark{color:var(--fg-2);font-size:10px;font-weight:550;line-height:1;font-variant-numeric:tabular-nums;opacity:.9;white-space:nowrap}
+.utility-head .utility-section{font-size:12px}
+.utility-nav{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-inline-start:auto;min-width:0}
+.prepared-files{gap:8px;max-width:760px;padding:clamp(12px,3vw,24px)}
+.prepared-files .utility-head{justify-content:flex-start;gap:8px;margin-bottom:4px}
+.prepared-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.prepared-heading h1{font-size:19px;font-weight:600;margin:0}
+.prepared-capacity{display:flex;align-items:center;gap:5px 12px;flex-wrap:wrap;color:var(--fg-2);font-size:12px;font-variant-numeric:tabular-nums;padding-block:6px}
+.prepared-capacity progress{width:100%;height:5px;accent-color:var(--accent)}
+.prepared-filters,.prepared-pagination,.prepared-pager{display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0}
+.prepared-filters input{flex:1 1 180px;min-width:0}.prepared-filters select{max-width:100%}
+.prepared-pagination{justify-content:space-between;font-variant-numeric:tabular-nums}
+.prepared-list{gap:0}
+.prepared-item{padding:10px 0;border:0;border-bottom:1px solid var(--line);border-radius:0;background:transparent;gap:4px}
+.prepared-item h2{font-size:13px;font-weight:600;margin:0}
+.prepared-item p{margin:0}.prepared-item .actions{gap:6px;margin-top:3px}
+.prepared-item .btn{min-height:32px}
+.prepared-delete{margin-inline-start:auto;color:var(--danger)}
+.utility-nav .link{min-height:28px;display:inline-flex;align-items:center}
+.store-url-form{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 8px;align-items:end;margin-block:12px}
+.store-url-form label,.store-url-form [role="status"]{grid-column:1/-1;font-size:12px}
+.store-url-form input{width:100%;min-width:0}
+.store-url-form [role="status"]{margin:0;color:var(--danger)}
+.store-url-form [role="status"]:empty{display:none}
+@media(max-width:480px){.utility-nav{margin-inline-start:0}.prepared-filters input{flex-basis:100%}.store-url-form{grid-template-columns:minmax(0,1fr)}.store-url-form button{justify-self:start}}
+html[data-mobile="true"] .utility-nav .link,html[data-mobile="true"] .prepared-item .btn,html[data-mobile="true"] .prepared-delete,html[data-mobile="true"] .prepared-heading .btn,html[data-mobile="true"] .prepared-pager .btn,html[data-mobile="true"] .store-url-form .btn{min-height:44px}
+
+.collection-exports{display:grid;gap:6px;padding:8px 0;border-bottom:1px solid var(--line);min-width:0}
+.collection-exports .collection-export-controls{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.collection-exports select{flex:1 1 190px;min-width:0;max-width:100%}
+.collection-exports a[download]{justify-self:start;max-width:100%;overflow-wrap:anywhere;white-space:normal}
+html[data-mobile="true"] .collection-exports .btn{min-height:44px}

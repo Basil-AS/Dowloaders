@@ -78,7 +78,7 @@ try {
       }
       if(location.hash==='#mobile-forum'){
         const deadline=Date.now()+10000;
-        while(!document.querySelector('.page-title')?.textContent.includes('Fixture mobile topic')){
+        while(!document.querySelector('h1.sr-only')?.textContent.includes('Fixture mobile topic')){
           if(Date.now()>deadline)throw Error('Mobile forum was not detected');
           await new Promise(resolve=>setTimeout(resolve,50));
         }

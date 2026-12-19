@@ -32,10 +32,12 @@ vi.mock('./recording-repository',async()=>{
   const {summarizeRecording}=await import('./recording-store');
   return {readRecordingSummary:async(key:string)=>{
     const value=key==='aliSession'?mocks.aliSession:key==='wbSession'?mocks.wbSession:mocks.extra[key];
-    return value?summarizeRecording({id:'test',...value as object},0):null;
+    if(!value)return null;
+    const item={id:'test',...value as object} as {id:string;products?:unknown[];sellers?:unknown[]};
+    return {...summarizeRecording(item,0)!,totalProducts:item.products?.length??0,sellerCount:item.sellers?.length??0};
   }};
 });
-import { syncRecordingBadge, setBadge, setExportBadge, clearExportBadge } from './badge';
+import { syncRecordingBadge, setBadge, setExportBadge, clearExportBadge, recordingFastCollections, recordingFullCollections, recordingSessions } from './badge';
 
 describe('Firefox toolbar badge inheritance', () => {
   beforeEach(async () => {
@@ -134,4 +136,26 @@ it('counts additional stores in the same badge without counting listing-only can
   expect(mocks.setBadgeText).toHaveBeenCalledWith({tabId:11,text:'2'});
   mocks.extra={};await syncRecordingBadge();
   expect(mocks.setBadgeText).toHaveBeenCalledWith({tabId:11,text:null});
+});
+
+it('exposes an inactive fast collection independently of the full recording selected for the badge',async()=>{
+  mocks.session.active=true;mocks.session.products=[{sku:'1'}];
+  mocks.extra={'fastListing:ozon':{id:'fast-example',active:false,paused:false,rows:[{key:'one'},{key:'two'}]}};
+  await syncRecordingBadge();
+  expect(recordingSessions().ozon?.active).toBe(true);
+  expect(recordingSessions().ozon?.mode).toBeUndefined();
+  expect(recordingFastCollections().ozon).toMatchObject({id:'fast-example',mode:'listing_only',count:2,active:false});
+  mocks.extra={};await syncRecordingBadge();
+  expect(recordingFastCollections().ozon).toBeUndefined();
+  mocks.session.active=false;await syncRecordingBadge();
+});
+
+it('keeps full collection metadata available while a fast recording owns the toolbar',async()=>{
+  mocks.session.active=false;mocks.session.products=[{sku:'1'}];
+  mocks.extra={'fastListing:ozon':{id:'fast-example',active:true,paused:false,rows:[{key:'one'}]}};
+  await syncRecordingBadge();
+  expect(recordingSessions().ozon?.mode).toBe('listing_only');
+  expect(recordingFullCollections().ozon).toMatchObject({id:'test',mode:'full',products:1,sellers:0,active:false});
+  expect(recordingFastCollections().ozon).toMatchObject({id:'fast-example',count:1});
+  mocks.extra={};mocks.session.products=[];await syncRecordingBadge();
 });

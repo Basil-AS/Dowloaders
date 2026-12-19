@@ -1,5 +1,6 @@
 // Packaged extension, synthetic public WB DOM based on the saved December 2026 pages.
 import assert from 'node:assert/strict';
+import {assertWorkspaceCollection} from './workspace-export-assert.mjs';
 import { readFile } from 'node:fs/promises';
 import { launchLocal,openPopup,optionsUrl,cleanup,waitForValue } from './harness.mjs';
 const origin='https://www.wildberries.ru',ids=['500000101','500000102','500000103','500000104'],sellerId='236845';
@@ -84,6 +85,15 @@ try{
   assert.equal(requests.filter(x=>x===ids[2]).length,2,'empty document was retried exactly once');
   assert.ok(s.products.every(p=>p.price===49969&&p.walletPrice===48969&&p.customsPayment===5486&&p.delivery==='17–21 декабря'));
   assert.doesNotMatch(JSON.stringify(s),/PRIVATE_GEO_NOT_FOR_EXPORT|999999999|search=fixture/);
+  // Stale popup stop commands must not affect the current recording.
+  await shop.pop.evaluate(async()=>{
+    const before=await globalThis.__fasReadRecording('wbSession');
+    if(!before?.active)throw Error('Expected active fixture');
+    const reply=await chrome.runtime.sendMessage({type:'fas/wb-stop',sessionId:'obsolete-fixture'});
+    if(reply?.error!=='RECORDING_CHANGED')throw Error('Stale stop was not rejected');
+    const after=await globalThis.__fasReadRecording('wbSession');
+    if(!after?.active||after.id!==before.id)throw Error('Stale stop altered recording');
+  });
   const dl=shop.pop.waitForEvent('download');
   await shop.pop.getByRole('button',{name:'Стоп и скачать'}).click();
   const d=await dl;
@@ -91,6 +101,7 @@ try{
   const json=JSON.parse(await readFile(await d.path(),'utf8'));
   assert.equal(json.products.length,4);assert.equal(json.sellers.length,1);
   assert.equal(json.collection.productsRead,4);
+  await assertWorkspaceCollection(ctx,'wb',json);
   const one=await openPopup(ctx,product(ids[0]));
   const p=one.pop.locator('section[aria-label="Wildberries"]');
   await p.getByRole('button',{name:'Следить за ценой'}).click();

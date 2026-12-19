@@ -1,5 +1,6 @@
 // Real Chromium extension with synthetic Ozon pages; no live marketplace requests.
 import assert from 'node:assert/strict';
+import {assertWorkspaceCollection} from './workspace-export-assert.mjs';
 import fs from 'node:fs';
 import { launch, openPopup, popupUrl, cleanup, waitForValue } from './harness.mjs';
 import {assertPopupSurface} from './popup-layout-assert.mjs';
@@ -27,12 +28,20 @@ try {
   });
   const { page, pop } = await openPopup(ctx, first);
   const detected = pop.locator('.ozon-title');
-  await detected.waitFor();
-  await pop.setViewportSize({width:380,height:560});
+  await detected.waitFor({state:'attached'});
+  assert.equal(await pop.locator('.source-kind').innerText(),'Карточка товара');
+  await pop.waitForFunction(()=>document.querySelector('.market-panel > .actions[aria-label="Режим сбора"]')===null);
+  assert.equal(await pop.locator('input[name="ozon-output-format"]').count(),3);
+  assert.equal(await pop.locator('.market-heading').count(),0,'product route should use the in-panel segmented format control');
+  assert.equal(await pop.getByRole('button',{name:'Сохранить товар'}).count(),1);
+  assert.equal(await pop.locator('.commerce-card-actions-compact > button').count(),3);
+  assert.equal(await pop.locator('.ozon-advanced-details').evaluate(e=>e.open),false,'product metadata and collection controls start collapsed');
+  assert.equal(await pop.locator('.ozon-format-row .seg label').nth(2).evaluate(e=>getComputedStyle(e).whiteSpace),'nowrap','JSON format remains on one line');
+  await pop.setViewportSize({width:360,height:560});
   await assertPopupSurface(pop,'.market-panel');
-  assert.match(await pop.locator('section[aria-label="Ozon"]').innerText(), /Phone/);
+  assert.equal((await pop.locator('.ozon-title').textContent())?.trim(),'Phone');
   assert.match(await pop.locator('section[aria-label="Ozon"]').innerText(), /104\s*245/);
-  await pop.locator('#ozon-format').selectOption('json');
+  await pop.locator('input[name="ozon-output-format"][value="json"]').check();
   await pop.getByRole('button',{name:'Начать запись'}).click();
   const waitCount = n => waitForValue(pop,async n => (await chrome.runtime.sendMessage({type:'fas/ozon-snapshot'}))?.products?.length === n,n,{timeout:15000});
   const waitBadge = (n, url) => waitForValue(pop,async ({n,url}) => {
@@ -42,11 +51,16 @@ try {
   await waitCount(1);
   await waitBadge(1,first);
   const initialId = await pop.evaluate(async () => (await chrome.runtime.sendMessage({type:'fas/ozon-snapshot'})).id);
-  const toggle = pop.locator('#ozon-collect-listings');
-  await toggle.check();
-  await waitForValue(pop, async () => (await chrome.runtime.sendMessage({type:'fas/ozon-snapshot'}))?.listingEnabled === true);
-  await toggle.uncheck();
-  await waitForValue(pop, async () => (await chrome.runtime.sendMessage({type:'fas/ozon-snapshot'}))?.listingEnabled === false);
+  assert.equal(await pop.locator('.ozon-advanced-details').count(),1,'active product keeps its collapsed details and collection controls available');
+  assert.equal(await pop.locator('.ozon-advanced-details').evaluate(e=>e.open),false,'active product details remain collapsed by default');
+  const activeHeight = await pop.locator('.popup').evaluate(e=>e.getBoundingClientRect().height);
+  assert.ok(activeHeight <= 450,`active product popup remains compact with collapsed actions available (${activeHeight}px)`);
+  await pop.locator('.ozon-advanced-details > summary').click();
+  assert.equal(await pop.locator('.ozon-advanced-details').evaluate(e=>e.open),true,'active product details can be opened from the recording strip');
+  assert.equal(await pop.locator('.ozon-product-details').count(),1,'active recording preserves product details disclosure');
+  assert.equal(await pop.locator('.ozon-collection-settings input[role="switch"]').count(),1,'active recording preserves collection settings');
+  await pop.locator('.ozon-advanced-details > summary').click();
+  assert.equal(await pop.locator('.ozon-session-details').count(),0,'recording details remain in the workspace while the popup shows compact controls');
   assert.equal(await pop.evaluate(async () => (await chrome.runtime.sendMessage({type:'fas/ozon-snapshot'})).id), initialId);
   await waitCount(1);
   const next = ctx.waitForEvent('page');
@@ -81,10 +95,20 @@ try {
   await waitBadge(2,'https://habr.com/ru/news/806591/');
   await outside.pop.close();
   await pop.bringToFront();
+  // Stale popup stop commands must not affect the current recording.
+  await pop.evaluate(async()=>{
+    const before=await chrome.runtime.sendMessage({type:'fas/ozon-snapshot'});
+    if(!before?.active)throw Error('Expected active fixture');
+    const reply=await chrome.runtime.sendMessage({type:'fas/ozon-stop',sessionId:'obsolete-fixture'});
+    if(reply?.error!=='RECORDING_CHANGED')throw Error('Stale stop was not rejected');
+    const after=await chrome.runtime.sendMessage({type:'fas/ozon-snapshot'});
+    if(!after?.active||after.id!==before.id)throw Error('Stale stop altered recording');
+  });
   const dl = pop.waitForEvent('download',{timeout:15000});
   dl.catch(()=>{});
   await pop.getByRole('button',{name:'Стоп и скачать'}).click();
   const download = await dl;
+  await pop.waitForFunction(()=>document.querySelector('.market-panel [role="status"]')?.textContent?.includes('В файле: 2 товара'));
   const data = JSON.parse(fs.readFileSync(await download.path(),'utf8'));
   assert.equal(data.products.length,2);
   assert.deepEqual(data.products.map(p=>p.sku).sort(), ['1870455768','5987907020']);
@@ -93,6 +117,23 @@ try {
   assert.equal(saved.active,false);
   await waitBadge('',first);
   assert.equal(saved.products.length,2);
+  await assertWorkspaceCollection(ctx,'ozon',data);
+  // TXT is a distinct export contract for full recordings, not a Markdown
+  // blob carrying a .txt extension.
+  await pop.getByRole('button',{name:'Очистить запись'}).click();
+  await pop.getByRole('dialog').getByRole('button',{name:'Удалить',exact:true}).click();
+  await waitForValue(pop,async()=>!(await chrome.runtime.sendMessage({type:'fas/ozon-snapshot'})));
+  await pop.locator('input[name="ozon-output-format"][value="txt"]').check();
+  await pop.getByRole('button',{name:'Начать запись'}).click();
+  await waitCount(1);
+  const txtDl=pop.waitForEvent('download',{timeout:15000});
+  txtDl.catch(()=>{});
+  await pop.getByRole('button',{name:'Стоп и скачать'}).click();
+  const txtDownload=await txtDl,txt=fs.readFileSync(await txtDownload.path(),'utf8');
+  assert.ok(txtDownload.suggestedFilename().endsWith('.txt'));
+  assert.match(txt,/Phone/);
+  assert.doesNotMatch(txt,/^#{1,6}\s|^~~~json$/m);
+  await pop.waitForFunction(()=>document.querySelector('.market-panel [role="status"]')?.textContent?.includes('В файле: 1 товар'));
   // A non-product page stays non-product even after opening the popup.
   const other = await ctx.newPage();
   await other.goto(popupUrl);

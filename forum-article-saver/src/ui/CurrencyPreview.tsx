@@ -14,7 +14,7 @@ export function useExchangeRates(currencies:string[]):ExchangeRates|null|undefin
   const [state,setState]=useState<ExchangeRates|null|undefined>(undefined);
   useEffect(()=>{
     let live=true;setState(undefined);
-    if(needed)void browser.runtime.sendMessage({type:'fas/exchange-rates',currencies} satisfies Msg).then((r:{rates?:unknown}|undefined)=>{
+    if(needed)void browser.runtime.sendMessage({type:'fas/exchange-rates',currencies:currencies.slice(0,20)} satisfies Msg).then((r:{rates?:unknown}|undefined)=>{
       if(live)setState(validExchangeRates(r?.rates,day)?r.rates:null);
     },()=>{if(live)setState(null);});
     return()=>{live=false;};

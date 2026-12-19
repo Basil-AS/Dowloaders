@@ -7,7 +7,7 @@ export const listingJobKey=(job:OzonListingJob)=>job.sessionId+':'+job.sku;
  * still belongs to the same admitted job, not to the current catalog. */
 export const sameOzonListingJob=(a:OzonListingJob,b:OzonListingJob)=>a.sessionId===b.sessionId&&a.sku===b.sku&&a.url===b.url&&a.listingUrl===b.listingUrl&&!!a.renderDetails===!!b.renderDetails;
 export function admitOzonCandidates(input:{
-  queue:readonly OzonListingJob[];recorded:ReadonlySet<string>;failed:ReadonlySet<string>;
+  queue:OzonListingJob[];recorded:ReadonlySet<string>;failed:ReadonlySet<string>;
   candidates:readonly OzonListingCandidate[];sessionId:string;tabId:number;source:string;limit:number;batch:number;
 }):{queue:OzonListingJob[];acceptedSkus:string[];changed:boolean}{
   const {recorded,failed,sessionId,tabId,source}=input;
@@ -34,7 +34,11 @@ export function admitOzonCandidates(input:{
     if(jobs.size>=input.limit)continue;
     jobs.set(candidate.sku,{sessionId,tabId,sku:candidate.sku,url:url.href,listingType:kind,listingUrl:safe,position:candidate.position,...(validListingPass(candidate.passId)?{passId:candidate.passId}:{})});accepted.add(candidate.sku);changed=true;
   }
-  return {queue:[...jobs.values()],acceptedSkus:[...accepted],changed};
+  // An acknowledgement-only batch must not allocate another 10k-element
+  // queue snapshot. The scan above is still needed to preserve deduplication
+  // and repair legacy rows; when that scan found no changes, retain the input
+  // array so callers can safely avoid a redundant snapshot/write.
+  return {queue:changed?[...jobs.values()]:input.queue,acceptedSkus:[...accepted],changed};
 }
 export function attachOzonSource(queue:readonly OzonListingJob[],source:string,tabId:number):OzonListingJob[]{
   const safe=safeOzonListingUrl(source);if(!safe)return [...queue];

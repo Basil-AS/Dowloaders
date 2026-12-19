@@ -73,7 +73,11 @@ export type TabPhase = { site?: string; runId?:string; adapter?:string; startedA
   | { kind: 'failed'; text: string; reason?:ExportFailureCode; detail?:ExportFailureDetail });
 
 export interface RecordingSummary {active:boolean;count:number;paused:boolean;error:boolean;pending:number;failed:number;mode?:'listing_only'}
+export type FastCollections=Partial<Record<import('./marketplaces').MarketId,RecordingSummary&{id:string;mode:'listing_only'}>>;
+export type FullCollections=Partial<Record<import('./marketplaces').MarketId,Omit<RecordingSummary,'mode'>&{id:string;mode:'full';products:number;sellers:number}>>;
 export interface WorkOverview {
+  fastCollections?:FastCollections;
+  fullCollections?:FullCollections;
   marketplace: (import('./active-work').MarketplaceWork & {id:number})[];
   recordings: { ozon: number; ali: number; wb:number };
   pauses: { ozon: boolean; ali: boolean; wb:boolean };

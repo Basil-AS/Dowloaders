@@ -9,6 +9,7 @@ import { extractOzonCustomsPayment, type OzonCustomsPayment } from './ozon-custo
 import {isOzonUrl,ozonSku} from './ozon-routes';
 export {isOzonUrl,ozonSku,OZON_ORIGINS} from './ozon-routes';
 export type OzonFormat = 'md' | 'json';
+export type OzonProductFormat = OzonFormat | 'txt';
 export interface OzonSeller {
   name: string | null;
   url: string | null;
@@ -470,142 +471,204 @@ function sellerKey(s: OzonSeller): string {
   // Only an actual public profile URL proves the identity of a URL-only observation.
   return s.url ? 'url:' + s.url : 'unverified';
 }
-function sellerIndex(products: readonly OzonProduct[], profiles: readonly OzonSeller[] = []): { idFor: (s: OzonSeller) => string; sellers: Map<string,OzonSeller> } {
-  const all = [...products.map(p => p.seller).filter((s): s is OzonSeller => !!s), ...profiles];
-  const idsByUrl=new Map<string,Set<string>>();
-  for(const s of all)if(s.url&&s.sellerId){const ids=idsByUrl.get(s.url)??new Set<string>();ids.add(s.sellerId);idsByUrl.set(s.url,ids);}
-  // Join a verified public profile to a URL-only observation only when the
-  // exact same profile URL maps to one ID. Never join by display name.
-  const unknown=new Map<OzonSeller,string>();
-  products.forEach((p,index)=>{if(p.seller&&sellerKey(p.seller)==='unverified'&&!unknown.has(p.seller))unknown.set(p.seller,'observation:product:'+p.sku+':'+index);});
-  profiles.forEach((s,index)=>{if(sellerKey(s)==='unverified'&&!unknown.has(s))unknown.set(s,'observation:profile:'+index);});
-  const idFor = (s: OzonSeller) => {
-    if(s.sellerId)return sellerKey(s);
+/** Two-pass seller identity resolution. The caller observes explicit
+ * identities first, then merges public profiles in original row order. */
+export function createOzonSellerIndex(){
+  const idsByUrl=new Map<string,Set<string>>(),sellers=new Map<string,OzonSeller>();
+  function observe(s:OzonSeller){
+    if(s.url&&s.sellerId){const ids=idsByUrl.get(s.url)??new Set<string>();ids.add(s.sellerId);idsByUrl.set(s.url,ids);}
+  }
+  function idFor(s:OzonSeller,observation?:string){
+    const key=sellerKey(s);
+    if(s.sellerId)return key;
     const ids=s.url?idsByUrl.get(s.url):undefined;
-    return ids?.size===1?'seller-id:'+[...ids][0]!:unknown.get(s)??sellerKey(s);
-  };
-  const sellers = new Map<string, OzonSeller>();
-  for (const seller of all) {
-    const id = idFor(seller);
-    const previous = sellers.get(id);
-    sellers.set(id, previous && !id.startsWith('observation:') ? {
-      ...previous,
-      ...Object.fromEntries(Object.entries(seller).filter(([,v]) => v !== null && v !== undefined && v !== '')),
-    } as OzonSeller : previous??seller);
+    return ids?.size===1?'seller-id:'+[...ids][0]!:key==='unverified'?observation??key:key;
   }
-  return { idFor, sellers };
+  function add(s:OzonSeller,observation?:string){
+    const id=idFor(s,observation),previous=sellers.get(id);
+    sellers.set(id,previous&&!id.startsWith('observation:')?{
+      ...previous,...Object.fromEntries(Object.entries(s).filter(([,v])=>v!==null&&v!==undefined&&v!=='')),
+    } as OzonSeller:previous??s);
+  }
+  return {observe,idFor,add,sellers};
 }
+export const ozonProductObservation=(p:OzonProduct,index:number)=>'observation:product:'+p.sku+':'+index;
+export const ozonProfileObservation=(index:number)=>'observation:profile:'+index;
+function sellerIndex(products:readonly OzonProduct[],profiles:readonly OzonSeller[]=[]){
+  const registry=createOzonSellerIndex(),unknown=new Map<OzonSeller,string>();
+  for(const p of products)if(p.seller)registry.observe(p.seller);
+  for(const s of profiles)registry.observe(s);
+  // Preserve the contextual formatter's identity semantics for shared
+  // in-memory objects. IndexedDB rows are independent structured clones.
+  products.forEach((p,index)=>{if(p.seller&&sellerKey(p.seller)==='unverified'&&!unknown.has(p.seller))unknown.set(p.seller,ozonProductObservation(p,index));});
+  profiles.forEach((s,index)=>{if(sellerKey(s)==='unverified'&&!unknown.has(s))unknown.set(s,ozonProfileObservation(index));});
+  for(const p of products)if(p.seller)registry.add(p.seller,unknown.get(p.seller));
+  for(const s of profiles)registry.add(s,unknown.get(s));
+  return {idFor:(s:OzonSeller)=>registry.idFor(s,unknown.get(s)),sellers:registry.sellers};
+}
+export const ozonSellerRecord=([id,seller]:readonly [string,OzonSeller])=>({id,...seller,identityBasis:id.startsWith('seller-id:')?'id':id.startsWith('url:')?'url':id.startsWith('platform:')?'platform_storefront':'name_unverified'});
 export interface OzonExportCollection {discovered:number|null;attempted:number|null;failed:number|null;pending:number;active:boolean;listingEnabled:boolean;paused:boolean;scope:'observed-listings-and-open-cards';recordingScope?:'listing'|'cards';sessionId?:string;startedAt?:string;stoppedAt?:string|null;failedSkus?:string[];pendingSkus?:string[];lastError?:string|null}
-/** Completeness of this export, not of all pages or offers on the marketplace. */
-function exportCoverage(products:readonly OzonProduct[],rate:CustomsRate|null){
-  const fields:Record<string,{filled:number;missing:number}>={};
+/** Compact per-SKU references are sufficient for cross-variant audits.
+ * Full cards, images, descriptions and variants remain in their pages. */
+export type OzonAuditTarget=Pick<OzonProduct,'price'|'cardPrice'|'capturedAt'>;
+export const ozonAuditTarget=(p:OzonProduct):OzonAuditTarget=>({price:p.price,cardPrice:p.cardPrice,capturedAt:p.capturedAt});
+/** Completeness and consistency of this export, not of the entire marketplace. */
+export function createOzonJsonSummary(rate:CustomsRate|null,bySku:ReadonlyMap<string,OzonAuditTarget>){
   const keys=[...Object.keys(OZON_FIELDS),'seller'];
+  const fields:Record<string,{filled:number;missing:number}>={};
   for(const key of keys)fields[key]={filled:0,missing:0};
-  for(const product of products){
-    const row={...product,pricing:productPricing(product,rate)};
-    for(const key of keys){const count=fields[key]!;if(filled(fieldValue(row,key)))count.filled++;else count.missing++;}
-  }
-  return {total:products.length,lowerSectionsObserved:products.filter(p=>p.detailsStatus==='observed').length,deferred:products.filter(p=>p.detailsStatus==='deferred').length,unconfirmed:products.filter(p=>!p.detailsStatus||p.detailsStatus==='unconfirmed').length,withEnrichmentWarning:products.filter(p=>p.enrichmentWarning).length,fields};
-}
-/** Differences are signals for review, not proof of a parsing error or a discount. */
-function variantAndReviewAudit(products:readonly OzonProduct[]){
-  const bySku=new Map(products.map(p=>[p.sku,p]));
-  const variantSkus=new Set<string>(),differences:{parentSku:string;variantSku:string;variantPrice:number;regularPrice:number;cardPrice:number|null;basis:'unknown';observedAt:string|null;productObservedAt:string}[]=[];
+  let total=0,lowerSectionsObserved=0,deferred=0,unconfirmed=0,withEnrichmentWarning=0;
+  let available=0,unavailable=0,unknown=0,unknownParserVersionCount=0,productsWithoutListingSource=0;
+  const parserVersions=new Set<string>(),sources=new Set<string>(),variantSkus=new Set<string>();
+  const differences:{parentSku:string;variantSku:string;variantPrice:number;regularPrice:number;cardPrice:number|null;basis:'unknown';observedAt:string|null;productObservedAt:string}[]=[];
   const groups=new Map<string,{count:number;skus:Set<string>}>();let entries=0;
-  for(const p of products){
-    if(p.reviewCount!=null&&p.reviewCount>0&&p.rating!=null){const key=p.rating+':'+p.reviewCount;const group=groups.get(key)??{count:p.reviewCount,skus:new Set<string>()};group.skus.add(p.sku);groups.set(key,group);}
-    for(const v of p.variants??[]){entries++;variantSkus.add(v.sku);const target=bySku.get(v.sku);
-      if(target&&v.price!=null&&target.price!=null&&v.price!==target.price&&v.price!==target.cardPrice)differences.push({parentSku:p.sku,variantSku:v.sku,variantPrice:v.price,regularPrice:target.price,cardPrice:target.cardPrice,basis:'unknown',observedAt:v.observedAt??null,productObservedAt:target.capturedAt});
+  function add(p:OzonProduct){
+    total++;
+    const row={...p,pricing:productPricing(p,rate)};
+    for(const key of keys){const count=fields[key]!;if(filled(fieldValue(row,key)))count.filled++;else count.missing++;}
+    if(p.detailsStatus==='observed')lowerSectionsObserved++;
+    if(p.detailsStatus==='deferred')deferred++;
+    if(!p.detailsStatus||p.detailsStatus==='unconfirmed')unconfirmed++;
+    if(p.enrichmentWarning)withEnrichmentWarning++;
+    if(p.available===true)available++;else if(p.available===false)unavailable++;else if(p.available==null)unknown++;
+    if(p.parserVersion)parserVersions.add(p.parserVersion);else unknownParserVersionCount++;
+    if(p.captureSource)sources.add(p.captureSource.listingUrl);else productsWithoutListingSource++;
+    if(p.reviewCount!=null&&p.reviewCount>0&&p.rating!=null){
+      const key=p.rating+':'+p.reviewCount,group=groups.get(key)??{count:p.reviewCount,skus:new Set<string>()};
+      group.skus.add(p.sku);groups.set(key,group);
+    }
+    for(const v of p.variants??[]){
+      entries++;variantSkus.add(v.sku);const target=bySku.get(v.sku);
+      if(target&&v.price!=null&&target.price!=null&&v.price!==target.price&&v.price!==target.cardPrice)
+        differences.push({parentSku:p.sku,variantSku:v.sku,variantPrice:v.price,regularPrice:target.price,cardPrice:target.cardPrice,basis:'unknown',observedAt:v.observedAt??null,productObservedAt:target.capturedAt});
     }
   }
-  return {variantEntries:entries,uniqueVariantSkus:variantSkus.size,variantSkusWithoutOwnRecord:[...variantSkus].filter(id=>!bySku.has(id)).length,unresolvedVariantPriceDifferences:differences,
-    possibleSharedReviewCounters:[...groups.values()].filter(g=>g.skus.size>1).map(({count,skus})=>({count,skus:[...skus],scope:'unknown'})),
-    interpretation:'signals only; payment basis, variant coverage and review scope are not established'};
+  function finish(collection?:OzonExportCollection){
+    return {schemaVersion:2,exportedAt:new Date().toISOString(),
+      parserVersion:total>0&&parserVersions.size===1&&unknownParserVersionCount===0?parserVersions.values().next().value??null:null,
+      parserVersions:[...parserVersions],unknownParserVersionCount,
+      coverage:{total,lowerSectionsObserved,deferred,unconfirmed,withEnrichmentWarning,fields},
+      consistency:{variantEntries:entries,uniqueVariantSkus:variantSkus.size,variantSkusWithoutOwnRecord:[...variantSkus].filter(id=>!bySku.has(id)).length,
+        unresolvedVariantPriceDifferences:differences,
+        possibleSharedReviewCounters:[...groups.values()].filter(g=>g.skus.size>1).map(({count,skus})=>({count,skus:[...skus],scope:'unknown'})),
+        interpretation:'signals only; payment basis, variant coverage and review scope are not established',availabilityDistribution:{available,unavailable,unknown}},
+      ...(collection?{collection:{...collection,expectedCount:null,collectedCount:total,failedCount:collection.failedSkus?new Set(collection.failedSkus).size:null,
+        skippedCount:null,finishedAt:collection.stoppedAt??null,status:collection.paused?'paused':collection.active?'collecting':collection.pending>0||(collection.failed??0)>0?'stopped_incomplete':'stopped',
+        sources:[...sources],productsWithoutListingSource,observedQueueState:collection.paused?'paused':collection.active?'active':collection.pending>0||(collection.failed??0)>0?'incomplete':collection.failed==null?'unknown':'drained',fullCatalogCoverage:'unknown'}}:{})};
+  }
+  return {add,finish};
+}
+export function ozonJsonProject(rate:CustomsRate|null,collection:OzonExportCollection|undefined,idFor:(p:OzonProduct,index:number)=>string|null){
+  return (product:OzonProduct,index:number)=>{
+    const p=withCommerceQuality({...product,pricing:productPricing(product,rate)},OZON_FIELDS,product.detailsStatus==='deferred');
+    const {seller,...data}=p;
+    return {...data,reviewCountScope:p.reviewCountScope??'unknown',collectionOrigin:p.captureSource?.kind==='listing'?'listing':p.detailSource==='rendered'?'product':'unknown',
+      sellerId:seller?idFor(product,index):null,missingFields:[...new Set([...missingFields(p),...Object.entries(p.dataQuality.fieldStates).filter(([,s])=>s!=='present').map(([key])=>key),...(collection?.recordingScope==='listing'&&!p.captureSource?['captureSource']:[])])]};
+  };
 }
 function ozonJsonSpec(products:OzonProduct[],profiles:readonly OzonSeller[],rate:CustomsRate|null,collection?:OzonExportCollection){
   const registry=sellerIndex(products,profiles);
-  return {header:{
-      schemaVersion: 2,
-      exportedAt: new Date().toISOString(),
-      parserVersion:products.length>0&&products.every(p=>p.parserVersion&&p.parserVersion===products[0]?.parserVersion)?products[0]?.parserVersion:null,
-      parserVersions:[...new Set(products.flatMap(p=>p.parserVersion?[p.parserVersion]:[]))],
-      unknownParserVersionCount:products.filter(p=>!p.parserVersion).length,
-      coverage: exportCoverage(products,rate),
-      consistency:{...variantAndReviewAudit(products),availabilityDistribution:{available:products.filter(p=>p.available===true).length,unavailable:products.filter(p=>p.available===false).length,unknown:products.filter(p=>p.available==null).length}},
-      ...(collection?{collection:{...collection,expectedCount:null,collectedCount:products.length,failedCount:collection.failedSkus?new Set(collection.failedSkus).size:null,skippedCount:null,finishedAt:collection.stoppedAt??null,status:collection.paused?'paused':collection.active?'collecting':collection.pending>0||(collection.failed??0)>0?'stopped_incomplete':'stopped',sources:[...new Set(products.flatMap(p=>p.captureSource?[p.captureSource.listingUrl]:[]))],productsWithoutListingSource:products.filter(p=>!p.captureSource).length,observedQueueState:collection.paused?'paused':collection.active?'active':collection.pending>0||(collection.failed??0)>0?'incomplete':collection.failed==null?'unknown':'drained',fullCatalogCoverage:'unknown'}}:{}),
-      sellers: [...registry.sellers].map(([id,seller]) => ({ id, ...seller,identityBasis:id.startsWith('seller-id:')?'id':id.startsWith('url:')?'url':id.startsWith('platform:')?'platform_storefront':'name_unverified' })),
-    },rows:products,project:(product:OzonProduct)=>{
-        const p=withCommerceQuality({...product,pricing:productPricing(product,rate)},OZON_FIELDS,product.detailsStatus==='deferred');
-        const { seller, ...data } = p;
-        return {...data, reviewCountScope:p.reviewCountScope??'unknown',collectionOrigin:p.captureSource?.kind==='listing'?'listing':p.detailSource==='rendered'?'product':'unknown', sellerId: seller ? registry.idFor(seller) : null, missingFields:[...new Set([...missingFields(p),...Object.entries(p.dataQuality.fieldStates).filter(([,s])=>s!=='present').map(([key])=>key),...(collection?.recordingScope==='listing'&&!p.captureSource?['captureSource']:[])])] };
-    }};
+  const summary=createOzonJsonSummary(rate,new Map(products.map(p=>[p.sku,ozonAuditTarget(p)])));
+  for(const p of products)summary.add(p);
+  return {header:{...summary.finish(collection),sellers:[...registry.sellers].map(ozonSellerRecord)},rows:products,
+    project:ozonJsonProject(rate,collection,p=>p.seller?registry.idFor(p.seller):null)};
 }
-export function formatOzonProductsFile(products:OzonProduct[],format:OzonFormat,profiles:readonly OzonSeller[]=[],rate:CustomsRate|null=null,collection?:OzonExportCollection):string|Promise<Blob>{
+export function formatOzonProductsFile(products:OzonProduct[],format:OzonProductFormat,profiles:readonly OzonSeller[]=[],rate:CustomsRate|null=null,collection?:OzonExportCollection):string|Promise<Blob>{
   return format==='json'?buildJsonCollectionBlob(ozonJsonSpec(products,profiles,rate,collection)):formatOzonProducts(products,format,profiles,rate,collection);
 }
-export function formatOzonProducts(products: OzonProduct[], format: OzonFormat, profiles: readonly OzonSeller[] = [],rate:CustomsRate|null=null,collection?:OzonExportCollection): string {
-  if(format==='json')return formatJsonCollection(ozonJsonSpec(products,profiles,rate,collection));
-  const registry = sellerIndex(products, profiles);
-  const money = (v: number | null, currency: string | null) => v === null ? '—' :
+const ozonMarkdownMoney = (v: number | null, currency: string | null) => v === null ? '—' :
     v.toLocaleString('ru-RU') + (currency === 'RUB' ? ' ₽' : currency ? ' ' + currency : '');
-  const esc = (s: string) => s.replace(/[\r\n]+/g, ' ').replace(/[\\*_\u0060\[\]<>|]/g, '\\$&');
-  const value = (v: unknown) => v === null || v === undefined ? '—' : String(v);
-  const sellerSection = [...registry.sellers].map(([id,s]) => [
-    '### ' + esc(s.name ?? 'Неизвестный магазин'), '',
-    '- ID продавца: ' + esc(id),
-    '- URL: ' + esc(s.url ?? '—'),
-    ...(s.storefrontUrl?['- Витрина платформы: '+esc(s.storefrontUrl)]:[]),
+const ozonMarkdownEscape = (s: string) => s.replace(/[\r\n]+/g, ' ').replace(/[\\*_\u0060\[\]<>|]/g, '\\$&');
+const ozonMarkdownValue = (v: unknown) => v === null || v === undefined ? '—' : String(v);
+export function ozonMarkdownSeller(id:string,s:OzonSeller){
+  return [
+    '### ' + ozonMarkdownEscape(s.name ?? 'Неизвестный магазин'), '',
+    '- ID продавца: ' + ozonMarkdownEscape(id),
+    '- URL: ' + ozonMarkdownEscape(s.url ?? '—'),
+    ...(s.storefrontUrl?['- Витрина платформы: '+ozonMarkdownEscape(s.storefrontUrl)]:[]),
     '- Premium: ' + (s.premium === null || s.premium === undefined ? '—' : s.premium ? 'да' : 'нет'),
-    '- Статус магазина: ' + esc(s.premiumDescription ?? '—'),
-    '- Рейтинг продавца: ' + value(s.rating),
-    '- ID магазина Ozon: ' + esc(s.sellerId ?? '—'),
-    '- Подписчиков: ' + esc(s.subscribersText ?? '—'),
-    '- Заказов: ' + esc(s.orders ?? '—'),
-    '- Заказов (число): ' + value(s.ordersCount),
-    '- Работает с Ozon: ' + esc(s.tenure ?? '—'),
-    '- Средняя оценка товаров продавца: ' + value(s.productAverageRating),
-    '- Отзывов о магазине: ' + esc(s.reviewCountText ?? '—'),
-    '- Отзывов о магазине (число): ' + value(s.reviewCount),
-    '- Проверенные бренды магазина: ' + esc(s.verifiedBrands === null || s.verifiedBrands === undefined ? '—' : s.verifiedBrands.join(', ') || 'не указаны'),
-  ].join('\n')).join('\n\n');
-  const productSection = products.map(p => [
-    '### ' + esc(p.title), '',
+    '- Статус магазина: ' + ozonMarkdownEscape(s.premiumDescription ?? '—'),
+    '- Рейтинг продавца: ' + ozonMarkdownValue(s.rating),
+    '- ID магазина Ozon: ' + ozonMarkdownEscape(s.sellerId ?? '—'),
+    '- Подписчиков: ' + ozonMarkdownEscape(s.subscribersText ?? '—'),
+    '- Заказов: ' + ozonMarkdownEscape(s.orders ?? '—'),
+    '- Заказов (число): ' + ozonMarkdownValue(s.ordersCount),
+    '- Работает с Ozon: ' + ozonMarkdownEscape(s.tenure ?? '—'),
+    '- Средняя оценка товаров продавца: ' + ozonMarkdownValue(s.productAverageRating),
+    '- Отзывов о магазине: ' + ozonMarkdownEscape(s.reviewCountText ?? '—'),
+    '- Отзывов о магазине (число): ' + ozonMarkdownValue(s.reviewCount),
+    '- Проверенные бренды магазина: ' + ozonMarkdownEscape(s.verifiedBrands === null || s.verifiedBrands === undefined ? '—' : s.verifiedBrands.join(', ') || 'не указаны'),
+  ].join('\n');
+}
+export function ozonMarkdownProduct(p:OzonProduct,rate:CustomsRate|null,sellerId:string|null){
+  return [
+    '### ' + ozonMarkdownEscape(p.title), '',
     '- Артикул: ' + p.sku, '- URL: ' + p.url, '- Собрано: ' + p.capturedAt,
     '- **'+pricingText(productPricing(p,rate)).label+': '+pricingText(productPricing(p,rate)).amount+'** · '+pricingText(productPricing(p,rate)).payment+' · '+pricingText(productPricing(p,rate)).duty,
-    '- Льготная цена (' + esc(p.cardPriceLabel ?? 'условие не указано') + '): ' + money(p.cardPrice, p.currency),
-    '- Обычная цена: ' + money(p.price, p.currency), '- Старая цена: ' + money(p.originalPrice, p.currency),
-    '- Доплата за таможенный платёж (оценка Ozon): ' + (p.customsPayment ? money(p.customsPayment.amountRub, 'RUB') : 'не показана'),
+    '- Льготная цена (' + ozonMarkdownEscape(p.cardPriceLabel ?? 'условие не указано') + '): ' + ozonMarkdownMoney(p.cardPrice, p.currency),
+    '- Обычная цена: ' + ozonMarkdownMoney(p.price, p.currency), '- Старая цена: ' + ozonMarkdownMoney(p.originalPrice, p.currency),
+    '- Доплата за таможенный платёж (оценка Ozon): ' + (p.customsPayment ? ozonMarkdownMoney(p.customsPayment.amountRub, 'RUB') : 'не показана'),
     ...(p.customsPayment?.detailsUrl ? ['- Информация о платеже: ' + p.customsPayment.detailsUrl] : []),
     '- Наличие: ' + (p.available === null ? '—' : p.available ? 'да' : 'нет'),
-    '- Оценка товара: ' + value(p.rating) + '; отображаемый счётчик отзывов: ' + value(p.reviewCount) + ' (охват SKU/группы не подтверждён)',
-    '- Купили товар: ' + value(p.purchasesCount),
-    '- Вопросов о товаре: ' + value(p.questionsCount),
-    '- Бренд: ' + esc(p.brand ?? '—'),
+    '- Оценка товара: ' + ozonMarkdownValue(p.rating) + '; отображаемый счётчик отзывов: ' + ozonMarkdownValue(p.reviewCount) + ' (охват SKU/группы не подтверждён)',
+    '- Купили товар: ' + ozonMarkdownValue(p.purchasesCount),
+    '- Вопросов о товаре: ' + ozonMarkdownValue(p.questionsCount),
+    '- Бренд: ' + ozonMarkdownEscape(p.brand ?? '—'),
     '- Нижние разделы карточки: ' + (p.detailsStatus==='observed'?'прочитаны':p.detailsStatus==='deferred'?'не загружены полностью':'не подтверждены'),
     ...(p.enrichmentWarning ? ['- Предупреждение: ' + p.enrichmentWarning] : []),
     ...(p.images?.length ? ['- Изображения:', ...p.images.map(url=>'  - '+url)] : []),
-    ...(p.couponTerms?.length ? ['- Условия купонов:', ...p.couponTerms.map(v=>'  - '+esc(v))] : []),
-    '- Альтернативных предложений: ' + value(p.alternativeOffersCount),
-    ...(p.variants?.length ? ['- Варианты:', ...p.variants.map(v => '  ' + esc(v.aspect) + ': ' + esc(v.value) + ' (SKU ' + v.sku + (v.selected ? ', выбран' : '') + ')')] : []),
-    '- Категории: ' + esc((p.categoryPath?.length ? p.categoryPath : p.breadcrumbs?.map(c => c.name) ?? []).join(' → ') || '—'),
-    ...(p.breadcrumbs?.length ? ['- Навигация:', ...p.breadcrumbs.map(c => '  ' + c.position + '. [' + esc(c.name) + '](' + c.url + ')' + (c.kind === 'filter' ? ' (фильтр)' : ''))] : []),
+    ...(p.couponTerms?.length ? ['- Условия купонов:', ...p.couponTerms.map(v=>'  - '+ozonMarkdownEscape(v))] : []),
+    '- Альтернативных предложений: ' + ozonMarkdownValue(p.alternativeOffersCount),
+    ...(p.variants?.length ? ['- Варианты:', ...p.variants.map(v => '  ' + ozonMarkdownEscape(v.aspect) + ': ' + ozonMarkdownEscape(v.value) + ' (SKU ' + v.sku + (v.selected ? ', выбран' : '') + ')')] : []),
+    '- Категории: ' + ozonMarkdownEscape((p.categoryPath?.length ? p.categoryPath : p.breadcrumbs?.map(c => c.name) ?? []).join(' → ') || '—'),
+    ...(p.breadcrumbs?.length ? ['- Навигация:', ...p.breadcrumbs.map(c => '  ' + c.position + '. [' + ozonMarkdownEscape(c.name) + '](' + c.url + ')' + (c.kind === 'filter' ? ' (фильтр)' : ''))] : []),
     ...(p.captureSource ? ['- Собрано из выдачи: ' + p.captureSource.listingType + ', позиция ' + p.captureSource.position, '- URL выдачи: ' + p.captureSource.listingUrl] : []),
-    '- Продавец (ID в разделе выше): ' + esc(p.seller ? registry.idFor(p.seller) : '—'),
+    '- Продавец (ID в разделе выше): ' + ozonMarkdownEscape(sellerId??'—'),
     '- Международная доставка: ' + (p.globalDelivery === true ? 'да' : p.globalDelivery === false ? 'нет' : 'не установлено'),
     '', '#### Доставка', '',
-    ...(p.deliveries?.length ? p.deliveries.map(d => '- ' + esc(d.method ?? 'Способ не указан') +
-      '; срок: ' + esc(d.etaText ?? '—') + '; стоимость: ' + esc(d.costText ?? '—') +
+    ...(p.deliveries?.length ? p.deliveries.map(d => '- ' + ozonMarkdownEscape(d.method ?? 'Способ не указан') +
+      '; срок: ' + ozonMarkdownEscape(d.etaText ?? '—') + '; стоимость: ' + ozonMarkdownEscape(d.costText ?? '—') +
       (d.global === true ? '; Ozon Global / из-за рубежа' : '')) :
       ['- Данные о доставке не найдены в доступном HTML']),
     '', '#### Описание', '', p.description ?? 'Нет данных',
     '', '#### Состав', '', p.composition ?? 'Нет данных',
-    '', '#### Характеристики', '', ...p.characteristics.map(x => '- ' + esc(x.name) + ': ' + esc(x.values.join(', '))),
+    '', '#### Характеристики', '', ...p.characteristics.map(x => '- ' + ozonMarkdownEscape(x.name) + ': ' + ozonMarkdownEscape(x.values.join(', '))),
     '', 'Недоступные поля: ' + (missingFields(p).join(', ') || 'нет'),
     ...withCommerceQuality({...p,pricing:productPricing(p,rate)},OZON_FIELDS,p.detailsStatus==='deferred').dataQuality.warnings.map(w=>'- Проверка данных: '+w.code+' ('+w.fields.join(', ')+')'),
-  ].join('\n')).join('\n\n---\n\n');
+  ].join('\n');
+}
+export function ozonMarkdownHead(sellerCount:number,collection?:OzonExportCollection){
   return ['# Ozon — экспорт товаров', '',
     'Сведения о доставке являются снимком страницы: срок и стоимость могут различаться в зависимости от региона и сессии.',
     ...(collection?['',`Обнаружено в наблюдавшихся выдачах: ${collection.discovered??'неизвестно'}; попыток: ${collection.attempted??'неизвестно'}; ошибок: ${collection.failed??'неизвестно'}; незавершённых задач: ${collection.pending}. Полнота всех страниц не подтверждается.`]:[]),
-    '', '## Продавцы (' + registry.sellers.size + ')', '', sellerSection || 'Нет данных', '',
-    '## Товары (' + products.length + ')', '', productSection].join('\n') + '\n';
+    '', '## Продавцы (' + sellerCount + ')'].join('\n');
+}
+export const ozonMarkdownProductsHead=(count:number)=>'\n\n## Товары ('+count+')\n\n';
+export const OZON_PRODUCT_SEPARATOR='\n\n---\n\n';
+export function formatOzonProducts(products:OzonProduct[],format:OzonProductFormat,profiles:readonly OzonSeller[]=[],rate:CustomsRate|null=null,collection?:OzonExportCollection):string{
+  if(format==='json')return formatJsonCollection(ozonJsonSpec(products,profiles,rate,collection));
+  const registry=sellerIndex(products,profiles);
+  const sellers=[...registry.sellers].map(([id,s])=>ozonMarkdownSeller(id,s)).join('\n\n');
+  const body=products.map(p=>ozonMarkdownProduct(p,rate,p.seller?registry.idFor(p.seller):null)).join(OZON_PRODUCT_SEPARATOR);
+  const markdown=ozonMarkdownHead(registry.sellers.size,collection)+'\n\n'+(sellers||'Нет данных')+ozonMarkdownProductsHead(products.length)+body+'\n';
+  if(format==='md')return markdown;
+  const links:string[]=[];
+  return markdown
+    .replace(/\[([^\]]+)\]\(([^)]+)\)/g,(_match,label,url)=>{
+      const marker=`\u0000LINK${links.length}\u0000`;
+      links.push(`${label} (${url})`);
+      return marker;
+    })
+    .replace(/^#{1,6}\s+/gm,'')
+    .replace(/^\s*[-*]\s+/gm,'')
+    .replace(/^\s*>\s?/gm,'')
+    .replace(/\*\*(.+?)\*\*/g,'$1')
+    .replace(/__(.+?)__/g,'$1')
+    .replace(/(?<![\w])_([^_\n]+)_(?![\w])/g,'$1')
+    .replace(/(?<![\w])\*([^*\n]+)\*(?![\w])/g,'$1')
+    .replace(/`+/g,'')
+    .replace(/\\([\\*_`\[\]<>|])/g,'$1')
+    .replace(/^[-=]{3,}$/gm,'—')
+    .replace(/\u0000LINK(\d+)\u0000/g,(_match,index)=>links[Number(index)]??'')
+    .replace(/\n{3,}/g,'\n\n');
 }

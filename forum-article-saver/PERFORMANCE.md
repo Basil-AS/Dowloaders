@@ -22,6 +22,24 @@ node scripts/benchmark-popup.mjs
 
 Отдельная проверка в тестовом popup с окном простоя 3,2 с показывает 4 обращения за сводкой задач в базе и 1 у кандидата, включая начальное чтение. Периодическое обращение осталось только при активной работе. Команда для проверки — `BENCH_RUNS=2 BENCH_IDLE_MS=3200 node scripts/benchmark-popup.mjs`.
 
+## Сопоставимый popup-прогон 3.25.0 и 4.0
+
+На ревизиях `fas-v3.25.0` (`fa76dc4`) и `cc47f4c` выполнен один и тот же production popup benchmark: Chromium `159.0.8154.6`, 30 холодных и 30 повторных открытий на версию, окно простоя 500 мс, локальные production-ресурсы и одинаковые синтетические ответы WebExtension. Это измерение рендерера popup, не установленного расширения на реальном сайте.
+
+| Показатель | 3.25.0 | 4.0 | Изменение |
+| --- | ---: | ---: | ---: |
+| Готовность, cold median | 43,95 мс | 47,25 мс | +7,5% |
+| Готовность, cold p95 | 51,5 мс | 48,7 мс | −5,4% |
+| Готовность, warm median | 38,8 мс | 42,0 мс | +8,2% |
+| Готовность, warm p95 | 51,1 мс | 49,6 мс | −2,9% |
+| JS heap, cold median | 3,52 МиБ | 2,72 МиБ | −22,7% |
+| JS heap, cold p95 | 3,63 МиБ | 2,72 МиБ | −25,1% |
+| Работа рендерера в idle 500 мс, cold p95 | 0,45 мс | 1,11 мс | +146,7% |
+| Работа рендерера в idle 500 мс, warm p95 | 0,39 мс | 1,18 мс | +202,6% |
+| Стартовый popup JS, gzip | 181,9 КиБ | 55,2 КиБ | −69,7% |
+
+Итог смешанный: у 4.0 меньше JS heap и существенно меньше стартовый popup JS; cold и warm p95 готовности немного ниже, но медиана готовности выше. На коротком idle-окне renderer task time p95 составил 0,45 мс у 3.25.0 и 1,11 мс у 4.0. Контрольный прогон с окном 3,2 с и двумя повторами показал 4 запроса `fas/work` у 3.25.0 и 0 у 4.0; чтений storage было по 5. Суммарный `TaskDuration` в cold-прогоне составил 6,96 и 7,24 мс соответственно, в warm — 7,56 и 7,30 мс. Это малые выборки для CPU сравнения и не измерение всей системы; они не подтверждают заметного idle CPU выигрыша или регрессии. Моковый popup-прогон не закрывает измерения RAM процесса, сети и скорости парсинга/экспорта на одинаковых коллекциях 100, 1 000 и 10 000 записей.
+
 ## Ускорение Ozon
 
 Индексированная запись заменяет перезапись всего списка изменением одной строки и небольшой сводки. Для 10 000 синтетических товаров логический объём данных при обновлении цены сократился с 3 266 986 байт до 329 байт товара и 97 байт сводки плюс метаданные транзакции. Методика, тест и данные для меньших коллекций описаны в [STORAGE.md](STORAGE.md).
@@ -102,3 +120,51 @@ npx vitest run src/core/recording-pages.test.ts src/core/fast-listing-export.tes
 Планировщик последовательных commerce-очередей теперь не создаёт постоянный минутный alarm при подтверждённом отсутствии активной записи. Переходы активности запускают сверку; изменения товаров и аренд без смены состояния не вызывают её. Тест проверяет отсутствие периодического будильника в простое, один общий alarm при нескольких активных записях и отключение после паузы/остановки. Это не измерение общего CPU: отдельные механизмы Ozon, мониторинга и обслуживания расширения ещё требуют профилирования.
 
 При определении некоммерческого URL прежняя реализация повторно вызывала общий retail detector для каждого из 13 retail-адаптеров; новый путь вызывает его один раз, с индексом хостов. Маршруты вынесены из парсеров, чтобы popup мог использовать лёгкие метаданные. Тесты сверяют все retail-host и прежний приоритет распознавания; выигрыш размера gzip и latency проверять на актуальной production-сборке, не выводить его из размера исходников.
+
+Список работы использует лёгкие маршруты вместо импорта retail parser и один проход группировки transient items по площадке. Неприостановленная запись/активная задача требует периодической сверки, idle/paused получает обновления через storage, phase и visibility без регулярного UI-опроса. Старый снимок не заменяет результат более нового запроса. Подписка истории в workspace включается только в использующих её разделах. Это структурные изменения; замеры startup, RAM и CPU ещё требуют повторного прогона.
+
+- Price-watch workspace: pagination bounds mounted charts to 12 items, and the relative-time clock is inactive when hidden or empty. This is a structural bound, not a measured CPU/RAM improvement. Full-history reads and serialization still require separate storage/export performance acceptance (#32, #35).
+
+- Prepared files: metadata-only list, at most four mounted payload readers, object URL cleanup on unmount, change notifications without payload data. This bounds concurrent readers, not total browser memory; actual resource use needs measurement. Store URL validation is shared and lazy-loaded in the workspace.
+
+- Fast collection export from the workspace reuses the paged serializer and exact session-ID/revision fence. The background sends only summary records for all fast captures, independently of badge mode. This is not a full-collection streaming migration.
+
+- Full collection export: one metadata selection UI, independent of badge mode, with provider-specific serializers shared with the popup. Counts come from existing store headers, without fetching payload rows for the list. Full export still reconstructs a single selected atomic snapshot; it is not bounded-memory streaming. Existing fast collection export retains paged revision fencing.
+
+### Paged retail workspace export
+
+The shared retail adapter reads indexed product and task pages (128 rows, limit 129 for validation) on one recording revision. After migration, a collection of 100 / 1,000 / 10,000 products requires 1 / 8 / 79 product-page reads plus task pages, header checks and final revision checks. Tests assert bounded reads, no full session reconstruction, identical JSON coverage/fields/filename and identical Markdown content, including failed tasks and incomplete listing rows. Cross-collection revision mismatches and mutations abort export. Final Blob bytes and the legacy JSON error array remain proportional to output size; this is a structural read bound, not a measured browser RSS or latency improvement. Popup full export, Ozon/Ali/WB paging and first legacy import still require separate acceptance.
+
+```bash
+npx vitest run src/core/retail-recording-export.test.ts src/core/retail-json-export.test.ts src/core/recording-pages.test.ts
+```
+
+The generic `openCollections` read view validates all requested indexed counts under one header transaction and exposes pages on that revision. Missing legacy arrays require explicit optional designation, including final revision validation for zero-row reads. `openCollection` remains a compatibility wrapper. Tests verify one header read to open the view, no payload reads during opening, and stale-view rejection after an intervening write. No database upgrade is required.
+
+- AI archives: incremental decoded-byte limits before JSON parsing; actual response bytes, not UTF-16 character count or reserialized message-array size, consume the ChatGPT pagination budget. Session response 256 KiB, per-page 16 MiB, total 64 MiB; Claude 32 MiB. Unit fixtures cover missing/incorrect length, split UTF-8, cancellation and over-budget continuations. Parsed message graphs and final serialization still require separate heap and latency measurements.
+
+### Paged Wildberries full export
+
+The full workspace export now reads products, sellers and tasks from one revision-fenced view. The metadata pass accumulates coverage, the existing category filename and dated rate eligibility; serialization reads products and sellers again in bounded pages. The JSON seller array is serialized incrementally, as are products; Markdown reuses the contextual row formatters. Tests cover 100/1,000/10,000 products, seller-only records, stale revision rejection and JSON/Markdown equivalence (export time is generated per invocation). The required pending/failed task identity lists and final Blob still scale with output size. Two passes trade additional indexed reads for bounded product/seller materialization. This is not a measured browser RSS or latency improvement. AliExpress and Ozon full workspace exports and contextual popup snapshots remain separate work.
+
+### Paged AliExpress full export
+
+The full workspace export uses one revision-fenced view, shared bounded scanning, incremental naming, dated rate eligibility, product and seller renderers and queue summary. Products use two page passes; sellers use two for Markdown and three for JSON (including the separate sellerMissingFields projection). Tasks are scanned once and may be absent only for legacy AliExpress recordings. No full session reconstruction is required after migration. Synthetic tests cover 100/1,000/10,000 products, exact variant IDs, seller coverage, full/partial/listing counts, seller-only/legacy records, stale views, exact page bounds and equivalent outputs. Blob memory still scales with output bytes; real-browser RSS/latency measurements remain open. Ozon and contextual popup full snapshot reads remain separate work.
+
+### Ozon ordered read view
+
+An index-only schema upgrade adds a unique row-order index to the existing Ozon database. The shared read view opens all four row sets against one revision. Reads use bounded keyset pagination (128 rows, request limit 129), supporting sparse global order after deletions. Synthetic version-1 upgrade, 100/1,000/10,000 rows, cross-context mutation and optional empty-view tests assert order and bounds. No full session read is required after migration. This step is storage infrastructure; Ozon's full workspace serializer and contextual popup still need conversion. Physical memory and upgrade/rollback acceptance remain open.
+
+### Paged Ozon workspace export
+
+The shared read view now drives Ozon full workspace export. Three bounded product passes, two profile passes and one pass each for the pending/mobile queues preserve JSON v2 and Markdown. Cross-SKU variant checks retain only price/time references, seller identity resolution retains a consolidated registry and URL identity sets, and field/availability/parser-version/source coverage is accumulated incrementally. JSON sellers are emitted in bounded chunks from the consolidated registry; no full product snapshot or extra raw seller array is built. Compact metadata and final output still scale with observations. Synthetic equivalence tests exercise 100/1,000/10,000 rows, cross-variant audit, ambiguous/unverified seller identities, queue deduplication, seller-only/legacy data, exact read counts and stale views. Real browser memory/latency and upgrade/rollback acceptance remain open. Popup full snapshot paths are not migrated yet.
+
+### Contextual export routing
+
+All four contextual popup families now route saved-recording downloads through the same revision-fenced paged exporter as the workspace. Stop-and-download awaits export delivery, and a synchronous per-panel lock prevents concurrent preparations before the next render. Direct page exports remain separate. Existing popup subscriptions/control responses may still materialize the full session; this is a serialization-path improvement, not elimination of those reads or measured browser memory reduction.
+
+### Ozon session snapshot ordering (2026-12-19)
+
+`OzonStore.read()` now fetches rows through the existing unique `recordingOrder` index. IndexedDB returns this index in durable order, removing a JavaScript `Array.sort` and the extra O(n log n) comparison pass for each reconstructed snapshot. Regression tests assert lexical-key-independent insertion order and that snapshot reads use the index rather than object-store `getAll()`.
+
+A local `fake-indexeddb` run at 10,000 products measured 353 ms for migration plus session read and 1.5 ms for a one-product update. These are synthetic single-run measurements, not real-browser latency/RSS, and they are not a before/after comparison. Browser performance acceptance remains open.

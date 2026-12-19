@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { launch, cleanup, openPopup } from './harness.mjs';
 import { fixtureApk } from '../src/stores/rustore-fixture.mjs';
+import {playField as field} from '../src/stores/play-fixture.mjs';
 
 const ctx = await launch();
 ctx.setDefaultTimeout(15000);
@@ -35,6 +36,46 @@ try {
     cdnCalls++;
     return route.fulfill({ body: base });
   });
+  // Actual FDFE decoding and package transport against synthetic responses.
+  // Never send a live Aurora request or a genuine account token.
+  const playCdn='https://play.googleapis.com/download/';
+  let playMode='denied',playCalls=[];
+  await ctx.route('https://auroraoss.com/**',route=>{
+    playCalls.push('auth');
+    assert.equal(new URL(route.request().url()).pathname,'/api/auth');
+    if(playMode==='denied')return route.fulfill({status:403});
+    return route.fulfill({json:{authToken:'synthetic-fixture-token',gsfId:'1'}});
+  });
+  await ctx.route('https://android.clients.google.com/**',async route=>{
+    const path=new URL(route.request().url()).pathname;
+    playCalls.push(path);
+    assert.equal((await route.request().allHeaders()).authorization,'Bearer synthetic-fixture-token');
+    if(path==='/fdfe/details'){
+      const doc=[...field(1,id),...field(13,field(1,field(3,123)))];
+      return route.fulfill({body:Buffer.from(field(1,field(2,field(4,doc))))});
+    }
+    if(path==='/fdfe/delivery'){
+      const files=[...field(1,base.length),...field(3,playCdn+'base'),...field(29,123)];
+      if(playMode==='split')files.push(...field(15,[...field(1,'config.arm64_v8a'),...field(2,split.length),...field(5,playCdn+'split')]));
+      return route.fulfill({body:Buffer.from(field(1,field(21,field(2,files))))});
+    }
+    return route.abort();
+  });
+  await ctx.route(playCdn+'**',async route=>{
+    const part=new URL(route.request().url()).pathname;
+    playCalls.push(part);
+    assert.equal((await route.request().allHeaders()).authorization,undefined);
+    assert.equal((await route.request().allHeaders()).cookie,undefined);
+    if(part==='/download/base')return route.fulfill({body:base});
+    if(part==='/download/split')return route.fulfill({body:split});
+    return route.abort();
+  });
+  async function checkAndroidIdentity(tab,parts){
+    const details=tab.locator('.file-details');
+    await details.getByText('Имя пакета и версия проверены',{exact:true}).waitFor();
+    assert.equal(await details.locator('dt').filter({hasText:'versionCode'}).locator('xpath=following-sibling::dd[1]').innerText(),'123');
+    assert.equal(await details.locator('dt').filter({hasText:'Частей APK'}).locator('xpath=following-sibling::dd[1]').innerText(),String(parts));
+  }
   async function save(tab) {
     const saved = tab.waitForEvent('download');
     saved.catch(() => {});
@@ -80,6 +121,7 @@ try {
       const file = await save(tab);
       assert.equal(file.suggestedFilename(), id + '-123.apk');
       assert.deepEqual(await readFile(await file.path()), base);
+      await checkAndroidIdentity(tab,1);
     }
     if (store === 'rustore') {
       const file = await save(tab);
@@ -87,14 +129,30 @@ try {
       const archive = await readFile(await file.path());
       assert.ok(archive.includes(base) && archive.includes(split) && archive.includes('meta.sai_v1.json'));
       assert.equal(calls.length, 4);
+      await checkAndroidIdentity(tab,2);
     }
     if (store === 'play') {
-      await ctx.route('https://auroraoss.com/**', route => route.fulfill({status:403}));
+      assert.deepEqual(playCalls,[]);
       await tab.locator('button.primary').click();
-      const link = tab.locator('a[target="_blank"]');
+      const link = tab.locator('.actions a[target="_blank"]');
       assert.equal(await link.getAttribute('href'), 'https://basil-as.github.io/google-play-downloader/?package=' + id);
+      assert.deepEqual(playCalls,['auth']);
+      playMode='single';playCalls=[];
+      const single=await save(tab);
+      assert.equal(single.suggestedFilename(),id+'-123-arm64.apk');
+      assert.deepEqual(await readFile(await single.path()),base);
+      assert.deepEqual(playCalls,['auth','/fdfe/details','/fdfe/delivery','/download/base']);
+      await checkAndroidIdentity(tab,1);
+      await tab.reload();await tab.locator('h1').waitFor();
+      playMode='split';playCalls=[];
+      const multiple=await save(tab);
+      assert.equal(multiple.suggestedFilename(),id+'-123-arm64.apks');
+      const archive=await readFile(await multiple.path());
+      assert.ok(archive.includes(base)&&archive.includes(split)&&archive.includes('meta.sai_v1.json'));
+      assert.deepEqual(playCalls,['auth','/fdfe/details','/fdfe/delivery','/download/base','/download/split']);
+      await checkAndroidIdentity(tab,2);
     }
     await tab.close();
   }
-  console.log('Store detection, opt-in, fallback and APKS download passed');
+  console.log('Android stores: detection, opt-in, denied Aurora fallback, Google Play APK/APKS, RuStore APKS and AppGallery APK; manifest identity and original bytes; synthetic fixtures');
 } finally { await ctx.close(); cleanup(); }

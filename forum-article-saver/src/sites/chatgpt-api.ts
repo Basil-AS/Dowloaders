@@ -12,6 +12,8 @@
  * originate inside the browser tab with its existing same-site cookies.
  */
 import { checkChat } from './chat-scroll';
+import { ChatResponseLimitError,discardChatResponse,readChatText } from './chat-response';
+import {conversationProviders,isConversationUrl} from './conversation-catalog';
 import type { Ctx } from '../core/types';
 
 type ObjectValue = Record<string, unknown>;
@@ -27,6 +29,7 @@ export class IncompleteChatError extends Error {
 export type ChatLoad = { payload: unknown; source: 'modern'|'legacy'; pages: number };
 const MAX_PAGE_BYTES=16*1024*1024;
 const MAX_TOTAL_BYTES=64*1024*1024;
+const MAX_SESSION_BYTES=256*1024;
 const MAX_PAGES=250;
 const PAGE_SIZE=100;
 
@@ -35,6 +38,7 @@ export async function loadCurrentChat(
   onProgress?: (page:number, messages:number)=>void,
 ): Promise<ChatLoad|null> {
   const base = ctx.url;
+  if(!isConversationUrl(base,conversationProviders.chatgpt.origins))return null;
   const bearer = { value: '' };
   const accountId = { value: '' };
   let checkedSession=false;
@@ -48,50 +52,56 @@ export async function loadCurrentChat(
       const ctl=new AbortController();
       const timer=setTimeout(()=>ctl.abort(),5000);
       try {
+        const signal=ctx.signal?AbortSignal.any([ctx.signal,ctl.signal]):ctl.signal;
         const response=await ctx.fetch(sessionUrl,{
-          credentials:'include',cache:'no-store',redirect:'error',signal:ctx.signal?AbortSignal.any([ctx.signal,ctl.signal]):ctl.signal,
+          credentials:'include',cache:'no-store',redirect:'error',signal,
         });
-        if(!response.ok) return {};
-        const data=obj(await response.json());
+        if(!response.ok){discardChatResponse(response);return {};}
+        const {text}=await readChatText(response,MAX_SESSION_BYTES,signal);
+        checkChat(ctx);
+        const data=obj(JSON.parse(text));
         const token=str(data.accessToken);
         if(token.length>0&&token.length<=8192)bearer.value=token;
         const account=str(obj(data.account).id ?? obj(data.activeAccount).id ?? data.accountId);
         if(account.length && account.length<200) accountId.value=account;
       } finally {clearTimeout(timer);}
-    }catch{ /* no session; direct page credentials can still work */ }
+    }catch{checkChat(ctx);/* no session; direct page credentials can still work */}
     return bearer.value ? { Authorization:'Bearer '+bearer.value,
       ...(accountId.value && { 'ChatGPT-Account-ID': accountId.value }) } : {};
   }
-  async function request(url: URL, auth=true):Promise<{status:number;payload:unknown}|null> {
-    async function read(headers:Record<string,string>) {
+  async function request(url:URL,limit=MAX_PAGE_BYTES):Promise<{status:number;payload:unknown;bytes:number}|null>{
+    async function read(headers:Record<string,string>){
       checkChat(ctx);
-      const timeout=AbortSignal.timeout(20000);
-      return ctx.fetch(url.href,{
-        credentials:'include',cache:'no-store',redirect:'error',headers,
-        signal:ctx.signal?AbortSignal.any([ctx.signal,timeout]):timeout,
-      });
+      const timeout=AbortSignal.timeout(20000),signal=ctx.signal?AbortSignal.any([ctx.signal,timeout]):timeout;
+      const response=await ctx.fetch(url.href,{credentials:'include',cache:'no-store',redirect:'error',headers,signal});
+      return {response,signal};
     }
-    let response:Response;
-    try {
-      response=await read(checkedSession ? await sessionHeaders() : {});
-      if(auth && (response.status===401||response.status===403) && !target.shared){
+    let result:Awaited<ReturnType<typeof read>>;
+    try{
+      result=await read(checkedSession?await sessionHeaders():{});
+      if((result.response.status===401||result.response.status===403)&&!target.shared){
+        discardChatResponse(result.response);
         const headers=await sessionHeaders();
-        if(Object.keys(headers).length) {
-          response=await read(headers);
-          if((response.status===403||response.status===404)&&headers['ChatGPT-Account-ID'])
-            response=await read({Authorization:headers.Authorization!});
+        if(Object.keys(headers).length){
+          result=await read(headers);
+          if((result.response.status===403||result.response.status===404)&&headers['ChatGPT-Account-ID']){
+            discardChatResponse(result.response);
+            result=await read({Authorization:headers.Authorization!});
+          }
         }
       }
-    }catch {return null;}
-    if(!response.ok)return {status:response.status,payload:null};
-    const declared=Number(response.headers.get('content-length')??0);
-    if(declared>MAX_PAGE_BYTES) throw new IncompleteChatError('страница ответа слишком большая');
-    let text:string;
-    try{text=await response.text();}
-    catch{checkChat(ctx);throw new IncompleteChatError('чтение страницы прервано');}
-    if(text.length>MAX_PAGE_BYTES)throw new IncompleteChatError('страница ответа слишком большая');
-    try{return {status:200,payload:JSON.parse(text) as unknown};}
-    catch{return {status:200,payload:null};}
+    }catch{checkChat(ctx);return null;}
+    const {response,signal}=result;
+    if(!response.ok){discardChatResponse(response);return {status:response.status,payload:null,bytes:0};}
+    let body:Awaited<ReturnType<typeof readChatText>>;
+    try{body=await readChatText(response,limit,signal);}
+    catch(error){
+      checkChat(ctx);
+      throw new IncompleteChatError(error instanceof ChatResponseLimitError?'страница ответа слишком большая':'чтение страницы прервано');
+    }
+    checkChat(ctx);
+    try{return {status:200,payload:JSON.parse(body.text) as unknown,bytes:body.bytes};}
+    catch{return {status:200,payload:null,bytes:body.bytes};}
   }
 
   if(!target.shared){
@@ -116,7 +126,7 @@ export async function loadCurrentChat(
       const pages:unknown[][]=[firstMessages];
       const messageId=(entry:unknown)=>str(obj(obj(entry).message).id??obj(entry).id);
       const known=new Set(firstMessages.map(messageId).filter(Boolean));
-      let totalBytes=JSON.stringify(firstMessages).length;
+      let totalBytes=first.bytes;
       const initial=obj(start.page_info??start.pageInfo);
       let count=1, loaded=firstMessages.length;
       onProgress?.(count,loaded);
@@ -136,7 +146,9 @@ export async function loadCurrentChat(
           cursors.add(cursor);
           const endpoint=new URL(url);
           endpoint.searchParams.set(direction,cursor);
-          const next=await request(endpoint);
+          const remaining=MAX_TOTAL_BYTES-totalBytes;
+          if(remaining<=0)throw new IncompleteChatError('превышен безопасный размер экспорта');
+          const next=await request(endpoint,Math.min(MAX_PAGE_BYTES,remaining));
           checkChat(ctx);
           const data=unwrap(next?.payload);
           const chunk=Array.isArray(data.messages)?data.messages:null;
@@ -144,7 +156,7 @@ export async function loadCurrentChat(
             throw new IncompleteChatError('API прервал постраничную загрузку');
           const pageId=str(data.conversation_id??data.id);
           if(pageId && pageId!==target.id)throw new IncompleteChatError('ответ относится к другой переписке');
-          totalBytes+=JSON.stringify(chunk).length;
+          totalBytes+=next.bytes;
           if(totalBytes>MAX_TOTAL_BYTES)throw new IncompleteChatError('превышен безопасный размер экспорта');
           const keys=chunk.map(messageId);
           if(keys.every(id=>id&&known.has(id)))throw new IncompleteChatError('повтор страницы');

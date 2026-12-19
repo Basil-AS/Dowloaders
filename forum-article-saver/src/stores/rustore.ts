@@ -115,12 +115,14 @@ export async function downloadRustore(id: string, ctx: StoreContext): Promise<St
     const manifest = await inspectApk(blob);
     if (manifest.split || manifest.packageName !== id || manifest.versionCode !== versionCode)
       throw new Error('APK не соответствует карточке RuStore');
-    return { filename: name + '.apk', blob };
+    signal.throwIfAborted();
+    return { filename: name + '.apk', blob, apk:{packageName:id,versionCode,parts:1} };
   }
   progress('Проверяем состав APKS…');
   const blob = await buildApks(blobs, { ...app, versionCode }, {
     signal, expectedSizes: rows.map(row => integer(row.size)),
     onProgress: (i: number, n: number) => progress(`Собираем APKS · ${i} из ${n}`),
   });
-  return { filename: name + '.apks', blob };
+  signal.throwIfAborted();
+  return { filename: name + '.apks', blob, apk:{packageName:id,versionCode,parts:blobs.length} };
 }

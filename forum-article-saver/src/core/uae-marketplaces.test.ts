@@ -1,6 +1,7 @@
 import {describe,it,expect} from 'vitest';
 import {readUaePage,scanUaeListing,uaeListingMarket,uaeProductKey,UAE_MARKETS,type UaeMarketId} from './uae-marketplaces';
 import {detectMarketplace} from './marketplaces';
+import {retailMarkdownRow} from './retail-export';
 
 const cases:[UaeMarketId,string,string,string][]=[
   ['jumbo','https://www.jumbo.ae/personal-computers.html','product-item','/p/laptop-1'],
@@ -111,6 +112,67 @@ describe('retail page identity',()=>{
   it('rejects credential-bearing and nonstandard-port store URLs',()=>{
     expect(uaeProductKey('https://name@www.noon.com/uae-en/p/item/')).toBeNull();
     expect(uaeListingMarket('https://www.noon.com:8443/uae-en/search')).toBeNull();
+  });
+});
+
+describe('DNS and Citilink product options',()=>{
+  it.each([
+    ['dns','https://www.dns-shop.ru/product/1fcb01c652cdf20e/example/'],
+    ['citilink','https://www.citilink.ru/product/example-2135351/'],
+  ] as const)('captures only labelled public variants on %s', (market,url)=>{
+    const options='<main><h1>Notebook</h1><meta itemprop="sku" content="SKU-1"><div itemprop="price">9990 ₽</div><fieldset><legend>Цвет корпуса</legend><label><input type="radio" name="color" checked> Серый</label><label><input type="radio" name="color"> Чёрный</label><label><input type="radio" name="other" disabled> Неактивный вариант</label></fieldset><label>Объём памяти<select name="memory"><option disabled>Выберите</option><option value="8">8 ГБ</option><option value="16" selected>16 ГБ</option></select></label><fieldset><legend>Покупка</legend><label><input type="radio" name="payment" checked> Рассрочка</label><label><input type="radio" name="payment"> Кредит</label></fieldset><input type="hidden" value="PRIVATE_FORM_VALUE"></main>';
+    const doc=new DOMParser().parseFromString(`<link rel="canonical" href="${url}">${options}`,'text/html');
+    doc.querySelector('select')!.selectedIndex=2;
+    const product=readUaePage(doc,url)?.products[0];
+    expect(product?.optionGroups).toEqual([
+      {name:'Цвет корпуса',options:[{label:'Серый',selected:true},{label:'Чёрный',selected:false}]},
+      {name:'Объём памяти',options:[{label:'8 ГБ',selected:false},{label:'16 ГБ',selected:true}]},
+    ]);
+    expect(product?.fieldEvidence?.optionGroups).toBe('dom:labelled-variant-control');
+    expect(product?.sellerId).toBeUndefined();
+    expect(product?.sellerName).toBeUndefined();
+    expect(JSON.stringify(product)).not.toContain('PRIVATE_FORM_VALUE');
+  });
+});
+
+describe('Citilink live product identity and price',()=>{
+  it('preserves structured shipping cost and duration through retail export',()=>{
+    const url='https://www.citilink.ru/product/example-item-2135351/';
+    const ld={'@type':'Product',url,sku:'2135351',name:'Example item',brand:{'@type':'Brand',name:'Sample'},offers:{'@type':'Offer',price:'9990',priceCurrency:'RUB',shippingDetails:{'@type':'OfferShippingDetails',shippingRate:{'@type':'MonetaryAmount',value:'1300',currency:'RUB'},shippingDestination:{'@type':'DefinedRegion',addressCountry:'RU'},deliveryTime:{'@type':'ShippingDeliveryTime',handlingTime:{'@type':'QuantitativeValue',minValue:1,maxValue:3,unitCode:'DAY'},transitTime:{'@type':'QuantitativeValue',minValue:1,maxValue:11,unitCode:'DAY'}}}}};
+    const doc=new DOMParser().parseFromString(`<link rel="canonical" href="${url}"><main><h1>Example item</h1><script type="application/ld+json">${JSON.stringify(ld)}</script></main>`,'text/html');
+    const product=readUaePage(doc,url)?.products[0];
+    expect(product).toMatchObject({shippingDetails:{cost:1300,currency:'RUB',destinationCountry:'RU',handlingTime:{min:1,max:3,unit:'DAY'},transitTime:{min:1,max:11,unit:'DAY'}},deliveryCosts:[{type:'shipping',amount:1300,currency:'RUB'}]});
+    const markdown=retailMarkdownRow(product!,'citilink',true);
+    expect(markdown).toContain('Стоимость доставки: 1300 RUB (shipping)');
+    expect(markdown).toContain('Обработка: 1–3 DAY');
+    expect(markdown).toContain('Перевозка: 1–11 DAY');
+  });
+  it('uses the product page offer and URL SKU instead of a recommendation card price',()=>{
+    const url='https://www.citilink.ru/product/elektronnaya-kniga-digma-verse-6-2135351/';
+    const ld={'@type':'Product',name:'Электронная книга Digma luma',sku:'2135351',brand:{'@type':'Brand',name:'Digma'},offers:{'@type':'Offer',price:'10990',priceCurrency:'RUB'}};
+    const doc=new DOMParser().parseFromString(`<link rel="canonical" href="${url}"><main><h1>Электронная книга Digma luma</h1><div class="Price_PriceContainer"><span data-meta-price="9990" data-meta-is-total="notTotal">9990 ₽</span><span class="Price_OldPrice">11 990 ₽</span></div><div data-meta-name="SnippetProductVerticalLayout" data-meta-product-id="2135350"><span data-meta-price="9490" data-meta-is-total="notTotal">9490 ₽</span></div><script type="application/ld+json">${JSON.stringify(ld)}</script></main>`,'text/html');
+    expect(readUaePage(doc,url)?.products[0]).toMatchObject({sku:'2135351',name:'Электронная книга Digma luma',price:9990,currency:'RUB',source:'product'});
+  });
+  it('does not guess a detail price from recommendation cards when product evidence is ambiguous',()=>{
+    const url='https://www.citilink.ru/product/elektronnaya-kniga-digma-verse-6-2135351/';
+    const doc=new DOMParser().parseFromString(`<link rel="canonical" href="${url}"><main><h1>Электронная книга Digma luma</h1><div data-meta-name="SnippetProductVerticalLayout" data-meta-product-id="2135350"><span class="price">9490₽</span></div></main>`,'text/html');
+    expect(readUaePage(doc,url)?.products[0]).toMatchObject({sku:'2135351',price:null});
+  });
+  it('uses the matching structured offer when multiple unscoped price candidates make DOM evidence ambiguous',()=>{
+    const url='https://www.citilink.ru/product/example-item-2135351/';
+    const ld={'@type':'Product',url,sku:'2135351',name:'Example item',offers:{'@type':'Offer',price:'12345',priceCurrency:'RUB'}};
+    const doc=new DOMParser().parseFromString(`<link rel="canonical" href="${url}"><main><h1>Example item</h1><div data-meta-price="11111" data-meta-is-total="notTotal">11 111 ₽</div><div data-meta-price="22222" data-meta-is-total="notTotal">22 222 ₽</div><div data-meta-name="SnippetProductVerticalLayout" data-meta-product-id="9999999"><span data-meta-price="33333" data-meta-is-total="notTotal">33 333 ₽</span></div><script type="application/ld+json">${JSON.stringify(ld)}</script></main>`,'text/html');
+    const product=readUaePage(doc,url)?.products[0];
+    expect(product).toMatchObject({sku:'2135351',price:12345,currency:'RUB',fieldEvidence:{price:'jsonld:offer-price'}});
+    expect(product?.sellerId).toBeUndefined();
+    expect(product?.sellerName).toBeUndefined();
+  });
+  it('records which unique Citilink current-price node supplied the price without asserting a live amount',()=>{
+    const url='https://www.citilink.ru/product/example-item-2135351/';
+    const doc=new DOMParser().parseFromString(`<link rel="canonical" href="${url}"><main><h1>Example item</h1><div data-meta-name="Price_PriceContainer"><span data-meta-price="10101" data-meta-is-total="notTotal">10 101 ₽</span><span class="old-price">15 000 ₽</span></div><div data-meta-name="SnippetProductVerticalLayout" data-meta-product-id="9999999"><span data-meta-price="9090" data-meta-is-total="notTotal">9 090 ₽</span></div></main>`,'text/html');
+    const product=readUaePage(doc,url)?.products[0];
+    expect(product?.price).toBe(10101);
+    expect(product?.fieldEvidence?.price).toBe('dom:citilink-current-price');
   });
 });
 

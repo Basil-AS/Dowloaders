@@ -9,7 +9,7 @@ for (const [scheme, locale] of [['light', 'ru-RU'], ['dark', 'ru-RU'], ['light',
   const ctx = await launch({ colorScheme: scheme, locale });
   const tag = `${scheme}-${locale.slice(0, 2)}`;
   for (const name of ['habr', 'discourse', 'unsupported']) {
-    const { pop } = await openPopup(ctx, SITES[name].url, { width: 380, height: 640 });
+    const { pop } = await openPopup(ctx, SITES[name].url, { width: 360, height: 640 });
     await pop.waitForTimeout(300);
     if (name === 'habr') {
       await pop.getByRole('button').filter({ hasText: /Сохранить как|Save as|Скачать дайджест|Download digest/ }).click().catch(() => {});

@@ -25,14 +25,15 @@ try{
   const completed=n=>waitForValue(pop,async ({key,n})=>{
     const s=await globalThis.__fasReadRecording(key);return s?.products?.filter(x=>x.source==='product').length===n&&s.tasks?.filter(x=>x.state==='done').length===n;
   },{key,n},{timeout:20000});
-  await pop.getByText('Example Milk',{exact:false}).first().waitFor();
+  const productPrice=pop.locator('.product-price');await productPrice.waitFor();
+  assert.equal(await productPrice.getAttribute('aria-label'),'Example Milk');
   await pop.getByRole('button',{name:'Запись по карточкам'}).click();
   await completed(1);
   await page.goto(url(products[1]));await completed(2);
   assert.equal((await saved()).mode,'manual');
   assert.deepEqual(requests,[],'manual recording must not fetch details automatically');
   await page.goto(url(products[0]));await completed(2);
-  await pop.reload();await pop.locator('#lavka-format').selectOption('json');
+  await pop.reload();await pop.locator('input[name="lavka-format"][value="json"]').check();
   const manualDownload=pop.waitForEvent('download',{timeout:15000});manualDownload.catch(()=>{});
   await pop.getByRole('button',{name:'Стоп и скачать'}).click();
   const manual=JSON.parse(fs.readFileSync(await (await manualDownload).path(),'utf8'));
@@ -49,7 +50,7 @@ try{
   await pop.getByRole('button',{name:'Продолжить / повторить'}).click();
   await completed(2);
   assert.equal((await saved()).mode,'auto');assert.equal((await saved()).tasks.length,2);
-  await pop.locator('#lavka-format').selectOption('json');
+  await pop.locator('input[name="lavka-format"][value="json"]').check();
   const autoDownload=pop.waitForEvent('download',{timeout:15000});autoDownload.catch(()=>{});
   await pop.getByRole('button',{name:'Стоп и скачать'}).click();
   const automatic=JSON.parse(fs.readFileSync(await (await autoDownload).path(),'utf8'));

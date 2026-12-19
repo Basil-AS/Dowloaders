@@ -32,7 +32,7 @@ const resetCounters = () => { st.rawCalls.length = 0; st.apiCalls.length = 0; st
 
 // ───── 1. настройки: формат txt, без токена ─────
 const opt = await ctx.newPage();
-await opt.goto(optionsUrl+'#files');
+await opt.goto(optionsUrl+'#file-settings');
 await opt.waitForSelector('.opt');
 await opt.locator('#o-tpl').fill('{title}');
 await opt.locator('#o-tpl').blur();
@@ -41,7 +41,7 @@ await opt.locator('#o-tpl').blur();
 {
   const { page, pop } = await openPopup(ctx, `${GH}/o/r`);
   await check('репозиторий: определён, компактный режим и формат', async () => {
-    assert.match(await pop.textContent('.where'), /GitHub.*код репозитория/);
+    assert.match(await pop.textContent('.source-identity'), /GitHub.*код репозитория/i);
     assert.equal(await pop.locator('#mode option').count(), 4);
     assert.match(await pop.textContent('.popup'), /TXT · дерево и файлы/);
   });
@@ -58,7 +58,7 @@ await opt.locator('#o-tpl').blur();
     assert.equal(st.rawCalls.length, 4);
   });
   await check('формат Markdown: блоки кода с языком', async () => {
-    await pop.getByLabel('Markdown').check({ force: true });
+    await pop.getByLabel('MD').check({ force: true });
     const md = await download(page, pop);
     assert.match(md.text, /## src\/a\.ts\n```ts\nexport const a = 1;\n```/);
     await pop.getByLabel('TXT').check({ force: true });
@@ -84,7 +84,7 @@ await check('токен в настройках: Authorization на api.github.c
 {
   const { page, pop } = await openPopup(ctx, `${GH}/o/r/issues/5`);
   await check('issue: режим «Эта страница», описание и комментарии', async () => {
-    assert.match(await pop.textContent('.where'), /GitHub.*эта страница/);
+    assert.match(await pop.textContent('.source-identity'), /GitHub.*эта страница/i);
     const out = await download(page, pop);
     assert.match(out.text, /^Падает при старте\nhttps:\/\/github\.com\/o\/r\/issues\/5\nСостояние: closed \| Автор: ann \| Дата: 2024-05-01 10:00 \| Метки: bug\n\nОписание проблемы\n\nКомментарии 2\n\nbob 2024-05-01 11:00\nВоспроизвёл\n\ncat 12:00\nИсправлено в main\n$/);
   });
@@ -93,7 +93,7 @@ await check('токен в настройках: Authorization на api.github.c
     assert.equal(await pop.locator('#ghstate').isVisible(), true);
     await pop.locator('#ghstate').selectOption('all');
     const out = await download(page, pop);
-    assert.match(out.text, /^o\/r: Issues\nhttps:\/\/github\.com\/o\/r\/issues\nСостояние: все \| Всего: 2\n\nIssues 2\n\n5 ann 2024-05-01 10:00 \+1\nПадает при старте \[closed, bug\]\nОписание проблемы\n\n> bob 11:00\nВоспроизвёл\n\n6 bob 2024-05-02 10:00\nНужна тёмная тема\nХочу/);
+    assert.match(out.text, /^o\/r: Issues\nhttps:\/\/github\.com\/o\/r\/issues\nСостояние: все \| Всего: 2\n\nIssues 2\n\n5 ann 2024-05-01 10:00 \+1\nПадает при старте \[closed, bug\]\nОписание проблемы\n\n> c1 bob 11:00\nВоспроизвёл\n\n6 bob 2024-05-02 10:00\nНужна тёмная тема\nХочу/);
     assert.match(out.msg, /2 элемента/);
   });
   if (shots) await pop.screenshot({ path: `${shots}/gh-issues.png`, fullPage: true });
@@ -102,7 +102,7 @@ await check('токен в настройках: Authorization на api.github.c
   const { page, pop } = await openPopup(ctx, `${GH}/o/r/discussions`);
   await check('все обсуждения с токеном (GraphQL)', async () => {
     const out = await download(page, pop);
-    assert.match(out.text, /^o\/r: Обсуждения\n.*\n\nОбсуждения 1\n\n4 ann 2024-05-01 10:00 \+2\nКак настроить\? \[Q&A\]\nВопрос\n\n> bob 11:00 \+1\n\[answer\] Попробуйте так\n$/s);
+    assert.match(out.text, /^o\/r: Обсуждения\n.*\n\nОбсуждения 1\n\n4 ann 2024-05-01 10:00 \+2\nКак настроить\? \[Q&A\]\nВопрос\n\n> c1 bob 11:00 \+1\n\[answer\] Попробуйте так\n$/s);
   });
 }
 
@@ -122,7 +122,7 @@ await check('без токена: все обсуждения недоступн
     console.error('GitHub no-token diagnostic', JSON.stringify({
       tokenPresent: await pop.evaluate(async () => !!(await chrome.storage.local.get('ghToken')).ghToken),
       tabId: new URL(pop.url()).searchParams.get('tabId'),
-      site: await pop.locator('.where').innerText(),
+      site: await pop.locator('.source-identity').innerText(),
       mode: await pop.locator('#mode').inputValue().catch(() => null),
       body: (await pop.locator('.popup').innerText()).slice(0, 1000),
     }));

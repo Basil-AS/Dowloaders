@@ -1,5 +1,6 @@
 // Real extension lifecycle against synthetic public documents, not the live marketplace.
 import assert from 'node:assert/strict';
+import {assertWorkspaceCollection} from './workspace-export-assert.mjs';
 import fs from 'node:fs';
 import { launchLocal, openPopup, cleanup } from './harness.mjs';
 const origin='https://aliexpress.ru';
@@ -66,6 +67,15 @@ try{
   assert.equal(requests.filter(r=>r.type==='document').length,0,'no manual product navigation required');
   for(let i=1;i<requests.length;i++)assert.ok(requests[i].at-requests[i-1].at>=1100,'requests must be paced');
   await pop.waitForFunction(async()=>await chrome.action.getBadgeText({})==='3');
+  // Stale popup stop commands must not affect the current recording.
+  await pop.evaluate(async()=>{
+    const before=await globalThis.__fasReadRecording('aliSession');
+    if(!before?.active)throw Error('Expected active fixture');
+    const reply=await chrome.runtime.sendMessage({type:'fas/ali-stop',sessionId:'obsolete-fixture'});
+    if(reply?.error!=='RECORDING_CHANGED')throw Error('Stale stop was not rejected');
+    const after=await globalThis.__fasReadRecording('aliSession');
+    if(!after?.active||after.id!==before.id)throw Error('Stale stop altered recording');
+  });
   const dl=pop.waitForEvent('download',{timeout:15000});dl.catch(()=>{});
   await pop.getByRole('button',{name:'Стоп и скачать'}).click();
   const download=await dl.catch(async error=>{console.error('Ali export UI after timeout:',(await pop.locator('body').innerText()).slice(0,2000));throw error;});
@@ -76,6 +86,7 @@ try{
   assert.equal(json.collection.pending,0);assert.equal(json.collection.failed,0);
   for(const p of json.products){assert.equal(p.couponPriceWithCustoms,57297);assert.equal(p.reviewCount,556);assert.equal(p.ordersCount,1602);assert.equal(p.rating,4.7);assert.equal(p.deliveries[0].price,0);assert.equal(p.characteristics[0].value,'Sample');assert.match(p.description,/Detailed product description/);assert.equal(p.storeId,storeId);}
   assert.doesNotMatch(JSON.stringify(json),/PRIVATE_USER/);
+  await assertWorkspaceCollection(ctx,'ali',json);
   await pop.waitForFunction(async()=>await chrome.action.getBadgeText({})==='');
   console.log('✓ AliExpress automatic full listing enrichment, seller deduplication, 429 pause/resume, pacing, badge and JSON export');
 }finally{await close();cleanup();}

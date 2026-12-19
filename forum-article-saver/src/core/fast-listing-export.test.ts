@@ -20,12 +20,14 @@ describe('paged listing file exports',()=>{
     const session=fixture(n),store=new RecordingStore(async()=>session,crypto.randomUUID());
     try{
       const view=(await store.openCollection<FastSessionHeader,FastRow>(fastKey('ozon'),'rows',session.id,4))!;
-      for(const format of ['md','json'] as const){
-        const {data,name}=await exportFastCollection(view,format,true,'Ozon');
+      for(const format of ['md','txt','json'] as const){
+        const {data,name,manifest}=await exportFastCollection(view,format,true,'Ozon');
         const actual=await data.text(),expected=formatFastSession(session,format,true,'Ozon');
-        if(format==='md')expect(actual).toBe(expected);
+        if(format==='md'||format==='txt')expect(actual).toBe(expected);
         else expect({...JSON.parse(actual),exportedAt:null}).toEqual({...JSON.parse(expected),exportedAt:null});
         expect(name).toBe(collectionFilename({site:'Ozon',items:session.rows.map(r=>({id:r.key,title:('title' in r.product?r.product.title:r.product.name)??r.key})),startedAt:at},format,true));
+        if(format==='txt'){expect(name.endsWith('.txt')).toBe(true);expect(data.type).toBe('text/plain;charset=utf-8');expect(actual).not.toMatch(/^#{1,6}\s|^\s*[-*]\s|^\s*~{3}/m);}
+        expect(manifest).toMatchObject({primary:{key:'products',expected:n,written:n},arrays:[],status:'stopped',scope:'ozon:listing:fixture',revision:view.revision});
       }
     }finally{await store.close();}
   });
@@ -49,7 +51,7 @@ describe('paged listing file exports',()=>{
   });
   it('rejects an interrupted export rather than returning a partial file',async()=>{
     const {rows,...meta}=fixture(4);
-    for(const format of ['md','json'] as const){
+    for(const format of ['md','txt','json'] as const){
       const changed={meta,count:rows.length,revision:1,pages:async function*(){yield rows.slice(0,2);throw Error('RECORDING_STORAGE_EXPORT_CHANGED');}};
       await expect(exportFastCollection(changed,format,true,'Ozon')).rejects.toThrow('EXPORT_CHANGED');
       const short={meta,count:rows.length,revision:1,pages:async function*(){yield rows.slice(0,2);}};

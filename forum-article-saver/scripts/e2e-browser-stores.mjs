@@ -3,10 +3,11 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {launch,cleanup,optionsUrl} from './harness.mjs';
-import {fixtureApk} from '../src/stores/rustore-fixture.mjs';
-const ctx=await launch(),id='abcdefghijklmnopabcdefghijklmnop',slug='example-addon';
-const zip=Buffer.from(await (await fixtureApk()).arrayBuffer());
-const crx=Buffer.concat([Buffer.from([67,114,50,52,3,0,0,0,1,0,0,0,1]),zip]);
+import {fixtureCrx,fixtureExtensionZip} from '../src/stores/browser-package-fixture.mjs';
+const signed=await fixtureCrx(),id=signed.id,slug='example-addon';
+const zip=Buffer.from(await (await fixtureExtensionZip()).arrayBuffer());
+const crx=Buffer.from(await signed.blob.arrayBuffer());
+const ctx=await launch();
 const sha=b=>createHash('sha256').update(b).digest('hex');
 try{
   const variants=[
@@ -47,6 +48,7 @@ try{
     const link=tab.locator('a[download]');
     try{await link.waitFor({timeout:15000});}catch(error){console.error('Browser package stage:',await tab.locator('[role=status]').innerText());throw error;}
     assert.equal(requests,2);assert.equal(await link.getAttribute('download'),key+'-1.2.3.'+ext);
+    assert.equal(await tab.getByText('Подписи CRX3 и ID ключа расширения проверены',{exact:true}).count(),ext==='crx'?1:0);
     const saving=tab.waitForEvent('download');saving.catch(()=>{});await link.click();
     const saved=await saving;assert.deepEqual(await readFile(await saved.path()),body);
     assert.equal(new URL(tab.url()).protocol,'chrome-extension:');

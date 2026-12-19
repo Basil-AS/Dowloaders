@@ -1,7 +1,7 @@
 // Real Chromium extension; mock transcript and resource, no live account.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { launch, openPopup, cleanup } from './harness.mjs';
+import { launch, openPopup, cleanup, optionsUrl } from './harness.mjs';
 const ctx=await launch();
 const url='https://chatgpt.com/c/12345678';
 const longUrl='https://chatgpt.com/c/87654321';
@@ -43,7 +43,7 @@ try{
   });
   const {page,pop}=await openPopup(ctx,url);
   await pop.getByText('Test conversation',{exact:true}).waitFor();
-  await pop.getByLabel('Markdown').check({force:true});
+  await pop.getByLabel('MD').check({force:true});
   await pop.locator('#chat-images').selectOption('download');
   const dl=page.waitForEvent('download',{timeout:20000});dl.catch(()=>{});
   await pop.getByRole('button',{name:/^(Сохранить как|Save as)/}).click();
@@ -60,7 +60,7 @@ try{
   // a truncated last message exists in the visible DOM.
   const {page:longPage,pop:longPop}=await openPopup(ctx,longUrl);
   await longPop.getByText('Long conversation',{exact:true}).waitFor();
-  await longPop.getByLabel('Markdown').check({force:true});
+  await longPop.getByLabel('MD').check({force:true});
   await longPop.locator('#chat-images').selectOption('none');
   await longPop.emulateMedia({colorScheme:'light'});
   const toggle = longPop.getByRole('button',{name:'Переключить тему'});
@@ -90,12 +90,13 @@ try{
     ['Claude','https://claude.ai/share/abc123','data-testid="user-message"','data-testid="assistant-message"'],
     ['Gemini','https://gemini.google.com/app/abc123','class="user-query-container"','class="response-content"'],
     ['Google AI Studio','https://aistudio.google.com/prompts/example','data-turn-role="User"','data-turn-role="Model"'],
+    ['DeepSeek','https://chat.deepseek.com/a/chat/s/example','class="fbb737a4 ds-message"','class="ds-markdown ds-assistant-message-main-content ds-message"'],
   ]){
     await ctx.route(address,r=>r.fulfill({contentType:'text/html; charset=utf-8',body:`
       <title>Sample - ${site}</title>
       <main style="height:150px;overflow-y:auto">
         <div ${userTag} style="height:300px">Middle question</div>
-        <div ${answerTag}>Last answer<button>ignored control</button></div>
+        <div ${answerTag}>Last answer<button>ignored control</button>${site==='DeepSeek'?'<div class="ds-think-content"><div class="ds-markdown">PRIVATE_THINK</div></div>':''}</div>
       </main>
       <script>
         const box=document.querySelector('main');
@@ -108,14 +109,50 @@ try{
       </script>`}));
     const {page:tab,pop:popup}=await openPopup(ctx,address);
     await popup.locator('#chat-images').selectOption('none');
-    await popup.getByLabel('Markdown').check({force:true});
+    await popup.getByLabel('MD').check({force:true});
     const pending=tab.waitForEvent('download',{timeout:50000});
     pending.catch(()=>{});
     await popup.getByRole('button',{name:/^(Сохранить как|Save as)/}).click();
     const text=fs.readFileSync(await (await pending).path(),'utf8');
     assert.match(text,/First question[\s\S]*Middle question[\s\S]*Last answer/);
     assert.equal(text.split('Middle question').length,2);
-    assert.doesNotMatch(text,/ignored control/);
+    assert.doesNotMatch(text,/ignored control|PRIVATE_THINK/);
     console.log('✓ '+site+' lazy history and message order');
   }
+
+  // Cancellation is routed by run ID through the same workspace control
+  // as 4PDA. A stale cancellation must not touch the live request.
+  const cancelId='11223344',cancelUrl='https://chatgpt.com/c/'+cancelId;
+  let release;const held=new Promise(resolve=>{release=resolve;});
+  let downloads=0;
+  await ctx.route(new RegExp('^https://chatgpt\\.com/backend-api/conversations/'+cancelId+'(?:\\?|$)'),async route=>{
+    await held;
+    await route.fulfill({contentType:'application/json',body:JSON.stringify({conversation_id:cancelId,messages:modernTurns.slice(0,2),page_info:{has_previous_page:false,has_next_page:false}})}).catch(()=>{});
+  });
+  try{
+    const {page:cancelPage,pop:cancelPop}=await openPopup(ctx,cancelUrl);
+    cancelPage.on('download',()=>{downloads++;});
+    const requested=cancelPage.waitForRequest(r=>r.url().includes('/backend-api/conversations/'+cancelId),{timeout:20000});
+    requested.catch(()=>{});
+    await cancelPop.getByRole('button',{name:/^(Сохранить как|Save as)/}).click();
+    await requested;
+    const workspace=await ctx.newPage();await workspace.goto(optionsUrl+'#tasks');
+    const cancel=workspace.getByRole('button',{name:'Остановить экспорт',exact:true});
+    await cancel.waitFor({timeout:15000});
+    const running=await workspace.evaluate(async()=>{
+      const work=await chrome.runtime.sendMessage({type:'fas/work'});
+      return work.tabs.find(t=>t.phase.kind==='run'&&t.phase.adapter==='chatgpt');
+    });
+    assert.ok(running?.phase.runId);
+    assert.deepEqual(await workspace.evaluate(tabId=>chrome.runtime.sendMessage({type:'fas/work-cancel',tabId,runId:'obsolete-fixture'}),running.tabId),{ok:false});
+    await cancel.click();
+    await workspace.waitForFunction(async id=>{
+      const work=await chrome.runtime.sendMessage({type:'fas/work'});
+      return work.tabs.some(t=>t.phase.runId===id&&t.phase.kind==='cancelled');
+    },running.phase.runId,{timeout:15000});
+    release();
+    assert.equal(downloads,0);
+    await workspace.close();await cancelPop.close();await cancelPage.close();
+    console.log('✓ Workspace cancellation fences the exact AI run and rejects stale cancellation');
+  }finally{release();}
 }finally{await ctx.close();cleanup();}

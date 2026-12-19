@@ -1,10 +1,104 @@
 import { describe, expect, it, vi } from 'vitest';
 import { TtlCache } from './cache';
-import { abortable, fetchRetry, parseRetryAfter, PausedError, RateLimitError, runPool } from './http';
+import { abortable, fetchRetry, getJSON, getText, parseRetryAfter, PausedError, RateLimitError, retryDelayMs, runPool } from './http';
 
 const res = (status: number, headers: Record<string, string> = {}) => new Response(status === 200 ? 'ok' : '', { status, headers });
 
 describe('fetchRetry: лимиты', () => {
+  it('uses exponential retry ceilings with bounded jitter and validates inputs',()=>{
+    expect(retryDelayMs(1,100,0)).toBe(50);
+    expect(retryDelayMs(1,100,1)).toBe(150);
+    expect(retryDelayMs(2,100,0)).toBe(100);
+    expect(retryDelayMs(3,100,0)).toBe(200);
+    expect(retryDelayMs(32,300_000,1)).toBe(30_000);
+    expect(()=>retryDelayMs(0,100,0.5)).toThrow('Invalid retry delay');
+    expect(()=>retryDelayMs(1,-1,0.5)).toThrow('Invalid retry delay');
+  });
+  it('bounds a stalled request attempt and clears its deadline', async()=>{
+    vi.useFakeTimers();
+    try{
+      const f=vi.fn<typeof fetch>(()=>new Promise<Response>(()=>{}));
+      const pending=fetchRetry(f,'u',{}, {tries:1,timeoutMs:25});
+      const timed=expect(pending).rejects.toMatchObject({name:'TimeoutError'});
+      await vi.advanceTimersByTimeAsync(25);
+      await timed;
+      expect(f).toHaveBeenCalledOnce();
+      expect(vi.getTimerCount()).toBe(0);
+    }finally{vi.useRealTimers();}
+  });
+  it('retries a timed-out safe read with a fresh per-attempt deadline',async()=>{
+    const f=vi.fn<typeof fetch>().mockImplementationOnce(()=>new Promise<Response>(()=>{})).mockResolvedValueOnce(res(200));
+    const response=await fetchRetry(f,'u',{}, {tries:2,timeoutMs:10,baseDelay:1});
+    expect(response.status).toBe(200);
+    expect(f).toHaveBeenCalledTimes(2);
+  });
+  it('keeps caller abort distinct from a request deadline and never retries writes', async()=>{
+    const controller=new AbortController();
+    const waiting=fetchRetry(vi.fn<typeof fetch>(()=>new Promise<Response>(()=>{})),'u',{signal:controller.signal},{tries:3,timeoutMs:1000});
+    controller.abort(new DOMException('cancelled','AbortError'));
+    await expect(waiting).rejects.toMatchObject({name:'AbortError'});
+    const post=vi.fn<typeof fetch>(()=>new Promise<Response>(()=>{}));
+    vi.useFakeTimers();
+    try{
+      const pending=fetchRetry(post,'u',{method:'POST'},{tries:3,timeoutMs:10});
+      const timed=expect(pending).rejects.toMatchObject({name:'TimeoutError'});
+      await vi.advanceTimersByTimeAsync(10);
+      await timed;
+      expect(post).toHaveBeenCalledOnce();
+    }finally{vi.useRealTimers();}
+  });
+  it('honors FetchOpts.signal and combines it with RequestInit.signal',async()=>{
+    const optionController=new AbortController();
+    const fromOptions=vi.fn<typeof fetch>(()=>new Promise<Response>(()=>{}));
+    const optionPending=fetchRetry(fromOptions,'u',{}, {tries:3,signal:optionController.signal});
+    optionController.abort(new DOMException('cancelled through options','AbortError'));
+    await expect(optionPending).rejects.toMatchObject({name:'AbortError',message:'cancelled through options'});
+    expect(fromOptions).toHaveBeenCalledOnce();
+
+    const initController=new AbortController(),secondOptionController=new AbortController();
+    const fromEither=vi.fn<typeof fetch>(()=>new Promise<Response>(()=>{}));
+    const combinedPending=fetchRetry(fromEither,'u',{signal:initController.signal},{tries:3,signal:secondOptionController.signal});
+    secondOptionController.abort(new DOMException('cancelled through either signal','AbortError'));
+    await expect(combinedPending).rejects.toMatchObject({name:'AbortError',message:'cancelled through either signal'});
+    expect(fromEither).toHaveBeenCalledOnce();
+  });
+  it('rejects invalid request deadlines',async()=>{
+    await expect(fetchRetry(fetch,'u',{}, {timeoutMs:0})).rejects.toThrow('Invalid request timeout');
+    await expect(fetchRetry(fetch,'u',{}, {timeoutMs:300_001})).rejects.toThrow('Invalid request timeout');
+    await expect(fetchRetry(fetch,'u',{}, {baseDelay:-1})).rejects.toThrow('Invalid retry base delay');
+    await expect(fetchRetry(fetch,'u',{}, {baseDelay:300_001})).rejects.toThrow('Invalid retry base delay');
+  });
+  it('keeps the deadline active through response-body consumption',async()=>{
+    vi.useFakeTimers();
+    try{
+      const body=new ReadableStream<Uint8Array>({start(){}});
+      const f=vi.fn<typeof fetch>().mockResolvedValue(new Response(body));
+      const pending=getText(f,'u','utf-8',{tries:1,timeoutMs:25});
+      const timed=expect(pending).rejects.toMatchObject({name:'TimeoutError'});
+      await vi.advanceTimersByTimeAsync(25);
+      await timed;
+      expect(f).toHaveBeenCalledOnce();
+      expect(vi.getTimerCount()).toBe(0);
+    }finally{vi.useRealTimers();}
+  });
+  it('retries safe GET when response body consumption fails',async()=>{
+    const failed=new Response(new ReadableStream<Uint8Array>({start(controller){controller.error(new Error('body failed'));}}));
+    const f=vi.fn<typeof fetch>().mockResolvedValueOnce(failed).mockResolvedValueOnce(new Response('recovered'));
+    await expect(getText(f,'u','utf-8',{tries:2,baseDelay:1})).resolves.toBe('recovered');
+    expect(f).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not retry response-body reads after caller cancellation',async()=>{
+    let startBody!:()=>void;
+    const bodyStarted=new Promise<void>(resolve=>{startBody=resolve;});
+    const controller=new AbortController(),stalled={ok:true,status:200,headers:new Headers(),json:()=>{startBody();return new Promise<unknown>(()=>{});}} as Response;
+    const request=vi.fn<typeof fetch>().mockResolvedValue(stalled);
+    const pending=getJSON(request,'u',{signal:controller.signal,tries:3,timeoutMs:60_000});
+    await bodyStarted;
+    controller.abort(new DOMException('cancelled','AbortError'));
+    await expect(pending).rejects.toMatchObject({name:'AbortError'});
+    expect(request).toHaveBeenCalledOnce();
+  });
   it('429 не повторяется и несёт Retry-After', async () => {
     const f = vi.fn().mockResolvedValue(res(429, { 'retry-after': '30' }));
     const err = await fetchRetry(f as never, 'u', {}, { tries: 4, baseDelay: 1 }).catch(e => e);
