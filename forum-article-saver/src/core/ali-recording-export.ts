@@ -5,7 +5,7 @@ import {createAliSummary,type AliRecordingMeta} from './aliexpress-session-model
 import {createCollectionNaming} from './collection-filename';
 import {moscowDate} from './customs';
 import {needsExportRate,readExportRate} from './customs-export-rate';
-import {BlobWriter,buildJsonCollectionPages} from './json-collection';
+import {BlobWriter,buildJsonCollectionPagesWithManifest,type JsonExportCountManifest} from './json-collection';
 import {createWorkBudget} from './cooperative-work';
 import {scanRecording,mapRecordingPages} from './recording-export-pages';
 
@@ -21,15 +21,18 @@ export async function exportAliRecordingPages(view:RecordingReadView<AliRecordin
   await scanRecording(sellers,s=>naming.addSeller(s),budget);
   await scanRecording(tasks,t=>summary.addTask(t),budget);
   const rate=needsRate?await readExportRate(date):null,collection=summary.finish();
-  let data:Blob;
-  if(format==='json')data=await buildJsonCollectionPages({
+  let data:Blob,countManifest:JsonExportCountManifest|undefined;
+  if(format==='json'){
+    const result=await buildJsonCollectionPagesWithManifest({
     header:aliJsonHeader(collection),
     headerArrays:[
       {key:'sellers',count:sellers.count,pages:sellers.pages()},
       {key:'sellerMissingFields',count:sellers.count,pages:mapRecordingPages(sellers,aliSellerMissingFields)},
     ],
     pages:products.pages(),count:products.count,project:aliJsonProject(rate),
-  },budget);
+    },{status:view.meta.paused?'paused':view.meta.active?'running':'stopped',scope:'market:aliexpress',revision:view.revision},budget);
+    data=result.blob;countManifest=result.manifest;
+  }
   else{
     const writer=new BlobWriter('text/markdown;charset=utf-8');
     writer.append(aliMarkdownHeader(sellers.count,collection).join('\n'));
@@ -38,7 +41,7 @@ export async function exportAliRecordingPages(view:RecordingReadView<AliRecordin
     await scanRecording(products,p=>writer.append('\n'+aliMarkdownProduct(p,rate).join('\n')),budget);
     data=writer.finish();
   }
-  return {data,name:naming.finish(format,ru)};
+  return {data,name:naming.finish(format,ru),...(countManifest?{countManifest}:{})};
 }
 export async function preparePagedAliRecording(id:string,format:AliFormat,ru:boolean){
   const {openRecordingCollections}=await import('./recording-repository');

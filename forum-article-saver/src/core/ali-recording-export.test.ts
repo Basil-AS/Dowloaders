@@ -50,6 +50,12 @@ describe('paged AliExpress workspace export',()=>{
         expect(actual).toEqual(expected);
         expect(result.name).toBe(filename(source,'json',true));
         expect(actual.products).toHaveLength(n);expect(actual.sellers).toHaveLength(source.sellers.length);
+        expect(result.countManifest).toMatchObject({primary:{expected:n,written:n},arrays:[
+          {key:'sellers',expected:source.sellers.length,written:source.sellers.length},
+          {key:'sellerMissingFields',expected:source.sellers.length,written:source.sellers.length},
+        ],scope:'market:aliexpress',revision:view.revision});
+        expect(result.countManifest?.primary.written).toBe(actual.products.length);
+        expect(result.countManifest?.arrays.map(a=>a.written)).toEqual([actual.sellers.length,actual.sellerMissingFields.length]);
         expect(actual.products.map((p:AliProduct)=>p.skuId)).toEqual(source.products.map(p=>p.skuId));
         expect(actual.collection).toMatchObject({discovered:n,productsRead:n-Math.ceil(n/3),productsComplete:Math.floor(n/3),productsPartial:Math.floor((n+1)/3),storesRead:source.sellers.length});
         expect(actual.sellerMissingFields[0].missingFields).toContain('joinedAt');
@@ -68,6 +74,7 @@ describe('paged AliExpress workspace export',()=>{
       const view=await open(store,source);
       const result=await exportAliRecordingPages(view,'md',false);
       expect(await result.data.text()).toBe(formatAli(source.products,source.sellers,'md',summarizeAli(source)));
+      expect(result).not.toHaveProperty('countManifest');
       expect(result.name).toBe(filename(source,'md',false));
       if(!n){
         const json=JSON.parse(await (await exportAliRecordingPages(view,'json',true)).data.text());
