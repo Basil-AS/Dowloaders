@@ -1,5 +1,11 @@
 # Ozon · хранение записи
 
+## Read-only IndexedDB snapshot slice
+
+`src/core/indexeddb-snapshot.ts` provides a versioned, size-bounded serializer and verifier for the current app database allowlist. It requires `indexedDB.databases()` and opens only names and versions returned by that catalog; it has no probe-open fallback and does not create, mutate, or delete databases. Reads use readonly transactions. The manifest includes per-database schema versions and per-store counts/SHA-256; `verifyIndexedDbSnapshot` checks the allowlist, manifest mapping, byte limit, counts, and store hashes. Blob, ArrayBuffer, typed views, cycles, and supported structured-clone values use explicit tagged encodings.
+
+This is an isolated serialization primitive only. It is not wired to backup UI or migration, does not restore or roll back data, and separate transactions do not provide one atomic point-in-time across all databases. Full backup/restore, rollback, migration and real-profile data-equivalence acceptance remain open. Focused fake-indexeddb coverage is in `src/core/indexeddb-snapshot.test.ts`; it is not live browser acceptance.
+
 Полная запись Ozon хранится в IndexedDB `fas-ozon-v4`, версия схемы 2 (индекс порядка; формат заголовка и строк остаётся версии 1). Одновременно доступна одна запись. Хранилище `head` содержит её ID, состояние, ревизию, счётчики и позицию следующей строки. Отдельно хранятся товары, продавцы, очередь и мобильные кандидаты. Внутри активной записи ключ товара и задания — строковый SKU, ключ продавца — позиция в списке. Исходный порядок восстанавливается по полю `order`. Замена записи очищает предыдущие таблицы в той же транзакции.
 
 ## Переход и восстановление
