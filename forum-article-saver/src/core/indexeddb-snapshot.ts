@@ -12,7 +12,7 @@ export const SNAPSHOT_FORMAT_VERSION = 1;
 export const SNAPSHOT_DEFAULT_MAX_BYTES = 64 * 1024 * 1024;
 
 export type Encoded = null | boolean | string | number | {[key: string]: unknown} | Encoded[];
-type SnapshotStore = {
+export type SnapshotStore = {
   name: string;
   keyPath: string | string[] | null;
   autoIncrement: boolean;
@@ -21,7 +21,7 @@ type SnapshotStore = {
   sha256: string;
   records: {key: Encoded; value: Encoded}[];
 };
-type SnapshotDatabase = {name: string; version: number; stores: SnapshotStore[]};
+export type SnapshotDatabase = {name: string; version: number; stores: SnapshotStore[]};
 export type IndexedDbSnapshot = {
   manifest: {
     format: typeof SNAPSHOT_FORMAT;
@@ -166,6 +166,117 @@ export async function serializeSnapshotValue(value: unknown, maxBytes = SNAPSHOT
   const encoded = await encodeClone(value);
   if (utf8Length(JSON.stringify(encoded)) > maxBytes) throw fail('SIZE_LIMIT');
   return encoded;
+}
+
+/** Decode one verified tagged structured-clone value without dynamic constructors. */
+export function deserializeSnapshotValue(encoded: Encoded): unknown {
+  const graph = new Map<number, unknown>();
+  const readObject = (value: unknown): Record<string, unknown> => {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) throw fail('INVALID_VALUE');
+    return value as Record<string, unknown>;
+  };
+  const readArray = (value: unknown): unknown[] => {
+    if (!Array.isArray(value)) throw fail('INVALID_VALUE');
+    return value;
+  };
+  const readBytes = (value: unknown): Uint8Array => {
+    if (typeof value !== 'string' || value.length % 4 !== 0 || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(value)) throw fail('INVALID_BINARY');
+    const raw = atob(value), bytes = new Uint8Array(raw.length);
+    for (let i=0;i<raw.length;i++) bytes[i]=raw.charCodeAt(i);
+    return bytes;
+  };
+  const numberTags: Record<string,number> = {NaN:Number.NaN,Infinity:Number.POSITIVE_INFINITY,'-Infinity':Number.NEGATIVE_INFINITY};
+  const typedArrays: Record<string, (new(buffer:ArrayBuffer,byteOffset?:number,length?:number)=>ArrayBufferView)> = {
+    Int8Array,Uint8Array,Uint8ClampedArray,Int16Array,Uint16Array,Int32Array,Uint32Array,Float32Array,Float64Array,
+    ...(typeof BigInt64Array==='undefined'?{}:{BigInt64Array}),
+    ...(typeof BigUint64Array==='undefined'?{}:{BigUint64Array}),
+  };
+  const decode=(value:unknown,depth=0):unknown=>{
+    if(depth>100)throw fail('DEPTH_LIMIT');
+    if(value===null||typeof value==='boolean'||typeof value==='string'||typeof value==='number')return value;
+    const node=readObject(value);
+    if(Object.hasOwn(node,'$ref')){
+      if(Object.keys(node).length!==1||!Number.isSafeInteger(node.$ref)||!graph.has(node.$ref as number))throw fail('INVALID_REFERENCE');
+      return graph.get(node.$ref as number);
+    }
+    if(node.$type==='Number'){
+      if(Object.keys(node).length!==2||typeof node.value!=='string'||!Object.hasOwn(numberTags,node.value))throw fail('INVALID_NUMBER');
+      return numberTags[node.value]!;
+    }
+    if(node.$type==='Undefined'){
+      if(Object.keys(node).length!==1)throw fail('INVALID_NODE');
+      return undefined;
+    }
+    if(node.$type==='BigInt'){
+      if(Object.keys(node).length!==2||typeof node.value!=='string'||! /^-?\d+$/.test(node.value))throw fail('INVALID_BIGINT');
+      try{return BigInt(node.value);}catch{throw fail('INVALID_BIGINT');}
+    }
+    const id=node.$id,type=node.$type;
+    if(!Number.isSafeInteger(id)||(id as number)<0||typeof type!=='string'||graph.has(id as number))throw fail('INVALID_NODE');
+    const idNumber=id as number;
+    const fields=(allowed:string[])=>{if(Object.keys(node).some(key=>key!=='$id'&&key!=='$type'&&!allowed.includes(key)))throw fail('INVALID_NODE');};
+    if(type==='ArrayBuffer'){
+      fields(['bytes']);const bytes=readBytes(node.bytes),buffer=bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength);
+      graph.set(idNumber,buffer);return buffer;
+    }
+    if(type==='Blob'||type==='File'){
+      fields(type==='File'?['name','lastModified','mime','bytes']:['mime','bytes']);
+      if(typeof node.mime!=='string')throw fail('INVALID_BINARY');
+      const binary=readBytes(node.bytes);
+      const blob=new Blob([binary.slice().buffer as ArrayBuffer],{type:node.mime});
+      if(type==='Blob'){graph.set(idNumber,blob);return blob;}
+      if(typeof File==='undefined'||typeof node.name!=='string'||!Number.isFinite(node.lastModified))throw fail('INVALID_FILE');
+      const file=new File([blob],node.name,{type:node.mime,lastModified:node.lastModified as number});graph.set(idNumber,file);return file;
+    }
+    if(type==='Date'){
+      fields(['value']);if(node.value!==null&&typeof node.value!=='string')throw fail('INVALID_DATE');
+      const date=new Date(node.value===null?Number.NaN:node.value);if(node.value!==null&&Number.isNaN(date.getTime()))throw fail('INVALID_DATE');
+      graph.set(idNumber,date);return date;
+    }
+    if(type==='RegExp'){
+      fields(['source','flags','lastIndex']);if(typeof node.source!=='string'||typeof node.flags!=='string'||!Number.isSafeInteger(node.lastIndex))throw fail('INVALID_REGEXP');
+      try{const regexp=new RegExp(node.source,node.flags);regexp.lastIndex=node.lastIndex as number;graph.set(idNumber,regexp);return regexp;}catch{throw fail('INVALID_REGEXP');}
+    }
+    if(type==='Array'){
+      fields(['entries']);const entries=readArray(node.entries),array:unknown[]=[];graph.set(idNumber,array);
+      for(const entry of entries){
+        if(entry&&typeof entry==='object'&&!Array.isArray(entry)){
+          const item=entry as Record<string,unknown>;
+          if(item.$type==='ArrayHole'&&Object.keys(item).length===1){array.length++;continue;}
+        }
+        array.push(decode(entry,depth+1));
+      }
+      return array;
+    }
+    if(type==='Object'){
+      fields(['entries']);const object:Record<string,unknown>={};graph.set(idNumber,object);const keys=new Set<string>();
+      for(const pair of readArray(node.entries)){
+        const entry=readArray(pair);if(entry.length!==2||typeof entry[0]!=='string'||keys.has(entry[0]))throw fail('INVALID_OBJECT');
+        keys.add(entry[0]);Object.defineProperty(object,entry[0],{value:decode(entry[1],depth+1),writable:true,enumerable:true,configurable:true});
+      }
+      return object;
+    }
+    if(type==='Map'){
+      fields(['entries']);const map=new Map<unknown,unknown>();graph.set(idNumber,map);
+      for(const pair of readArray(node.entries)){const entry=readArray(pair);if(entry.length!==2)throw fail('INVALID_MAP');map.set(decode(entry[0],depth+1),decode(entry[1],depth+1));}
+      return map;
+    }
+    if(type==='Set'){
+      fields(['entries']);const set=new Set<unknown>();graph.set(idNumber,set);for(const entry of readArray(node.entries))set.add(decode(entry,depth+1));return set;
+    }
+    if(type==='DataView'||type==='TypedArray'){
+      fields(type==='DataView'?['constructor','buffer','byteOffset','byteLength']:['constructor','buffer','byteOffset','length']);
+      if(typeof node.constructor!=='string'||!Number.isSafeInteger(node.byteOffset)||!Number.isSafeInteger(type==='DataView'?node.byteLength:node.length))throw fail('INVALID_VIEW');
+      const buffer=decode(node.buffer,depth+1);if(!(buffer instanceof ArrayBuffer))throw fail('INVALID_VIEW');
+      const Constructor=type==='DataView'?DataView:Object.hasOwn(typedArrays,node.constructor)?typedArrays[node.constructor]:undefined;if(!Constructor)throw fail('INVALID_VIEW');
+      try{
+        const view=type==='DataView'?new DataView(buffer,node.byteOffset as number,node.byteLength as number):new Constructor(buffer,node.byteOffset as number,node.length as number);
+        graph.set(idNumber,view);return view;
+      }catch{throw fail('INVALID_VIEW');}
+    }
+    throw fail('UNKNOWN_NODE_TYPE');
+  };
+  return decode(encoded);
 }
 
 function existingDatabase(name: string, version: number): Promise<IDBDatabase> {

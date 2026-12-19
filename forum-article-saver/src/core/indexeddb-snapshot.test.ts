@@ -1,7 +1,7 @@
 // @vitest-environment node
 import 'fake-indexeddb/auto';
 import {afterEach,describe,expect,it,vi} from 'vitest';
-import {serializeIndexedDbSnapshot,serializeSnapshotValue,verifyIndexedDbSnapshot,SNAPSHOT_DATABASES,SNAPSHOT_FORMAT,SNAPSHOT_FORMAT_VERSION} from './indexeddb-snapshot';
+import {deserializeSnapshotValue,serializeIndexedDbSnapshot,serializeSnapshotValue,verifyIndexedDbSnapshot,SNAPSHOT_DATABASES,SNAPSHOT_FORMAT,SNAPSHOT_FORMAT_VERSION} from './indexeddb-snapshot';
 import {indexedDbBackupFilename,prepareIndexedDbBackup} from './indexeddb-backup';
 
 const decode=(bytes:Uint8Array)=>JSON.parse(new TextDecoder().decode(bytes));
@@ -26,6 +26,39 @@ afterEach(async()=>{
 });
 
 describe('read-only IndexedDB snapshot',()=>{
+  it('decodes supported structured-clone values, cycles, sparse arrays and safe object keys',async()=>{
+    const root:{self?:unknown,values?:unknown[],map?:Map<unknown,unknown>,set?:Set<unknown>,own?:unknown}={};
+    const sparse=new Array(3);sparse[1]=undefined;
+    const bytes=new Uint8Array([0,5,255]);
+    root.self=root;
+    root.values=[NaN,Infinity,-Infinity,12n,new Date('2024-01-02T03:04:05.000Z'),/ab+/gi,
+      new Blob([bytes],{type:'application/octet-stream'}),new DataView(bytes.buffer,1,2),sparse];
+    root.map=new Map<unknown,unknown>([['shared',root],['value',bytes.subarray(1)]]);
+    root.set=new Set([root,'entry']);
+    root.own=Object.fromEntries([['__proto__',{safe:true}],['constructor','plain']]);
+    const restored=deserializeSnapshotValue(await serializeSnapshotValue(root)) as typeof root;
+    expect(restored.self).toBe(restored);
+    expect(restored.values?.slice(0,6)).toMatchObject([Number.NaN,Infinity,-Infinity,12n,new Date('2024-01-02T03:04:05.000Z'),/ab+/gi]);
+    expect(restored.values?.[6]).toEqual(new Blob([bytes],{type:'application/octet-stream'}));
+    expect([...new Uint8Array((restored.values?.[7] as DataView).buffer,(restored.values?.[7] as DataView).byteOffset,(restored.values?.[7] as DataView).byteLength)]).toEqual([5,255]);
+    const restoredSparse=restored.values?.[8] as unknown[];
+    expect(restoredSparse.length).toBe(3);expect(0 in restoredSparse).toBe(false);expect(1 in restoredSparse).toBe(true);expect(restoredSparse[1]).toBeUndefined();
+    expect(restored.map?.get('shared')).toBe(restored);
+    expect(restored.map?.get('value')).toEqual(new Uint8Array([5,255]));
+    expect(restored.set?.has(restored)).toBe(true);
+    expect(Object.getPrototypeOf(restored.own)).toBe(Object.prototype);
+    expect(Object.hasOwn(restored.own as object,'__proto__')).toBe(true);
+    expect((restored.own as {__proto__:{safe:boolean}}).__proto__.safe).toBe(true);
+  });
+
+  it('rejects unknown node types, unsafe typed-array constructors and dangling graph refs',()=>{
+    expect(()=>deserializeSnapshotValue({$id:0,$type:'Unknown'})).toThrow('IDB_SNAPSHOT_UNKNOWN_NODE_TYPE');
+    expect(()=>deserializeSnapshotValue({$id:0,$type:'TypedArray',constructor:'Function',buffer:{$id:1,$type:'ArrayBuffer',bytes:''},byteOffset:0,length:0})).toThrow('IDB_SNAPSHOT_INVALID_VIEW');
+    expect(()=>deserializeSnapshotValue({$id:0,$type:'TypedArray',constructor:'toString',buffer:{$id:1,$type:'ArrayBuffer',bytes:''},byteOffset:0,length:0})).toThrow('IDB_SNAPSHOT_INVALID_VIEW');
+    expect(()=>deserializeSnapshotValue({$ref:9})).toThrow('IDB_SNAPSHOT_INVALID_REFERENCE');
+    expect(()=>deserializeSnapshotValue({$id:-1,$type:'Object',entries:[]})).toThrow('IDB_SNAPSHOT_INVALID_NODE');
+  });
+
   it('only serializes existing allowlisted databases and never opens an unknown name',async()=>{
     await createDatabase('fas-export-inbox',{files:[{key:'one',value:{name:'one.txt'}}]});
     await createDatabase('fas-unknown-test-db',{secret:[{key:'private',value:'must not be read'}]});
