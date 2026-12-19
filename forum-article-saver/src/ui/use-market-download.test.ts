@@ -11,7 +11,7 @@ describe('shared popup recording download',()=>{
   beforeEach(()=>{vi.clearAllMocks();mock.deliver.mockResolvedValue({manualDownload:false});});
   it.each(['ozon','ali','wb','ggsel'] as const)('uses an exact %s recording ID and suppresses duplicate requests during preparation',async market=>{
     const root=document.createElement('div'),status=vi.fn();
-    let controls!:ReturnType<typeof useMarketDownload>,resolve!:(value:{data:string;name:string})=>void;
+    let controls!:ReturnType<typeof useMarketDownload>,resolve!:(value:{data:string;name:string;countManifest?:{primary:{key:string;expected:number;written:number};arrays:Array<{key:string;expected:number;written:number}>;status:'paused'|'running'|'stopped';scope:string;revision:number}})=>void;
     mock.prepare.mockImplementation(()=>new Promise(r=>{resolve=r;}));
     function View(){controls=useMarketDownload(market,'json',true,status);return h('div',null,String(controls.exporting));}
     try{
@@ -21,9 +21,9 @@ describe('shared popup recording download',()=>{
       expect(root.textContent).toBe('true');
       expect(mock.prepare).toHaveBeenCalledExactlyOnceWith(market,'fixture-id','json',true);
       expect(mock.deliver).not.toHaveBeenCalled();
-      await act(async()=>{resolve({data:'{}',name:'example.json'});await work;});
+      await act(async()=>{resolve({data:'{}',name:'example.json',countManifest:{primary:{key:'products',expected:2,written:2},arrays:[],status:'stopped',scope:'market:ozon',revision:4}});await work;});
       expect(mock.deliver).toHaveBeenCalledExactlyOnceWith('{}','example.json','json');
-      expect(root.textContent).toBe('false');expect(status).toHaveBeenLastCalledWith('Delivered');
+      expect(root.textContent).toBe('false');expect(status).toHaveBeenLastCalledWith('Delivered · В файле: 2 товара');
     }finally{render(null,root);}
   });
   it('does not deliver a failed revision; releases the lock and keeps a direct page export separate',async()=>{

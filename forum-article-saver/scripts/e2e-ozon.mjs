@@ -108,6 +108,7 @@ try {
   dl.catch(()=>{});
   await pop.getByRole('button',{name:'Стоп и скачать'}).click();
   const download = await dl;
+  await pop.waitForFunction(()=>document.querySelector('.market-panel [role="status"]')?.textContent?.includes('В файле: 2 товара'));
   const data = JSON.parse(fs.readFileSync(await download.path(),'utf8'));
   assert.equal(data.products.length,2);
   assert.deepEqual(data.products.map(p=>p.sku).sort(), ['1870455768','5987907020']);

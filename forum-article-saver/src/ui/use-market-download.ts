@@ -2,10 +2,11 @@ import {useEffect,useRef,useState} from 'preact/hooks';
 import type {MarketId} from '../core/marketplaces';
 import {prepareFullRecording} from '../core/full-recording-export';
 import {deliverExport,deliveryLabel} from '../core/export-delivery';
-import {collectionExportErrorLabel} from './collection-export-status';
+import {collectionExportErrorLabel,verifiedExportCountLabel} from './collection-export-status';
 import type {ExchangeRates} from '../core/exchange-rates';
+import type {JsonExportCountManifest} from '../core/json-collection';
 
-type Prepared={data:string|Blob;name:string};
+type Prepared={data:string|Blob;name:string;countManifest?:JsonExportCountManifest};
 
 /** One preparation/delivery at a time per popup. Pass only an explicit
  * recording ID to the durable exporter; never serialize a UI snapshot. */
@@ -17,9 +18,12 @@ export function useMarketDownload(market:MarketId,format:'md'|'txt'|'json',ru:bo
     locked.current=true;setExporting(true);
     setStatus(ru?'Подготовка файла…':'Preparing file…');
     try{
-      const {data,name}=await prepare();
-      const result=await deliverExport(data,name,format);
-      if(alive.current)setStatus(deliveryLabel(result,ru));
+      const prepared=await prepare();
+      const result=await deliverExport(prepared.data,prepared.name,format);
+      if(alive.current){
+        const counts=prepared.countManifest?verifiedExportCountLabel(prepared.countManifest,ru):'';
+        setStatus([deliveryLabel(result,ru),counts].filter(Boolean).join(' · '));
+      }
     }catch(error){if(alive.current)setStatus(collectionExportErrorLabel(error,ru));}
     finally{locked.current=false;if(alive.current)setExporting(false);}
   };
