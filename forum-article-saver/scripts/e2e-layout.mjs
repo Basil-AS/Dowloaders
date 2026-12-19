@@ -77,13 +77,24 @@ async function run(theme, locale) {
     assert.equal(await versionMark.innerText(),installedVersion.split('.').slice(0,2).join('.'),'Popup displays a compact major.minor version');
     assert.equal(await versionMark.getAttribute('aria-label'),`${lang==='ru'?'Версия':'Version'} ${installedVersion}`,'Version is localized for assistive technology');
     const options = await ctx.newPage();
-    await options.goto(optionsUrl);
+    await options.goto(optionsUrl+'#content');
     await options.locator('#o-lang').waitFor();
     await options.goto(optionsUrl+'#appearance');
+    const workspacePosition = await options.evaluate(() => {
+      const header = document.querySelector('.opt-head')?.getBoundingClientRect();
+      const sidebar = document.querySelector('.sidebar')?.getBoundingClientRect();
+      return header && sidebar ? {headerBottom:header.bottom, sidebarTop:sidebar.top, viewportWidth:document.documentElement.clientWidth} : null;
+    });
+    if (workspacePosition && workspacePosition.viewportWidth > 900) {
+      assert.ok(workspacePosition.sidebarTop <= workspacePosition.headerBottom + 40,
+        `Desktop workspace navigation starts directly below its header: ${JSON.stringify(workspacePosition)}`);
+    }
     const swatches=options.locator('.palette-swatch');
     await swatches.first().waitFor();
     const paletteLabels=await swatches.evaluateAll(items=>items.map(item=>item.getAttribute('aria-label')));
     assert.deepEqual(paletteLabels,lang==='ru'?['Шалфей','Графит','Сланец','Лаванда','Песок']:['Sage','Graphite','Slate','Lavender','Sand'],'All five palettes are available and localized');
+    const paletteText=await options.locator('.palette-name').evaluateAll(nodes=>nodes.map(node=>({text:node.textContent?.trim(),width:node.clientWidth,scrollWidth:node.scrollWidth})));
+    assert.ok(paletteText.every(item=>item.width>=50&&item.scrollWidth<=item.width),`Palette labels fit their controls: ${JSON.stringify(paletteText)}`);
     const paletteColors=[];
     for(let index=0;index<paletteLabels.length;index++){
       const previousColor=await options.evaluate(()=>getComputedStyle(document.documentElement).getPropertyValue('--accent').trim());
@@ -231,7 +242,7 @@ async function run(theme, locale) {
         }
       }
 
-      await options.goto(optionsUrl);
+      await options.goto(optionsUrl+'#content');
       await options.locator('#o-lang').waitFor();
       if (process.env.FAS_LAYOUT_SHOTS) {
         fs.mkdirSync(process.env.FAS_LAYOUT_SHOTS, { recursive: true });
@@ -322,7 +333,7 @@ async function run(theme, locale) {
         assert.equal(overflow, false, `${section} page overflows at ${width}px`);
         if (process.env.FAS_LAYOUT_SHOTS) await options.screenshot({path: path.join(process.env.FAS_LAYOUT_SHOTS, `${section}-${theme}-${locale}-${width}.png`)});
       }
-      await options.goto(optionsUrl);
+      await options.goto(optionsUrl+'#content');
       await options.locator('#o-lang').waitFor();
     }
     await options.goto(optionsUrl+'#prompts');
