@@ -67,7 +67,7 @@ These are separately tracked because Issue #101 introduced them after the origin
 - Later separately tracked outcomes: **0/11 accepted**.
 - Current minimum release denominator: **0/38 accepted (0%)**.
 - Fully implemented criteria: **0/38 (0%)** under the strict complete-contract rule; the table marks remaining code as `Partial` instead of assigning subjective fractional credit.
-- Exact-SHA CI for source `5f42cb4837afd31358a57620ea65a50e407d7d26` passed: [push run](https://github.com/Basil-AS/Dowloaders/actions/runs/50440958937), [PR run](https://github.com/Basil-AS/Dowloaders/actions/runs/50440962339). CI reports 897 unit tests and 31/31 Chromium fixture suites; the browser packages and source archive passed verification. CI does not close native popup, Figma, live, migration, performance or store gates.
+- Exact-SHA CI for source `97f8bb211cf499c2efcf081f8bc4c45d8997515f` passed: [push run](https://github.com/Basil-AS/Dowloaders/actions/runs/50449450338), [PR run](https://github.com/Basil-AS/Dowloaders/actions/runs/50449460192). The required workflow completed unit/type checks, Chrome/Firefox builds, browser smoke/integration previews, and release archive verification. CI does not close native popup, Figma, live, migration, performance or store gates.
 
 | Domain | Criteria mapped to the domain | Fully implemented | Implementation completeness | Accepted | Acceptance |
 | --- | --- | ---: | ---: | ---: | ---: |
