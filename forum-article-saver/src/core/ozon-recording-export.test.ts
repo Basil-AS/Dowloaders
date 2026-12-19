@@ -38,6 +38,9 @@ describe('paged Ozon full workspace export',()=>{
         delete actual.exportedAt;delete baseline.exportedAt;
         expect(actual).toEqual(baseline);expect(result.name).toBe(expected.name);
         expect(actual.products).toHaveLength(n);
+        expect(result.countManifest).toMatchObject({primary:{expected:n,written:n},arrays:[{key:'sellers',expected:actual.sellers.length,written:actual.sellers.length}],scope:'market:ozon:listing',revision:view.revision});
+        expect(result.countManifest?.primary.written).toBe(actual.products.length);
+        expect(result.countManifest?.arrays[0]?.written).toBe(actual.sellers.length);
         expect(actual.products[0].sellerId).toBe('seller-id:101');
         expect(actual.products[1].sellerId).toBe('url:https://ozon.ru/seller/conflict-2/');
         expect(actual.products[2].sellerId).not.toBe(actual.products[7].sellerId);
@@ -56,6 +59,7 @@ describe('paged Ozon full workspace export',()=>{
     try{
       const result=await exportOzonRecordingPages((await store.openCollections(source.id))!,'md',false),expected=await prepareOzonRecording(source,'md',false);
       expect(await result.data.text()).toBe(expected.data);expect(result.name).toBe(expected.name);
+      expect(result).not.toHaveProperty('countManifest');
       if(!n){
         const value=JSON.parse(await (await exportOzonRecordingPages((await store.openCollections(source.id))!,'json',true)).data.text());
         expect(value.products).toEqual([]);expect(value.sellers).toHaveLength(4);

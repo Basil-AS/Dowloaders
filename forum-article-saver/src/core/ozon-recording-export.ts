@@ -7,7 +7,7 @@ import {describeOzon,ozonRecordingCollection} from './ozon-export';
 import {createCollectionNaming} from './collection-filename';
 import {moscowDate} from './customs';
 import {needsExportRate,readExportRate} from './customs-export-rate';
-import {BlobWriter,buildJsonCollectionPages} from './json-collection';
+import {BlobWriter,buildJsonCollectionPagesWithManifest,type JsonExportCountManifest} from './json-collection';
 import {createWorkBudget} from './cooperative-work';
 import {scanRecording} from './recording-export-pages';
 
@@ -47,11 +47,13 @@ export async function exportOzonRecordingPages(view:RecordingReadView<OzonRecord
   index=0;
   await scanRecording(profiles,s=>registry.add(s,ozonProfileObservation(index++)),budget);
   const idFor=(p:OzonProduct,i:number)=>p.seller?registry.idFor(p.seller,ozonProductObservation(p,i)):null;
-  let data:Blob;
+  let data:Blob,countManifest:JsonExportCountManifest|undefined;
   if(summary){
-    data=await buildJsonCollectionPages({header:summary.finish(collection),
+    const result=await buildJsonCollectionPagesWithManifest({header:summary.finish(collection),
       headerArrays:[{key:'sellers',count:registry.sellers.size,pages:sellerPages(registry.sellers)}],
-      pages:products.pages(),count:products.count,project:ozonJsonProject(rate,collection,idFor)},budget);
+      pages:products.pages(),count:products.count,project:ozonJsonProject(rate,collection,idFor)},
+    {status:view.meta.paused?'paused':view.meta.active?'running':'stopped',scope:view.meta.recordingScope?'market:ozon:'+view.meta.recordingScope:'market:ozon',revision:view.revision},budget);
+    data=result.blob;countManifest=result.manifest;
   }else{
     const writer=new BlobWriter('text/markdown;charset=utf-8');
     writer.append(ozonMarkdownHead(registry.sellers.size,collection)+'\n\n');
@@ -65,7 +67,7 @@ export async function exportOzonRecordingPages(view:RecordingReadView<OzonRecord
     await scanRecording(products,p=>{writer.append((index?OZON_PRODUCT_SEPARATOR:'')+ozonMarkdownProduct(p,rate,idFor(p,index)));index++;},budget);
     writer.append('\n');data=writer.finish();
   }
-  return {data,name:naming.finish(format,ru)};
+  return {data,name:naming.finish(format,ru),...(countManifest?{countManifest}:{})};
 }
 export async function preparePagedOzonRecording(id:string,format:OzonFormat,ru:boolean){
   const {ozonRepository}=await import('./ozon-repository');
