@@ -11,8 +11,16 @@ export const SNAPSHOT_FORMAT = 'dowloaders-indexeddb-snapshot';
 export const SNAPSHOT_FORMAT_VERSION = 1;
 export const SNAPSHOT_DEFAULT_MAX_BYTES = 64 * 1024 * 1024;
 
-type Encoded = null | boolean | string | number | {[key: string]: unknown} | Encoded[];
-type SnapshotStore = {name: string; count: number; sha256: string; records: {key: Encoded; value: Encoded}[]};
+export type Encoded = null | boolean | string | number | {[key: string]: unknown} | Encoded[];
+type SnapshotStore = {
+  name: string;
+  keyPath: string | string[] | null;
+  autoIncrement: boolean;
+  indexes: {name: string; keyPath: string | string[]; unique: boolean; multiEntry: boolean}[];
+  count: number;
+  sha256: string;
+  records: {key: Encoded; value: Encoded}[];
+};
 type SnapshotDatabase = {name: string; version: number; stores: SnapshotStore[]};
 export type IndexedDbSnapshot = {
   manifest: {
@@ -59,9 +67,11 @@ function estimateCloneSize(value: unknown, seen = new WeakSet<object>(), depth =
   }
   if (seen.has(value)) return 32;
   seen.add(value);
+  if (typeof File !== 'undefined' && value instanceof File)
+    return Math.ceil(value.size / 3) * 4 + utf8Length(JSON.stringify(value.type)) + value.name.length * 6 + 128;
   if (value instanceof Blob) return Math.ceil(value.size / 3) * 4 + utf8Length(JSON.stringify(value.type)) + 96;
   if (value instanceof ArrayBuffer) return Math.ceil(value.byteLength / 3) * 4 + 80;
-  if (ArrayBuffer.isView(value)) return Math.ceil(value.byteLength / 3) * 4 + value.constructor.name.length + 96;
+  if (ArrayBuffer.isView(value)) return estimateCloneSize(value.buffer, seen, depth + 1) + value.constructor.name.length + 96;
   if (value instanceof Date) return 80;
   if (value instanceof RegExp) return utf8Length(JSON.stringify(value.source)) + value.flags.length + 96;
   if (value instanceof Map) {
@@ -103,6 +113,10 @@ async function encodeClone(value: unknown, graph: CloneGraph = {seen: new WeakMa
   graph.seen.set(value, id);
   const node = async (type: string, fields: Record<string, unknown> = {}) => ({$id: id, $type: type, ...fields});
 
+  if (typeof File !== 'undefined' && value instanceof File) {
+    const bytes = new Uint8Array(await value.arrayBuffer());
+    return node('File', {name: value.name, lastModified: value.lastModified, mime: value.type, bytes: base64(bytes)});
+  }
   if (value instanceof Blob) {
     const bytes = new Uint8Array(await value.arrayBuffer());
     return node('Blob', {mime: value.type, bytes: base64(bytes)});
@@ -111,10 +125,11 @@ async function encodeClone(value: unknown, graph: CloneGraph = {seen: new WeakMa
     return node('ArrayBuffer', {bytes: base64(new Uint8Array(value))});
   }
   if (ArrayBuffer.isView(value)) {
-    const bytes = new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
     return node(value instanceof DataView ? 'DataView' : 'TypedArray', {
       constructor: value.constructor.name,
-      bytes: base64(bytes),
+      buffer: await encodeClone(value.buffer, graph, depth + 1),
+      byteOffset: value.byteOffset,
+      ...(value instanceof DataView ? {byteLength: value.byteLength} : {length: (value as Exclude<ArrayBufferView, DataView>).byteLength / (value as Exclude<ArrayBufferView, DataView> & {BYTES_PER_ELEMENT:number}).BYTES_PER_ELEMENT}),
     });
   }
   if (value instanceof Date) return node('Date', {value: Number.isNaN(value.getTime()) ? null : value.toISOString()});
@@ -131,7 +146,8 @@ async function encodeClone(value: unknown, graph: CloneGraph = {seen: new WeakMa
   }
   if (Array.isArray(value)) {
     const entries: Encoded[] = [];
-    for (const entry of value) entries.push(await encodeClone(entry, graph, depth + 1));
+    for (let index = 0; index < value.length; index++)
+      entries.push(Object.hasOwn(value, index) ? await encodeClone(value[index], graph, depth + 1) : {$type: 'ArrayHole'});
     return node('Array', {entries});
   }
   const prototype = Object.getPrototypeOf(value);
@@ -141,6 +157,15 @@ async function encodeClone(value: unknown, graph: CloneGraph = {seen: new WeakMa
     entries.push([key, await encodeClone(entry, graph, depth + 1)]);
   }
   return node('Object', {entries});
+}
+
+/** Encode one already structured-cloned value with a conservative size guard. */
+export async function serializeSnapshotValue(value: unknown, maxBytes = SNAPSHOT_DEFAULT_MAX_BYTES): Promise<Encoded> {
+  if (!Number.isSafeInteger(maxBytes) || maxBytes < 0) throw fail('INVALID_LIMIT');
+  if (estimateCloneSize(value) > maxBytes) throw fail('SIZE_LIMIT');
+  const encoded = await encodeClone(value);
+  if (utf8Length(JSON.stringify(encoded)) > maxBytes) throw fail('SIZE_LIMIT');
+  return encoded;
 }
 
 function existingDatabase(name: string, version: number): Promise<IDBDatabase> {
@@ -173,12 +198,30 @@ function existingDatabase(name: string, version: number): Promise<IDBDatabase> {
   });
 }
 
-function readStores(db: IDBDatabase, budget: Budget): Promise<{name: string; rows: {key: IDBValidKey; value: unknown}[]}[]> {
+function readStores(db: IDBDatabase, budget: Budget): Promise<{
+  name: string;
+  keyPath: string | string[] | null;
+  autoIncrement: boolean;
+  indexes: {name: string; keyPath: string | string[]; unique: boolean; multiEntry: boolean}[];
+  rows: {key: IDBValidKey; value: unknown}[];
+}[]> {
   const names = [...db.objectStoreNames].sort();
   if (!names.length) return Promise.resolve([]);
   return new Promise((resolve, reject) => {
     const tx = db.transaction(names, 'readonly');
-    const result = names.map(name => ({name, rows: [] as {key: IDBValidKey; value: unknown}[]}));
+    const result = names.map(name => {
+      const store = tx.objectStore(name);
+      return {
+        name,
+        keyPath: store.keyPath as string | string[] | null,
+        autoIncrement: store.autoIncrement,
+        indexes: [...store.indexNames].sort().map(indexName => {
+          const index = store.index(indexName);
+          return {name: index.name, keyPath: index.keyPath as string | string[], unique: index.unique, multiEntry: index.multiEntry};
+        }),
+        rows: [] as {key: IDBValidKey; value: unknown}[],
+      };
+    });
     let readError: unknown;
     tx.onabort = tx.onerror = () => reject(readError ?? fail('READ'));
     tx.oncomplete = () => resolve(result);
@@ -228,11 +271,15 @@ export async function serializeIndexedDbSnapshot(options: {maxBytes?: number; no
       for (const source of sourceStores) {
         const records: SnapshotStore['records'] = [];
         for (const row of source.rows) {
-          const entry = {key: await encodeClone(row.key), value: await encodeClone(row.value)};
+          const entry = {
+            key: await serializeSnapshotValue(row.key, maxBytes),
+            value: await serializeSnapshotValue(row.value, maxBytes),
+          };
           records.push(entry);
         }
-        const canonical = JSON.stringify(records);
-        stores.push({name: source.name, count: records.length, sha256: await digest(canonical), records});
+        const definition = {name: source.name, keyPath: source.keyPath, autoIncrement: source.autoIncrement, indexes: source.indexes};
+        const canonical = JSON.stringify({definition, records});
+        stores.push({...definition, count: records.length, sha256: await digest(canonical), records});
       }
       databases.push({name, version, stores});
     } finally {
@@ -292,11 +339,13 @@ export async function verifyIndexedDbSnapshot(input: Uint8Array | string, maxByt
     }
     for (const store of db.stores) {
       if (typeof store.name !== 'string' || storeNames.has(store.name) || !Array.isArray(store.records) || store.count !== store.records.length ||
+        !(store.keyPath === null || typeof store.keyPath === 'string' || Array.isArray(store.keyPath)) || typeof store.autoIncrement !== 'boolean' || !Array.isArray(store.indexes) ||
         typeof store.sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(store.sha256)) throw fail('INVALID_STORE');
       storeNames.add(store.name);
       const manifestStore = manifestDb.stores.find(entry => entry.name === store.name);
       if (!manifestStore || manifestStore.count !== store.count || manifestStore.sha256 !== store.sha256) throw fail('INVALID_MANIFEST');
-      if (await digest(JSON.stringify(store.records)) !== store.sha256) throw fail('CHECKSUM');
+      const {name, keyPath, autoIncrement, indexes, records} = store;
+      if (await digest(JSON.stringify({definition: {name, keyPath, autoIncrement, indexes}, records})) !== store.sha256) throw fail('CHECKSUM');
     }
   }
   if (snapshot.manifest.databases.length !== snapshot.databases.length) throw fail('INVALID_MANIFEST');

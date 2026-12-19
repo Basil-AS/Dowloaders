@@ -1,7 +1,7 @@
 // @vitest-environment node
 import 'fake-indexeddb/auto';
 import {afterEach,describe,expect,it,vi} from 'vitest';
-import {serializeIndexedDbSnapshot,verifyIndexedDbSnapshot,SNAPSHOT_DATABASES,SNAPSHOT_FORMAT,SNAPSHOT_FORMAT_VERSION} from './indexeddb-snapshot';
+import {serializeIndexedDbSnapshot,serializeSnapshotValue,verifyIndexedDbSnapshot,SNAPSHOT_DATABASES,SNAPSHOT_FORMAT,SNAPSHOT_FORMAT_VERSION} from './indexeddb-snapshot';
 
 const decode=(bytes:Uint8Array)=>JSON.parse(new TextDecoder().decode(bytes));
 const removeDatabase=(name:string)=>new Promise<void>((resolve,reject)=>{
@@ -36,6 +36,23 @@ describe('read-only IndexedDB snapshot',()=>{
     expect(JSON.stringify(snapshot)).not.toContain('must not be read');
   });
 
+  it('uses readonly transactions and aborts a catalog/open race without leaving a database',async()=>{
+    await createDatabase('fas-export-inbox',{files:[{key:'one',value:{ok:true}}]});
+    await removeDatabase('fas-export-inbox');
+    const realDatabases=indexedDB.databases.bind(indexedDB),databases=vi.spyOn(indexedDB,'databases')
+      .mockResolvedValue([{name:'fas-export-inbox',version:1}]);
+    const open=vi.spyOn(indexedDB,'open');
+    await expect(serializeIndexedDbSnapshot()).rejects.toThrow('IDB_SNAPSHOT_OPEN');
+    expect(open.mock.calls.map(([name])=>name)).toEqual(['fas-export-inbox']);
+    databases.mockRestore();
+    expect((await realDatabases()).map(info=>info.name)).not.toContain('fas-export-inbox');
+
+    await createDatabase('fas-export-inbox',{files:[{key:'one',value:{ok:true}}]});
+    const transaction=vi.spyOn(IDBDatabase.prototype,'transaction');
+    await serializeIndexedDbSnapshot();
+    expect(transaction.mock.calls.every(([,mode])=>mode==='readonly')).toBe(true);
+  });
+
   it('returns an empty, versioned snapshot without probing or creating absent databases',async()=>{
     const before=await indexedDB.databases(),open=vi.spyOn(indexedDB,'open');
     const snapshot=decode(await serializeIndexedDbSnapshot());
@@ -59,6 +76,31 @@ describe('read-only IndexedDB snapshot',()=>{
     expect([...Uint8Array.from(atob(bufferNode.bytes),char=>char.charCodeAt(0))]).toEqual([9,8,7]);
   });
 
+  it('preserves File bytes and metadata when File is available',async()=>{
+    if(typeof File==='undefined')return;
+    // fake-indexeddb normalizes stored File objects to Blob; exercise the exact
+    // value encoder directly. Installed-browser IndexedDB File round-trip remains open.
+    const file=new File([new Uint8Array([5,6,7])],'sample.bin',{type:'application/octet-stream',lastModified:1234});
+    const encoded=await serializeSnapshotValue({file}) as {entries:[string,{$type:string;name:string;lastModified:number;bytes:string}][]};
+    const node=encoded.entries[0]![1];
+    expect(node).toMatchObject({$type:'File',name:'sample.bin',lastModified:1234});
+    expect([...Uint8Array.from(atob(node.bytes),char=>char.charCodeAt(0))]).toEqual([5,6,7]);
+  });
+
+  it('preserves typed-array view bounds and distinguishes sparse holes from undefined',async()=>{
+    const backing=new Uint8Array([0,1,2,3,4]).buffer;
+    const sparse=new Array(2);sparse[1]=undefined;
+    await createDatabase('fas-export-inbox',{files:[{key:'views',value:{view:new Uint16Array(backing,2,1),sparse}}]});
+    const snapshot=decode(await serializeIndexedDbSnapshot());
+    const root=snapshot.databases[0]!.stores[0]!.records[0]!.value as {$type:string;entries:[string,unknown][]};
+    const value=new Map(root.entries),view=value.get('view') as {$type:string;constructor:string;byteOffset:number;length:number;buffer:{$type:string;bytes:string}};
+    expect(view).toMatchObject({$type:'TypedArray',constructor:'Uint16Array',byteOffset:2,length:1});
+    expect(view.buffer).toMatchObject({$type:'ArrayBuffer',bytes:expect.any(String)});
+    const sparseNode=value.get('sparse') as {$type:string;entries:{$type?:string}[]};
+    const slots=sparseNode.entries;
+    expect(slots).toEqual([{$type:'ArrayHole'},{$type:'Undefined'}]);
+  });
+
   it('preserves object cycles and shared references as graph references',async()=>{
     const root:{self?:unknown,left?:unknown,right?:unknown}={};
     root.self=root;root.left=root;root.right=root;
@@ -76,8 +118,9 @@ describe('read-only IndexedDB snapshot',()=>{
     const snapshot=decode(await serializeIndexedDbSnapshot());
     const db=snapshot.databases[0];
     expect(db.stores.map((store:{name:string;count:number})=>[store.name,store.count])).toEqual([['files',2],['meta',1]]);
-    for(const store of db.stores as {name:string;records:unknown[];sha256:string;count:number}[]){
-      const bytes=new TextEncoder().encode(JSON.stringify(store.records));
+    for(const store of db.stores as {name:string;keyPath:string|string[]|null;autoIncrement:boolean;indexes:unknown[];records:unknown[];sha256:string;count:number}[]){
+      const {name,keyPath,autoIncrement,indexes,records}=store;
+      const bytes=new TextEncoder().encode(JSON.stringify({definition:{name,keyPath,autoIncrement,indexes},records}));
       const hash=await crypto.subtle.digest('SHA-256',bytes);
       expect(store.sha256).toBe([...new Uint8Array(hash)].map(byte=>byte.toString(16).padStart(2,'0')).join(''));
       expect(store.count).toBe(store.records.length);
@@ -87,6 +130,10 @@ describe('read-only IndexedDB snapshot',()=>{
     const tampered=structuredClone(snapshot),value=tampered.databases[0]!.stores[0]!.records[0]!.value as {$type:string;entries:[string,unknown][]};
     (value.entries[0]![1] as number)+=1;
     await expect(verifyIndexedDbSnapshot(JSON.stringify(tampered))).rejects.toThrow('IDB_SNAPSHOT_CHECKSUM');
+    const schemaTampered=structuredClone(snapshot);
+    schemaTampered.databases[0]!.stores[0]!.autoIncrement=!schemaTampered.databases[0]!.stores[0]!.autoIncrement;
+    schemaTampered.manifest.totalEncodedBytes=new TextEncoder().encode(JSON.stringify(schemaTampered)).byteLength;
+    await expect(verifyIndexedDbSnapshot(JSON.stringify(schemaTampered))).rejects.toThrow('IDB_SNAPSHOT_CHECKSUM');
   });
 
   it('fails explicitly when a binary value exceeds the configured encoded-size limit',async()=>{
