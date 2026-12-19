@@ -1,6 +1,6 @@
 import type {RecordingCollection} from './recording-store';
 import {fastJsonHeader,fastProject,fastMarkdownHeader,fastMarkdownRow,type FastSessionHeader,type FastRow} from './fast-listing';
-import {buildJsonCollectionPagesWithManifest,BlobWriter,type JsonExportCountManifest} from './json-collection';
+import {buildJsonCollectionPagesWithManifest,BlobWriter,verifiedExportCountManifest,type JsonExportCountManifest} from './json-collection';
 import {listingCollectionFilename,type ExportItem} from './collection-filename';
 import {createWorkBudget} from './cooperative-work';
 import {plainTextFromMarkdown} from './plain-text';
@@ -42,6 +42,9 @@ export async function exportFastCollection(view:RecordingCollection<FastSessionH
     }
     if(seen!==count)throw Error('JSON_COLLECTION_COUNT');
     data=writer.finish();
+    manifest=verifiedExportCountManifest({expected:count,written:seen},[],{
+      status:meta.active?(meta.paused?'paused':'running'):'stopped',scope:`${meta.market}:listing:${meta.scopeHash}`,revision:view.revision,
+    });
   }
   return {data,name:listingCollectionFilename(shop,count,first,titles,meta.startedAt,format,ru),...(manifest?{manifest}:{})};
 }
