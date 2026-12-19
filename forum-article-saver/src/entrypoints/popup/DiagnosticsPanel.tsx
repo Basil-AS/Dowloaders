@@ -5,6 +5,9 @@ import { copyTextToClipboard } from '../../core/clipboard';
 import { deliverExport,deliveryLabel } from '../../core/export-delivery';
 import { diagnosticDetails,diagnosticLine,diagnosticReason,diagnosticSeverity,diagnosticStage,filterDiagnostics,severityLabel,type DiagnosticFilter,type Severity } from '../../core/diagnostic-view';
 import type { readDiagnostics } from '../../core/diagnostics';
+import {ADAPTERS} from '../../sites';
+import {getSiteAdapterCapabilities} from '../../core/site-capabilities';
+const siteCapabilities=getSiteAdapterCapabilities(ADAPTERS);
 type Report=Awaited<ReturnType<typeof readDiagnostics>>;
 const emptyFilter:DiagnosticFilter={site:'',severity:'',tab:'',task:''};
 export function DiagnosticsPanel({ru,standalone=false}:{ru:boolean;standalone?:boolean}){
@@ -42,6 +45,9 @@ export function DiagnosticsPanel({ru,standalone=false}:{ru:boolean;standalone?:b
     {unavailable&&<p class="err small" role="status">{l('Нет связи с журналом. Показаны последние доступные данные.','Log unavailable. Showing last available data.')}</p>}
     {report&&<>
       <div class="debug-heading small"><b>v{report.version} · {shown.length}/{events.length} · {l('лимит','limit')} {report.limit??600}</b><label><input type="checkbox" checked={live} onChange={e=>setLive(e.currentTarget.checked)}/> {l('Автообновление','Live')}</label></div>
+      <details class="debug-capabilities"><summary>{l('Адаптеры сайтов','Site adapters')} · {siteCapabilities.length}</summary>
+        <ul class="small">{siteCapabilities.map(capability=><li key={capability.id}><b>{capability.name}</b> · {({article:l('статья','article'),post:l('пост','post'),topic:l('тема','topic'),repo:l('репозиторий','repository'),list:l('список','listing'),conversation:l('диалог','conversation')} as const)[capability.kind]} · {capability.paged?l('страницы','paged'):l('без страниц','single page')} · {capability.hasComments?l('комментарии','comments'):l('без комментариев','no comments')}{capability.fallback?' · '+l('резервный','fallback'):''}{capability.modeProvider==='dynamic'?' · '+l('режим зависит от страницы','page-dependent modes'):''}</li>)}</ul>
+      </details>
       {!!report.writeFailures&&<p class="warn small">{l('Не удалось записать событий: ','Events not written: ')}{report.writeFailures}</p>}
       <div class="debug-filters">
         <select class="field" aria-label={l('Сайт','Site')} value={filter.site} onChange={e=>update('site',e.currentTarget.value)}>
