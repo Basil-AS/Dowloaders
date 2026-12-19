@@ -100,6 +100,7 @@ const bg = page => page.evaluate(() => getComputedStyle(document.querySelector('
   await check('HTML remains available in additional options and exports HTML', async () => {
     await pop.locator('.export-details').evaluate(el=>{el.open=true;});
     await pop.getByLabel('HTML format').check();
+    assert.equal(await pop.locator('.html-format-status').textContent(),'HTML · advanced');
     const html=await runDownload(page,pop);
     assert.match(html.text,/^<!doctype html>/i);
     assert.match(html.text,/<meta http-equiv="Content-Security-Policy"/i);

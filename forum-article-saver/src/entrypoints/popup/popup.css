@@ -573,6 +573,7 @@ html:not([data-mobile="true"]) .popup:has(.popup-workspace-pane > .article-expor
 .popup .article-export .actions .analysis-prompt-control { min-height:30px; border:0; background:transparent; }
 .popup .article-export .actions .copy-action:hover,
 .popup .article-export .actions .analysis-prompt-control:hover { background:var(--muted-surface); }
+.popup .article-export .html-format-status { flex:1 0 100%; color:var(--fg-2); font-size:11px; line-height:1.3; text-align:right; }
 .popup .essential-extra-actions { display:flex; align-items:center; gap:14px; padding-block:4px; }
 .popup .foot { display:flex; align-items:center; justify-content:space-between; gap:8px; height:46px; min-height:46px; box-sizing:border-box; padding:8px; }
 .popup .foot a { display:inline-flex; align-items:center; justify-content:center; gap:5px; min-height:30px; text-decoration:none; }

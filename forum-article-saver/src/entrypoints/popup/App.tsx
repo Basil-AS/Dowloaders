@@ -461,6 +461,7 @@ export function App() {
             <div class="row">
               <span class="lbl" id="fmt-l">{tr('p_format')}</span>
               <Radios class="grow" name="format" labelledBy="fmt-l" value={s.format} options={POPUP_FORMATS} onChange={v => patch({ format: v })} />
+              {s.format==='html'&&<span class="html-format-status" role="status">{lang==='ru'?'HTML · дополнительно':'HTML · advanced'}</span>}
             </div>
             {site.kind === 'conversation' && <>
               <div class="row"><label for="chat-images">{tr('o_images')}</label><select class="field" id="chat-images" value={s.images} onChange={e=>patch({images:e.currentTarget.value as typeof s.images})}>{(['none','alt','url','download'] as const).map(v=><option value={v}>{tr(('o_img_'+v) as Key)}</option>)}</select></div>
