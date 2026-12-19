@@ -364,7 +364,7 @@ export function App() {
           {tabsList.map(t=><option value={t.id} title={t.url}>{t.title}</option>)}
         </select>
       </div>}
-      {mobile && status.kind==='err' && targetOrigin && (
+      {status.kind==='err' && targetOrigin && (
         <button type="button" class="btn" onClick={()=>{
           void browser.permissions.request({origins:[targetOrigin+'/*']}).then(granted=>{
             if(!granted)return;

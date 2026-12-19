@@ -283,7 +283,7 @@ describe('issue и pull request (страница)', () => {
         if (u.pathname !== '/repos/o/r/issues/5/comments') return undefined;
         return u.searchParams.get('page') === '2'
           ? json([C(3, 'dan', '2024-05-02T12:00:00Z', 'Исправлено')])
-          : json([C(1, 'bob', '2024-05-01T11:00:00Z', 'Воспроизвёл'), C(2, 'cat', '2024-05-01T12:00:00Z', 'Тоже', { reactions: { total_count: 4 } })], { link: '<https://api.github.com/repos/o/r/issues/5/comments?per_page=100&page=2>; rel="next", <https://api.github.com/repos/o/r/issues/5/comments?per_page=100&page=2>; rel="last"' });
+          : json([C(1, 'bob', '2024-05-01T11:00:00Z', 'Воспроизвёл'), C(2, 'cat', '2024-05-01T12:00:00Z', 'Тоже', { in_reply_to_id: 1, reactions: { total_count: 4 } })], { link: '<https://api.github.com/repos/o/r/issues/5/comments?per_page=100&page=2>; rel="next", <https://api.github.com/repos/o/r/issues/5/comments?per_page=100&page=2>; rel="last"' });
       },
     );
     const d = await github.extract(ctxFor('https://github.com/o/r/issues/5', f), { ...o, mode: 'item' }, noop);
@@ -291,6 +291,7 @@ describe('issue и pull request (страница)', () => {
     expect(d.body).toBe('Описание\nпроблемы');
     expect(d.meta.map(([k, v]) => `${k}=${v}`).slice(0, 4)).toEqual(['Состояние=closed', 'Автор=ann', 'Дата=2024-05-01T10:00:00Z', 'Метки=bug, ui']);
     expect(d.items.map(i => [i.author, i.score])).toEqual([['bob', null], ['cat', 4], ['dan', null]]);
+    expect(d.items.map(i => [i.id, i.replyTo])).toEqual([['gh-comment:1', null], ['gh-comment:2', 'gh-comment:1'], ['gh-comment:3', null]]);
     expect(calls.filter(c => c.includes('/comments'))).toHaveLength(2);
     const out = formatDoc(d, { ...o, format: 'txt' });
     expect(out).toMatch(/^Падает при старте\nhttps:\/\/github.com\/o\/r\/issues\/5\nСостояние: closed \| Автор: ann/);
@@ -338,13 +339,13 @@ describe('все issues и pull requests', () => {
     const d = await github.extract(ctxFor('https://github.com/o/r/issues', f), { ...o, mode: 'issues' }, noop);
     expect(d.kind).toBe('list');
     expect(d.title).toBe('o/r: Issues');
-    expect(d.items.map(i => `${i.level}:${i.id || '-'}:${i.author}`)).toEqual(['0:1:c', '1:-:x', '0:3:a', '1:-:y']);
+    expect(d.items.map(i => `${i.level}:${i.id || '-'}:${i.author}`)).toEqual(['0:1:c', '1:gh-comment:1:x', '0:3:a', '1:gh-comment:2:y']);
     expect(d.items[0]!.text).toBe('Старый [closed]');
     expect(d.items[2]!.text).toBe('Свежий [bug]\nb3');
     expect(calls).toHaveLength(2);
     expect(calls[1]).toContain('since=2024-05-01T00%3A00%3A00Z');
     const out = formatDoc(d, { ...o, format: 'txt' });
-    expect(out).toContain('Issues 2\n\n1 c 2024-05-01 00:00\nСтарый [closed]\n\n> x 05:00\nк старому\n\n3 a 2024-05-03 00:00 +1\nСвежий [bug]\nb3');
+    expect(out).toContain('Issues 2\n\n1 c 2024-05-01 00:00\nСтарый [closed]\n\n> gh-comment:1 x 05:00\nк старому\n\n3 a 2024-05-03 00:00 +1\nСвежий [bug]\nb3');
   });
   it('состояние и лимит из настроек, без комментариев — без второго запроса', async () => {
     const s = server(...routes);
@@ -398,6 +399,8 @@ describe('обсуждения', () => {
     expect(d.body).toBe('Вопрос');
     expect(d.meta.map(([k, v]) => `${k}=${v}`)).toContain('Категория=Q&A');
     expect(d.items.map(i => `${i.level}:${i.author}:${i.text}`)).toEqual(['0:bob:[answer] Попробуйте так', '1:ann:Помогло', '0:cat:Или так']);
+    expect(d.items[1]).toMatchObject({id:expect.stringMatching(/^gh-comment:fallback-/),replyTo:'gh-comment:bob'});
+    expect(d.warnings).toContain('Для части комментариев использованы локальные идентификаторы, так как GitHub не вернул ID');
     const out = formatDoc(d, { ...o, format: 'txt' });
     expect(out).toContain('Комментарии 3\n\nbob 2024-05-01 11:00 +3\n[answer] Попробуйте так\n\n> ann 12:00\nПомогло');
   });
@@ -417,13 +420,13 @@ describe('обсуждения', () => {
     const mk = (n: number, closed: boolean) => ({ ...DISC, number: n, title: `Т${n}`, closed, comments: { totalCount: 1, pageInfo: { hasNextPage: false, endCursor: null }, nodes: [comment(`u${n}`, `к${n}`, { replies: { totalCount: 1, nodes: [{ body: `о${n}`, createdAt: '2024-05-01T12:00:00Z', author: user('r') }] } })] } });
     const { f } = server(gql((_q, v) => (v.after ? page([mk(1, true)], false) : page([mk(3, false), mk(2, true)], true))));
     const all = await github.extract(ctxFor('https://github.com/o/r/discussions', f), { ...o, mode: 'discussions' }, noop);
-    expect(all.items.filter(i => i.id).map(i => i.id)).toEqual(['3', '2', '1']);
+    expect(all.items.filter(i => i.level===0).map(i => i.id)).toEqual(['3', '2', '1']);
     expect(all.items.map(i => i.level)).toEqual([0, 1, 2, 0, 1, 2, 0, 1, 2]);
     expect(all.items[0]!.text).toBe('Т3 [Q&A, answered, help]\nВопрос');
     const open = await github.extract(ctxFor('https://github.com/o/r/discussions', server(gql((_q, v) => (v.after ? page([mk(1, true)], false) : page([mk(3, false), mk(2, true)], true)))).f), { ...o, mode: 'discussions', github: { ...o.github, state: 'open' } }, noop);
-    expect(open.items.filter(i => i.id).map(i => i.id)).toEqual(['3']);
+    expect(open.items.filter(i => i.level===0).map(i => i.id)).toEqual(['3']);
     const limited = await github.extract(ctxFor('https://github.com/o/r/discussions', server(gql(() => page([mk(3, false), mk(2, true)], true))).f), { ...o, mode: 'discussions', github: { ...o.github, maxItems: 10 } }, noop);
-    expect(limited.warnings).toEqual([]);
+    expect(limited.warnings).toContain('Для части комментариев использованы локальные идентификаторы, так как GitHub не вернул ID');
   });
   it('без токена: список обсуждений недоступен с понятным сообщением', async () => {
     const { f } = server(gql(() => 401));
