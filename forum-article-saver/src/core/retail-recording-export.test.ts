@@ -26,6 +26,16 @@ const open=async(store:RecordingStore,source:UaeSession)=>{
 };
 
 describe('paged full retail exports',()=>{
+  it('returns a verified manifest for direct-page JSON after serialization and none for Markdown',async()=>{
+    const source=fixture(3),page=retailRecordingCapture(source)!;
+    const json=await prepareRetailExport(page,'json',true);
+    const parsed=JSON.parse(await (json.data as Blob).text());
+    expect(json.countManifest).toMatchObject({primary:{key:'products',expected:3,written:3},arrays:[],scope:'emax:listing',revision:page.observedAt});
+    expect(json.countManifest).not.toHaveProperty('status');
+    expect(json.countManifest?.primary.written).toBe(parsed.products.length);
+    const md=await prepareRetailExport(page,'md',true);
+    expect(md).not.toHaveProperty('countManifest');
+  });
   it.each([100,1000,10000])('preserves %i products, full coverage, task errors and filename with bounded IndexedDB reads',async(n)=>{
     const source=fixture(n),store=new RecordingStore(async()=>source,crypto.randomUUID());
     try{

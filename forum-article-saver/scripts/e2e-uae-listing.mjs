@@ -46,6 +46,11 @@ try{
   await pop.getByRole('button',{name:'Копировать промпт для ИИ'}).click();
   assert.match(await pop.evaluate(()=>window.__analysisPrompt),/SKU\/URL/);
   assert.match(await pop.evaluate(()=>window.__analysisPrompt),/состав/);
+  const pageDownload=pop.waitForEvent('download',{timeout:15000});pageDownload.catch(()=>{});
+  await pop.getByRole('button',{name:'Скачать страницу'}).click();
+  const pageData=JSON.parse(fs.readFileSync(await (await pageDownload).path(),'utf8'));
+  assert.equal(pageData.products.length,1);
+  await pop.locator('[role="status"]').filter({hasText:'В файле: 1 товар'}).waitFor();
   await pop.getByRole('button',{name:'Начать запись выдачи'}).click();
   const key='uaeSession:emax';
   await waitForValue(pop,async key=>{const s=await globalThis.__fasReadRecording(key);return s?.tasks?.length===1&&!!s.tasks[0].lease;},key,{timeout:15000});

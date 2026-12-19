@@ -2,7 +2,7 @@ import {UAE_MARKETS,type UaePageCapture,type UaeProduct} from './uae-marketplace
 import type {UaeSession} from './uae-session-model';
 import {collectionFilename} from './collection-filename';
 import {retailJsonSpec} from './retail-json-export';
-import {buildJsonCollectionBlob,formatJsonCollection} from './json-collection';
+import {buildJsonCollectionPagesWithManifest,formatJsonCollection,type JsonExportCountManifest} from './json-collection';
 import {plainTextFromMarkdown} from './plain-text';
 import {currencyCode,moscowDate,ratesMatchCaptureDay,rubleEquivalent,validExchangeRates,type ExchangeRates} from './exchange-rates';
 
@@ -48,6 +48,14 @@ export async function prepareRetailExport(value:UaePageCapture,format:'md'|'txt'
   if(!value.products.length)throw Error('EMPTY_RECORDING');
   const name=collectionFilename({site:UAE_MARKETS[value.market].label,items:value.products.map(p=>({title:p.name,id:p.sku??p.url})),
     startedAt:session?.startedAt??value.observedAt},format,ru);
-  const data=format==='json'?await buildJsonCollectionBlob(retailJsonSpec(value,session,rates)):renderRetailExport(value,format,ru,rates);
-  return {data,name};
+  let data:string|Blob,countManifest:JsonExportCountManifest|undefined;
+  if(format==='json'){
+    const spec=retailJsonSpec(value,session,rates);
+    const result=await buildJsonCollectionPagesWithManifest({...spec,count:spec.rows.length,pages:[spec.rows]}, {
+      ...(session?{status:session.active?(session.paused?'paused':'running'):'stopped'}:{}),scope:`${value.market}:${value.pageType}`,
+      revision:session?.generation??value.observedAt,
+    });
+    data=result.blob;countManifest=result.manifest;
+  }else data=renderRetailExport(value,format,ru,rates);
+  return {data,name,...(countManifest?{countManifest}:{})};
 }
