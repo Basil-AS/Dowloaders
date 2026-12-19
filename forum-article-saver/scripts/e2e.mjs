@@ -287,12 +287,9 @@ await check('habr: readable article feed is not exported as a single article', a
 
 // ───── 3. История и «Все вкладки» ─────
 const { pop: hp } = await openPopup(ctx, SITES.habr.url);
-await check('история: записи видны в popup', async () => assert.ok((await hp.locator('.recent li').count()) >= 3));
-await check('история: очистка', async () => {
-  await hp.locator('.recent summary').click();
-  await hp.getByRole('button', { name: 'Очистить', exact: true }).click();
-  await hp.waitForTimeout(300);
-  assert.equal(await hp.locator('.recent li').count(), 0);
+await check('история: popup ведёт в отдельный экран workspace без дублирующего списка', async () => {
+  assert.equal(await hp.locator('.recent').count(), 0);
+  assert.ok(await hp.getByRole('link', { name: 'История', exact: true }).isVisible());
 });
 for (const k of ['discourse', 'reddit', '4pda']) await (await ctx.newPage()).goto(SITES[k].url);
 await check('все вкладки: сохраняет известные площадки', async () => {
