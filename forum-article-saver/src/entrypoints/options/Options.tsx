@@ -295,27 +295,29 @@ export function Options() {
         </section>}
         {monitor && <Suspense fallback={<AsyncState kind="loading">{ru?'Загрузка мониторинга…':'Loading price watch…'}</AsyncState>}><WatchPanel ru={ru}/></Suspense>}
         {diagnostics&&<section id="diagnostics"><h2>{lang==='ru'?'Задачи и журнал':'Tasks and log'}</h2><ActiveWorkPanel ru={lang==='ru'}/><DiagnosticsPanel ru={lang==='ru'} standalone/></section>}
-        {section==='appearance'&&<section id="appearance">
+        {section==='appearance'&&<section id="appearance" class="appearance-settings">
           <h2>{tr('o_appearance')}</h2>
-          <Setting label={tr('o_theme')} labelId="o-theme-label">
-            <Radios<Theme> name="theme" labelledBy="o-theme-label" value={s.theme} onChange={v => set({ theme: v })} options={[['system', tr('o_theme_system')], ['light', tr('o_theme_light')], ['dark', tr('o_theme_dark')]]} />
-          </Setting>
+          <div class="appearance-theme">
+            <label for="o-theme">{tr('o_theme')}</label>
+            <select id="o-theme" class="field" value={s.theme} onChange={e=>set({theme:e.currentTarget.value as Theme})}>
+              <option value="system">{tr('o_theme_system')}</option>
+              <option value="light">{tr('o_theme_light')}</option>
+              <option value="dark">{tr('o_theme_dark')}</option>
+            </select>
+          </div>
           <AccentSelect lang={lang} settings={s} onChange={set}/>
-          <Setting label={tr('o_language')} for="o-lang">
+        </section>}
+
+        {section==='content'&&<section id="content">
+          <h2>{tr('o_content')}</h2>
+          <p class="muted">{tr('o_econ')}</p>
+          <Setting label={tr('o_language')} hint={ru?'Язык интерфейса':'Interface language'} for="o-lang">
             <select id="o-lang" class="field" value={s.lang} onChange={e => set({ lang: e.currentTarget.value as Settings['lang'] })}>
               <option value="auto">{tr('o_lang_auto')}</option>
               <option value="ru">Русский</option>
               <option value="en">English</option>
             </select>
           </Setting>
-          <Setting label={tr('o_format')} labelId="o-format-label">
-            <Radios name="format" labelledBy="o-format-label" value={s.format} onChange={v => set({ format: v })} options={FORMATS} />
-          </Setting>
-        </section>}
-
-        {section==='content'&&<section id="content">
-          <h2>{tr('o_content')}</h2>
-          <p class="muted">{tr('o_econ')}</p>
           {toggle('comments', 'o_comments', 'o_commentsHint')}
           {toggle('links', 'o_links', 'o_linksHint')}
           <Setting label={tr('o_images')} labelId="o-images-label" hint={tr('o_imagesHint')}>
@@ -335,6 +337,9 @@ export function Options() {
 
         {section==='file-settings'&&<section id="file-settings">
           <h2>{tr('o_files')}</h2>
+          <Setting label={tr('o_format')} labelId="o-format-label">
+            <Radios name="format" labelledBy="o-format-label" value={s.format} onChange={v => set({ format: v })} options={FORMATS} />
+          </Setting>
           <div class="btn-row"><button class="btn" onClick={()=>void openPreparedFiles()}>{ru?'Готовые файлы':'Prepared files'}</button><a class="btn" href="#downloads">{ru?'Скачать пакет по ссылке':'Download package by URL'}</a></div>
           <Setting label={tr('o_template')} hint={tr('o_templateHint')} stack for="o-tpl">
             <input id="o-tpl" ref={tpl} class="field mono wide" type="text" value={s.filenameTemplate} onChange={e => set({ filenameTemplate: e.currentTarget.value })} />

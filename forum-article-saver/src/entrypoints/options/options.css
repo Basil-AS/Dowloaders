@@ -407,3 +407,114 @@ html[data-mobile="true"] .options-workspace .sidebar .workspace-tabs a {min-heig
 .watch-pager{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 @media(max-width:480px){.watch-filters input{flex-basis:100%}.watch-filters select{flex:1 1 125px;width:0}}
 html[data-mobile="true"] .watch-pager button{min-height:44px}
+
+/* Appearance controls follow the compact settings rows in the approved design. */
+.options-workspace .appearance-settings > h2 { margin-bottom: 18px; }
+.options-workspace .appearance-theme,
+.options-workspace .accent-select,
+.options-workspace .custom-accent-select {
+  display: grid;
+  grid-template-columns: minmax(180px, 1fr) minmax(220px, 280px);
+  align-items: center;
+  column-gap: 24px;
+  row-gap: 4px;
+  min-height: 52px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--line);
+}
+.options-workspace .appearance-theme > label,
+.options-workspace .accent-select > label { font-weight: 550; }
+.options-workspace .appearance-theme .field,
+.options-workspace .accent-control select { width: 100%; }
+.options-workspace .appearance-settings .accent-hint {
+  grid-column: 1;
+  grid-row: 2;
+  color: var(--fg-2);
+  font-size: 11px;
+  line-height: 1.4;
+}
+.options-workspace .accent-control { grid-column: 2; grid-row: 1 / span 2; min-width: 0; }
+.options-workspace .palette-picker {
+  display: grid;
+  grid-template-columns: minmax(180px, 1fr) minmax(220px, 280px);
+  align-items: start;
+  gap: 24px;
+  padding: 14px 0;
+  border-top: 0;
+  border-bottom: 1px solid var(--line);
+}
+.options-workspace .palette-picker legend {
+  float: none;
+  grid-column: 1;
+  grid-row: 1;
+  width: auto;
+  padding: 2px 0;
+  font-weight: 550;
+}
+.options-workspace .palette-options {
+  display: grid;
+  grid-column: 2;
+  grid-row: 1;
+  gap: 2px;
+  min-width: 0;
+}
+.options-workspace .palette-swatch {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) 18px;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 38px;
+  padding: 4px 8px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--fg);
+  text-align: start;
+}
+.options-workspace .palette-swatch:hover { transform: none; background: var(--surface); }
+.options-workspace .palette-swatch[aria-pressed="true"] { outline: 0; border-color: var(--line-strong); background: var(--surface); }
+.options-workspace .palette-swatch .palette-color { width: 22px; height: 22px; border-radius: 5px; background: var(--swatch); }
+.options-workspace .palette-swatch .palette-name { font-size: 12px; }
+.options-workspace .palette-swatch .palette-check { justify-self: end; color: var(--accent); }
+.options-workspace .palette-swatch:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.options-workspace .custom-accent-select { border-bottom: 0; }
+.options-workspace .custom-accent-field {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  height: 34px;
+  padding-inline: 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  cursor: pointer;
+  font: 12px/1 var(--mono);
+}
+.options-workspace .custom-accent-field svg { color: var(--fg-2); }
+.options-workspace .custom-accent-field input[type="color"] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.options-workspace .custom-accent-field:focus-within { outline: 2px solid var(--focus); outline-offset: 2px; }
+@media (max-width: 620px) {
+  .options-workspace .appearance-theme,
+  .options-workspace .accent-select,
+  .options-workspace .custom-accent-select,
+  .options-workspace .palette-picker {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+  .options-workspace .appearance-settings .accent-hint,
+  .options-workspace .accent-control,
+  .options-workspace .palette-picker legend,
+  .options-workspace .palette-options { grid-column: 1; grid-row: auto; }
+}

@@ -55,7 +55,7 @@ const bg = page => page.evaluate(() => getComputedStyle(document.querySelector('
   await opt.goto(optionsUrl);
   await opt.waitForSelector('.opt');
   await check('настройки: явная светлая тема перекрывает тёмную ОС', async () => {
-    await opt.getByLabel('Light').check({ force: true });
+    await opt.locator('#o-theme').selectOption('light');
     await waitForValue(opt,async()=>document.documentElement.dataset.theme==='light'&&(await chrome.storage.sync.get('settings')).settings?.theme==='light');
     assert.equal(await opt.evaluate(() => document.documentElement.dataset.theme), 'light');
     assert.equal(await bg(opt), 'rgb(248, 248, 247)');
@@ -107,14 +107,14 @@ const bg = page => page.evaluate(() => getComputedStyle(document.querySelector('
     await pop.getByLabel('MD').check();
     await pop.locator('.export-details').evaluate(el=>{el.open=false;});
   });
-  await check('settings radio groups expose their visible names', async () => {
-    for (const name of ['Theme', 'Default format']) {
-      assert.ok(await opt.getByRole('radiogroup', { name, exact: true }).isVisible());
-    }
+  await check('settings expose a theme select and the format radio group in Files', async () => {
+    assert.ok(await opt.getByLabel('Theme', { exact: true }).isVisible());
+    await opt.goto(optionsUrl+'#file-settings');
+    assert.ok(await opt.getByRole('radiogroup', { name: 'Default format', exact: true }).isVisible());
   });
   await opt.goto(optionsUrl+'#content');
   await check('content radio group has its visible name',async()=>assert.ok(await opt.getByRole('radiogroup',{name:'Images',exact:true}).isVisible()));
-  await opt.goto(optionsUrl);
+  await opt.goto(optionsUrl+'#content');
   await check('prepared files follow extension preferences and remain usable at narrow widths', async () => {
     await opt.locator('#o-lang').selectOption('ru');
     await opt.getByRole('heading', { name: /Настройки/ }).first().waitFor();
@@ -184,11 +184,12 @@ await check('браузер ru-RU → настройки на русском, с
   assert.match(await opt.textContent('h1'), /Настройки/);
   assert.equal(await bg(opt), 'rgb(248, 248, 247)');
 });
+await opt.goto(optionsUrl+'#file-settings');
 await opt.getByLabel('Markdown').check({ force: true });
 await opt.waitForTimeout(300);
 await opt.goto(optionsUrl+'#file-settings');
 await check('настройки: превью имени получило .md', async () => assert.ok((await opt.textContent('.preview .mono')).endsWith('.md')));
-await opt.goto(optionsUrl);
+await opt.goto(optionsUrl+'#file-settings');
 await opt.waitForSelector('.opt');
 await check('настройки: значение пережило перезагрузку', async () => assert.equal(await opt.getByLabel('Markdown').isChecked(), true));
 await opt.goto(optionsUrl+'#file-settings');

@@ -19,4 +19,22 @@ describe('palette picker', () => {
       expect(onChange).toHaveBeenCalledWith({preset:'slate'});
     } finally { render(null, root); }
   });
+
+  it('shows localized palette names and a keyboard-focusable custom color field', async () => {
+    const root = document.createElement('div');
+    const onChange = vi.fn();
+    render(h(AccentSelect, {lang:'ru', settings:{...DEFAULT_SETTINGS, accent:'custom'}, onChange}), root);
+    try {
+      expect([...root.querySelectorAll('.palette-name')].map(node=>node.textContent))
+        .toEqual(['Шалфей','Графит','Сланец','Лаванда','Песок']);
+      const color = root.querySelector<HTMLInputElement>('#o-custom-accent');
+      expect(color?.value).toBe(DEFAULT_SETTINGS.customAccent);
+      expect(root.querySelector('.custom-accent-field')?.textContent).toContain((DEFAULT_SETTINGS.customAccent ?? '#426d61').toUpperCase());
+      await act(async () => {
+        Object.defineProperty(color!, 'value', {configurable:true, value:'#123456'});
+        color!.dispatchEvent(new Event('input', {bubbles:true}));
+      });
+      expect(onChange).toHaveBeenCalledWith({customAccent:'#123456'});
+    } finally { render(null, root); }
+  });
 });

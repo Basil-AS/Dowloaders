@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import type { Lang, Theme, Settings } from '../core/types';
 import { IconSun, IconMoon } from './icons';
+import {Check,ChevronRight} from 'lucide-preact';
 
 const query = '(prefers-color-scheme: dark)';
 
@@ -46,17 +47,31 @@ export function AccentSelect({lang, settings, onChange}: {
         {palettes.map(([value,name,en])=><button type="button" key={value}
           class="palette-swatch" style={{'--swatch':paletteColors[value]}}
           aria-label={ru?name:en} aria-pressed={settings.preset===value}
-          title={ru?name:en} onClick={()=>onChange({preset:value})}><span/></button>)}
+          onClick={()=>onChange({preset:value})}>
+          <span class="palette-color" aria-hidden="true"/>
+          <span class="palette-name">{ru?name:en}</span>
+          {settings.preset===value&&<Check class="palette-check" size={16} strokeWidth={2} aria-hidden="true"/>}
+        </button>)}
       </div>
     </fieldset>
     <div class="accent-select">
-      <label for="o-accent">{ru ? 'Акцент' : 'Accent'}</label>
-      <select class="field" id="o-accent" value={settings.accent}
-        onChange={e => onChange({accent: e.currentTarget.value as Settings['accent']})}>
-        {accents.map(([value, name, en]) => <option value={value} key={value}>{ru ? name : en}</option>)}
-      </select>
-      {settings.accent === 'custom' && <input type="color" aria-label={ru ? 'Свой цвет' : 'Custom color'}
-        value={settings.customAccent} onChange={e => onChange({customAccent: e.currentTarget.value})}/>}
+      <label for="o-accent">{ru ? 'Источник акцента' : 'Accent source'}</label>
+      <p class="accent-hint">{ru ? 'Порядок fallback: браузер → система → пресет' : 'Fallback order: browser → system → preset'}</p>
+      <div class="accent-control">
+        <select class="field" id="o-accent" value={settings.accent}
+          onChange={e => onChange({accent: e.currentTarget.value as Settings['accent']})}>
+          {accents.map(([value, name, en]) => <option value={value} key={value}>{ru ? name : en}</option>)}
+        </select>
+      </div>
     </div>
+    {settings.accent === 'custom' && <div class="accent-select custom-accent-select">
+      <label for="o-custom-accent">{ru ? 'Свой цвет' : 'Custom color'}</label>
+      <p class="accent-hint">{ru ? 'Применяется только при выборе ручного акцента' : 'Only used when the custom accent is selected'}</p>
+      <label class="field custom-accent-field" for="o-custom-accent">
+        <span>{(settings.customAccent ?? '#426d61').toUpperCase()}</span><ChevronRight size={16} strokeWidth={1.8} aria-hidden="true"/>
+        <input id="o-custom-accent" type="color" aria-label={ru ? 'Свой цвет' : 'Custom color'}
+          value={settings.customAccent ?? '#426d61'} onInput={e => onChange({customAccent:e.currentTarget.value})}/>
+      </label>
+    </div>}
   </>;
 }
