@@ -4,9 +4,10 @@ import {marketplaces,type MarketId} from '../core/marketplaces';
 import type {FastCollections,FullCollections} from '../core/messages';
 import {prepareFastRecording} from '../core/fast-recording-export';
 import {prepareFullRecording} from '../core/full-recording-export';
-import {collectionExportErrorLabel} from './collection-export-status';
+import {collectionExportErrorLabel,verifiedExportCountLabel} from './collection-export-status';
 import {androidRuntime} from '../core/platform-runtime';
 import {deliverExport,deliveryLabel} from '../core/export-delivery';
+import type {JsonExportCountManifest} from '../core/json-collection';
 
 type ExportRow={market:MarketId;mode:'full'|'listing_only';id:string;count:number;sellers:number;active:boolean;paused:boolean;pending:number;failed:number};
 export function CollectionExportPanel({fast,full,ru,disabled}:{fast:FastCollections;full:FullCollections;ru:boolean;disabled:boolean}){
@@ -37,16 +38,19 @@ export function CollectionExportPanel({fast,full,ru,disabled}:{fast:FastCollecti
     inFlight.current=true;setBusy(true);clear();setNote(l('Подготовка файла…','Preparing file…'));
     const current=()=>alive.current&&latest.current===target;
     try{
-      const {data,name}=row.mode==='full'?await prepareFullRecording(row.market,row.id,format,ru):await prepareFastRecording(row.market,row.id,format,ru);
+      const result=row.mode==='full'?await prepareFullRecording(row.market,row.id,format,ru):await prepareFastRecording(row.market,row.id,format,ru);
+      const {data,name}=result;
+      const countFeedback=format==='json'&&'countManifest' in result&&result.countManifest
+        ?verifiedExportCountLabel(result.countManifest as JsonExportCountManifest,ru):null;
       const mobile=await androidRuntime();
       if(!current())return;
       if(mobile){
         const result=await deliverExport(data,name,format,true);
-        if(current()){setNote(deliveryLabel(result,ru));setInbox(!!result.inboxId);}
+        if(current()){setNote([deliveryLabel(result,ru),countFeedback].filter(Boolean).join(' '));setInbox(!!result.inboxId);}
       }else{
         const blob=data instanceof Blob?data:new Blob([data],{type:format==='json'?'application/json':'text/markdown;charset=utf-8'});
         const url=URL.createObjectURL(blob);objectUrl.current=url;
-        setPrepared({url,name,selection:target,format});setNote(l('Снимок готов','Snapshot ready'));
+        setPrepared({url,name,selection:target,format});setNote([l('Снимок готов','Snapshot ready'),countFeedback].filter(Boolean).join(' '));
       }
     }catch(error){
       if(current())setNote(collectionExportErrorLabel(error,ru));
