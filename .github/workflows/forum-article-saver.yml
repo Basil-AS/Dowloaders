@@ -48,7 +48,7 @@ jobs:
 
       - name: Upload interface previews for visual review
         if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: forum-article-saver-ui
           path: ${{ runner.temp }}/fas-ui
@@ -63,7 +63,7 @@ jobs:
 
       - name: Upload verified archives as CI artifacts
         if: success()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: forum-article-saver-browser-builds
           path: forum-article-saver/dist/forum-article-saver-*.zip
