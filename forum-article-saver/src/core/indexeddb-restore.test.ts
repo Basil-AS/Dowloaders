@@ -75,8 +75,12 @@ describe('guarded IndexedDB restore',()=>{
   it('decodes the full archive before opening destinations and requires a legacy-source gate',async()=>{
     const bytes=await makeBackup([{name:'fas-recordings-v4',stores:seedStores('source')}]);
     const open=vi.spyOn(indexedDB,'open');
-    await expect(restore(bytes,{assertLegacySourcesSafe:async()=>{throw Error('IDB_RESTORE_LEGACY_CONFLICT');}}))
+    const preflight=vi.fn(async(_snapshot:IndexedDbSnapshot,names:readonly string[])=>{
+      expect(names).toEqual(['fas-recordings-v4']);throw Error('IDB_RESTORE_LEGACY_CONFLICT');
+    });
+    await expect(restore(bytes,{assertLegacySourcesSafe:preflight}))
       .rejects.toMatchObject({name:'IndexedDbRestoreError',code:'LEGACY_CONFLICT',status:'failed'});
+    expect(preflight).toHaveBeenCalledTimes(1);
     expect(open).not.toHaveBeenCalled();
     expect(await catalog()).toEqual([]);
   });

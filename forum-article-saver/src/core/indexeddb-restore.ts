@@ -18,8 +18,8 @@ export type RestoreOptions = {
   maxBytes?: number;
   /** Required code-owned allowlist for database/store versions and exact schemas. */
   assertSchemaSupported: (snapshot:IndexedDbSnapshot) => Promise<void>;
-  /** Required gate: reject relevant legacy extension-storage records before IndexedDB access. */
-  assertLegacySourcesSafe: () => Promise<void>;
+  /** Required gate: reject relevant legacy records before the first destination write. */
+  assertLegacySourcesSafe: (snapshot:IndexedDbSnapshot,destinationNames:readonly string[]) => Promise<void>;
 };
 
 export type RestoreResult = {
@@ -322,8 +322,6 @@ export async function restoreIndexedDbSnapshot(input:Uint8Array|string,options:R
   const completed:string[]=[],restored:string[]=[],skipped:string[]=[];
   let failedDatabase:string|null=null;
   try{
-    if(typeof options.assertLegacySourcesSafe!=='function')throw fail('LEGACY_PREFLIGHT_REQUIRED');
-    try{await options.assertLegacySourcesSafe();}catch(error){throw fail('LEGACY_CONFLICT');}
     if(typeof indexedDB.databases!=='function')throw fail('ENUMERATION_UNSUPPORTED');
     const catalog=await indexedDB.databases();
     const existing=new Map((catalog??[]).filter(info=>info.name).map(info=>[info.name!,info.version]));
@@ -332,6 +330,9 @@ export async function restoreIndexedDbSnapshot(input:Uint8Array|string,options:R
       failedDatabase=database.name;
       plans.push(await inspect(database,existing.has(database.name),maxBytes));
     }
+    if(typeof options.assertLegacySourcesSafe!=='function')throw fail('LEGACY_PREFLIGHT_REQUIRED');
+    const destinations=plans.filter(plan=>plan.state==='absent'||plan.state==='empty').map(plan=>plan.database.name);
+    try{await options.assertLegacySourcesSafe(snapshot,destinations);}catch(error){throw fail('LEGACY_CONFLICT');}
     for(const plan of plans){
       failedDatabase=plan.database.name;
       if(plan.state==='matches'){skipped.push(plan.database.name);completed.push(plan.database.name);continue;}
