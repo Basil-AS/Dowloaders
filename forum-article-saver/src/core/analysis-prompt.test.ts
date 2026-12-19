@@ -1,5 +1,5 @@
 import {describe,expect,it} from 'vitest';
-import {analysisFormat,analysisKind,buildAnalysisPrompt,type AnalysisKind} from './analysis-prompt';
+import {ANALYSIS_PROMPT_VERSION,analysisFormat,analysisKind,buildAnalysisPrompt,type AnalysisKind} from './analysis-prompt';
 import type {Format,Lang} from './types';
 describe('shared analysis prompt',()=>{
   it('chooses by capability, with GitHub digest distinct from discussions',()=>{
@@ -24,7 +24,7 @@ describe('shared analysis prompt',()=>{
     for(const kind of ['commerce','conversation','discussion','article','repository','auto'] as AnalysisKind[]){
       for(const format of ['json','md','txt','html'] as Format[]){
         for(const lang of ['ru','en'] as Lang[]){
-          const prompt=buildAnalysisPrompt(kind,lang,format);
+          const prompt=buildAnalysisPrompt({version:ANALYSIS_PROMPT_VERSION,kind,lang,format});
           expect(prompt.split('\n')[0]).toContain(names[format]);
           expect(prompt).not.toMatch(/архив|archive/i);
           expect(prompt).toContain(lang==='ru'?'все записи':'every record');
@@ -39,7 +39,7 @@ describe('shared analysis prompt',()=>{
   });
   it('checks independent counts briefly before the requested analysis',()=>{
     for(const lang of ['ru','en'] as Lang[]){
-      const prompt=buildAnalysisPrompt('commerce',lang,'json');
+      const prompt=buildAnalysisPrompt({kind:'commerce',lang,format:'json'});
       const check=lang==='ru'?'ожидаемое количество':'expected count';
       const analysis=lang==='ru'?'Сразу после сверки':'Immediately after verification';
       expect(prompt.indexOf(check)).toBeGreaterThan(0);
@@ -50,6 +50,6 @@ describe('shared analysis prompt',()=>{
       expect(prompt).toContain(lang==='ru'?'неизвестно':'unknown');
       expect(prompt.length).toBeLessThan(1400);
     }
-    expect(buildAnalysisPrompt('repository','ru','json')).toContain('обрезанные файлы');
+    expect(buildAnalysisPrompt({kind:'repository',lang:'ru',format:'json'})).toContain('обрезанные файлы');
   });
 });

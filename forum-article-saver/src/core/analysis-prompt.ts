@@ -1,6 +1,8 @@
 import type {DocKind,Format,Lang} from './types';
 /** No page text, account details, title, URL or clipboard read. Only trusted capabilities. */
 export type AnalysisKind='commerce'|'conversation'|'discussion'|'article'|'repository'|'auto';
+export const ANALYSIS_PROMPT_VERSION=1 as const;
+export interface AnalysisPromptInput{version?:typeof ANALYSIS_PROMPT_VERSION;kind:AnalysisKind;lang:Lang;format:Format}
 export function analysisKind(context:{marketplace?:boolean;siteId?:string;kind?:DocKind;mode?:string}):AnalysisKind{
   if(context.marketplace)return 'commerce';
   if(context.kind==='conversation')return 'conversation';
@@ -45,7 +47,11 @@ const task:Record<AnalysisKind,Record<Lang,string>>={
     en:'Immediately after verification, answer my question based on the actual file contents. When comparing options, recommend the best and explain why; state material limitations.'
   }
 };
-export function buildAnalysisPrompt(kind:AnalysisKind,lang:Lang,format:Format):string{
+export function buildAnalysisPrompt({version=ANALYSIS_PROMPT_VERSION,kind,lang,format}:AnalysisPromptInput):string{
+  if(version!==ANALYSIS_PROMPT_VERSION)throw new Error('UNSUPPORTED_ANALYSIS_PROMPT_VERSION');
   const header=lang==='ru'?`Разбери приложенный ${input[format]}.`:`Analyze the attached ${input[format]}.`;
   return [header,common[lang],task[kind][lang]].join('\n\n');
 }
+
+/** Rough character-based estimate for the instruction only; attached files vary by tokenizer and model. */
+export function estimatePromptTokens(prompt:string):number{return Math.ceil(Array.from(prompt).length/4);}

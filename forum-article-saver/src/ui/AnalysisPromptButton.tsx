@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { copyTextToClipboard } from '../core/clipboard';
-import { buildAnalysisPrompt, type AnalysisKind } from '../core/analysis-prompt';
+import { ANALYSIS_PROMPT_VERSION, buildAnalysisPrompt, estimatePromptTokens, type AnalysisKind } from '../core/analysis-prompt';
 import type { Format, Lang } from '../core/types';
 import { IconSparkles } from './icons';
 
@@ -18,11 +18,12 @@ export function PromptLanguageSelect({lang,value,onChange}:{lang:Lang;value:Lang
 }
 
 export function PromptPreview({ kind, lang, promptLang = lang, format }: Props) {
-  const prompt = buildAnalysisPrompt(kind, promptLang, format);
+  const prompt = buildAnalysisPrompt({version:ANALYSIS_PROMPT_VERSION,kind,lang:promptLang,format});
   return <>
     <p class="small">{lang === 'ru'
       ? 'Копируется только инструкция. Файл приложите самостоятельно.'
       : 'Only the prompt is copied. Attach the file yourself.'}</p>
+    <p class="small muted">{lang==='ru'?`Шаблон v${ANALYSIS_PROMPT_VERSION} · инструкция: около ${estimatePromptTokens(prompt)} токенов`:`Template v${ANALYSIS_PROMPT_VERSION} · prompt only: about ${estimatePromptTokens(prompt)} tokens`}</p>
     <textarea readOnly aria-label={lang === 'ru' ? 'Промпт' : 'Prompt'}
       value={prompt} onFocus={event => event.currentTarget.select()}
       style={{width: '100%', height: 'min(42vh, 20rem)', resize: 'none', font: 'inherit', whiteSpace: 'pre-wrap'}} />
@@ -49,7 +50,7 @@ export function AnalysisPromptButton(props: Props) {
     : status === 'error' ? (ru ? 'Выделите текст промпта и скопируйте вручную' : 'Select the prompt and copy manually') : '';
   async function copy() {
     try {
-      await copyTextToClipboard(buildAnalysisPrompt(kind, promptLang, format));
+      await copyTextToClipboard(buildAnalysisPrompt({version:ANALYSIS_PROMPT_VERSION,kind,lang:promptLang,format}));
       setStatus('copied');
     } catch {
       setStatus('error');
