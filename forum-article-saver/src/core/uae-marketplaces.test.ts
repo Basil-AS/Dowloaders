@@ -1,6 +1,7 @@
 import {describe,it,expect} from 'vitest';
 import {readUaePage,scanUaeListing,uaeListingMarket,uaeProductKey,UAE_MARKETS,type UaeMarketId} from './uae-marketplaces';
 import {detectMarketplace} from './marketplaces';
+import {retailMarkdownRow} from './retail-export';
 
 const cases:[UaeMarketId,string,string,string][]=[
   ['jumbo','https://www.jumbo.ae/personal-computers.html','product-item','/p/laptop-1'],
@@ -135,6 +136,17 @@ describe('DNS and Citilink product options',()=>{
 });
 
 describe('Citilink live product identity and price',()=>{
+  it('preserves structured shipping cost and duration through retail export',()=>{
+    const url='https://www.citilink.ru/product/example-item-2135351/';
+    const ld={'@type':'Product',url,sku:'2135351',name:'Example item',brand:{'@type':'Brand',name:'Sample'},offers:{'@type':'Offer',price:'9990',priceCurrency:'RUB',shippingDetails:{'@type':'OfferShippingDetails',shippingRate:{'@type':'MonetaryAmount',value:'1300',currency:'RUB'},shippingDestination:{'@type':'DefinedRegion',addressCountry:'RU'},deliveryTime:{'@type':'ShippingDeliveryTime',handlingTime:{'@type':'QuantitativeValue',minValue:1,maxValue:3,unitCode:'DAY'},transitTime:{'@type':'QuantitativeValue',minValue:1,maxValue:11,unitCode:'DAY'}}}}};
+    const doc=new DOMParser().parseFromString(`<link rel="canonical" href="${url}"><main><h1>Example item</h1><script type="application/ld+json">${JSON.stringify(ld)}</script></main>`,'text/html');
+    const product=readUaePage(doc,url)?.products[0];
+    expect(product).toMatchObject({shippingDetails:{cost:1300,currency:'RUB',destinationCountry:'RU',handlingTime:{min:1,max:3,unit:'DAY'},transitTime:{min:1,max:11,unit:'DAY'}},deliveryCosts:[{type:'shipping',amount:1300,currency:'RUB'}]});
+    const markdown=retailMarkdownRow(product!,'citilink',true);
+    expect(markdown).toContain('Стоимость доставки: 1300 RUB (shipping)');
+    expect(markdown).toContain('Обработка: 1–3 DAY');
+    expect(markdown).toContain('Перевозка: 1–11 DAY');
+  });
   it('uses the product page offer and URL SKU instead of a recommendation card price',()=>{
     const url='https://www.citilink.ru/product/elektronnaya-kniga-digma-verse-6-2135351/';
     const ld={'@type':'Product',name:'Электронная книга Digma luma',sku:'2135351',brand:{'@type':'Brand',name:'Digma'},offers:{'@type':'Offer',price:'10990',priceCurrency:'RUB'}};

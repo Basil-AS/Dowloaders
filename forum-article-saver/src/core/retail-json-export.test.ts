@@ -31,6 +31,16 @@ describe('retail JSON envelopes',()=>{
     expect(markdown).toContain('- Цвет: Серый (выбран)');
     expect(markdown).toContain('- Цвет: Чёрный');
   });
+  it('retains structured shipping cost and durations in JSON and Markdown',async()=>{
+    const shipping={...product,shippingDetails:{cost:1300,currency:'RUB',destinationCountry:'RU',handlingTime:{min:1,max:3,unit:'DAY'},transitTime:{min:1,max:11,unit:'DAY'}},deliveryCosts:[{type:'shipping',amount:1300,currency:'RUB'}]};
+    const capture={...page,market:'citilink' as const,products:[shipping]};
+    const json=JSON.parse(await (await buildJsonCollectionBlob(retailJsonSpec(capture))).text());
+    const markdown=renderRetailExport(capture,'md',true);
+    expect(json.products[0]).toMatchObject({shippingDetails:shipping.shippingDetails,deliveryCosts:shipping.deliveryCosts});
+    expect(markdown).toContain('Стоимость доставки: 1300 RUB (shipping)');
+    expect(markdown).toContain('Обработка: 1–3 DAY');
+    expect(markdown).toContain('Перевозка: 1–11 DAY');
+  });
   it('renders TXT as plain text with the same product fields',()=>{
     const text=renderRetailExport(page,'txt',true);
     expect(text).toContain('Example');

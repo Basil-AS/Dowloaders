@@ -124,6 +124,13 @@ export function formatCompactProduct(record:unknown,options:CompactProductOption
     const parts=['method','type','etaText','dateFrom','dateTo','costText','priceText'].map(k=>plain(fieldValue(d,k))).filter(Boolean);
     add(l('Доставка','Delivery'),[...new Set(parts)].join(' · '));
   }
+  const shippingDetails=get('shippingDetails');
+  const shippingCost=fieldValue(shippingDetails,'cost'),shippingCurrency=fieldValue(shippingDetails,'currency');
+  if(number(shippingCost))add(l('Стоимость доставки','Shipping cost'),`${n(shippingCost)} ${typeof shippingCurrency==='string'?shippingCurrency:cur||l('валюта не указана','currency unknown')}`);
+  for(const [key,label] of [['handlingTime',l('Обработка','Handling')],['transitTime',l('Перевозка','Transit')]] as const){
+    const time=fieldValue(shippingDetails,key),min=fieldValue(time,'min'),max=fieldValue(time,'max'),unit=fieldValue(time,'unit');
+    if(typeof unit==='string'&&(number(min)||number(max)))add(label,`${number(min)?n(min):'—'}–${number(max)?n(max):'—'} ${unit}`);
+  }
   const limits:string[]=[];
   if(!composition)limits.push(l('полный состав не получен','full ingredients not captured'));
   if(get('detailsStatus')==='deferred'||get('detailsStatus')==='unconfirmed'||get('detailsLevel')==='summary'||source==='listing')limits.push(l('данные карточки неполные','card details incomplete'));

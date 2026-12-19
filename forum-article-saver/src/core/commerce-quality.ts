@@ -43,7 +43,7 @@ export const WB_FIELDS:FieldMap={
 export const RETAIL_FIELDS:FieldMap={
   sku:['sku'],url:['url'],title:['name'],price:['price'],currency:['currency'],available:['availability'],originalPrice:['originalPrice'],
   rating:['rating'],ratingCount:['ratingCount'],reviewCount:['reviewCount'],brand:['brand'],description:['description'],composition:['composition'],
-  characteristics:['specifications'],images:['images','image'],variants:[],deliveries:[],couponTerms:[],sellerId:[],
+  characteristics:['specifications'],images:['images','image'],variants:[],deliveries:[],deliveryCosts:['deliveryCosts'],shippingDetails:['shippingDetails'],couponTerms:[],sellerId:[],
   purchasesCount:[],questionsCount:[],customsPayment:[]
 };
 export const YANDEX_FIELDS:FieldMap={...RETAIL_FIELDS,marketSku:['marketSku'],sellerId:['sellerId'],sellerName:['sellerName'],sellerRating:['sellerRating'],sellerTenure:['sellerTenureLabel'],sellerOrders:['sellerOrdersLabel'],sellerRatingCount:['sellerRatingCountLabel'],displayedPrice:['displayedPrice'],payPrice:['payPrice'],discountPrice:['discountPrice'],basePrice:['basePrice'],structuredOfferPrice:['structuredOfferPrice'],deliveries:['deliveries'],deliveryCosts:['deliveryCosts'],couponLabels:['couponLabels'],purchasesCount:['purchasesCount'],purchasesLabel:['purchasesLabel'],questionsCount:['questionsCount'],stockCount:['stockCount'],crossBorder:['crossBorder']};

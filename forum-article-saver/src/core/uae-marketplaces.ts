@@ -6,6 +6,8 @@ import {UAE_MARKETS,uaeMarketFromUrl as marketFromUrl,uaeProductKey,uaeListingMa
 export {UAE_MARKETS,uaeMarketFromUrl,uaeProductKey,uaeListingMarket,uaeCardIdentity,type UaeMarketId} from './retail-routes';
 export interface RetailPriceObservation{kind:'displayed'|'base'|'pay'|'discount'|'old'|'structured_offer';amount:number;currency:string;source:'listing'|'product';evidence:string;observedAt:string}
 export interface RetailDeliveryEstimate{type:string;dateFrom:string|null;dateTo:string|null}
+export interface RetailDuration{min:number|null;max:number|null;unit:string|null}
+export interface RetailShippingDetails{cost:number|null;currency:string|null;destinationCountry:string|null;handlingTime:RetailDuration|null;transitTime:RetailDuration|null}
 export interface UaeProduct{
   sku:string|null; name:string; url:string; price:number|null; currency:string|null;
   originalPrice:number|null; availability:string|null; brand:string|null; description:string|null;
@@ -18,7 +20,7 @@ export interface UaeProduct{
   displayedPrice?:number|null; displayedPriceLabel?:string|null; displayedPriceBasis?:'ya_pay'|'unknown'|'minimum'|'selected_option'; payPrice?:number|null; discountPrice?:number|null; basePrice?:number|null; structuredOfferPrice?:number|null;
   priceObservations?:RetailPriceObservation[]; listingPriceObservations?:RetailPriceObservation[];
   ratingScope?:'unknown';ratingScopeLabel?:string|null;purchasesCount?:number|null;purchasesLabel?:string|null;questionsCount?:number|null;stockCount?:number|null;crossBorder?:boolean|null;sponsored?:boolean|null;
-  deliveries?:RetailDeliveryEstimate[];deliveryCosts?:{type:string;amount:number;currency:string}[];couponLabels?:string[];
+  deliveries?:RetailDeliveryEstimate[];deliveryCosts?:{type:string;amount:number;currency:string}[];shippingDetails?:RetailShippingDetails;couponLabels?:string[];
   observedAt?:string;parserVersion?:string;fieldEvidence?:Record<string,string>;detailsStatus?:'unconfirmed';
   reviewCountLabel?:string|null;optionGroups?:{name:string|null;options:{label:string;selected:boolean}[]}[];
 }
@@ -53,12 +55,23 @@ function productNode(raw:unknown,base:URL,market:UaeMarketId,source:UaeProduct['
   if(!name||!url)return null;
   const offer=Array.isArray(p.offers)?obj(p.offers[0]):obj(p.offers);
   const aggregate=obj(p.aggregateRating),brand=obj(p.brand);
+  const shipping=arr(offer.shippingDetails).map(obj).find(x=>Object.keys(x).length>0);
+  const shippingRate=obj(shipping?.shippingRate),shippingDestination=obj(shipping?.shippingDestination);
+  const duration=(value:unknown):RetailDuration|null=>{
+    const time=obj(value),min=numeric(time.minValue),max=numeric(time.maxValue),unit=clean(time.unitCode??time.unitText,24);
+    if(min===null&&max===null&&!unit)return null;
+    return {min,max,unit};
+  };
+  const shippingCost=numeric(shippingRate.value),shippingCurrency=clean(shippingRate.currency??offer.priceCurrency,8);
+  const destinationCountry=clean(typeof shipping?.shippingDestination==='string'?shipping.shippingDestination:shippingDestination.addressCountry,8);
+  const handlingTime=duration(obj(shipping?.deliveryTime).handlingTime),transitTime=duration(obj(shipping?.deliveryTime).transitTime);
+  const shippingDetails=shipping?{cost:shippingCost,currency:shippingCurrency,destinationCountry,handlingTime,transitTime}:undefined;
   const images=[...new Set(arr(p.image).map(v=>safeImage(typeof v==='string'?v:obj(v).contentUrl??obj(v).url,base,market)).filter((v):v is string=>!!v))];
   const low=numeric(offer.lowPrice),high=numeric(offer.highPrice);
   const priceRange=low!=null&&high!=null&&low<=high?{low,high}:null;
   const spec:Record<string,string>={};
   for(const rawProp of arr(p.additionalProperty)){const x=obj(rawProp),k=clean(x.name,100),v=clean(x.value,300);if(k&&v)spec[k]=v;}
-  return {sku:identifier(p.sku??p.mpn??p.productID),name,url,price:numeric(offer.price??offer.lowPrice),currency:clean(offer.priceCurrency,8),originalPrice:null,priceRange,priceBasis:numeric(offer.price)!=null?'listed':priceRange?'range_minimum':undefined,availability:clean(offer.availability,100),brand:clean(brand.name??brand,150),description:clean(p.description),composition:clean(p.ingredients??p.composition,12000)??Object.entries(spec).find(([k])=>/^(состав|ингредиенты|composition|ingredients|inci)$/i.test(k))?.[1]??labelledComposition(clean(p.description)),image:images[0]??null,images,rating:numeric(aggregate.ratingValue),reviewCount:numeric(aggregate.reviewCount),ratingCount:numeric(aggregate.ratingCount),specifications:spec,source};
+  return {sku:identifier(p.sku??p.mpn??p.productID),name,url,price:numeric(offer.price??offer.lowPrice),currency:clean(offer.priceCurrency,8),originalPrice:null,priceRange,priceBasis:numeric(offer.price)!=null?'listed':priceRange?'range_minimum':undefined,availability:clean(offer.availability,100),brand:clean(brand.name??brand,150),description:clean(p.description),composition:clean(p.ingredients??p.composition,12000)??Object.entries(spec).find(([k])=>/^(состав|ингредиенты|composition|ingredients|inci)$/i.test(k))?.[1]??labelledComposition(clean(p.description)),image:images[0]??null,images,rating:numeric(aggregate.ratingValue),reviewCount:numeric(aggregate.reviewCount),ratingCount:numeric(aggregate.ratingCount),specifications:spec,source,...(shippingDetails?{shippingDetails,...(shippingCost!==null&&shippingCurrency?{deliveryCosts:[{type:'shipping',amount:shippingCost,currency:shippingCurrency}]}:{})}:{})};
 }
 function safeImage(raw:unknown,base:URL,market:UaeMarketId):string|null{
   if(typeof raw!=='string'||!raw.trim())return null;
