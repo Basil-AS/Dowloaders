@@ -7,6 +7,8 @@ describe('shared runtime RPC capability registry', () => {
     for (const capability of Object.values(CAPABILITY_REGISTRY)) {
       expect(capability.sender.length).toBeGreaterThan(0);
       expect(capability.persistence).toMatch(/^local|none/);
+      expect(capability.parse).toEqual(expect.any(Function));
+      expect(capability.authorize).toEqual(expect.any(Function));
     }
   });
   it('routes payload validation to the owning domain schema', () => {
