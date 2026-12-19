@@ -105,8 +105,8 @@ export function createOzonWatcher() {
       const observer = new MutationObserver(schedule);
       observer.observe(document.documentElement, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['data-state'] });
       const changed = (changes: Record<string, { newValue?: unknown }>, area: string) => {
-        if (area !== 'local' || !changes.ozonSession) return;
-        const s = changes.ozonSession.newValue as { id?: string; active?: boolean; paused?:boolean } | undefined;
+        if (area !== 'local' || !changes.ozonStateV4) return;
+        const s = changes.ozonStateV4.newValue as { id?: string; active?: boolean; paused?:boolean } | undefined;
         if (!s?.active || s.paused || s.id !== sessionId) stop();
       };
       browser.storage.onChanged.addListener(changed);

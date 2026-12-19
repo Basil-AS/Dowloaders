@@ -4,6 +4,7 @@ import {readdirSync} from 'node:fs';
 import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 const order=[
+  "e2e-stores.mjs",
   "e2e-layout.mjs",
   "e2e.mjs",
   "e2e-github.mjs",
@@ -23,6 +24,7 @@ const order=[
   "e2e-chatgpt.mjs",
   "e2e-parallel.mjs",
   "e2e-4pda-cache.mjs",
+  "e2e-offline-retry.mjs",
   "e2e-standalone-4pda.mjs"
 ];
 const found=readdirSync(new URL('./',import.meta.url)).filter(n=>/^e2e(?:-.*)?\.mjs$/.test(n)&&!n.startsWith('e2e-firefox-')).sort();

@@ -36,8 +36,8 @@ try {
       body: document.body.getBoundingClientRect().width,
       app: document.querySelector('#app').getBoundingClientRect().width,
     }));
-    assert.equal(initial.body, 380, 'initial body should have stable 380px width');
-    assert.equal(initial.app, 380, 'empty Preact root must reserve popup width');
+    assert.equal(initial.body, 360, 'initial body should have stable 360px width');
+    assert.equal(initial.app, 360, 'empty Preact root must reserve popup width');
 
     await page.evaluate(() => {
       const main = document.createElement('main');
@@ -53,8 +53,8 @@ try {
       scrollHeight: document.querySelector('.popup').scrollHeight,
       height: document.body.getBoundingClientRect().height,
     }));
-    assert.equal(loaded.body, 380, 'populated body should not collapse');
-    assert.equal(loaded.popup, 380, 'popup should fill body without 100vw clamping');
+    assert.equal(loaded.body, 360, 'populated body should not collapse');
+    assert.equal(loaded.popup, 360, 'popup should fill body without 100vw clamping');
     assert.ok(loaded.popupHeight <= 561, 'internal popup scroll should fit in Firefox 600px limit');
     assert.ok(loaded.scrollHeight > loaded.popupHeight, 'long popup should scroll internally');
     assert.ok(loaded.height <= 561, 'Firefox popup should not force double-scroll height');
@@ -62,7 +62,7 @@ try {
   }
   // Theme follows the browser's live color-scheme preference; an explicit
   // setting overrides it. Run on Firefox, not a mocked matchMedia implementation.
-  const themed = await browser.newPage({ viewport: { width: 380, height: 640 } });
+  const themed = await browser.newPage({ viewport: { width: 360, height: 640 } });
   await themed.setContent('<!doctype html><html><body class="popup-page"><main class="popup">Theme</main></body></html>');
   await themed.addStyleTag({ content: css });
   const color = () => themed.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--bg').trim());
@@ -110,17 +110,17 @@ try {
   await themed.evaluate(() => delete document.documentElement.dataset.theme);
   assert.equal(await color(),light,'auto mode must resume following system mode');
   await themed.close();
-  // Android is a full-page add-on surface, not a 380px toolbar panel. Test
+  // Android is a full-page add-on surface, not a 360px toolbar panel. Test
   // narrow portrait, large-font and landscape viewports in real Gecko layout.
   for (const width of [280,320,360,393,600,800]) {
     const mobile = await browser.newPage({ viewport: { width, height: 760 }, hasTouch: true });
-    await mobile.setContent('<!doctype html><html data-mobile="true"><body class="popup-page"><div id="app">' +
+    await mobile.setContent('<!doctype html><html data-mobile="true"><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body class="popup-page"><div id="app">' +
       '<main class="popup"><header class="head"><div class="head-top">' +
       '<div class="where"><b>ChatGPT</b><span>conversation</span></div>' +
       '<div class="head-actions"><button class="icon-btn">Theme</button><button class="icon-btn">Settings</button></div>' +
       '</div></header><section class="controls"><div class="row"><span class="lbl">Формат</span>' +
-      '<div class="seg grow"><label><input type="radio">TXT</label><label><input type="radio">Markdown</label>' +
-      '<label><input type="radio">JSON</label><label><input type="radio">HTML</label></div></div>' +
+      '<div class="seg grow"><label><input type="radio">MD</label><label><input type="radio">TXT</label>' +
+      '<label><input type="radio">JSON</label></div></div><div class="row"><label>HTML format<input type="checkbox"></label></div>' +
       '<div class="row"><label for="options">Category</label><select class="field" id="options"><option>Categories</option></select></div>' +
       '<div class="actions"><button class="btn primary">Скачать</button><button class="btn">Копировать</button></div></section>' +
       '<section class="mobile-ready"><button class="btn primary">Открыть файл на странице</button></section>' +
@@ -168,6 +168,7 @@ try {
   // Regression: hidden navigation must not leave the workspace in the 180px sidebar.
   for(const width of [320,640,1236]){
     const page=await browser.newPage({viewport:{width,height:800}});
+    await page.setViewportSize({width,height:800});
     await page.setContent('<!doctype html><html><body><div id="app"><div class="opt diagnostics-mode"><header class="opt-head"><h1>Diagnostics</h1></header><nav>Settings</nav><div><section id="diagnostics"><h2>Tasks</h2><details class="debug-panel" open><summary>Log</summary><div class="debug-filters">'+('<select class="field"><option>All sites and tasks</option></select>').repeat(4)+'</div><div class="debug-events"><div class="debug-event">Long diagnostics text</div></div></details></section></div></div></div></body></html>');
     await page.addStyleTag({content:css});
     const result=await page.evaluate(()=>({section:document.querySelector('#diagnostics').getBoundingClientRect().width,available:document.querySelector('.opt').clientWidth,scroll:document.documentElement.scrollWidth}));
@@ -177,11 +178,12 @@ try {
   }
   // The shared stylesheet must not impose toolbar width on settings page.
   const options = await browser.newPage({ viewport: { width: 900, height: 700 } });
+  await options.setViewportSize({ width: 900, height: 700 });
   await options.setContent('<!doctype html><html><body><div id="app"><main class="opt">Settings</main></div></body></html>');
   await options.addStyleTag({ content: css });
   assert.equal(await options.evaluate(() => document.body.getBoundingClientRect().width), 900);
   await options.close();
-  console.log('✓ Firefox popup: stable 380px body before and after Preact, no 100vw collapse, one scrollbar, live themes, 280–800px Android layout and touch targets, options unaffected');
+  console.log('✓ Firefox popup: stable 360px body before and after Preact, no 100vw collapse, one scrollbar, live themes, 280–800px Android layout and touch targets, options unaffected');
 } finally {
   await browser.close();
 }

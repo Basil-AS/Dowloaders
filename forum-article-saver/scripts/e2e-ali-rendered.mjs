@@ -1,6 +1,6 @@
 // Synthetic SSR shell + normal browser hydration. No live marketplace traffic.
 import assert from 'node:assert/strict';
-import {launchLocal,openPopup,cleanup, waitForValue } from './harness.mjs';
+import {launchLocal,openPopup,optionsUrl,cleanup, waitForValue } from './harness.mjs';
 const origin='https://aliexpress.ru',search=origin+'/wholesale?SearchText=fixture';
 const ids=['5550000000001','5550000000002'];
 const sku='12000000000000001';
@@ -29,11 +29,23 @@ try{
   const {page,pop}=await openPopup(ctx,search);
   await pop.locator('#ali-listing').check();
   await pop.getByRole('button',{name:'Начать запись'}).click();
-  await waitForValue(pop,async()=>{
-    const s=(await chrome.storage.local.get('aliSession')).aliSession;
-    return s?.products.length===2&&s.products.every(p=>p.source==='product'&&p.price===1234&&p.description==='Delayed description'&&p.characteristics.some(x=>x.value==='750'))&&s.tasks.every(t=>t.state==='done');
-  },null,{timeout:45000});
-  const session=await pop.evaluate(async()=>(await chrome.storage.local.get('aliSession')).aliSession);
+  try{
+    await waitForValue(pop,async()=>{
+      const s=(await globalThis.__fasReadRecording('aliSession'));
+      return s?.products.length===2&&s.products.every(p=>p.source==='product'&&p.price===1234&&p.description==='Delayed description'&&p.characteristics.some(x=>x.value==='750'))&&s.tasks.every(t=>t.state==='done');
+    },null,{timeout:45000});
+  }catch(error){
+    const state=await pop.evaluate(async()=>{
+      const s=await globalThis.__fasReadRecording('aliSession');
+      const report=await chrome.runtime.sendMessage({type:'fas/debug-read'});
+      return {session:s&&{active:s.active,paused:s.paused,renderedProducts:s.renderedProducts,lastError:s.lastError,
+        products:s.products.map(p=>({sku:p.sku,source:p.source,price:p.price,description:p.description,characteristics:p.characteristics?.length,status:p.detailsStatus})),
+        tasks:s.tasks.map(t=>({state:t.state,error:t.error}))},events:report?.events?.map(e=>({stage:e.stage,code:e.code,detail:e.detail?.status}))};
+    });
+    console.error('Hydration state:',JSON.stringify({requests:requests.map(({id,dest})=>({id,dest})),hydrations,state}));
+    throw error;
+  }
+  const session=await pop.evaluate(async()=>(await globalThis.__fasReadRecording('aliSession')));
   const report=await pop.evaluate(()=>chrome.runtime.sendMessage({type:'fas/debug-read'}));
   console.log('Hydration diagnostics:',JSON.stringify({requests,hydrations,mode:session.renderedProducts,events:report?.events}));
   assert.equal(session.renderedProducts,true);
@@ -43,9 +55,9 @@ try{
   assert.equal(requests.filter(r=>r.dest!=='document').length,1,'only first HTML shell is fetched');
   assert.deepEqual(requests.filter(r=>r.dest==='document').map(r=>r.id),ids);
   await waitForValue(pop,async()=>!(await chrome.tabs.query({})).some(t=>t.url?.includes('/item/')),null,{timeout:5000});
-  const debug=pop.locator('details.debug-panel');
-  assert.equal(await debug.evaluate(e=>e.open),false,'diagnostics must be collapsed initially');
-  await debug.locator('summary').click();
+  const diagnostics=await ctx.newPage();await diagnostics.goto(optionsUrl+'#diagnostics');
+  const debug=diagnostics.locator('details.debug-panel');
+  assert.equal(await debug.evaluate(e=>e.open),true,'standalone diagnostics start expanded');
   await debug.getByText('HTML_SHELL',{exact:false}).first().waitFor();
   assert.ok(report.events.some(e=>e.code==='HTML_SHELL'&&e.detail?.status===200&&e.detail?.skeleton===true));
   assert.equal(report.events.filter(e=>e.stage==='render-result'&&e.code==='OK').length,2);

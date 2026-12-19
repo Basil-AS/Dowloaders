@@ -47,44 +47,84 @@ export function parseRetryAfter(v: string | null | undefined, now = Date.now()):
 export interface FetchOpts {
   tries?: number;
   baseDelay?: number;
+  /** Maximum time for one request attempt; each safe retry receives a fresh deadline. */
+  timeoutMs?: number;
+  signal?:AbortSignal;
   /** Дополнительные коды, которые на этой площадке означают блокировку (4PDA: 403). */
   blockStatuses?: readonly number[];
 }
 
-const retryable = (e: unknown) => !(e instanceof HttpError) || e.status >= 500;
+const MAX_RETRY_DELAY_MS=30_000;
+/** Exponential backoff with bounded 50–150% jitter. Exported for deterministic
+ * policy tests; production callers use Math.random(). */
+export function retryDelayMs(attempt:number,baseDelay:number,random=Math.random()):number{
+  if(!Number.isSafeInteger(attempt)||attempt<1||!Number.isSafeInteger(baseDelay)||baseDelay<0||!Number.isFinite(random))
+    throw new RangeError('Invalid retry delay');
+  const ceiling=Math.min(MAX_RETRY_DELAY_MS,baseDelay*2**Math.min(attempt-1,31));
+  const jitter=0.5+Math.max(0,Math.min(1,random));
+  return Math.min(MAX_RETRY_DELAY_MS,Math.floor(ceiling*jitter));
+}
+
+const retryable = (e: unknown) => {
+  if (e instanceof HttpError) return e.status >= 500;
+  if (e instanceof RateLimitError || e instanceof PausedError) return false;
+  return !(e && typeof e === 'object' && 'name' in e && e.name === 'AbortError');
+};
 
 /**
  * fetch с повторами для 5xx и сетевых ошибок. 429 (и блокирующие коды) не повторяются: это сигнал остановиться,
  * иначе каждая следующая попытка только затягивает бан. Бросается RateLimitError, решать, ждать ли, — адаптеру.
  */
-export async function fetchRetry(f: typeof fetch, url: string, init: RequestInit = {}, opts: FetchOpts = {}): Promise<Response> {
-  const { tries = 4, baseDelay = 800, blockStatuses = [] } = opts;
+async function fetchRetryInternal<T>(f: typeof fetch, url: string, init: RequestInit = {}, opts: FetchOpts = {}, consume?: (response:Response,signal:AbortSignal)=>Promise<T>): Promise<Response|T> {
+  const { tries = 4, baseDelay = 800, timeoutMs = 30_000, blockStatuses = [] } = opts;
+  if (!Number.isSafeInteger(tries) || tries < 1) throw new RangeError('Invalid attempt count');
+  if (!Number.isSafeInteger(baseDelay) || baseDelay < 0 || baseDelay > 300_000) throw new RangeError('Invalid retry base delay');
+  if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 300_000) throw new RangeError('Invalid request timeout');
+  const callerSignal=init.signal&&opts.signal&&init.signal!==opts.signal?AbortSignal.any([init.signal,opts.signal]):init.signal??opts.signal;
+  const requestInit=callerSignal===init.signal?init:{...init,signal:callerSignal};
+  const safe = /^(GET|HEAD)$/i.test(init.method ?? 'GET');
   let last: unknown;
   for (let i = 1; i <= tries; i++) {
-    init.signal?.throwIfAborted();
+    callerSignal?.throwIfAborted();
+    const deadline = new AbortController();
+    const timeout = setTimeout(() => deadline.abort(new DOMException('Request timed out', 'TimeoutError')), timeoutMs);
+    const signal = callerSignal ? AbortSignal.any([callerSignal, deadline.signal]) : deadline.signal;
     try {
-      const res = await f(url, { credentials: 'include', ...init });
-      init.signal?.throwIfAborted();
-      if (res.status === 429 || blockStatuses.includes(res.status)) throw new RateLimitError(res.status, parseRetryAfter(res.headers?.get?.('retry-after')));
-      if (!res.ok) throw new HttpError(res.status, url);
-      return res;
+      const res = await abortable(f(url, { credentials: 'include', ...requestInit, signal }), signal);
+      callerSignal?.throwIfAborted();
+      if (!res.ok || blockStatuses.includes(res.status)) {
+        const after = parseRetryAfter(res.headers?.get?.('retry-after'));
+        // No consumer will read this response. Release the stream before retrying.
+        void res.body?.cancel?.().catch(() => {});
+        if (res.status === 429 || blockStatuses.includes(res.status) || (res.status === 503 && after !== null)) {
+          throw new RateLimitError(res.status, after);
+        }
+        throw new HttpError(res.status, url);
+      }
+      return consume?await consume(res,signal):res;
     } catch (e) {
       last = e;
-      if (init.signal?.aborted || e instanceof RateLimitError || i === tries || !retryable(e)) break;
-      await sleep(baseDelay * i,init.signal??undefined);
+      callerSignal?.throwIfAborted();
+      if (!safe || i === tries || !retryable(e)) break;
+      clearTimeout(timeout);
+      await sleep(retryDelayMs(i,baseDelay),callerSignal??undefined);
+    } finally {
+      clearTimeout(timeout);
     }
   }
   throw last;
 }
 
+export async function fetchRetry(f: typeof fetch, url: string, init: RequestInit = {}, opts: FetchOpts = {}): Promise<Response> {
+  return await fetchRetryInternal(f,url,init,opts) as Response;
+}
+
 export async function getJSON<T = any>(f: typeof fetch, url: string, opts: FetchOpts = {}): Promise<T> {
-  const res = await fetchRetry(f, url, { headers: { Accept: 'application/json' } }, { tries: 3, baseDelay: 600, ...opts });
-  return (await res.json()) as T;
+  return await fetchRetryInternal<T>(f,url,{headers:{Accept:'application/json'},signal:opts.signal},{tries:3,baseDelay:600,...opts},(res,signal)=>abortable(res.json() as Promise<T>,signal)) as T;
 }
 
 export async function getText(f: typeof fetch, url: string, encoding = 'utf-8', opts: FetchOpts = {}): Promise<string> {
-  const res = await fetchRetry(f, url, {}, opts);
-  return new TextDecoder(encoding).decode(await res.arrayBuffer());
+  return await fetchRetryInternal<string>(f,url,{signal:opts.signal},opts,async(res,signal)=>new TextDecoder(encoding).decode(await abortable(res.arrayBuffer(),signal))) as string;
 }
 
 /**
@@ -101,22 +141,25 @@ export async function runPool<T, R>(
 ): Promise<R[]> {
   const out = new Array<R>(items.length);
   let next = 0;
-  let stop: unknown = null;
+  let stopped = false;
+  let stop: unknown;
   const run = async () => {
-    while (next < items.length && stop == null) {
+    while (next < items.length && !stopped) {
       const i = next++;
       try {
         out[i] = await worker(items[i] as T, i);
       } catch (e) {
+        if (stopped) return;
+        stopped = true;
+        stop = e;
         if (!stopOn(e)) throw e;
-        stop ??= e;
         return;
       }
-      if (delayMs && stop == null) await sleep(delayMs * (0.5 + Math.random()));
+      if (delayMs && next < items.length && !stopped) await sleep(delayMs * (0.5 + Math.random()));
     }
   };
   await Promise.all(Array.from({ length: Math.min(Math.max(1, concurrency), items.length || 1) }, run));
-  if (stop != null) throw stop;
+  if (stopped) throw stop;
   return out;
 }
 

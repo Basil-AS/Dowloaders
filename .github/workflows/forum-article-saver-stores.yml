@@ -1,0 +1,76 @@
+name: Check Android store clients
+on:
+  schedule:
+    - cron: '27 5 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: fas-update-store-clients
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    outputs:
+      changed: ${{ steps.update.outputs.changed }}
+    defaults:
+      run:
+        working-directory: forum-article-saver
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - id: update
+        run: |
+          npm run update:stores
+          if ! git diff --quiet -- package.json package-lock.json; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.update.outputs.changed == 'true'
+        uses: actions/upload-artifact@v6
+        with:
+          name: store-dependencies
+          path: |
+            forum-article-saver/package.json
+            forum-article-saver/package-lock.json
+      - if: steps.update.outputs.changed == 'true'
+        run: |
+          npm ci
+          npm run typecheck
+          npm test
+          npm run build
+          npm run build:firefox
+          npx playwright-core install chromium
+          CHROMIUM="$(node -p "require('playwright-core').chromium.executablePath()")" node scripts/e2e-stores.mjs
+
+  propose:
+    needs: verify
+    if: needs.verify.outputs.changed == 'true' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: store-dependencies
+          path: forum-article-saver
+      # Never install or execute dependency code in the write-enabled job.
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          branch=automation/store-clients
+          git switch -c "$branch"
+          git add forum-article-saver/package{,-lock}.json
+          export GIT_AUTHOR_NAME='github-actions[bot]' GIT_AUTHOR_EMAIL='41898282+github-actions[bot]@users.noreply.github.com'
+          export GIT_COMMITTER_NAME="$GIT_AUTHOR_NAME" GIT_COMMITTER_EMAIL="$GIT_AUTHOR_EMAIL"
+          git commit -m 'chore(fas): refresh Android store clients'
+          previous=$(git ls-remote origin "refs/heads/$branch" | cut -f1)
+          git push --force-with-lease="refs/heads/$branch:$previous" origin "$branch"
+          if ! gh pr view "$branch" --json state --jq .state | grep -qx OPEN; then
+            gh pr create --base main --head "$branch" --title 'Update Android store clients' \
+              --body 'Review upstream revisions and integrity hashes. Automated checks cover types, unit tests, both builds and the Chromium store fixture. No storage migration. Revert both package files to roll back.'
+          fi

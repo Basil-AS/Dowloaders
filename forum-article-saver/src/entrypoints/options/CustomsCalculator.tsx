@@ -2,8 +2,8 @@ import { bestPayment } from '../../core/price-total';
 import { useEffect, useState } from 'preact/hooks';
 import { browser } from 'wxt/browser';
 import { estimateRuCustomsPayment, moscowDate, validRate, RU_CUSTOMS_RULES, type CustomsRate } from '../../core/customs';
-import { WATCH_PREFIX, type Watch } from '../../core/price-watch';
-import { listWatches } from '../../core/watch-storage';
+import type {Watch} from '../../core/price-watch';
+import {listWatches,WATCH_CHANGE_KEY} from '../../core/watch-storage';
 
 const decimal=(s:string):number|null=>{
   const v=s.trim().replace(/[\s\u00a0\u202f]/g,'').replace(',','.');
@@ -53,7 +53,7 @@ export function CustomsCalculator({ru,initialId=''}:{ru:boolean;initialId?:strin
         if(first){first=false;if(initialId)select(initialId,list);}
       }catch{if(active)setLoadError(true);}
     };
-    const changed=(changes:Record<string,unknown>)=>{if(Object.keys(changes).some(k=>k.startsWith(WATCH_PREFIX)))void refresh();};
+    const changed=(changes:Record<string,unknown>)=>{if(Object.hasOwn(changes,WATCH_CHANGE_KEY))void refresh();};
     void refresh();browser.storage.local.onChanged.addListener(changed);
     return()=>{active=false;browser.storage.local.onChanged.removeListener(changed);};
   },[initialId]);

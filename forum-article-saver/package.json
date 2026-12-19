@@ -1,7 +1,7 @@
 {
   "name": "forum-article-saver",
   "private": true,
-  "version": "3.25.0",
+  "version": "4.0.0",
   "type": "module",
   "description": "Сохраняет статьи, темы и комментарии (Хабр, Reddit, 4PDA, Discourse) в TXT / Markdown / JSON",
   "scripts": {
@@ -14,23 +14,36 @@
     "test": "vitest run",
     "e2e:firefox-popup": "node scripts/e2e-firefox-popup.mjs",
     "e2e": "node scripts/run-e2e.mjs",
-    "postinstall": "wxt prepare",
+    "postinstall": "node scripts/prepare-stores.mjs && wxt prepare",
     "icons": "node scripts/icons.mjs",
     "shots": "node scripts/shots.mjs shots",
     "e2e:github": "node scripts/e2e-github.mjs",
-    "dev:android": "npm run build:firefox && npx --yes web-ext@10.8.0 run --target=firefox-android --source-dir dist/firefox-mv3"
+    "dev:android": "npm run build:firefox && npx --yes web-ext@10.8.0 run --target=firefox-android --source-dir dist/firefox-mv3",
+    "update:stores": "node scripts/update-stores.mjs"
   },
   "devDependencies": {
     "@preact/preset-vite": "^2.10.6",
+    "appgallery-downloader": "https://codeload.github.com/Basil-AS/appgallery-downloader/tar.gz/8523c9db8d1135d271efc5db8bdb626110341d41",
+    "fake-indexeddb": "^6.2.9",
+    "google-play-downloader": "https://codeload.github.com/Basil-AS/google-play-downloader/tar.gz/b8f6ed8b22aeb5eac1a2187d2ca753742e03ac5a",
     "happy-dom": "^21.0.4",
     "playwright-core": "^1.65.2",
+    "rustore-downloader": "https://codeload.github.com/Basil-AS/rustore-downloader/tar.gz/04678e6beb0b8b9e674bc008a9ff6f46d3970021",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2",
     "wxt": "^0.21.5"
   },
+  "overrides": {
+    "@preact/preset-vite": {
+      "vite-prerender-plugin": {
+        "node-html-parser": "^9.0.20"
+      }
+    }
+  },
   "dependencies": {
     "@mozilla/readability": "^0.6.0",
     "linkedom": "0.18.15",
+    "lucide-preact": "^1.94.0",
     "preact": "^11.3.0"
   }
 }

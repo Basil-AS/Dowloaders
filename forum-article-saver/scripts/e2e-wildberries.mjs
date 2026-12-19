@@ -1,5 +1,6 @@
 // Packaged extension, synthetic public WB DOM based on the saved December 2026 pages.
 import assert from 'node:assert/strict';
+import {assertWorkspaceCollection} from './workspace-export-assert.mjs';
 import { readFile } from 'node:fs/promises';
 import { launchLocal,openPopup,optionsUrl,cleanup,waitForValue } from './harness.mjs';
 const origin='https://www.wildberries.ru',ids=['500000101','500000102','500000103','500000104'],sellerId='236845';
@@ -22,7 +23,13 @@ const response=(body,title='Fixture',code=200)=>({status:code,body:'<html><head>
 const {ctx,close}=await launchLocal({extraHosts:{
   'www.wildberries.ru':({url:u})=>{
     const id=u.pathname.match(/^\/catalog\/(\d+)\/detail\.aspx$/)?.[1];
-    if(id){requests.push(id);return status===429?response('Too many requests','Too many requests',429):response(details(id));}
+    if(id){
+      requests.push(id);
+      // The first navigation of one synthetic product returns an empty shell.
+      // The same queued item may be retried once, without bypassing restrictions.
+      if(id===ids[2]&&requests.filter(x=>x===id).length===1)return response('<div>Loading fixture</div>');
+      return status===429?response('Too many requests','Too many requests',429):response(details(id));
+    }
     if(u.pathname.startsWith('/seller/'))return response('<div class="catalog-page--seller">'+info+grid([ids[0]])+'<aside>'+tile('999999999')+'</aside></div>');
     if(u.pathname.startsWith('/brands/'))return response(grid([ids[0],ids[2]]));
     if(u.pathname.includes('search.aspx'))return response(grid([ids[1],ids[3]]));
@@ -38,11 +45,11 @@ try{
   await panel.getByRole('combobox').selectOption('json');
   await panel.getByRole('button',{name:'Начать запись'}).click();
   const ready=async(p,n)=>{try{await waitForValue(p,async n=>{
-    const s=(await chrome.storage.local.get('wbSession')).wbSession;
+    const s=(await globalThis.__fasReadRecording('wbSession'));
     return s?.active&&s.products.length===n&&s.products.every(p=>p.source==='product'&&p.detailsLevel==='expanded'&&p.description)&&s.sellers.some(s=>s.source==='store')&&s.tasks.every(t=>t.state==='done');
   },n,{timeout:70000});}catch(error){
     const snapshot=await p.evaluate(async()=>{
-      const s=(await chrome.storage.local.get('wbSession')).wbSession;
+      const s=(await globalThis.__fasReadRecording('wbSession'));
       const log=await chrome.runtime.sendMessage({type:'fas/debug-read'});
       const work=await chrome.runtime.sendMessage({type:'fas/work'});
       return {session:s&&{active:s.active,paused:s.paused,lastError:s.lastError,failures:s.failures,
@@ -66,16 +73,27 @@ try{
   const shop=await openPopup(ctx,seller);
   await shop.pop.getByText('Каталог продавца · товаров: 1',{exact:true}).waitFor();
   await ready(shop.pop,4);
-  const s=await shop.pop.evaluate(async()=>(await chrome.storage.local.get('wbSession')).wbSession);
+  const s=await shop.pop.evaluate(async()=>(await globalThis.__fasReadRecording('wbSession')));
   assert.deepEqual(new Set(s.products.map(p=>p.id)),new Set(ids));
   assert.equal(s.sellers.length,1);
   assert.equal(s.sellers[0].soldCount,5893816);
   assert.equal(s.sellers[0].buyoutPercent,92);
   assert.equal(s.sellers[0].ratingsCount,826034);
   assert.equal(s.tasks.filter(t=>t.kind==='store').length,1);
-  assert.equal(requests.length,ids.length);
+  assert.deepEqual(new Set(requests),new Set(ids));
+  for(const id of ids){const attempts=requests.filter(x=>x===id).length;assert.ok(attempts>=1&&attempts<=2,'bounded retry for '+id);}
+  assert.equal(requests.filter(x=>x===ids[2]).length,2,'empty document was retried exactly once');
   assert.ok(s.products.every(p=>p.price===49969&&p.walletPrice===48969&&p.customsPayment===5486&&p.delivery==='17–21 декабря'));
   assert.doesNotMatch(JSON.stringify(s),/PRIVATE_GEO_NOT_FOR_EXPORT|999999999|search=fixture/);
+  // Stale popup stop commands must not affect the current recording.
+  await shop.pop.evaluate(async()=>{
+    const before=await globalThis.__fasReadRecording('wbSession');
+    if(!before?.active)throw Error('Expected active fixture');
+    const reply=await chrome.runtime.sendMessage({type:'fas/wb-stop',sessionId:'obsolete-fixture'});
+    if(reply?.error!=='RECORDING_CHANGED')throw Error('Stale stop was not rejected');
+    const after=await globalThis.__fasReadRecording('wbSession');
+    if(!after?.active||after.id!==before.id)throw Error('Stale stop altered recording');
+  });
   const dl=shop.pop.waitForEvent('download');
   await shop.pop.getByRole('button',{name:'Стоп и скачать'}).click();
   const d=await dl;
@@ -83,6 +101,7 @@ try{
   const json=JSON.parse(await readFile(await d.path(),'utf8'));
   assert.equal(json.products.length,4);assert.equal(json.sellers.length,1);
   assert.equal(json.collection.productsRead,4);
+  await assertWorkspaceCollection(ctx,'wb',json);
   const one=await openPopup(ctx,product(ids[0]));
   const p=one.pop.locator('section[aria-label="Wildberries"]');
   await p.getByRole('button',{name:'Следить за ценой'}).click();
@@ -91,17 +110,17 @@ try{
   const opt=await ctx.newPage();await opt.goto(optionsUrl+'#monitor');
   const item=opt.locator('.watch-item');await item.getByText('Fixture '+ids[0],{exact:true}).waitFor();
   const key='priceWatch:wb:'+ids[0];
-  const check=()=>opt.evaluate(async key=>{const w=(await chrome.storage.local.get(key))[key];await chrome.storage.local.set({[key]:{...w,next:0}});await chrome.alarms.create('price-watch',{when:Date.now()+100});},key);
+  const check=()=>opt.evaluate(async key=>{await globalThis.__fasPatchWatch(key,{next:0});await chrome.alarms.create('price-watch',{when:Date.now()+100});},key);
   price=47000;await check();
   await waitForValue(opt,async key=>{
-    const w=(await chrome.storage.local.get(key))[key];return w?.points.some(p=>p.source==='browser'&&p.price===47000&&p.wallet===46000&&p.dutyRub===5486);
+    const w=(await globalThis.__fasWatchState(key))[key];return w?.points.some(p=>p.source==='browser'&&p.price===47000&&p.wallet===46000&&p.dutyRub===5486);
   },key,{timeout:70000});
   status=429;await check();
   await waitForValue(opt,async key=>{
-    const d=await chrome.storage.local.get([key,'priceBlock:Wildberries']);
+    const d=await globalThis.__fasWatchState([key,'priceBlock:Wildberries']);
     return d['priceBlock:Wildberries']>Date.now()&&!!d[key].error;
   },key,{timeout:70000});
-  const w=await opt.evaluate(async k=>(await chrome.storage.local.get(k))[k],key);
+  const w=await opt.evaluate(async k=>(await globalThis.__fasWatchState(k))[k],key);
   assert.equal(w.points.at(-1).price,47000);
   const before=requests.length;await check();await opt.waitForTimeout(3000);assert.equal(requests.length,before);
   console.log('OK: WB categories, SPA/lazy capture, seller/brand/search, expanded products, export, browser price history, restriction cooldown');

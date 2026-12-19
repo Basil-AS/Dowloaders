@@ -1,3 +1,4 @@
+import {recordingSignal} from './recording-signal';
 import {browser} from 'wxt/browser';
 import {FAST_BATCH,FAST_LIMIT,fastKey,fastListingMarket,fastScopeHash,scanFastListing,type FastRow,type FastSession} from './fast-listing';
 import type {MarketId} from './marketplaces';
@@ -51,8 +52,8 @@ export function createFastListingWatcher(){
     const schedule=()=>{if(stopped||closing||timer)return;timer=setTimeout(()=>{timer=undefined;void run();},350);};
     const observer=new MutationObserver(schedule);observer.observe(document.documentElement,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['href','data-nm-id','data-zone-data','data-index']});
     const changed=(changes:Record<string,{newValue?:unknown}>,area:string)=>{
-      if(area!=='local'||!Object.hasOwn(changes,fastKey(session.market)))return;
-      const s=changes[fastKey(session.market)]?.newValue as FastSession|undefined;
+      const change=changes[recordingSignal(fastKey(session.market))];if(area!=='local'||!change)return;
+      const s=change.newValue as Pick<FastSession,'active'|'paused'|'id'|'generation'>|undefined;
       if(!s?.active||s.paused||s.id!==session.id||s.generation!==session.generation)stop();
     };
     browser.storage.onChanged.addListener(changed);window.addEventListener('scroll',schedule,{passive:true});

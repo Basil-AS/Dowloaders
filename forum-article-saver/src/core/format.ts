@@ -53,7 +53,7 @@ function listTitle(doc: ParsedDoc, lang: Lang): string {
 /** Строка-заголовок элемента. Номер печатаем только у тем форумов (на него ссылаются «→N»); в деревьях вложенность — это «>». */
 function itemHead(it: Item, numbered: boolean, prevDay: { v: string }): string {
   const parts: string[] = [];
-  if (numbered && it.id) parts.push(it.id);
+  if (numbered && it.id) parts.push(it.displayId ?? it.id);
   parts.push(it.author || '—');
   if (it.date) {
     const st = stamp(it.date, prevDay.v);
@@ -62,7 +62,7 @@ function itemHead(it: Item, numbered: boolean, prevDay: { v: string }): string {
   }
   const sc = score(it.score);
   if (sc) parts.push(sc);
-  if (numbered && it.replyTo) parts.push(`→${it.replyTo}`);
+  if (numbered && it.replyTo) parts.push(`→${it.replyToLabel ?? it.replyTo}`);
   return `${'>'.repeat(it.level)}${it.level ? ' ' : ''}${parts.join(' ')}`;
 }
 

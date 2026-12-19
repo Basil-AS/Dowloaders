@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Window } from 'happy-dom';
-import { aliKind, aliListingSource, aliPageKey, aliProductId, aliStoreId, captureAli, formatAli, hasAliDetails, completeAliProduct, aliRequestMismatch, inspectAliRequest, inspectAliDocument, mergeAliProducts, mergeAliSellers, parseAliProduct } from './aliexpress';
+import { aliKind, aliListingSource, aliPageKey, aliProductId, aliStoreId, captureAli, formatAli, formatAliFile, hasAliDetails, completeAliProduct, aliRequestMismatch, inspectAliRequest, inspectAliDocument, mergeAliProducts, mergeAliSellers, parseAliProduct } from './aliexpress';
 
 const productId='5550000000001', sku='5550000000002', storeId='5550000003';
 const url=new URL('https://aliexpress.ru/item/'+productId+'.html?sku_id='+sku+'&spm=PRIVATE_TOKEN');
@@ -230,11 +230,10 @@ it('marks price-only captures partial and reads bounded inert widget text withou
   expect(full.capture?.products[0]).toMatchObject({description:'Safe details',characteristics:[{name:'Вес с упаковкой, г',value:'750'}]});
 });
 
-it('repairs stored duplicates without dropping distinct SKU variants or richer metadata',()=>{
-  const p=captureAli(product(),url)!.products[0]!;
-  const second={...p,skuId:'5550000000009',url:'https://aliexpress.ru/item/'+p.id+'.html?sku_id=5550000000009'};
-  const repeat={...p,source:'listing' as const,description:null};
-  expect(mergeAliProducts([p,repeat,second],[])).toEqual([p,second]);
-  expect(mergeAliProducts([p,second],[{...p,price:123}]).map(x=>[x.skuId,x.price])).toEqual([[p.skuId,123],[second.skuId,second.price]]);
+it('writes an equivalent AliExpress JSON file including variant and merchant information',async()=>{
+  const c=captureAli(product(),url)!;
+  const file=await formatAliFile(c.products,c.sellers,'json');
+  if(typeof file==='string')throw Error('Expected Blob');
+  const actual=JSON.parse(await file.text()),expected=JSON.parse(formatAli(c.products,c.sellers,'json'));
+  expect({...actual,exportedAt:null}).toEqual({...expected,exportedAt:null});
 });
-

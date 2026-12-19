@@ -106,6 +106,15 @@ export class GitHubApi {
       n++;
       onPage?.(n, last ?? n);
       next = p.next;
+      if (next) {
+        // Link may use /repositories/{numericId}. Keep the original route and
+        // repository, accepting only the pagination query from the API.
+        const target = new URL(next);
+        if (target.origin !== API) throw new Error('Unexpected GitHub pagination origin');
+        const page = new URL(path, API);
+        page.search = target.search;
+        next = page.href;
+      }
     }
     if (next && n >= maxPages) this.truncated = true;
     return out.slice(0, max);

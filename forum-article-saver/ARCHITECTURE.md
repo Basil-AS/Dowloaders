@@ -1,4 +1,15 @@
-# Forum & Article Saver: architecture and 4.0 gates
+# Архитектура Dowloaders 4.0
+
+Порядок работ и условия выпуска описаны в [ROADMAP.md](ROADMAP.md). [DESIGN.md](DESIGN.md) задаёт пользовательские представления. [AUDIT.md](AUDIT.md) фиксирует выбор стека и выявленные ограничения. Исторические планы ниже сохраняют контекст задач и контрактов.
+
+## Реализация в ветке 4.0
+
+- WXT собирает Manifest V3 для Chromium и Firefox. TypeScript и Preact остаются на границе браузера и интерфейса. Парсеры используют независимые адаптеры и читают только необходимые данные открытой страницы.
+- Ozon хранит данные по SKU в IndexedDB. Пакеты миграции проверяются до публикации заголовка. Ревизия, поколение очереди и срок захвата защищают от поздних результатов. Краткая сводка обновляет значок. Полная запись и откат описаны в [STORAGE.md](STORAGE.md).
+- Сбор выдачи отделён от чтения деталей и от сохранённых результатов. Переключатель останавливает приём и обработку выдачи. Очистка выключает сбор и удаляет незавершённые задания. Яндекс Маркет сохраняет снимок выдачи, если совпадение карточки, SKU и продавца не подтверждено.
+- Справочный пересчёт Amazon.ae отделён от таможни. Сначала используется официальный курс и резервный транспорт, затем Frankfurter, ExchangeRate-API и проверенный кэш. В интерфейсе видны дата и источник. Для AED при наличии USD дополнительно проверяется согласованность соотношения.
+- Права магазинов приложений запрашиваются по действию пользователя. Клиенты поставляются по проверяемым ревизиям. Официальная установка Google Play доступна через вкладку магазина. Прямой APK использует отдельный анонимный механизм.
+- Popup использует Essential и Compact Pro по контексту. Sidebar открывается во вкладке настроек, сохраняет старые якоря. Тяжёлые панели магазинов и графики загружаются при открытии. Производительность измеряется по методике [PERFORMANCE.md](PERFORMANCE.md).
 
 ## Baseline
 WXT + TypeScript + Preact remain in 3.10: they already support Firefox/Chrome MV3, modular site adapters and compact UI. Do not rewrite frameworks without benchmarks. Bound expensive DOM parsing, browser.storage writes, concurrency and in-memory caches first.
@@ -106,3 +117,55 @@ The current registry contains 13 commerce providers and 10 site adapters. Keep t
 - Maintain GitHub release archives and AMO/Chrome Web Store publication guardrails; verify actual publication, do not treat successful upload or main merge as a published release. Actual store-side permissions/review errors must remain explicit.
 
 Delivery order: P0 baseline and urgent fixes first, P1 fast/full contract and adapter-by-adapter parity, P2 durable storage/scheduling, P3 integrated UX/release gates. Cross-cutting work can be staged independently when it has a measured benefit and backwards-compatible acceptance tests. Keep #32–#35 and #38–#40 as the existing tracking issues; add sub-tasks only for concrete gaps.
+
+
+## Общий слой записей и файлов
+
+- `recording-store.ts` хранит заголовок и строки по пространствам имён, `recording-repository.ts` обслуживает доступ и компактные уведомления. Неизменившиеся массивы сохраняют индексы; состояние и строки публикуются одной транзакцией. Отдельная база Ozon сохраняется для совместимости.
+- `serial-executor.ts` и `drain-scheduler.ts` разделяют сериализацию мутаций и объединение сигналов запуска. Очереди адаптеров сохраняют собственные правила маршрутизации, поколения, ограничения запросов и идентификации. Это ещё не общий механизм аренды заданий для всех площадок.
+- `retry-read.ts` допускает один повтор только для пустого временного результата чтения, с проверкой активности и обычным ограничением площадки. Повтор при блокировке, ошибке идентичности или частичной карточке запрещён.
+- `recording-subscription.ts` и `CommerceCardActions.tsx` используются общими панелями. Подписка не считает уведомление полным снимком. Показатели пересчитываются по изменившемуся снимку.
+- `json-collection.ts` разделяет подготовку метаданных, проекцию карточки, подсчёт покрытия и формирование файла. Синхронный и порционный пути используют один контракт; поля полного экспорта не урезаются.
+
+
+### Мониторинг цен
+
+- `price-history-store.ts` владеет индексом расписания, метаданными, порядком и наблюдениями. `watch-storage.ts` обеспечивает миграцию и уведомления. Фоновые задания используют только индекс срока и метаданные до получения цены.
+- Глобальный интервал и связанные расписания изменяются одной транзакцией. Повторы и защитные паузы площадок остаются отдельными от интервала. При рестарте очищается незавершённый индикатор проверки; расписание сохраняется.
+- Интерфейс обновляет отдельный товар по компактному сигналу, сохраняет состояние графика и лениво строит раскрываемую историю. Полное чтение коллекции необходимо при первоначальном открытии или полной синхронизации.
+
+
+### Общий жизненный цикл задач commerce
+
+`job-engine.ts` определяет аренду с токеном владельца, поколением сессии, сроком и номером попытки. Ozon сохраняет прежнюю схему очереди и 120-секундный срок; Wildberries, AliExpress и общий адаптер магазинов используют тот же контракт на существующих строках задач (180 секунд). Не создаётся отдельный источник истины: захват фиксируется до запроса, данные и терминальное состояние — одной транзакцией. Повторный захват разрешён после срока или смены поколения. Просроченный ответ не может завершить новый захват, а освобождение сравнивает токен. Для старых задач отсутствие аренды означает готовность к захвату.
+
+Пауза, возобновление, смена режима и остановка инвалидируют соответствующие поколения. Ручное чтение может завершить ожидающее задание, не допуская последующего фонового перезаписывания. `job-recovery.ts` использует один минутный будильник для AliExpress, WB и общих магазинов; Ozon сохраняет свой адресный будильник аренды. Обычная обработка запускается сразу. Вспомогательные вкладки и мониторинг сохраняют общий лимит и сериализацию по площадке. Проверки аренды используют индекс неизменяемого списка заданий. Внутренние записи захвата и освобождения не публикуют лишние сигналы интерфейсу.
+
+Это общий контракт долговечных задач сбора, а не утверждение об exactly-once сетевом запросе. Сбой после получения ответа, но до фиксации может привести к повторному чтению после истечения аренды. Отмена не гарантирует прекращения уже начавшегося запроса в браузере; поздний ответ не принимается. Экспорт, форумные загрузки и APK/APKS пока используют отдельные жизненные циклы.
+
+AliExpress фиксирует фактический момент начала запроса после получения общего сетевого ресурса. Ограничение площадки публикуется до освобождения ресурса; учитывается положительный Retry-After, при отсутствии — минутная пауза, а более длинная действующая блокировка не сокращается. Мониторинг и запись используют общий срок блокировки.
+
+
+### Экспорт и управление быстрым сбором
+
+`RecordingStore.openCollection` выдаёт ревизионно ограждённые страницы из индекса порядка. `fast-listing-export.ts` использует общую проекцию и заголовки форматов, собирает имя файла по двум первым различным названиям и фактическому счётчику. Отправка начинается только после успешной финальной проверки. `patchFast` атомарно изменяет управляющие поля и сводку без чтения строк. Полные сессии маркетплейсов пока сохраняют прежний путь выгрузки; новый интерфейс страниц доступен для дальнейшего подключения.
+
+`resetFast` удаляет диапазон строк неактивной записи и фиксирует новый заголовок или tombstone. `appendFast` использует пакетные запросы `getKey` по уникальным идентичностям, сохраняя порядок подтверждения, лимит объёма и первые наблюдения.
+
+`patchTaskLease` — специализированный путь для внутреннего перехода аренды: подтверждает ревизию и выбранную строку, изменяет только lease и при необходимости pacing, сохраняет неизменяемые снимки для читателей. Завершение с новой карточкой остаётся атомарной полной мутацией сессии. Отдельная индексированная выборка ожидающих задач ещё не подключена.
+
+### Событийный watchdog commerce
+
+`job-recovery.ts` сверяет компактные состояния при старте и изменении активности записи. `writeRecording` уведомляет планировщик после подтверждённой транзакции, не полагаясь на событие UI. Один минутный watchdog существует только при активной неприостановленной сессии, в том числе при временно пустой очереди; это сохраняет восстановление пропущенного сигнала о новых задачах. При подтверждённом простое alarm удаляется. Ошибка чтения оставляет возможность восстановления. Ручной режим может сохранять watchdog пока пользователь явно ведёт запись; точный срок следующей аренды пока не планируется адресно. Ozon и мониторинг цен сохраняют отдельные планировщики.
+
+### Лёгкие маршруты и общий UI-каркас
+
+`ozon-routes.ts`, `wildberries-routes.ts`, `retail-routes.ts` и существующий `aliexpress-routes.ts` — определения маршрута и идентичности без импортов парсеров. `marketplaces.ts` использует общий индекс retail-host, разрешая хост один раз; прежние exports сохраняются через re-export. Новый слой не расширяет разрешения и не меняет политики URL. Остальные доменные реестры необходимо довести до единого typed capability contract. `AppHeader` объединяет знак и переключатель темы без импорта адаптеров; рабочая область использует плоские секции. Проверять размеры bundles и визуальные регрессии отдельно.
+
+### Export lifecycle and recovery fences
+
+The shared export lifecycle accepts a terminal event only for the currently running run ID and matching adapter. A duplicate start cannot reopen the same run; a new run may replace it. The workspace and content receiver share the same cancellation capability for 4PDA and all registered conversation providers. Cancellation fences resource acquisition and delivery, without promising recovery of uncached AI responses. A new wake during a failed drain remains pending and is processed without overlapping workers; the original failure is still surfaced. A failed watchdog alarm reconciliation is retried on a subsequent activity notification even if the state did not change. This does not yet consolidate marketplace task rows, package jobs, or forum checkpoints into one durable dispatcher.
+
+### Selected-record stop fence
+
+Contextual Stop & download sends the selected recording ID. Every full-recording handler validates a supplied ID before mutating and before returning the selected snapshot; long-running Ozon and AliExpress stops also fence the final write against the recording observed at entry. Stale IDs fail with RECORDING_CHANGED, rather than stopping or exporting a replacement. Existing ID-less global controls remain compatible and are not yet fully identity-fenced. Synthetic installed-browser regressions exercise stale stops followed by successful stops and exports for each provider family.

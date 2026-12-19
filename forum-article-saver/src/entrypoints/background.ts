@@ -1,4 +1,4 @@
-import {initializeRecovery,waitForRecovery} from '../core/recovery-runtime';
+import { githubRequest } from '../background/github-request';
 import {installFastListingRecording} from '../core/fast-listing-session';
 import { installExportInbox } from '../core/export-inbox-handler';
 import { installWbRecording } from '../core/wildberries-session';
@@ -11,39 +11,36 @@ import { getExchangeRates } from '../background/customs-rate';
 import { installAliRecording } from '../core/aliexpress-session';
 import { aliKind } from '../core/aliexpress';
 import { installPageCache } from '../core/page-cache-handler';
+import { initializeRecovery } from '../core/recovery-runtime';
 import { browser } from 'wxt/browser';
 import { copyAliTab, copyOzonTab, copyWbTab, runOnTab } from '../core/pipeline';
-import { badgeCount, badgeProgress, installBadge, recordingCounts, recordingPauses, recordingSessions, setBadge, setExportBadge, clearExportBadge, syncRecordingBadge } from '../core/badge';
+import { badgeCount, badgeProgress, installBadge, recordingCounts, recordingPauses, recordingSessions, recordingFastCollections, recordingFullCollections, setBadge, setExportBadge, clearExportBadge, syncRecordingBadge } from '../core/badge';
 import { installOzonRecording } from '../core/ozon-session';
 import { history, loadSettings } from '../core/settings';
 import { resolveLang, t } from '../core/i18n';
 import { HostGate } from '../core/gate';
+import { acceptsExportPhase,canCancelExportPhase } from '../core/export-lifecycle';
 import { resolveActiveWebTabId } from '../core/tab-target';
 import type { BgFetchResult, GateReply, Msg, TabPhase, WorkOverview } from '../core/messages';
+import { authorizeRuntimeMessage, parseRuntimeMessage } from '../core/runtime-rpc';
 
 const MENU_ID = 'fas-save';
 
 /** Фон ходит только на эти хосты: хост-права и токен GitHub есть только у него, страница их не видит. */
-const GH_HOSTS = new Set(['api.github.com', 'raw.githubusercontent.com']);
 const PASS_HEADERS = ['accept', 'content-type', 'x-github-api-version'];
 const KEEP_HEADERS = ['link', 'content-type', 'retry-after', 'x-ratelimit-remaining', 'x-ratelimit-reset'];
 
-async function proxyFetch(m: Extract<Msg, { type: 'fas/fetch' }>): Promise<BgFetchResult> {
-  let u: URL;
-  try {
-    u = new URL(m.url);
-  } catch {
-    return { status: 400, headers: {}, body: 'bad url' };
-  }
-  if (u.protocol !== 'https:' || !GH_HOSTS.has(u.hostname)) return { status: 400, headers: {}, body: 'host not allowed' };
-  // записывающий запрос только один — GraphQL (чтение обсуждений); токен пользователя не должен годиться ни для чего другого
-  if (m.method === 'POST' && !(u.hostname === 'api.github.com' && u.pathname === '/graphql')) return { status: 400, headers: {}, body: 'method not allowed' };
+async function proxyFetch(m: Extract<Msg, { type: 'fas/fetch' }>,sender:Parameters<typeof githubRequest>[1]): Promise<BgFetchResult> {
+  const request = githubRequest(m,sender);
+  if (!request) return { status: 400, headers: {}, body: 'request not allowed' };
+  const u=request.url;
   const headers: Record<string, string> = {};
-  for (const [k, v] of Object.entries(m.headers ?? {})) if (PASS_HEADERS.includes(k.toLowerCase())) headers[k] = v;
+  for (const [k, v] of Object.entries(m.headers ?? {})) if (typeof v==='string' && PASS_HEADERS.includes(k.toLowerCase())) headers[k.toLowerCase()] = v;
+  if (request.body) headers['content-type']='application/json';
   const { ghToken } = (await browser.storage.local.get('ghToken')) as { ghToken?: string };
   if (ghToken) headers.Authorization = u.hostname === 'api.github.com' ? `Bearer ${ghToken}` : `token ${ghToken}`;
   try {
-    const res = await fetch(u.href, { method: m.method === 'POST' ? 'POST' : m.method === 'HEAD' ? 'HEAD' : 'GET', headers, body: m.method === 'POST' ? m.body : undefined, credentials: 'omit', cache: 'no-store' });
+    const res = await fetch(u.href, { method: m.method === 'POST' ? 'POST' : m.method === 'HEAD' ? 'HEAD' : 'GET', headers, body: request.body, redirect: 'error', credentials: 'omit', cache: 'no-store' });
     const out: Record<string, string> = {};
     for (const k of KEEP_HEADERS) {
       const v = res.headers.get(k);
@@ -62,7 +59,7 @@ const diagnosticProgress=new Map<number,{at:number;stage?:string;failed?:number}
 const lastProbe=new Map<number,number>();
 let recentWebTab: { id: number; at: number } | null = null;
 const store = (browser.storage as unknown as { session?: typeof browser.storage.local }).session;
-const recoveryStartup=initializeRecovery();
+const recoveryStartup = initializeRecovery();
 const ready = (async () => {
   await recoveryStartup;
   try {
@@ -114,7 +111,7 @@ async function reconcilePhase(id:number):Promise<void>{
   if(!live||phases.get(id)!==p||live.busy!==false&&(!live.runId||live.runId===p.runId))return;
   const interrupted:TabPhase={...p,kind:'failed',reason:'INTERRUPTED',text:'Previous task interrupted / Предыдущая задача прервана',updatedAt:Date.now()};
   phases.set(id,interrupted);persist();void paintPhase(id,interrupted);
-  void logDiagnostic({site:diagnosticSite(p.adapter),stage:'lifecycle',code:'INTERRUPTED',tabId:id,taskId:p.runId,adapter:p.adapter,done:p.done,total:p.total});
+  void logDiagnostic({site:diagnosticSite(p.adapter),stage:'lifecycle',code:'INTERRUPTED',interruption:live.busy===false?'receiver-idle':'receiver-changed',tabId:id,taskId:p.runId,adapter:p.adapter,done:p.done,total:p.total});
 }
 
 async function saveTab(tabId: number | undefined) {
@@ -183,19 +180,19 @@ export default defineBackground(() => {
     void saveTab(tabId);
   });
 
-  const drop = (id: number,interrupted=false) => {
+  const drop = (id: number,interruption:'closed'|'discarded'|'loading') => {
     const phase=phases.get(id);
     const hadPhase = phases.delete(id);
     diagnosticProgress.delete(id);lastProbe.delete(id);
-    if(interrupted&&phase?.kind==='run')void logDiagnostic({site:diagnosticSite(phase.adapter),stage:'lifecycle',code:'INTERRUPTED',adapter:phase.adapter,tabId:id,taskId:phase.runId,done:phase.done,total:phase.total});
+    if(phase?.kind==='run')void logDiagnostic({site:diagnosticSite(phase.adapter),stage:'lifecycle',code:'INTERRUPTED',interruption,adapter:phase.adapter,tabId:id,taskId:phase.runId,done:phase.done,total:phase.total});
     if(phase?.runId)void clearExportBadge(id,phase.runId).catch(()=>{});
     const wasRecent = recentWebTab?.id === id;
     if (wasRecent) recentWebTab = null;
     if (hadPhase || wasRecent) persist();
   };
-  browser.tabs.onRemoved.addListener(id=>void ready.then(()=>drop(id,true)));
+  browser.tabs.onRemoved.addListener(id=>void ready.then(()=>drop(id,'closed')));
   browser.tabs.onUpdated.addListener((id, info) => {
-    if (info.status === 'loading' || info.discarded) void ready.then(()=>drop(id,true));
+    if (info.status === 'loading' || info.discarded) void ready.then(()=>drop(id,info.discarded?'discarded':'loading'));
     if (recentWebTab?.id === id && info.url && !/^https?:\/\//i.test(info.url)) {
       recentWebTab = null; persist();
     }
@@ -203,15 +200,15 @@ export default defineBackground(() => {
 
   // прогресс из content-скрипта → бейдж иконки
   browser.runtime.onMessage.addListener((raw: unknown, sender, sendResponse) => {
-    if(!raw||typeof raw!=='object')return;
-    if((raw as {type?:unknown}).type==='fas/recovery-status'){
+    const msg=parseRuntimeMessage('background',raw);
+    if(!msg||!authorizeRuntimeMessage('background',msg,sender,browser.runtime.getURL('/'),browser.runtime.id))return;
+    if(msg.type==='fas/recovery-status'){
       if(!sender.url?.startsWith(browser.runtime.getURL('/')))return;
       void recoveryStartup.then(result=>sendResponse({result:result??null}),()=>sendResponse({result:null}));return true;
     }
-    const msg = raw as Msg;
     if(msg.type==='fas/exchange-rates'){
       if(!sender.url?.startsWith(browser.runtime.getURL('/')))return;
-      void waitForRecovery().then(()=>getExchangeRates()).then(rates=>sendResponse({rates}),()=>sendResponse({rates:null}));return true;
+      void getExchangeRates(false,msg.currencies).then(rates=>sendResponse({rates}),()=>sendResponse({rates:null}));return true;
     }
     if(msg.type==='fas/progress'&&sender.tab?.id!=null&&sender.frameId===0){
       const id=sender.tab.id, p=msg.progress;
@@ -257,6 +254,7 @@ export default defineBackground(() => {
       const id=sender.tab.id;
       void ready.then(()=>{
         const previous=phases.get(id);
+        if(!acceptsExportPhase(previous,msg.phase)){sendResponse(false);return;}
         const now=Date.now();
         const topicKey=msg.phase.kind==='run'?(msg.phase.adapter==='4pda'&&msg.phase.forumCache?forumTopicKey(sender.url):undefined):previous?.topicKey;
         if(msg.phase.kind==='run'&&topicKey){
@@ -267,8 +265,7 @@ export default defineBackground(() => {
           }
         }
         const phase={...msg.phase,site:msg.phase.site??previous?.site,topicKey,startedAt:msg.phase.kind==='run'?now:previous?.startedAt??now,updatedAt:now};
-        if(phase.kind!=='run'&&(!previous||previous.runId!==phase.runId)){sendResponse(false);return;}
-        if(phase.kind==='run'&&previous?.kind==='run'&&previous.runId!==phase.runId)void logDiagnostic({site:diagnosticSite(previous.adapter),stage:'lifecycle',code:'INTERRUPTED',tabId:id,adapter:previous.adapter,taskId:previous.runId,done:previous.done,total:previous.total});
+        if(phase.kind==='run'&&previous?.kind==='run'&&previous.runId!==phase.runId)void logDiagnostic({site:diagnosticSite(previous.adapter),stage:'lifecycle',code:'INTERRUPTED',interruption:'replaced',tabId:id,adapter:previous.adapter,taskId:previous.runId,done:previous.done,total:previous.total});
         if(phase.kind==='run'){diagnosticProgress.delete(id);lastProbe.delete(id);}
         void logDiagnostic({site:diagnosticSite(phase.adapter),stage:'phase',tabId:id,adapter:phase.adapter,taskId:phase.runId,platform:phase.platform,command:phase.command,
           ...(phase.kind!=='run'&&phase.startedAt?{durationMs:now-phase.startedAt}:{}),
@@ -297,9 +294,9 @@ export default defineBackground(() => {
       void ready.then(async()=>{
         if(msg.type==='fas/work-cancel'){
           const phase=phases.get(msg.tabId);
-          if(phase?.kind!=='run'||phase.adapter!=='4pda'||phase.runId!==msg.runId)return {ok:false};
+          if(!phase||!canCancelExportPhase(phase)||phase.runId!==msg.runId)return {ok:false};
           const ok=await browser.tabs.sendMessage(msg.tabId,{type:'fas/cancel-run',runId:msg.runId} satisfies Msg,{frameId:0}).catch(()=>false);
-          void logDiagnostic({site:'4PDA',stage:'control',command:'cancel',code:ok===true?'OK':'CONTROL_FAILED',tabId:msg.tabId,taskId:msg.runId});
+          void logDiagnostic({site:diagnosticSite(phase.adapter),adapter:phase.adapter,stage:'control',command:'cancel',code:ok===true?'OK':'CONTROL_FAILED',tabId:msg.tabId,taskId:msg.runId});
           return {ok:ok===true};
         }
         // A persisted phase may outlive a closed/discarded document after a background restart.
@@ -324,14 +321,14 @@ export default defineBackground(() => {
         }
         if(changed)persist();
         for(const [id,p] of phases)if(p.kind==='run')void reconcilePhase(id).catch(()=>{});
-        return {marketplace:listWork(),recordings:recordingCounts(),pauses:recordingPauses(),sessions:recordingSessions(),
+        return {marketplace:listWork(),recordings:recordingCounts(),pauses:recordingPauses(),sessions:recordingSessions(),fastCollections:recordingFastCollections(),fullCollections:recordingFullCollections(),
           tabs:[...phases.entries()].map(([tabId,phase])=>({tabId,phase}))} satisfies WorkOverview;
       }).then(sendResponse,()=>sendResponse(null));
       return true;
     }
     if(msg.type==='fas/history-add'){
       if(sender.tab?.id==null||sender.frameId!==0)return;
-      void waitForRecovery().then(()=>history.add(msg.entry)).then(()=>sendResponse(true),()=>sendResponse(false));
+      void history.add(msg.entry).then(()=>sendResponse(true),()=>sendResponse(false));
       return true;
     }
     if (msg.type === 'fas/recent-web-tab') {
@@ -354,9 +351,8 @@ export default defineBackground(() => {
       return true;
     }
     if (msg.type === 'fas/fetch') {
-      void proxyFetch(msg).then(sendResponse);
+      void proxyFetch(msg,sender).then(sendResponse);
       return true; // ответ асинхронный
     }
   });
 });
-

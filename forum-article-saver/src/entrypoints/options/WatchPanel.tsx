@@ -1,28 +1,47 @@
 import { collectionFilename } from '../../core/collection-filename';
 import { androidRuntime } from '../../core/platform-runtime';
 import { PriceChart } from './PriceChart';
+import {memo} from 'preact/compat';
+const MemoPriceChart=memo(PriceChart);
 import { latestPriceObservation } from '../../core/price-chart';
 import { totalPricing,pricingText } from '../../core/price-total';
 import { CustomsCalculator } from './CustomsCalculator';
 import { exportPriceHistoryCsv,exportPriceHistoryJson } from '../../core/price-watch-export';
 import { deliverExport,deliveryLabel,openPreparedFiles } from '../../core/export-delivery';
 import { useConfirmDialog } from '../../ui/ConfirmDialog';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { AsyncState } from '../../ui/AsyncState';
+import { selectWatchPage, watchInProgress, type WatchFilter } from '../../ui/watch-view';
 import { browser } from 'wxt/browser';
-import { listWatches } from '../../core/watch-storage';
-import { WATCH_PREFIX, WATCH_INTERVAL_KEY, WATCH_INTERVALS, DEFAULT_WATCH_MINUTES, defaultWatchMinutes, watchMinutes, watchOrigins, type WatchMinutes, type Watch, type PricePoint } from '../../core/price-watch';
+import {listWatches,watchRepository,WATCH_CHANGE_KEY} from '../../core/watch-storage';
+import { WATCH_INTERVALS, DEFAULT_WATCH_MINUTES, watchMinutes, watchOrigins, type WatchMinutes, type Watch, type PricePoint } from '../../core/price-watch';
 
 export function WatchPanel({ru}:{ru:boolean}) {
   const ask=useConfirmDialog();
   const [items,setItems] = useState<Watch[]>([]);
   const [error,setError] = useState('');
+  const [loadStatus,setLoadStatus]=useState<'loading'|'ready'|'error'>('loading');
+  const retryLoad=useRef<()=>void>(()=>{});
+  const [query,setQuery]=useState(''),[market,setMarket]=useState(''),[filter,setFilter]=useState<WatchFilter>('all'),[page,setPage]=useState(1);
   const [minutes,setMinutes]=useState<WatchMinutes>(DEFAULT_WATCH_MINUTES);
   const [blocks,setBlocks]=useState<Record<string,unknown>>({});
   const [busy,setBusy]=useState(false);
+  const [expanded,setExpanded]=useState<ReadonlySet<string>>(new Set());
   const checkingIds=useRef(new Set<string>());
   const [checking,setChecking]=useState<ReadonlySet<string>>(new Set());
   const [now,setNow]=useState(Date.now);
-  useEffect(()=>{const timer=setInterval(()=>setNow(Date.now()),5000);return()=>clearInterval(timer);},[]);
+  const hasItems=items.length>0;
+  useEffect(()=>{
+    if(!hasItems)return;
+    let timer:ReturnType<typeof setInterval>|undefined;
+    const update=()=>{
+      clearInterval(timer);timer=undefined;
+      if(document.hidden)return;
+      setNow(Date.now());timer=setInterval(()=>setNow(Date.now()),5000);
+    };
+    document.addEventListener('visibilitychange',update);update();
+    return()=>{clearInterval(timer);document.removeEventListener('visibilitychange',update);};
+  },[hasItems]);
   const [mobile,setMobile]=useState(false);
   useEffect(()=>{void androidRuntime().then(setMobile);},[]);
   const [calculator,setCalculator]=useState<{id:string;revision:number}|null>(null);
@@ -32,21 +51,46 @@ export function WatchPanel({ru}:{ru:boolean}) {
   const intervalLabel=(n:WatchMinutes)=>n===0?l('Вручную','Manual only'):n<60?n+' '+l('мин','min'):n<1440?n/60+' '+l('ч','h'):n/1440+' '+l('дн.','d');
   const money = (v:number|null, c:string|null)=>v==null?'—':v.toLocaleString(ru?'ru-RU':'en-GB')+' '+(c==='RUB'?'₽':c??'');
   useEffect(()=>{
-    let revision=0;
-    async function refresh() {
-      const current=++revision;
+    let revision=0,timer:ReturnType<typeof setTimeout>|undefined,active=true,running=false,full=true;
+    const pending=new Set<string>();
+    const sort=(watches:Watch[])=>watches.sort((a,b)=>a.title.localeCompare(b.title)||a.id.localeCompare(b.id));
+    const schedule=()=>{clearTimeout(timer);timer=setTimeout(()=>void refresh(),60);};
+    async function refresh(){
+      if(!active||running)return;
+      running=true;const current=revision,all=full,ids=[...pending];full=false;pending.clear();
       try{
-        const [watches,config]=await Promise.all([listWatches(),browser.storage.local.get([WATCH_INTERVAL_KEY,'priceBlock:Ozon','priceBlock:AliExpress','priceBlock:Wildberries'])]);
-        if(current!==revision)return;
-        setItems(watches.sort((a,b)=>a.title.localeCompare(b.title)));
-        setMinutes(defaultWatchMinutes(config[WATCH_INTERVAL_KEY]));
-        setBlocks(config);
-      }catch{if(current===revision)setError(l('Не удалось загрузить мониторинг','Could not load price watch'));}
+        const [watches,config,minutes]=await Promise.all([
+          all?listWatches():Promise.all(ids.map(id=>watchRepository.read(id))),
+          browser.storage.local.get(['priceBlock:Ozon','priceBlock:AliExpress','priceBlock:Wildberries']),watchRepository.minutes(),
+        ]);
+        if(!active)return;
+        if(current!==revision){if(all)full=true;else ids.forEach(id=>pending.add(id));return;}
+        if(all)setItems(sort(watches.filter((w):w is Watch=>!!w)));
+        else if(ids.length)setItems(previous=>{
+          const byId=new Map(previous.map(w=>[w.id,w]));
+          ids.forEach((id,i)=>{const w=watches[i];if(w)byId.set(id,w);else byId.delete(id);});
+          return sort([...byId.values()]);
+        });
+        setMinutes(minutes);setBlocks(config);setLoadStatus('ready');
+      }catch{
+        // Retry the authoritative snapshot rather than silently dropping a
+        // failed delta. Keep existing rows visible, but mark them as stale.
+        if(active){full=true;if(current===revision)setLoadStatus('error');}
+      }
+      finally{running=false;if(active&&current!==revision)schedule();}
     }
-    const change=(changes:Record<string,unknown>)=>{if(Object.keys(changes).some(k=>k.startsWith(WATCH_PREFIX)||k===WATCH_INTERVAL_KEY||k.startsWith('priceBlock:'))) void refresh();};
+    const wake=(id?:string|null)=>{if(id===null)full=true;else if(id)pending.add(id);revision++;schedule();};
+    const change=(changes:Record<string,{newValue?:unknown}>)=>{
+      if(Object.hasOwn(changes,WATCH_CHANGE_KEY)){
+        const value=changes[WATCH_CHANGE_KEY]?.newValue as {id?:string|null}|undefined;
+        wake(typeof value?.id==='string'?value.id:null);
+      }else if(Object.keys(changes).some(k=>k.startsWith('priceBlock:')))wake();
+    };
+    const visible=()=>{if(document.visibilityState==='visible')wake(null);};
+    retryLoad.current=()=>{setLoadStatus('loading');wake(null);};
     void refresh();
-    browser.storage.local.onChanged.addListener(change);
-    return ()=>{++revision;browser.storage.local.onChanged.removeListener(change);};
+    browser.storage.local.onChanged.addListener(change);document.addEventListener('visibilitychange',visible);
+    return ()=>{active=false;++revision;retryLoad.current=()=>{};clearTimeout(timer);browser.storage.local.onChanged.removeListener(change);document.removeEventListener('visibilitychange',visible);};
   },[]);
   async function action(w:Watch, name:'remove'|'notify') {
     try {
@@ -89,24 +133,58 @@ export function WatchPanel({ru}:{ru:boolean}) {
     if(details){details.open=true;requestAnimationFrame(()=>details.scrollIntoView({block:'start'}));}
   }
   const hasHistory=items.some(w=>w.points.length>0);
+  const stale=loadStatus!=='ready';
+  const markets=useMemo(()=>[...new Set(items.map(w=>w.market))].sort(),[items]);
+  const activeMarket=markets.includes(market)?market:'';
+  const model=useMemo(()=>selectWatchPage(items,{query,market:activeMarket,filter,page,now,minutes,checking}),[items,query,activeMarket,filter,page,now,minutes,checking]);
+  const resetFilters=()=>{setQuery('');setMarket('');setFilter('all');setPage(1);};
+  // Clamp after a deletion or a changing status filter. Navigation never
+  // changes the authoritative list or the scope of the full history export.
+  useEffect(()=>{if(page!==model.page)setPage(model.page);},[page,model.page]);
   return <section id="monitor"><h2>{l('Мониторинг цен','Price watch')}</h2>
+    {loadStatus==='loading'&&<AsyncState kind="loading">{l('Загрузка мониторинга…','Loading price watch…')}</AsyncState>}
+    {loadStatus==='error'&&<AsyncState kind="error" action={()=>retryLoad.current()} actionLabel={l('Повторить','Retry')}>{items.length?l('Не удалось обновить мониторинг. Показаны сохранённые в памяти данные.','Could not refresh price watch. Showing cached data.'):l('Не удалось загрузить мониторинг.','Could not load price watch.')}</AsyncState>}
     <div class="watch-toolbar">
       <div class="watch-frequency"><label for="watch-default-interval">{l('Интервал по умолчанию','Default interval')}</label>
-        <select id="watch-default-interval" class="field" disabled={busy} value={String(minutes)} onChange={e=>void changeInterval(Number(e.currentTarget.value) as WatchMinutes)}>
+        <select id="watch-default-interval" class="field" disabled={busy||stale} value={String(minutes)} onChange={e=>void changeInterval(Number(e.currentTarget.value) as WatchMinutes)}>
           {WATCH_INTERVALS.map(n=><option key={n} value={String(n)}>{intervalLabel(n)}</option>)}
         </select></div>
       <div class="watch-export-all">
         <span class="muted small">{l('Вся история','All history')}</span>
-        <button class="btn sm" disabled={!hasHistory} onClick={()=>exportHistory('csv',items)}>CSV</button>
-        <button class="btn sm" disabled={!hasHistory} onClick={()=>exportHistory('json',items)}>JSON</button>
+        <button class="btn sm" disabled={stale||!hasHistory} onClick={()=>exportHistory('csv',items)}>CSV</button>
+        <button class="btn sm" disabled={stale||!hasHistory} onClick={()=>exportHistory('json',items)}>JSON</button>
       </div>
     </div>
-    <p class="muted small">{items.length ? (mobile?l('Android: замер из открытой карточки. Последние 180 замеров на товар.','Android: reads an open product card. Last 180 observations per product.'):l('Автопроверки в фоновых вкладках при работающем браузере. Последние 180 замеров на товар.','Automatic checks in background tabs while the browser is running. Last 180 observations per product.'))
-      : l('Откройте карточку Ozon, AliExpress.ru или Wildberries и нажмите «Следить за ценой» в расширении.','Open an Ozon, AliExpress.ru or Wildberries product and choose Track price in the extension.')}</p>
-    {error && <p role="alert">{error}</p>}
-    {items.map(w=>{
+    {(hasItems||loadStatus==='ready')&&<p class="muted small">{items.length ? (mobile?l('Android: замер из открытой карточки. Последние 180 замеров на товар.','Android: reads an open product card. Last 180 observations per product.'):l('Автопроверки в фоновых вкладках при работающем браузере. Последние 180 замеров на товар.','Automatic checks in background tabs while the browser is running. Last 180 observations per product.'))
+      : l('Откройте карточку Ozon, AliExpress.ru или Wildberries и нажмите «Следить за ценой» в расширении.','Open an Ozon, AliExpress.ru or Wildberries product and choose Track price in the extension.')}</p>}
+    {error && <p class="err small" role="alert">{error}</p>}
+    {hasItems&&<>
+      <div class="watch-filters">
+        <input class="field" type="search" aria-label={l('Поиск товаров','Search products')} placeholder={l('Название или ID товара','Product title or ID')} value={query} onInput={e=>{setQuery(e.currentTarget.value);setPage(1);}}/>
+        <select class="field" aria-label={l('Площадка','Marketplace')} value={activeMarket} onChange={e=>{setMarket(e.currentTarget.value);setPage(1);}}>
+          <option value="">{l('Все площадки','All marketplaces')}</option>
+          {markets.map(m=><option key={m} value={m}>{m}</option>)}
+        </select>
+        <select class="field" aria-label={l('Состояние проверок','Check status')} value={filter} onChange={e=>{setFilter(e.currentTarget.value as WatchFilter);setPage(1);}}>
+          <option value="all">{l('Все состояния','All statuses')}</option>
+          <option value="checking">{l('Проверяются','Checking')}</option>
+          <option value="errors">{l('С ошибками','With errors')}</option>
+          <option value="manual">{l('Только вручную','Manual only')}</option>
+        </select>
+      </div>
+      <div class="watch-list-nav">
+        <span class="muted small" role="status">{model.total} / {items.length}</span>
+        {model.pages>1&&<div class="watch-pager" aria-label={l('Страницы товаров','Product pages')}>
+          <button type="button" class="btn sm" disabled={model.page===1} onClick={()=>setPage(model.page-1)}>{l('Назад','Previous')}</button>
+          <span class="small">{model.page} / {model.pages}</span>
+          <button type="button" class="btn sm" disabled={model.page===model.pages} onClick={()=>setPage(model.page+1)}>{l('Далее','Next')}</button>
+        </div>}
+      </div>
+      {!model.total&&<AsyncState kind="empty" action={resetFilters} actionLabel={l('Сбросить фильтры','Reset filters')}>{l('Ничего не найдено','No matches')}</AsyncState>}
+    </>}
+    {model.rows.map(w=>{
       const p=latestPriceObservation(w.points);
-      const inProgress=!!w.checkingAt&&now-w.checkingAt<120000&&w.checkingAt>=w.checked;
+      const inProgress=watchInProgress(w,now);
       const interval=watchMinutes(w,minutes);
       const blocked=Number(blocks['priceBlock:'+w.market])||0;
       const next=Math.max(w.next,blocked);
@@ -126,26 +204,26 @@ export function WatchPanel({ru}:{ru:boolean}) {
         <h3><a href={w.url} target="_blank" rel="noreferrer">{w.title}</a></h3></div>
         <div class="watch-price-block"><strong class="watch-price">{total?.amount??'—'}</strong>
           {total&&<p class="muted small">{total.label} · {total.payment}</p>}</div></div>
-        {p && <><details class="watch-price-details"><summary>{l("Цены и условия","Prices and terms")}</summary><p class="muted small">{offers(p)}</p></details><PriceChart points={w.points} ru={ru}/></>}
+        {p && <><details class="watch-price-details"><summary>{l("Цены и условия","Prices and terms")}</summary><p class="muted small">{offers(p)}</p></details><MemoPriceChart points={w.points} ru={ru}/></>}
         <p class="faint small">{l('Цена обновлена ','Price updated ')}{p?date(p.at):'—'}{' · '}{l('Последняя попытка ','Last attempt ')}{date(w.checked)}{' · '}
           {inProgress?<span class="watch-progress">{l('Проверяется…','Checking…')}</span>:interval===0?l('Автопроверки выключены','Automatic checks off'):blocked>now?l('Пауза площадки до ','Marketplace cooldown until ')+date(blocked):
             next>now?l('Следующая проверка около ','Next check around ')+date(next):l('Ожидает проверки','Check queued')}</p>
         {w.error && <p class="watch-error small" role="status">{l('Последняя автопроверка не обновила цену','Last automatic check did not update the price')} · {w.error==='VERIFICATION'?l('Площадка запросила проверку. Цену можно сохранить из открытой карточки.','The site requested verification. Save the displayed price from the product tab.'):w.error==='OPEN_CARD_REQUIRED'?l('Android: откройте карточку товара и сохраните цену из вкладки.','Android: open the product and save its displayed price.'):w.error==='TIMEOUT'?l('Истекло время загрузки карточки','Product load timed out'):w.error==='PRICE_UNSTABLE'?l('Цена менялась при загрузке, замер не записан','Price did not settle during loading'):w.error==='NO_PRICE'?l('Нет цены в карточке','No product price'):w.error==='PERMISSION'?l('Нет доступа к сайту. Нажмите «Проверить сейчас».','Site permission missing. Click Check now.'):w.error==='SKU_MISMATCH'||w.error==='SKU_UNVERIFIED'?l('Не подтверждён выбранный вариант товара','Selected variant not verified'):w.error==='TAB_UNAVAILABLE'||w.error==='MESSAGING'?l('Браузер не загрузил карточку','Browser did not load the product'):w.error==='IDENTITY_MISMATCH'||w.error==='REDIRECTED'?l('Сайт открыл другую страницу','Site opened another page'):/NetworkError|Failed to fetch|NETWORK_ERROR/i.test(w.error)?l('Сетевая ошибка предыдущей проверки. Повторите проверку.','Previous network error. Check again.'):w.error}</p>}
-        <div class="watch-actions"><button class="btn sm" disabled={checking.has(w.id)||inProgress||!mobile&&blocked>now} onClick={()=>void checkNow(w)}>{checking.has(w.id)||inProgress?l('Проверка…','Checking…'):mobile?l('Открыть карточку','Open product'):l('Проверить сейчас','Check now')}</button><label><input type="checkbox" checked={w.notify} onChange={()=>void action(w,'notify')}/> {l('Уведомлять о снижении','Notify on price drops')}</label>
+        <div class="watch-actions"><button class="btn sm" disabled={stale||checking.has(w.id)||inProgress||!mobile&&blocked>now} onClick={()=>void checkNow(w)}>{checking.has(w.id)||inProgress?l('Проверка…','Checking…'):mobile?l('Открыть карточку','Open product'):l('Проверить сейчас','Check now')}</button><label><input type="checkbox" checked={w.notify} disabled={stale} onChange={()=>void action(w,'notify')}/> {l('Уведомлять о снижении','Notify on price drops')}</label>
         <div class="watch-frequency"><label for={'interval-'+w.id}>{l('Интервал','Interval')}</label>
-          <select class="field" id={'interval-'+w.id} disabled={busy} value={w.intervalMinutes==null?'default':String(w.intervalMinutes)}
+          <select class="field" id={'interval-'+w.id} disabled={busy||stale} value={w.intervalMinutes==null?'default':String(w.intervalMinutes)}
             onChange={e=>void changeInterval(e.currentTarget.value==='default'?null:Number(e.currentTarget.value) as WatchMinutes,w.id)}>
             <option value="default">{l('Общий','Default')} · {intervalLabel(minutes)}</option>
             {WATCH_INTERVALS.map(n=><option key={n} value={String(n)}>{intervalLabel(n)}</option>)}
           </select></div>
-        <button class="link" onClick={()=>openCalculator(w.id)}>{l('Рассчитать пошлину','Calculate customs')}</button>
-        <button class="link" onClick={()=>ask(l('Удалить товар и его историю цен?','Delete this item and its price history?'),()=>void action(w,'remove'))}>{l('Удалить','Remove')}</button></div>
-        <details><summary>{l('История замеров','Price history')} ({w.points.length})</summary>
+        <button class="link" disabled={stale} onClick={()=>openCalculator(w.id)}>{l('Рассчитать пошлину','Calculate customs')}</button>
+        <button class="link" disabled={stale} onClick={()=>ask(l('Удалить товар и его историю цен?','Delete this item and its price history?'),()=>void action(w,'remove'))}>{l('Удалить','Remove')}</button></div>
+        <details open={expanded.has(w.id)} onToggle={e=>{const open=e.currentTarget.open;setExpanded(previous=>{if(previous.has(w.id)===open)return previous;const next=new Set(previous);if(open)next.add(w.id);else next.delete(w.id);return next;});}}><summary>{l('История замеров','Price history')} ({w.points.length})</summary>
           <div class="watch-history-export"><span class="muted small">{l('Экспорт истории товара','Export product history')}</span>
-            <button class="btn sm" disabled={!w.points.length} onClick={()=>exportHistory('csv',[w])}>CSV</button>
-            <button class="btn sm" disabled={!w.points.length} onClick={()=>exportHistory('json',[w])}>JSON</button>
-          </div><ul class="hist-list">
-        {w.points.slice().sort((a,b)=>b.at-a.at).map((s,i)=><li key={s.at+':'+s.source+':'+i}>{date(s.at)} · {s.source==='page'?l('Вкладка','Tab'):s.source==='browser'?l('Браузер','Browser'):l('Фоновая проверка','Background check')} · <b>{pricingText(totalPricing(s),ru).amount}</b><div class="small">{pricingText(totalPricing(s),ru).label} · {pricingText(totalPricing(s),ru).payment}</div><div class="muted small">{offers(s)}</div></li>)}</ul></details>
+            <button class="btn sm" disabled={stale||!w.points.length} onClick={()=>exportHistory('csv',[w])}>CSV</button>
+            <button class="btn sm" disabled={stale||!w.points.length} onClick={()=>exportHistory('json',[w])}>JSON</button>
+          </div>{expanded.has(w.id)&&<ul class="hist-list">
+        {w.points.slice().sort((a,b)=>b.at-a.at).map((s,i)=><li key={s.at+':'+s.source+':'+i}>{date(s.at)} · {s.source==='page'?l('Вкладка','Tab'):s.source==='browser'?l('Браузер','Browser'):l('Фоновая проверка','Background check')} · <b>{pricingText(totalPricing(s),ru).amount}</b><div class="small">{pricingText(totalPricing(s),ru).label} · {pricingText(totalPricing(s),ru).payment}</div><div class="muted small">{offers(s)}</div></li>)}</ul>}</details>
       </article>;
     })}
     <details id="customs" ref={calculatorRef} class="customs-tools" onToggle={e=>{if(e.currentTarget.open)setCalculator(prev=>prev??{id:'',revision:0});}}>

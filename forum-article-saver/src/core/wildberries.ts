@@ -1,11 +1,11 @@
+import {buildJsonCollectionBlob,formatJsonCollection} from './json-collection';
 import { productPricing,type CustomsRate } from './customs';
 import { pricingText } from './price-total';
-import {WB_FIELDS,withCommerceQuality,qualityCoverage,compositionFromRecord} from './commerce-quality';
+import {WB_FIELDS,withCommerceQuality,compositionFromRecord} from './commerce-quality';
 /** Wildberries public page adapter. Never read header geography, account,
  * checkout, customer names, tokens or opaque catalog payloads. */
-export const WB_ORIGINS=['https://www.wildberries.ru/*','https://wildberries.ru/*'];
-export type WbKind='product'|'store'|'listing';
-export type WbCatalog='search'|'category'|'brand'|'store';
+import {wbProductId,wbStoreId,wbCatalog,wbKind,wbProductUrl,wbStoreUrl,wbPageKey,type WbKind,type WbCatalog} from './wildberries-routes';
+export {WB_ORIGINS,wbProductId,wbStoreId,wbCatalog,wbKind,wbProductUrl,wbStoreUrl,wbPageKey,type WbKind,type WbCatalog} from './wildberries-routes';
 const clean=(s:string|null|undefined)=>s?.replace(/[\u00a0\u202f\u2009]/g,' ').replace(/\s+/g,' ').trim().slice(0,20000)||null;
 const text=(el:Element|Document|null|undefined,selector?:string)=>clean((selector?el?.querySelector(selector):el)?.textContent);
 const test=(name:string)=>'[data-testid="'+name+'"]';
@@ -30,33 +30,6 @@ const money=(s:string|null|undefined)=>{
   const n=Number(m[1]!.replace(/ /g,'').replace(',','.'));
   return Number.isFinite(n)&&n>=0?n:null;
 };
-function safeUrl(input:string|URL|undefined|null):URL|null{
-  try{const u=new URL(String(input));return u.protocol==='https:'&&['www.wildberries.ru','wildberries.ru'].includes(u.hostname)&&!u.username&&!u.password&&!u.port?u:null;}catch{return null;}
-}
-export function wbProductId(input:string|URL|undefined|null){return safeUrl(input)?.pathname.match(/^\/(?:eapteka\/)?catalog\/(\d{3,15})\/detail\.aspx\/?$/)?.[1]??null;}
-export function wbStoreId(input:string|URL|undefined|null){return safeUrl(input)?.pathname.match(/^\/seller\/(\d{3,15})\/?$/)?.[1]??null;}
-export function wbCatalog(input:string|URL|undefined|null):WbCatalog|null{
-  const u=safeUrl(input);if(!u)return null;
-  if(wbStoreId(u))return 'store';
-  if(/^\/catalog\/0\/search\.aspx\/?$/.test(u.pathname))return 'search';
-  if(/^\/brands\/[\w%-]+(?:\/[\w%-]+)*\/?$/.test(u.pathname))return 'brand';
-  if(/^\/catalog\/[a-z][\w%-]*(?:\/[\w%-]+)*\/?$/i.test(u.pathname)&&!/^\/catalog\/(?:0|[0-9]+)(?:\/|$)/.test(u.pathname))return 'category';
-  return null;
-}
-export function wbKind(input:string|URL|undefined|null):WbKind|null{
-  return wbProductId(input)?'product':wbStoreId(input)?'store':wbCatalog(input)?'listing':null;
-}
-export const wbProductUrl=(id:string)=>'https://www.wildberries.ru/catalog/'+id+'/detail.aspx';
-export const wbStoreUrl=(id:string)=>'https://www.wildberries.ru/seller/'+id;
-export function wbPageKey(input:string|URL|undefined|null):string|null{
-  const u=safeUrl(input),kind=wbKind(u);if(!u||!kind)return null;
-  if(kind==='product')return wbProductUrl(wbProductId(u)!);
-  const out=new URL('https://www.wildberries.ru'+u.pathname.replace(/\/$/,''));
-  // transient route identity only. Do not persist search query or filters.
-  for(const [k,v] of [...u.searchParams].sort(([a],[b])=>a.localeCompare(b)))
-    if(/^(?:search|page|sort|brand|supplier|subject|priceU|fbrand|fsupplier|f\d+|xsubject|foriginal|discount|xpromo)$/i.test(k)&&v.length<=300)out.searchParams.append(k,v);
-  return out.href;
-}
 const href=(el:Element|null,u:URL)=>{try{return new URL(el?.getAttribute('href')??'',u).href;}catch{return '';}};
 const image=(raw:string|null|undefined,id:string)=>{
   try{const u=new URL(raw??'');
@@ -296,22 +269,35 @@ export function mergeWbSellers(before:WbSeller[],next:WbSeller[]):WbSeller[]{
   }
   return [...map.values()];
 }
-export function formatWb(products:WbProduct[],sellers:WbSeller[],format:'md'|'json',collection?:unknown,rate:CustomsRate|null=null){
-  if(format==='json'){const audited=products.map(p=>withCommerceQuality({...p,...compositionFromRecord(p),pricing:productPricing(p,rate)},WB_FIELDS));return JSON.stringify({schemaVersion:1,site:'Wildberries',exportedAt:new Date().toISOString(),qualityCoverage:qualityCoverage(audited),products:audited,sellers,...(collection?{collection}:{})},null,2);}
-  const esc=(v:unknown)=>String(v).replace(/[\\|<>]/g,c=>'\\'+c).replace(/\r?\n/g,' ');
-  const row=(key:string,value:unknown)=>value!=null&&value!==''?'- '+key+': '+esc(value):null;
-  const fields=(p:WbProduct)=>[
-    row(pricingText(productPricing(p,rate)).label,pricingText(productPricing(p,rate)).amount+' · '+pricingText(productPricing(p,rate)).payment+' · '+pricingText(productPricing(p,rate)).duty),
-    row('Артикул',p.id),row('Бренд',p.brand),row('Обычная цена, ₽',p.price),row('Цена в выдаче, ₽ (условия не подтверждены)',p.listingPrice),
-    row('WB Кошелёк, ₽',p.walletPrice),row('Старая цена, ₽',p.originalPrice),row('Скидка, %',p.discountPercent),
-    row('Пошлина площадки, ₽',p.customsPayment),
-    row('Рейтинг',p.rating),row('Оценок',p.ratingsCount),row('Вопросов',p.questionsCount),row('Доставка',p.delivery),
-    row('Склад',p.warehouse),row('Стоимость доставки, ₽',p.deliveryCostRub),row('Условия доставки',p.deliveryCostLabel),row('Доступен',p.available),row('Возврат',p.returnPolicy),row('Продавец',p.sellerName),row('ID продавца',p.sellerId),
-    row('Рейтинг продавца',p.sellerRating),row('Оригинал',p.originalBadge),row('Вариант',p.selectedOption),row('ID варианта',p.variantId),
-    row('Акции',p.promotions.join('; ')),row('Срок акции',p.promotionDeadline),row('Источник характеристик',p.metadataSource),row('Категории',p.categories.map(x=>x.name).join(' → ')),row('Источник',p.detailsLevel),row('Замер',p.observedAt)];
-  return ['# Wildberries','',...products.flatMap(p=>['## '+esc(p.title),p.url,...fields(p).filter((x):x is string=>!!x),
-    ...p.characteristics.map(c=>'- '+esc(c.name)+': '+esc(c.values.join('; '))),...(p.description?['','### Описание',esc(p.description)]:[]),
-    ...p.imageUrls.map(x=>'- Фото: '+x),...p.variants.map(x=>'- Вариант: '+x.url),'']),
-    ...sellers.flatMap(s=>['## Продавец: '+esc(s.name),s.url,...[row('Рейтинг',s.rating),row('Оценок',s.ratingsCount),row('Продано',s.soldCount),row('Выкуп, %',s.buyoutPercent),row('На WB',s.tenure),row('Премиум',s.premium),row('Источник',s.source)].filter((x):x is string=>!!x),''])].join('\n');
+export const describeWb=(item:WbProduct)=>({title:item.title,id:item.id,categories:item.categories?.map(c=>c.name)});
+export const wbJsonHeader=()=>({schemaVersion:1,site:'Wildberries',exportedAt:new Date().toISOString()});
+export const wbJsonProject=(rate:CustomsRate|null)=>(p:WbProduct)=>withCommerceQuality({...p,...compositionFromRecord(p),pricing:productPricing(p,rate)},WB_FIELDS);
+function wbJsonSpec(products:WbProduct[],sellers:WbSeller[],collection?:unknown,rate:CustomsRate|null=null){
+  return {header:{...wbJsonHeader(),sellers,...(collection?{collection}:{})},rows:products,project:wbJsonProject(rate)};
 }
-
+export function formatWbFile(products:WbProduct[],sellers:WbSeller[],format:'md'|'json',collection?:unknown,rate:CustomsRate|null=null):string|Promise<Blob>{
+  return format==='json'?buildJsonCollectionBlob(wbJsonSpec(products,sellers,collection,rate)):formatWb(products,sellers,format,collection,rate);
+}
+const wbMarkdownEscape=(v:unknown)=>String(v).replace(/[\\|<>]/g,c=>'\\'+c).replace(/\r?\n/g,' ');
+const wbMarkdownField=(key:string,value:unknown)=>value!=null&&value!==''?'- '+key+': '+wbMarkdownEscape(value):null;
+export function wbMarkdownProduct(p:WbProduct,rate:CustomsRate|null){
+  const fields=[
+    wbMarkdownField(pricingText(productPricing(p,rate)).label,pricingText(productPricing(p,rate)).amount+' · '+pricingText(productPricing(p,rate)).payment+' · '+pricingText(productPricing(p,rate)).duty),
+    wbMarkdownField('Артикул',p.id),wbMarkdownField('Бренд',p.brand),wbMarkdownField('Обычная цена, ₽',p.price),wbMarkdownField('Цена в выдаче, ₽ (условия не подтверждены)',p.listingPrice),
+    wbMarkdownField('WB Кошелёк, ₽',p.walletPrice),wbMarkdownField('Старая цена, ₽',p.originalPrice),wbMarkdownField('Скидка, %',p.discountPercent),
+    wbMarkdownField('Пошлина площадки, ₽',p.customsPayment),
+    wbMarkdownField('Рейтинг',p.rating),wbMarkdownField('Оценок',p.ratingsCount),wbMarkdownField('Вопросов',p.questionsCount),wbMarkdownField('Доставка',p.delivery),
+    wbMarkdownField('Склад',p.warehouse),wbMarkdownField('Стоимость доставки, ₽',p.deliveryCostRub),wbMarkdownField('Условия доставки',p.deliveryCostLabel),wbMarkdownField('Доступен',p.available),wbMarkdownField('Возврат',p.returnPolicy),wbMarkdownField('Продавец',p.sellerName),wbMarkdownField('ID продавца',p.sellerId),
+    wbMarkdownField('Рейтинг продавца',p.sellerRating),wbMarkdownField('Оригинал',p.originalBadge),wbMarkdownField('Вариант',p.selectedOption),wbMarkdownField('ID варианта',p.variantId),
+    wbMarkdownField('Акции',p.promotions.join('; ')),wbMarkdownField('Срок акции',p.promotionDeadline),wbMarkdownField('Источник характеристик',p.metadataSource),wbMarkdownField('Категории',p.categories.map(x=>x.name).join(' → ')),wbMarkdownField('Источник',p.detailsLevel),wbMarkdownField('Замер',p.observedAt)];
+  return ['## '+wbMarkdownEscape(p.title),p.url,...fields.filter((x):x is string=>!!x),
+    ...p.characteristics.map(c=>'- '+wbMarkdownEscape(c.name)+': '+wbMarkdownEscape(c.values.join('; '))),...(p.description?['','### Описание',wbMarkdownEscape(p.description)]:[]),
+    ...p.imageUrls.map(x=>'- Фото: '+x),...p.variants.map(x=>'- Вариант: '+x.url),''];
+}
+export function wbMarkdownSeller(s:WbSeller){
+  return ['## Продавец: '+wbMarkdownEscape(s.name),s.url,...[wbMarkdownField('Рейтинг',s.rating),wbMarkdownField('Оценок',s.ratingsCount),wbMarkdownField('Продано',s.soldCount),wbMarkdownField('Выкуп, %',s.buyoutPercent),wbMarkdownField('На WB',s.tenure),wbMarkdownField('Премиум',s.premium),wbMarkdownField('Источник',s.source)].filter((x):x is string=>!!x),''];
+}
+export function formatWb(products:WbProduct[],sellers:WbSeller[],format:'md'|'json',collection?:unknown,rate:CustomsRate|null=null){
+  if(format==='json')return formatJsonCollection(wbJsonSpec(products,sellers,collection,rate));
+  return ['# Wildberries','',...products.flatMap(p=>wbMarkdownProduct(p,rate)),...sellers.flatMap(wbMarkdownSeller)].join('\n');
+}

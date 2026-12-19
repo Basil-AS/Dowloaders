@@ -64,4 +64,3 @@ export function RecoveryPanel({ru}:{ru:boolean}){
     {error&&<p role="status" class="warn small">{error}</p>}
   </section>;
 }
-

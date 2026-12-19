@@ -1,15 +1,13 @@
-import {waitForRecovery} from './recovery-runtime';
-import {fastKey,normalizeFastSession,type FastSession} from './fast-listing';
-import { getWbSession } from './wildberries-session';
+import {fastKey} from './fast-listing';
+import {readRecordingSummary} from './recording-repository';
+import {isRecordingSignal} from './recording-signal';
 import { wbKind } from './wildberries';
-import { getAliSession } from './aliexpress-session';
 import { aliKind } from './aliexpress';
 import { browser } from 'wxt/browser';
 import {UAE_MARKETS,uaeMarketFromUrl,type UaeMarketId} from './uae-marketplaces';
-import {normalizeUaeSession,type UaeSession} from './uae-session-model';
-import { getOzonSession } from './ozon-session';
+import { getOzonSummary } from './ozon-session';
 import { badgeCount, isOzonPage } from './badge-format';
-import type { RecordingSummary, WorkOverview } from './messages';
+import type { RecordingSummary, WorkOverview, FastCollections, FullCollections } from './messages';
 export { badgeCount, badgeProgress, isOzonPage } from './badge-format';
 
 type Market = 'ozon' | 'ali' | 'wb' | UaeMarketId;
@@ -25,6 +23,10 @@ const recordingTabs = new Map<number,Market>();
 const exportTabs = new Map<number,string>();
 let sessions: WorkOverview['sessions']={ozon:null,ali:null,wb:null};
 export const recordingSessions=()=>sessions;
+let fastCollections:FastCollections={};
+export const recordingFastCollections=()=>fastCollections;
+let fullCollections:FullCollections={};
+export const recordingFullCollections=()=>fullCollections;
 const summary=(s:{active:boolean;lastError?:string|null}|null,count:number,paused:boolean,pending=0,failed=0):RecordingSummary|null=>
   s?{active:s.active,count,paused,error:!!s.lastError&&s.lastError!=='ANDROID_FOREGROUND_REQUIRED',pending,failed}:null;
 const colorFor=(market:Market)=>sessions[market]?.paused?'#c47c15':sessions[market]?.error?'#b3261e':'#0b7a6f';
@@ -67,9 +69,10 @@ async function forget(tabId:number) {
 }
 export function syncRecordingBadge(sourceTabId?:number,sourceMarket?:Market):Promise<void> {
   return enqueue(async()=>{
-    await waitForRecovery();
-    const [s,a,w,extra]=await Promise.all([getOzonSession(),getAliSession(),getWbSession(),browser.storage.local.get([...extraMarkets.map(m=>'uaeSession:'+m),...(['ozon','ali','wb',...extraMarkets] as Market[]).map(fastKey)])]);
-    const oc=s?.products.length??0,ac=a?.products.filter(p=>p.source==='product').length??0,wc=w?.products.filter(p=>p.source==='product').length??0;
+    const keys=[...extraMarkets.map(m=>'uaeSession:'+m),...(['ozon','ali','wb',...extraMarkets] as Market[]).map(fastKey)];
+    const [s,a,w,entries]=await Promise.all([getOzonSummary().catch(()=>null),readRecordingSummary('aliSession'),readRecordingSummary('wbSession'),Promise.all(keys.map(async key=>[key,await readRecordingSummary(key)] as const))]);
+    const extra=new Map(entries);
+    const oc=s?.productCount??0,ac=a?.productCount??0,wc=w?.productCount??0;
     const o=s?.active?oc:-1;
     const al=a?.active?ac:-1;
     const wb=w?.active?wc:-1;
@@ -78,19 +81,32 @@ export function syncRecordingBadge(sourceTabId?:number,sourceMarket?:Market):Pro
     ozonPaused=!!(s?.active&&(s.paused||(!s.listingEnabled&&s.listingStats?.phase==='paused'&&s.lastError)));
     aliPaused=!!(a?.active&&a.paused);
     sessions={ozon:summary(s,oc,ozonPaused,s?.listingStats?.queued??0,s?.listingStats?.failed??0),
-      ali:summary(a,ac,aliPaused,a?.tasks?.filter(t=>t.state==='pending').length??0,a?.tasks?.filter(t=>t.state==='failed').length??0),
-      wb:summary(w,wc,wbPaused,w?.tasks?.filter(t=>t.state==='pending').length??0,w?.tasks?.filter(t=>t.state==='failed').length??0)};
+      ali:summary(a,ac,aliPaused,a?.pending??0,a?.failed??0),
+      wb:summary(w,wc,wbPaused,w?.pending??0,w?.failed??0)};
     const first=!initialized;
     for(const market of extraMarkets){
-      const raw=extra['uaeSession:'+market] as UaeSession|undefined;
-      const value=raw?normalizeUaeSession(raw):undefined;
-      sessions[market]=value?summary(value,value.products.filter(p=>p.source==='product').length,!!value.paused,value.tasks.filter(t=>t.state==='pending').length,value.tasks.filter(t=>t.state==='failed').length):null;
+      const value=extra.get('uaeSession:'+market);
+      sessions[market]=value?summary(value,value.productCount,!!value.paused,value.pending,value.failed):null;
     }
+    const nextFull:FullCollections={};
+    const remember=(market:Market,value:{id:string;productCount:number;totalProducts?:number;sellerCount?:number}|null|undefined)=>{
+      const state=sessions[market];
+      if(value&&state)nextFull[market]={...state,id:value.id,mode:'full',products:value.totalProducts??value.productCount,sellers:value.sellerCount??0};
+    };
+    remember('ozon',s);remember('ali',a);remember('wb',w);
+    for(const market of extraMarkets)remember(market,extra.get('uaeSession:'+market));
+    fullCollections=nextFull;
+    const nextFast:FastCollections={};
     for(const market of ['ozon','ali','wb',...extraMarkets] as Market[]){
-      const raw=extra[fastKey(market)] as FastSession|undefined;
-      const fast=raw?normalizeFastSession(raw):undefined;
-      if(fast&&(fast.active||!sessions[market]))sessions[market]={active:fast.active,count:fast.rows.length,paused:fast.paused,error:!!fast.lastError,pending:0,failed:0,mode:'listing_only'};
+      const fast=extra.get(fastKey(market));
+      if(!fast)continue;
+      const value={id:fast.id,active:fast.active,count:fast.rowCount,paused:fast.paused,error:!!fast.lastError,pending:0,failed:0,mode:'listing_only' as const};
+      nextFast[market]=value;
+      if(fast.active||!sessions[market])sessions[market]=value;
     }
+    // Preserve independent saved fast collections even when a full session
+    // owns the marketplace's toolbar and controls.
+    fastCollections=nextFast;
     if(!first&&before===badgeSignature()&&sourceTabId==null)return;
     initialized=true;
     ozonCount=o;aliCount=al;wbCount=wb;
@@ -122,7 +138,7 @@ export function syncRecordingBadge(sourceTabId?:number,sourceMarket?:Market):Pro
 }
 export function installBadge() {
   browser.storage.onChanged.addListener((changes,area)=>{
-    if(area==='local'&&(changes.ozonSession||changes.aliSession||changes.wbSession||Object.keys(changes).some(k=>k.startsWith('uaeSession:')||k.startsWith('fastListing:'))))void syncRecordingBadge().catch(()=>{});
+    if(area==='local'&&(changes.ozonStateV4||changes.aliSession||changes.wbSession||Object.keys(changes).some(k=>isRecordingSignal(k)||k.startsWith('uaeSession:')||k.startsWith('fastListing:'))))void syncRecordingBadge().catch(()=>{});
   });
   browser.tabs.onRemoved.addListener(id=>{revisions.delete(id);recordingTabs.delete(id);exportTabs.delete(id);});
   browser.tabs.onUpdated.addListener((id,change,tab)=>{
@@ -187,4 +203,3 @@ export function setExportBadge(tabId:number,runId:string,text:string,color:strin
     }catch{/* closed tab */}
   });
 }
-

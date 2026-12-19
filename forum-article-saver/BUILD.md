@@ -42,3 +42,18 @@ npm run zip           # (опционально) dist/forum-article-saver-<ве�
 ## Android verification (3.13.0)
 
 Android smoke: install listed AMO build when approved, open a long ChatGPT conversation or a GitHub repository, invoke the extension, verify the correct site is selected, wait for the prepared-file notice, return to the website and tap **Скачать**. Test optional native share and retry-copy on a device with denied clipboard permission. Confirm the file is in Android Downloads and inspect its contents; synthetic desktop download events cannot substitute for this device test. Real Android WebExtension package behavior is not covered solely by Gecko desktop emulation.
+
+## Обновление клиентов Android
+
+Три npm-зависимости загружаются из архивов GitHub по SHA коммитов. Контрольные суммы находятся в `package-lock.json`. При `npm ci` скрипт `scripts/prepare-stores.mjs` подготавливает локальные модули для Vite и лицензии. Сборка использует клиент AppGallery, определения запросов и упаковщик RuStore, протокол и логику выдачи Google Play. Изменение ожидаемых границ классических скриптов останавливает сборку. Проверяйте изменения в исходных репозиториях перед принятием обновления.
+
+```sh
+npm run update:stores
+npm ci
+npm run typecheck && npm test
+npm run build && npm run build:firefox
+npx playwright-core install chromium
+CHROMIUM="$(node -p "require('playwright-core').chromium.executablePath()")" node scripts/e2e-stores.mjs
+```
+
+Команда обновления читает HEAD веток по умолчанию через Git. Ежедневный workflow проверяет новые ревизии и предлагает обновление двух файлов npm через PR. В настройках Actions нужно разрешить создание PR. Выпущенное расширение получает обновление с новой сборкой после проверки и объединения изменений. Для отката восстановите предыдущие версии обоих файлов npm и пересоберите расширение.

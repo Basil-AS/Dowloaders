@@ -28,6 +28,9 @@ export interface Item {
   parentId?: string;
   branch?: boolean;
   id: string;
+  /** Compact display-only alias; stable source IDs remain in `id` and `replyTo`. */
+  displayId?: string;
+  replyToLabel?: string;
   author: string;
   /** ISO-строка или '' */
   date: string;
@@ -186,6 +189,9 @@ export interface Settings {
   format: Format;
   lang: Lang | 'auto';
   theme: Theme;
+  accent?: 'auto' | 'system' | 'browser' | 'preset' | 'custom';
+  preset?: 'sage' | 'graphite' | 'slate' | 'lavender' | 'sand';
+  customAccent?: string;
   /** На незнакомых сайтах выделять основной текст статьи. */
   generic: boolean;
   comments: boolean;

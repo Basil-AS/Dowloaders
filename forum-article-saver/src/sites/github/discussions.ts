@@ -3,15 +3,13 @@ import { domToText } from '../../core/html';
 import { tFor } from '../../core/i18n';
 import type { Ctx, ExtractOptions, Item, Meta, ParsedDoc, ProgressFn } from '../../core/types';
 import { AuthRequiredError, GitHubApi, limitPause, NotCachedError, NotFoundError } from './api';
+import { githubCommentId,githubCommentLabel } from './comment-identity';
 import type { GhRef } from './url';
 
-const DISC = 'number title body createdAt upvoteCount closed url author{login} category{name} answer{id} labels(first:15){nodes{name}}';
-const COMMENT = 'id body createdAt upvoteCount isAnswer author{login} replies(first:50){totalCount nodes{body createdAt upvoteCount author{login}}}';
-
-const ONE = `query($o:String!,$r:String!,$n:Int!,$after:String){repository(owner:$o,name:$r){discussion(number:$n){${DISC} comments(first:50,after:$after){totalCount pageInfo{hasNextPage endCursor} nodes{${COMMENT}}}}}}`;
-const MANY = `query($o:String!,$r:String!,$after:String){repository(owner:$o,name:$r){discussions(first:15,after:$after,orderBy:{field:CREATED_AT,direction:DESC}){totalCount pageInfo{hasNextPage endCursor} nodes{${DISC} comments(first:30){totalCount pageInfo{hasNextPage endCursor} nodes{${COMMENT}}}}}}}`;
+import { ONE, MANY } from './queries';
 
 interface GqlComment {
+  id?: string;
   body?: string;
   createdAt: string;
   upvoteCount?: number;
@@ -22,12 +20,14 @@ interface GqlComment {
 
 const text = (s?: string | null) => (s ?? '').replace(/\r\n/g, '\n').trim();
 
-function commentItems(nodes: GqlComment[], level: number, warnings: string[], L: ReturnType<typeof tFor>): Item[] {
+function commentItems(nodes: GqlComment[], level: number, warnings: string[], L: ReturnType<typeof tFor>, parentId: string | null = null): Item[] {
   const out: Item[] = [];
   for (const c of nodes) {
-    out.push({ id: '', author: c.author?.login ?? 'ghost', date: c.createdAt, score: c.upvoteCount || null, level, replyTo: null, text: `${c.isAnswer ? '[answer] ' : ''}${text(c.body)}` });
+    const identity = githubCommentId(c.id, [parentId, c.createdAt, c.author?.login, text(c.body)]);
+    if(identity.fallback){const warning=L('w_comment_id_fallback');if(!warnings.includes(warning))warnings.push(warning);}
+    out.push({ id: identity.id, displayId:githubCommentLabel(identity.id), author: c.author?.login ?? 'ghost', date: c.createdAt, score: c.upvoteCount || null, level, replyTo: parentId, ...(parentId?{replyToLabel:githubCommentLabel(parentId)}:{}), text: `${c.isAnswer ? '[answer] ' : ''}${text(c.body)}` });
     const r = c.replies;
-    if (r?.nodes.length) out.push(...commentItems(r.nodes, level + 1, warnings, L));
+    if (r?.nodes.length) out.push(...commentItems(r.nodes, level + 1, warnings, L, identity.id));
     if (r && r.totalCount > r.nodes.length) warnings.push(L('w_replies_cut', { n: r.totalCount - r.nodes.length }));
   }
   return out;

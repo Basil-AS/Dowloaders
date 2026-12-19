@@ -25,24 +25,30 @@ jobs:
       - run: npm audit --omit=dev --audit-level=high
       - run: npm run typecheck
       - run: npm test
+        env:
+          FAS_BENCH: '1'
       - run: npm run build && npm run build:firefox
-      - name: Check real Firefox popup layout (including tiny startup viewport)
+      - name: Smoke test Android store downloads in Chromium
+        run: |
+          npx playwright-core install chromium
+          CHROMIUM="$(node -p "require('playwright-core').chromium.executablePath()")" node scripts/e2e-stores.mjs
+      - name: Check Firefox popup CSS in Gecko layout engine
         run: npx playwright-core install firefox && npm run e2e:firefox-popup
       - name: Mozilla extension lint and reviewer metadata check
         run: |
           python3 -m json.tool amo-review.json > /dev/null
           npm install --prefix "$RUNNER_TEMP/amo-lint" --no-save --no-audit --no-fund web-ext@10.8.0
           "$RUNNER_TEMP/amo-lint/node_modules/.bin/web-ext" lint --source-dir dist/firefox-mv3 --warnings-as-errors
-      - name: Test installed Firefox add-on on Ozon category and product pages
+      - name: Test installed Firefox add-on on synthetic Ozon pages and mobile 4PDA fixture
         run: WEB_EXT_DIR="$RUNNER_TEMP/amo-lint/node_modules/web-ext" node scripts/e2e-firefox-messaging.mjs
       - name: Test installed Chromium extension and capture UI previews
         env:
           FAS_LAYOUT_SHOTS: ${{ runner.temp }}/fas-ui
-        run: npx playwright-core install chromium && CHROMIUM=$(node -e "console.log(require('playwright-core').chromium.executablePath())") npm run e2e
+        run: CHROMIUM=$(node -e "console.log(require('playwright-core').chromium.executablePath())") npm run e2e
 
       - name: Upload interface previews for visual review
         if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: forum-article-saver-ui
           path: ${{ runner.temp }}/fas-ui
@@ -57,7 +63,7 @@ jobs:
 
       - name: Upload verified archives as CI artifacts
         if: success()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: forum-article-saver-browser-builds
           path: forum-article-saver/dist/forum-article-saver-*.zip

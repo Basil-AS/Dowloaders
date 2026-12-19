@@ -23,15 +23,15 @@ try{
     await pop.getByText(store.name,{exact:false}).first().waitFor();
     await pop.getByRole('button',{name:'Начать запись выдачи'}).click();
     const key=`uaeSession:${store.id}`;
-    await waitForValue(pop,async key=>(await chrome.storage.local.get(key))[key]?.tasks?.length===1,key,{timeout:15000});
+    await waitForValue(pop,async key=>(await globalThis.__fasReadRecording(key))?.tasks?.length===1,key,{timeout:15000});
     await waitForValue(pop,async ({key,sku,price})=>{
-      const s=(await chrome.storage.local.get(key))[key];return s?.products?.some(p=>p.sku===sku&&p.source==='product'&&p.price===price);
+      const s=(await globalThis.__fasReadRecording(key));return s?.products?.some(p=>p.sku===sku&&p.source==='product'&&p.price===price);
     },{key,sku:store.sku,price:store.price},{timeout:30000});
-    const captured=await pop.evaluate(async key=>(await chrome.storage.local.get(key))[key],key);
+    const captured=await pop.evaluate(async key=>(await globalThis.__fasReadRecording(key)),key);
     assert.equal(captured.tasks.length,1,`${store.id}: recommendations must be skipped`);
     assert.equal(captured.products.length,1);
     assert.equal(captured.products[0].currency,'RUB');
-    await pop.locator(`#${store.id}-format`).selectOption('json');
+    await pop.locator(`input[name="${store.id}-format"][value="json"]`).check();
     const download=pop.waitForEvent('download',{timeout:15000});download.catch(()=>{});
     await pop.getByRole('button',{name:'Стоп и скачать'}).click();
     const exported=JSON.parse(fs.readFileSync(await (await download).path(),'utf8'));
@@ -44,6 +44,7 @@ try{
       await productPopup.goto(`chrome-extension://${(await pop.evaluate(()=>chrome.runtime.id))}/popup.html?tabId=${tabId}`);
       await productPopup.waitForSelector('.popup[data-site-state]:not([data-site-state="loading"])');return {page,productPopup};
     })();
+    await productPopup.locator('.market-prompt-details > summary').click();
     await productPopup.getByRole('button',{name:'Копировать промпт для ИИ',exact:true}).waitFor();
     await productPopup.getByRole('button',{name:'Копировать',exact:true}).click();
     await productPopup.getByRole('status').filter({hasText:'Скопировано'}).waitFor();

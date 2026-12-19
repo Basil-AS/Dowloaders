@@ -7,3 +7,5 @@ dist
 # Browser artifacts are published to tagged GitHub Releases, not committed.
 releases/*.zip
 __pycache__/
+/vendor/
+/public/licenses/*-downloader.txt

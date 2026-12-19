@@ -1,10 +1,8 @@
 import type {UaeProduct,RetailPriceObservation} from './uae-marketplaces';
 
 export type DigitalMarket='ggsel'|'plati';
-export const GGSEL_PRODUCT_PATH=/^\/catalog\/product\/[^/]+-\d{3,15}\/?$/;
-export const GGSEL_LISTING_PATH=/^\/catalog\/(?!product(?:\/|$))[^/]+(?:\/[^/]+)*\/?$/;
-export const PLATI_PRODUCT_PATH=/^\/itm\/(?:[^/]+\/)?\d{3,15}\/?$/;
-export const PLATI_LISTING_PATH=/^\/games\/[^/]+\/\d{1,15}\/?$/;
+import {GGSEL_PRODUCT_PATH,GGSEL_LISTING_PATH,PLATI_PRODUCT_PATH,PLATI_LISTING_PATH} from './retail-routes';
+export {GGSEL_PRODUCT_PATH,GGSEL_LISTING_PATH,PLATI_PRODUCT_PATH,PLATI_LISTING_PATH} from './retail-routes';
 const hosts:Record<DigitalMarket,string>={ggsel:'ggsel.net',plati:'plati.market'};
 const productPaths={ggsel:GGSEL_PRODUCT_PATH,plati:PLATI_PRODUCT_PATH};
 const clean=(value:unknown,max=12000):string|null=>typeof value==='string'&&value.trim()?value.replace(/[\u200b\u200e\u200f]/g,'').replace(/\s+/g,' ').trim().slice(0,max):null;

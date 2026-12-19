@@ -1,25 +1,30 @@
-import { exportMarket } from '../../core/market-export';
+import {CommerceCardActions} from '../../ui/CommerceCardActions';
+import {subscribeRecording} from '../../ui/recording-subscription';
+import { prepareWbExport } from '../../core/wb-export';
+import {useMarketDownload} from '../../ui/use-market-download';
 import { exportRate } from '../../core/customs-export-rate';
 import { MobileQueue } from './MobileQueue';
 import { androidRuntime } from '../../core/platform-runtime';
 import { collectionMode,type QueueMode } from '../../core/mobile-queue';
-import { useEffect,useState } from 'preact/hooks';
+import { useEffect,useMemo,useState } from 'preact/hooks';
 import { browser } from 'wxt/browser';
 import { WB_ORIGINS,formatWb,type WbCapture } from '../../core/wildberries';
-import { getWbSession,normalizeWbSession,summarizeWb,type WbSession } from '../../core/wildberries-session';
+import { getWbSession,summarizeWb,type WbSession } from '../../core/wildberries-session';
 import { readWbTab } from '../../core/pipeline';
 import { WatchButton } from '../../ui/WatchButton';
 import { CustomsPreview } from '../../ui/CustomsPreview';
 import { useConfirmDialog } from '../../ui/ConfirmDialog';
-import { deliveryLabel } from '../../core/export-delivery';
 import { copyTextToClipboard } from '../../core/clipboard';
+import { formatCompactProduct, formatCompactProductForAi } from '../../core/compact-product';
 import type { Lang } from '../../core/types';
 interface Props{tabId:number|null|undefined;lang:Lang;format:'md'|'json';onFormat:(f:'md'|'json')=>void}
 export function WbPanel({tabId,lang,format,onFormat}:Props){
   const ru=lang==='ru',l=(r:string,e:string)=>ru?r:e,ask=useConfirmDialog();
   const [page,setPage]=useState<WbCapture|null|undefined>(undefined);
   const [session,setSession]=useState<WbSession|null>(null);
-  const [busy,setBusy]=useState(false),[status,setStatus]=useState(''),[listing,setListing]=useState(true);
+  const [working,setBusy]=useState(false),[status,setStatus]=useState(''),[listing,setListing]=useState(true);
+  const {exporting,downloadRecording,downloadPage}=useMarketDownload('wb',format,ru,setStatus);
+  const busy=working||exporting;
   const [prepared,setPrepared]=useState<string|null>(null);
   const [mobile,setMobile]=useState(false),[mobileMode,setMobileMode]=useState<QueueMode>('guided');
   useEffect(()=>{void androidRuntime().then(setMobile);},[]);
@@ -34,27 +39,27 @@ export function WbPanel({tabId,lang,format,onFormat}:Props){
     void read().then(p=>{if(live)setPage(p);},e=>{if(live){setPage(null);setStatus(String(e));}});
     return()=>{live=false;};
   },[tabId]);
-  useEffect(()=>{
-    let live=true;
-    const apply=(s:WbSession|null)=>{if(live){setSession(s?normalizeWbSession(s):null);if(s?.active)setListing(s.includeListing);}};
-    void getWbSession().then(apply,()=>{});
-    const changed=(changes:Record<string,{newValue?:unknown}>,area:string)=>{if(area==='local'&&changes.wbSession)apply((changes.wbSession.newValue as WbSession|undefined)??null);};
-    browser.storage.onChanged.addListener(changed);
-    return()=>{live=false;browser.storage.onChanged.removeListener(changed);};
-  },[]);
+  useEffect(()=>subscribeRecording('wbSession',getWbSession,s=>{setSession(s);if(s?.active)setListing(s.includeListing);},()=>setStatus(l('Не удалось прочитать запись','Could not read recording'))),[]);
   const p=page?.kind==='product'?page.products[0]:undefined,seller=page?.sellers[0];
-  const progress=session?summarizeWb(session):null;
-  const download=(value:WbCapture|WbSession)=>{
-    void exportMarket('Wildberries',value,format,ru,item=>({title:item.title,id:item.id,categories:item.categories?.map(c=>c.name)}),
-      rate=>formatWb(value.products,value.sellers,format,'active' in value?summarizeWb(value):undefined,rate)).then(result=>setStatus(deliveryLabel(result,ru)),e=>setStatus(String(e)));
+  const progress=useMemo(()=>session?summarizeWb(session):null,[session]);
+  const download=(value:WbCapture|WbSession)=>'active' in value?downloadRecording(value.id):downloadPage(()=>prepareWbExport(value,format,ru));
+  const mobileTasks=useMemo(()=>{if(!mobile||!session?.active)return [];const titles=new Map(session.products.map(p=>[p.url,p.title]));return session.tasks.map(t=>({...t,title:titles.get(t.url)}));},[mobile,session]);
+  const copyCurrent=async(forAi=false)=>{
+    if(!page)return;
+    setBusy(true);setPrepared(null);
+    try{
+      const value=p?(forAi?formatCompactProductForAi:formatCompactProduct)(p,{ru,provider:'wb'}):formatWb(page.products,page.sellers,format,undefined,await exportRate(page.products));
+      try{await copyTextToClipboard(value);setStatus(l('Скопировано','Copied'));}
+      catch{setPrepared(value);setStatus(l('Текст готов. Нажмите «Копировать готовый текст».','Text prepared. Tap Copy prepared text.'));}
+    }catch(e){setStatus(String(e));}finally{setBusy(false);}
   };
   const command=async(type:string,extra:Record<string,unknown>={})=>{
     setBusy(true);setStatus('');
     try{
-      const r=await browser.runtime.sendMessage({type,tabId:tabId??undefined,...extra}) as {session?:WbSession|null;error?:string}|undefined;
+      const r=await browser.runtime.sendMessage({type,tabId:tabId??undefined,...(type==='fas/wb-stop'?{sessionId:session?.id}:{}),...extra}) as {session?:WbSession|null;error?:string}|undefined;
       if(!r||r.error)throw Error(r?.error??'MESSAGING');
       if(r.session!==undefined)setSession(r.session);
-      if(type==='fas/wb-stop'&&r.session)download(r.session);
+      if(type==='fas/wb-stop'&&r.session)await download(r.session);
     }catch(e){setStatus(String(e));}finally{setBusy(false);}
   };
   const start=async(replace:boolean)=>{
@@ -85,12 +90,9 @@ export function WbPanel({tabId,lang,format,onFormat}:Props){
       <p class="muted small">{[seller.ratingsCount!=null?seller.ratingsCount.toLocaleString()+' '+l('оценок','ratings'):'',seller.soldCount!=null?seller.soldCount.toLocaleString()+' '+l('продано','sold'):'',seller.buyoutPercent!=null?seller.buyoutPercent+'% '+l('выкуп','buyout'):'',seller.tenure??'',seller.premium?l('Премиум','Premium'):''].filter(Boolean).join(' · ')}</p>
       <button class="link" onClick={()=>void browser.tabs.create({url:seller.url})}>{l('Открыть продавца','Open seller')}</button></details>}
     {page&&page.kind!=='product'&&<p class="muted small">{page.catalog==='store'?l('Каталог продавца','Seller catalog'):page.catalog==='brand'?l('Бренд','Brand'):page.catalog==='category'?l('Категория','Category'):l('Поиск','Search')} · {l('товаров: ','items: ')}{page.products.length}</p>}
-    <div class="actions">
-      <button class="btn" disabled={!page||busy} onClick={()=>{if(page)download(page);}}>{l('Скачать','Download')}</button>
-      <button class="btn" disabled={!page||busy} onClick={()=>{if(page){void exportRate(page.products).then(async rate=>{const value=formatWb(page.products,page.sellers,format,undefined,rate);await copyTextToClipboard(value).then(()=>{setPrepared(null);setStatus(l('Скопировано','Copied'));},()=>{setPrepared(value);setStatus(l('Текст готов. Нажмите «Копировать готовый текст».','Text prepared. Tap Copy prepared text.'));});});}}}>{l('Копировать','Copy')}</button>
-    </div>
+    <CommerceCardActions ru={ru} busy={busy} disabled={!page} download={()=>{if(page)void download(page);}} copy={()=>void copyCurrent()} ai={p?()=>void copyCurrent(true):undefined}/>
     {!session?.active&&<label class="small"><input type="checkbox" checked={listing} onChange={e=>setListing(e.currentTarget.checked)}/> {l('Собирать карточки из каталогов','Collect catalog product details')}</label>}
-    {mobile&&<MobileQueue market="Wildberries" mode={collectionMode(true,session?.active?session.mobileMode:mobileMode)} changeMode={mode=>{setMobileMode(mode);if(session?.active)void command('fas/wb-mode',{mobileMode:mode});}} tasks={session?.active?session.tasks.map(t=>({...t,title:session.products.find(p=>p.url===t.url)?.title})):[]} tabId={tabId} current={page?.pageKey} paused={session?.paused} ru={ru} busy={busy}/>}
+    {mobile&&<MobileQueue market="Wildberries" mode={collectionMode(true,session?.active?session.mobileMode:mobileMode)} changeMode={mode=>{setMobileMode(mode);if(session?.active)void command('fas/wb-mode',{mobileMode:mode});}} tasks={mobileTasks} tabId={tabId} current={page?.pageKey} paused={session?.paused} ru={ru} busy={busy}/>}
     <button class="btn" disabled={busy} onClick={()=>{setBusy(true);void read().then(async value=>{setPage(value);if(session?.active)await command('fas/wb-add');},e=>setStatus(String(e))).finally(()=>setBusy(false));}}>{l('Обновить данные','Refresh data')}</button>
     {session?.active?<div class="actions">
       <button class="btn primary" disabled={busy} onClick={stop}>{l('Стоп и скачать','Stop and download')}</button>
@@ -98,8 +100,8 @@ export function WbPanel({tabId,lang,format,onFormat}:Props){
       <button class="btn" disabled={busy} onClick={()=>void command('fas/wb-add')}>{l('Добавить страницу','Add page')}</button>
     </div>:<div class="actions">
       <button class="btn primary" disabled={busy||!page} onClick={begin}>{l('Начать запись','Start recording')}</button>
-      {(session?.recoveryStopped||progress&&(progress.pending||progress.failed)>0)&&<button class="btn" disabled={busy} onClick={()=>void command('fas/wb-resume')}>{l('Продолжить / повторить','Resume / retry')}</button>}
-      {session&&<button class="btn" onClick={()=>download(session)}>{l('Скачать запись','Download recording')}</button>}
+      {progress&&(progress.pending||progress.failed)>0&&<button class="btn" disabled={busy} onClick={()=>void command('fas/wb-resume')}>{l('Продолжить / повторить','Resume / retry')}</button>}
+      {session&&<button class="btn" disabled={busy} onClick={()=>void download(session)}>{l('Скачать запись','Download recording')}</button>}
       {session&&<button class="link" disabled={busy} onClick={()=>ask(l('Удалить собранные товары, продавцов и очередь?','Delete products, sellers and queue?'),()=>void command('fas/wb-clear'))}>{l('Очистить запись','Clear recording')}</button>}
     </div>}
     {progress&&<p class="small muted">{l('Карточки прочитаны: ','Products read: ')}<b>{progress.productsRead}/{progress.discovered}</b> · {l('Расширенные: ','Expanded: ')}{progress.expanded} · {l('Продавцы: ','Sellers: ')}{progress.storesRead}<br/>
@@ -109,4 +111,3 @@ export function WbPanel({tabId,lang,format,onFormat}:Props){
     {status&&<p class="small muted" role="status">{status}</p>}
   </>;
 }
-

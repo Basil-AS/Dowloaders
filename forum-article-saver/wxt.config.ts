@@ -2,6 +2,7 @@ import { defineConfig } from 'wxt';
 import { fileURLToPath } from 'node:url';
 import preact from '@preact/preset-vite';
 import { hardenedVendorDom } from './scripts/harden-vendor-dom.mjs';
+import { resolveBuildIdentity } from './scripts/build-identity';
 
 export default defineConfig({
   zip: { excludeSources: ['releases/**', 'PLAN-*.md', '**/__pycache__/**'] },
@@ -22,7 +23,8 @@ export default defineConfig({
       if (typeof manifest.description !== 'string' || manifest.description.length > 132) {
         throw new Error('Invalid manifest.description: Chrome Web Store maximum is 132 characters');
       }
-      manifest.host_permissions = ['https://api.github.com/*', 'https://raw.githubusercontent.com/*', 'https://www.cbr.ru/*', 'https://www.cbr-xml-daily.ru/*'];
+      manifest.version_name = `${manifest.version ?? '4.0.0'} (${resolveBuildIdentity()})`;
+      manifest.host_permissions = ['https://api.github.com/*', 'https://raw.githubusercontent.com/*', 'https://www.cbr.ru/*', 'https://www.cbr-xml-daily.ru/*', 'https://api.frankfurter.dev/*', 'https://open.er-api.com/*'];
       // Самораспространение (подписанный на AMO unlisted-XPI): Firefox сам проверяет обновления по этой ссылке.
       // В версию для каталога AMO её класть нельзя — там обновления ведёт сам каталог.
       if (process.env.FAS_SELF_UPDATE) {
@@ -32,13 +34,14 @@ export default defineConfig({
     },
   },
   manifest: {
-    name: 'Forum & Article Saver',
-    description: 'Статьи, форумы, GitHub, чаты и магазины. Экспорт в TXT, Markdown, JSON, HTML и ZIP.',
+    default_locale: 'en',
+    name: '__MSG_extensionName__',
+    description: '__MSG_extensionDescription__',
     // Только activeTab: расширение трогает страницу лишь по клику / хоткею / из меню.
     optional_permissions: ['notifications','tabs'],
     permissions: ['alarms', 'activeTab', 'scripting', 'storage', 'contextMenus', 'clipboardWrite'],
     // Нужно только для режима «все вкладки» (запрашивается по кнопке).
-    optional_host_permissions: ['https://ozon.ru/*', 'https://*.ozon.ru/*', 'https://aliexpress.ru/*', 'https://www.aliexpress.ru/*', 'https://www.wildberries.ru/*', 'https://wildberries.ru/*', 'https://market.yandex.ru/*', 'https://lavka.yandex.ru/*', 'https://ggsel.net/*', 'https://plati.market/*', '<all_urls>'],
+    optional_host_permissions: ['https://ozon.ru/*', 'https://*.ozon.ru/*', 'https://aliexpress.ru/*', 'https://www.aliexpress.ru/*', 'https://www.wildberries.ru/*', 'https://wildberries.ru/*', 'https://market.yandex.ru/*', 'https://lavka.yandex.ru/*', 'https://ggsel.net/*', 'https://plati.market/*', 'https://dns-shop.ru/*', 'https://www.dns-shop.ru/*', 'https://citilink.ru/*', 'https://www.citilink.ru/*', '<all_urls>'],
     commands: {
       'ozon-copy': {
         suggested_key: { default: 'Alt+Shift+C' },

@@ -11,6 +11,7 @@ import { wbPageKey } from '../core/wildberries';
 import { aliPageKey } from '../core/aliexpress';
 import { copyAliPage, createAliWatcher, fetchAliDocument, readAliPage, readRenderedAliPage, revealAliDetails } from '../core/aliexpress-content';
 import { pageCache } from '../core/page-cache-client';
+import { authorizeRuntimeMessage, parseRuntimeMessage } from '../core/runtime-rpc';
 import { createOzonListingWatcher, fetchOzonListingProduct } from '../core/ozon-listing-content';
 import { ozonListingType } from '../core/ozon-listing';
 import { parseOzonSellerPage } from '../core/ozon-details';
@@ -18,6 +19,7 @@ import { copyOzonProduct, createOzonWatcher, readRenderedOzonDetails, revealOzon
 import { browser } from 'wxt/browser';
 import { ADAPTERS } from '../sites';
 import { hostLabel, pickAdapter, runAdapter } from '../core/run';
+import { supportsExportCancellation } from '../core/export-lifecycle';
 import { createToast } from '../core/toast';
 import { t } from '../core/i18n';
 import type { DetectResult, Msg, RunResult } from '../core/messages';
@@ -64,7 +66,7 @@ const makeGated = (clear: boolean,runSignal?:AbortSignal): typeof fetch => {
   return async (input, init) => {
     const url = new URL(String(input), location.href);
     const host = url.host;
-    const signal=init?.signal??runSignal;
+    const signal=init?.signal&&runSignal?AbortSignal.any([init.signal,runSignal]):init?.signal??runSignal;
     signal?.throwIfAborted();
     const clearNow=first;first=false;
     const ask=async(checkOnly=false)=>{
@@ -124,7 +126,8 @@ export default defineContentScript({
     const ctx = (clear = false): Ctx => ({ url: new URL(location.href), doc: document, fetch: makeGated(clear), bgFetch, cache, pageCache });
 
     const onMessage = (raw: unknown, _sender: unknown, sendResponse: (r: unknown) => void) => {
-      const msg = raw as Msg;
+      const msg = parseRuntimeMessage('content', raw);
+      if (!msg || !authorizeRuntimeMessage('content',msg,_sender as {id?:string},browser.runtime.getURL('/'),browser.runtime.id)) return;
 
       if (msg.type === 'fas/ping') {
         sendResponse(true);
@@ -233,7 +236,7 @@ export default defineContentScript({
       busy=true;
       const runId=Date.now().toString(36)+'-'+crypto.getRandomValues(new Uint32Array(2)).join('-');
       const controller=new AbortController();
-      running={id:runId,adapter:adapter.id,controller,cancellable:adapter.id==='4pda'||adapter.kind==='conversation'};
+      running={id:runId,adapter:adapter.id,controller,cancellable:supportsExportCancellation(adapter.id)};
       if(running.cancellable){c.signal=controller.signal;c.fetch=makeGated(!!(msg.opts.resume||msg.opts.skip),controller.signal);}
       const platform=(msg.mobile??isFirefoxAndroid(navigator.userAgent))?'android':'desktop';
       const phase=(p:TabPhase)=>browser.runtime.sendMessage({type:'fas/phase',phase:{...p,runId,adapter:adapter.id,site:label(adapter,c),platform,command:msg.action,forumCache:adapter.id==='4pda'&&!!msg.opts.forumCache}} satisfies Msg)
@@ -308,7 +311,8 @@ export default defineContentScript({
           };
         } catch (e) {
           if(controller.signal.aborted){
-            const text=msg.opts.lang==='ru'?'Остановлено. Загруженные страницы сохранены в доступном кэше.':'Stopped. Downloaded pages retained in available cache.';
+            const cached=adapter.id==='4pda'&&!!msg.opts.forumCache;
+            const text=msg.opts.lang==='ru'?(cached?'Остановлено. Загруженные страницы сохранены в доступном кэше.':'Экспорт остановлен. Файл не создан.'):(cached?'Stopped. Downloaded pages retained in available cache.':'Export stopped. No file was created.');
             toast.close();await phase({kind:'cancelled',text});
             return {ok:false,cancelled:true,error:text};
           }

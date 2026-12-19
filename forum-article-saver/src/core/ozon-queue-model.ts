@@ -1,12 +1,13 @@
+import {claimableLease,issueJobLease,ownsJobLease,type JobLease} from './job-engine';
 import {ozonSku,type OzonProduct} from './ozon';
 import {safeOzonListingUrl,ozonListingType,validListingPass,type OzonListingCandidate,type OzonListingType} from './ozon-listing';
-export type OzonListingJob={sessionId:string;tabId:number;sku:string;url:string;listingType:OzonListingType;listingUrl:string;position:number;passId?:string;renderDetails?:boolean};
+export type OzonListingJob={sessionId:string;tabId:number;sku:string;url:string;listingType:OzonListingType;listingUrl:string;position:number;passId?:string;renderDetails?:boolean;lease?:JobLease};
 export const listingJobKey=(job:OzonListingJob)=>job.sessionId+':'+job.sku;
 /** The transport tab may change after a request has completed. Its result
  * still belongs to the same admitted job, not to the current catalog. */
 export const sameOzonListingJob=(a:OzonListingJob,b:OzonListingJob)=>a.sessionId===b.sessionId&&a.sku===b.sku&&a.url===b.url&&a.listingUrl===b.listingUrl&&!!a.renderDetails===!!b.renderDetails;
 export function admitOzonCandidates(input:{
-  queue:readonly OzonListingJob[];recorded:ReadonlySet<string>;failed:ReadonlySet<string>;
+  queue:OzonListingJob[];recorded:ReadonlySet<string>;failed:ReadonlySet<string>;
   candidates:readonly OzonListingCandidate[];sessionId:string;tabId:number;source:string;limit:number;batch:number;
 }):{queue:OzonListingJob[];acceptedSkus:string[];changed:boolean}{
   const {recorded,failed,sessionId,tabId,source}=input;
@@ -33,7 +34,11 @@ export function admitOzonCandidates(input:{
     if(jobs.size>=input.limit)continue;
     jobs.set(candidate.sku,{sessionId,tabId,sku:candidate.sku,url:url.href,listingType:kind,listingUrl:safe,position:candidate.position,...(validListingPass(candidate.passId)?{passId:candidate.passId}:{})});accepted.add(candidate.sku);changed=true;
   }
-  return {queue:[...jobs.values()],acceptedSkus:[...accepted],changed};
+  // An acknowledgement-only batch must not allocate another 10k-element
+  // queue snapshot. The scan above is still needed to preserve deduplication
+  // and repair legacy rows; when that scan found no changes, retain the input
+  // array so callers can safely avoid a redundant snapshot/write.
+  return {queue:changed?[...jobs.values()]:input.queue,acceptedSkus:[...accepted],changed};
 }
 export function attachOzonSource(queue:readonly OzonListingJob[],source:string,tabId:number):OzonListingJob[]{
   const safe=safeOzonListingUrl(source);if(!safe)return [...queue];
@@ -65,3 +70,15 @@ export function queueOzonEnrichment(queue:readonly OzonListingJob[],products:rea
   return out;
 }
 
+
+export const leaseTime=120_000;
+export function claimable(job:OzonListingJob,generation:number,now:number){
+  return job.tabId>=0&&claimableLease(job.lease,generation,now);
+}
+export function claimOzonJob(job:OzonListingJob,generation:number,owner:string,now:number):OzonListingJob{
+  if(!claimable(job,generation,now))throw new Error('OZON_NOT_CLAIMABLE');
+  return {...job,lease:issueJobLease(job.lease,generation,owner,now,leaseTime)};
+}
+export function ownsOzonClaim(current:OzonListingJob,claim:OzonListingJob,generation:number,now:number){
+  return ownsJobLease(current.lease,claim.lease,generation,now)&&sameOzonListingJob(current,claim);
+}

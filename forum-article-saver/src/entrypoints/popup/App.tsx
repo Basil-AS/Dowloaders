@@ -1,29 +1,34 @@
+import { detectStore } from '../../sites/stores';
+import { getManifestVersionName } from '../../core/build-metadata';
+import { StorePanel } from '../../ui/StorePanel';
 import { detectMarketplace, marketplaces, type MarketId } from '../../core/marketplaces';
-import { MarketPanel } from './MarketPanel';
+import {marketplacePageKind,type MarketplacePageKind} from '../../core/marketplace-page-kind';
+import {AppHeader} from '../../ui/AppHeader';
 import { androidRuntime } from '../../core/platform-runtime';
 import { openPreparedFiles } from '../../core/export-delivery';
 import { useConfirmDialog } from '../../ui/ConfirmDialog';
-import { DiagnosticsPanel } from './DiagnosticsPanel';
 import { ActiveWorkPanel } from './ActiveWorkPanel';
 import { cacheStatsLabel, summarizePages, type PageMeta } from '../../core/page-cache';
 import { cacheRequest } from '../../core/page-cache-client';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { browser } from 'wxt/browser';
 import { detect, readPageContext, runOnTab, saveAllTabs } from '../../core/pipeline';
-import { ghToken, history as historyStore } from '../../core/settings';
+import { ghToken } from '../../core/settings';
 import { buildFilename } from '../../core/filename';
-import { EXT, FORMAT_LABEL, FORMATS } from '../../core/format';
+import { EXT, FORMAT_LABEL } from '../../core/format';
 import { count, type Key } from '../../core/i18n';
 import type { Action, DetectResult, Msg, RunResult, TabPhase } from '../../core/messages';
-import type { DocKind, ExtractOptions, Progress } from '../../core/types';
-import { IconCopy, IconDownload, IconGear, IconTheme } from '../../ui/icons';
+import { authorizeRuntimeMessage, parseRuntimeMessage } from '../../core/runtime-rpc';
+import type { DocKind, ExtractOptions, Format, Progress } from '../../core/types';
+import { IconCheckCircle, IconCopy, IconDownload, IconHistory, IconTasks } from '../../ui/icons';
 import { Radios } from '../../ui/Radios';
-import { fmtWhen, useHistory, useSettings } from '../../ui/hooks';
+import { useSettings } from '../../ui/hooks';
 import { resolveActiveWebTabId, uniqueWebTabId, webTabId, type TabCandidate } from '../../core/tab-target';
 import { isFirefoxAndroid } from '../../core/platform';
 import { copyTextToClipboard } from '../../core/clipboard';
 import { analysisKind, analysisFormat } from '../../core/analysis-prompt';
 import { AnalysisPromptButton } from '../../ui/AnalysisPromptButton';
+import { ProviderFavicon } from '../../ui/ProviderFavicon';
 
 type Status = { kind: 'idle' | 'run' | 'ok' | 'err' | 'paused' | 'ready'; text: string };
 
@@ -36,6 +41,9 @@ const SITES: [string, Key][] = [
 ];
 const KIND: Record<DocKind, Key> = { article: 'p_kind_article', post: 'p_kind_post', topic: 'p_kind_topic', repo: 'p_kind_repo', list: 'p_kind_list', conversation: 'p_kind_conversation' };
 const LIST_MODES = new Set(['issues', 'pulls', 'discussions']);
+const POPUP_FORMATS: readonly (readonly [Format, string])[] = [
+  ['md', 'MD'], ['txt', 'TXT'], ['json', 'JSON'],
+];
 
 async function currentTabId(mobile=false): Promise<number | undefined> {
   const q = new URLSearchParams(location.search).get('tabId'); // для автотестов
@@ -54,10 +62,28 @@ export function App() {
   const { s, lang, patch, tr } = useSettings();
   const ask=useConfirmDialog();
   const [mobile,setMobile]=useState(isFirefoxAndroid(navigator.userAgent));
+  const [online,setOnline]=useState(navigator.onLine);
+  const [offlineRetry,setOfflineRetry]=useState<{action:Action;options:Partial<ExtractOptions>}|null>(null);
+  useEffect(()=>{const on=()=>setOnline(true),off=()=>setOnline(false);window.addEventListener('online',on);window.addEventListener('offline',off);return()=>{window.removeEventListener('online',on);window.removeEventListener('offline',off);};},[]);
   useEffect(()=>{void androidRuntime().then(setMobile);},[]);
-  const hist = useHistory(3);
   const [tabId, setTabId] = useState<number | null | undefined>(undefined);
+  const [store, setStore] = useState<ReturnType<typeof detectStore>>(null);
   const [market,setMarket]=useState<MarketId|null>(null);
+  const [marketKind,setMarketKind]=useState<MarketplacePageKind|null>(null);
+  const [revision,setRevision]=useState(0);
+  const [pane,setPane]=useState('export');
+  const [promptPreview,setPromptPreview]=useState<(()=>void)|null>(null);
+  const [panel,setPanel]=useState<typeof import('./MarketPanel') | null>(null);
+  const [panelError,setPanelError]=useState(false);
+  useEffect(()=>{
+    setPane('export');
+    if (!market || panel) return;
+    let active=true;
+    setPanelError(false);
+    import('./MarketPanel').then(mod=>{ if(active)setPanel(mod); },()=>{ if(active)setPanelError(true); });
+    return ()=>{ active=false; };
+  },[market,revision]);
+  const MarketPanel=panel?.MarketPanel;
   const [targetOrigin, setTargetOrigin] = useState<string | null>(null);
   const [tabsList, setTabsList] = useState<{ id:number; title:string; url:string }[]>([]);
   const [site, setSite] = useState<DetectResult | null | undefined>(undefined);
@@ -67,7 +93,7 @@ export function App() {
   const [paused, setPaused] = useState<{ action: Action; done: number; skippable: boolean } | null>(null);
   const [mobileReady, setMobileReady] = useState(false);
   const [inboxReady,setInboxReady]=useState(false);
-  const [revision,setRevision]=useState(0);
+
   const [copyRetry, setCopyRetry] = useState<string | null>(null);
   const [prog, setProg] = useState<Progress | null>(null);
   const [topicCache,setTopicCache]=useState<{pages:number;scopes:string[]}|null>(null);
@@ -96,7 +122,8 @@ export function App() {
     if (typeof tabId !== 'number') return;
     exportId.current=undefined;
     const onMsg = (raw: unknown, sender: { tab?: { id?: number };frameId?:number }) => {
-      const m = raw as Msg;
+      const m = parseRuntimeMessage('background', raw);
+      if(!m||!authorizeRuntimeMessage('background',m,sender,browser.runtime.getURL('/'),browser.runtime.id))return;
       if(sender.tab?.id!==tabId||sender.frameId!==0)return;
       if(m.type==='fas/phase'&&m.phase.kind==='run')exportId.current=m.phase.runId;
       if (m.type === 'fas/progress' && exportId.current===m.runId) setProg(m.progress);
@@ -142,7 +169,8 @@ export function App() {
       apply(ph);
     },()=>{});
     const onPhase = (raw: unknown, sender: { tab?: { id?: number };frameId?:number }) => {
-      const m = raw as Msg;
+      const m = parseRuntimeMessage('background', raw);
+      if(!m||!authorizeRuntimeMessage('background',m,sender,browser.runtime.getURL('/'),browser.runtime.id))return;
       if (m.type === 'fas/phase' && sender.tab?.id === tabId && sender.frameId===0 && (m.phase.kind==='run'||exportId.current===m.phase.runId)) apply(m.phase);
     };
     browser.runtime.onMessage.addListener(onPhase as never);
@@ -151,8 +179,10 @@ export function App() {
 
   const generic = s?.generic;
   useEffect(() => {
+    setStore(null);
     if (generic === undefined || tabId === undefined) return;
-    if (tabId === null) {setMarket(null);return setSite(null);}
+    if (tabId === null) {setMarket(null);setMarketKind(null);return setSite(null);}
+    setMarketKind(null);
     let alive = true;
     void browser.tabs.get(tabId).then(async tab => {
       if(!alive)return;
@@ -162,9 +192,19 @@ export function App() {
       const info=!url?await readPageContext(tabId):null;
       if(!alive)return;
       setTargetOrigin(url&&/^https?:\/\//i.test(url)?new URL(url).origin:info?.origin??null);
+      // A redacted tab can still grant activeTab access. Use the actual document
+      // only while that permission is valid and discard stale navigation results.
+      const source = url ?? (info && !info.marketplace ? await browser.scripting.executeScript({
+        target: { tabId }, func: () => location.href,
+      }).then(results => results[0]?.result).catch(() => undefined) : undefined);
+      if (!alive) return;
+      const target = typeof source === 'string' && (!info || source.startsWith(info.origin + '/'))
+        ? detectStore(source) : null;
+      setStore(target);
       const detected=info?.marketplace ?? detectMarketplace(url);
       setMarket(detected);
-      if (detected) { setSite(null); return; }
+      setMarketKind(detected?marketplacePageKind(detected,url):null);
+      if (detected || (target && !generic)) { setSite(null); return; }
       return detect(tabId, generic).then(
       d => {
         if (!alive) return;
@@ -198,11 +238,13 @@ export function App() {
   const isDigest = mode === 'digest';
   const needsToken = mode === 'discussions' && !hasToken;
 
-  const finish = async (res: RunResult, action: Action) => {
+  const finish = async (res: RunResult, action: Action, options: Partial<ExtractOptions>) => {
     if(res.started)return;
     setProg(null);
     const caveat = res.warnings?.[0];
+    if(res.paused||res.cancelled){setOfflineRetry(null);}
     if (res.manualDownload && res.ok) {
+      setOfflineRetry(null);
       setMobileReady(true);setInboxReady(!!res.inboxId);
       setPaused(null);
       return setStatus({kind:'ready',text:(res.inboxId?(lang==='ru'?'Файл готов':'File ready'):(lang==='ru'?'Файл готов на исходной странице':'File ready on source page'))+(caveat?' · '+caveat:'')});
@@ -213,7 +255,12 @@ export function App() {
     }
     setPaused(null);
     if(res.cancelled)return setStatus({kind:'idle',text:res.error??''});
-    if (!res.ok) return setStatus({ kind: 'err', text: tr('p_failed', { msg: res.error ?? '' }) });
+    if (!res.ok) {
+      if(!navigator.onLine)setOfflineRetry({action,options});
+      else setOfflineRetry(null);
+      return setStatus({ kind: 'err', text: tr('p_failed', { msg: res.error ?? '' }) });
+    }
+    setOfflineRetry(!navigator.onLine?{action,options}:null);
     if (action === 'copy' && res.text != null) {
       try {
         await copyTextToClipboard(res.text);
@@ -240,6 +287,7 @@ export function App() {
     own.current = true;
     setStatus({ kind: 'run', text: tr('p_saving') });
     setMobileReady(false);setInboxReady(false);
+    setOfflineRetry(null);
     setCopyRetry(null);
     setProg({ done: 0, total: 0 });
     setPaused(null);
@@ -249,8 +297,9 @@ export function App() {
         // Continue the content-side task with the source in the foreground.
         // Completion is independent of the lifetime of this popup.
         await browser.tabs.update(tabId,{active:true}).catch(()=>{});
-      }else await finish(result,action);
+      }else await finish(result,action,over);
     } catch (e) {
+      if(!navigator.onLine)setOfflineRetry({action,options:over});
       setStatus({ kind: 'err', text: tr('p_failed', { msg: (e as Error).message ?? String(e) }) });
     } finally {
       own.current = false;
@@ -283,37 +332,19 @@ export function App() {
   const amountText = s.percent >= 100 ? tr('p_amountAll') : tr('p_amountLast', { n: s.percent });
   const modeKey = (m: string) => `mode_${m}` as Key;
   const setGh = (p: Partial<typeof s.github>) => patch({ github: { ...s.github, ...p } });
+  const provider = store
+    ? ({play:'googleplay',rustore:'rustore',gallery:'appgallery',chrome:'chromewebstore',firefox:'firefoxaddons',edge:'edgeaddons'} as Record<string,string>)[store.store] ?? store.store
+    : market ? market
+    : site ? ({'4pda':'fourpda'} as Record<string,string>)[site.id] ?? site.id
+    : '';
+  const sourceName = store?.name ?? (market ? marketplaces[market].label : site?.label);
+  const sourceKind = store ? (lang==='ru'?'Приложение или расширение':'App or extension')
+    : market ? (marketKind==='product'?(lang==='ru'?'Карточка товара':'Product page'):marketKind==='store'?(lang==='ru'?'Профиль продавца':'Seller profile'):marketKind==='listing'?(lang==='ru'?'Выдача товаров':'Product listing'):(lang==='ru'?'Товарный каталог':'Product catalog'))
+    : site ? tr(mode && site.modes ? modeKey(mode) : KIND[site.kind]) : '';
 
   return (
-    <main class="popup" data-site-state={market?marketplaces[market].state:site===undefined?'loading':site?'ready':'unsupported'}>
-      <header class="head">
-        <div class="head-top">
-          <div class="where">
-            {market ? <b>{marketplaces[market].label}</b> : site ? (
-              <>
-                <b>{site.label}</b>
-                <span aria-hidden="true">·</span>
-                <span>{mode && site.modes ? tr(modeKey(mode)).toLowerCase() : tr(KIND[site.kind])}</span>
-              </>
-            ) : (
-              <span>{site === null ? tr('p_unsupported') : lang==='ru'?'Определяю страницу…':'Detecting page…'}</span>
-            )}
-          </div>
-          <div class="head-actions">
-            {(market||site)&&<AnalysisPromptButton kind={analysisKind({marketplace:!!market,siteId:site?.id,kind:site?.kind,mode})} lang={lang} format={analysisFormat(s.format,!!market)}/>}
-            <button class="icon-btn" title={lang==='ru'?'Тема: '+(s.theme==='system'?'авто':s.theme==='light'?'светлая':'тёмная'):'Theme: '+s.theme}
-              aria-label={lang==='ru'?'Переключить тему':'Change theme'}
-              onClick={() => patch({ theme: s.theme === 'system' ? 'light' : s.theme === 'light' ? 'dark' : 'system' })}>
-              <IconTheme />
-            </button>
-            <button class="icon-btn" title={tr('p_settings')} aria-label={tr('p_settings')} onClick={() => browser.runtime.openOptionsPage()}>
-              <IconGear />
-            </button>
-          </div>
-        </div>
-        {site && <h1 class="page-title" title={site.title || site.label}>{site.title || site.label}</h1>}
-      </header>
-
+    <main class="popup" data-pane={pane} data-site-state={store ? 'store' : market?(!MarketPanel&&!panelError?'loading':marketplaces[market].state):site===undefined?'loading':site?'ready':'unsupported'}>
+      <AppHeader variant="popup" lang={lang} theme={s.theme} onTheme={theme=>patch({theme})} version={browser.runtime.getManifest().version} versionName={getManifestVersionName(browser.runtime.getManifest())} settingsLabel={tr('p_settings')} openSettings={()=>void browser.runtime.openOptionsPage()} />
       {mobile&&<nav class="mobile-workspace" aria-label={lang==='ru'?'Разделы':'Workspace'}>
         <button class="btn" disabled={typeof tabId!=='number'} onClick={()=>void browser.tabs.update(tabId!,{active:true}).catch(()=>setRevision(v=>v+1))}>{lang==='ru'?'К странице':'Back to page'}</button>
         <button class="btn" onClick={()=>void openPreparedFiles()}>{lang==='ru'?'Готовые файлы':'Prepared files'}</button>
@@ -328,7 +359,7 @@ export function App() {
           disabled={status.kind==='run'} onChange={e=>{
             const next=Number(e.currentTarget.value);
             if(!Number.isSafeInteger(next))return;
-            setSite(undefined);setMarket(null);setMode(undefined);
+            setSite(undefined);setStore(null);setMarket(null);setMode(undefined);
             setMobileReady(false);setInboxReady(false);setCopyRetry(null);setTargetOrigin(null);
             setStatus({kind:'idle',text:''});setProg(null);setPaused(null);setTabId(next);
           }}>
@@ -336,7 +367,7 @@ export function App() {
           {tabsList.map(t=><option value={t.id} title={t.url}>{t.title}</option>)}
         </select>
       </div>}
-      {mobile && status.kind==='err' && targetOrigin && (
+      {status.kind==='err' && targetOrigin && (
         <button type="button" class="btn" onClick={()=>{
           void browser.permissions.request({origins:[targetOrigin+'/*']}).then(granted=>{
             if(!granted)return;
@@ -345,10 +376,31 @@ export function App() {
         }}>{lang==='ru'?'Разрешить доступ к сайту':'Allow access to this site'}</button>
       )}
 
-      <ActiveWorkPanel ru={lang==='ru'} currentMarket={market}/>
-      {market && <MarketPanel key={String(tabId)+':'+revision} id={market} tabId={tabId} lang={lang}
-        format={s.format==='json'?'json':'md'} onFormat={format=>patch({format})}/>}
-      {!market && site === null && (
+      {store && <StorePanel key={store.store + ':' + store.id} target={store} ru={lang === 'ru'}
+        onOpen={query => browser.tabs.create({ url: browser.runtime.getURL('/store.html') + '?' + query })} />}
+      {market && <nav class="compact-nav" aria-label={lang==='ru'?'Разделы расширения':'Extension sections'}>
+        { [['export','Экспорт','Export'],['collections','Коллекции','Collections'],['tasks','Задачи','Tasks']].map(([key,ru,en])=>
+          <button key={key} type="button" aria-pressed={pane===key} aria-controls={`popup-${key}`} onClick={()=>setPane(key!)}>{lang==='ru'?ru:en}</button>) }
+      </nav>}
+      <section class="source-context" aria-label={lang==='ru'?'Текущая страница':'Current page'}>
+        {sourceName ? <div class={`source-identity${site&&!market?' source-identity-article':''}`}>
+          <div class="source-favicon"><ProviderFavicon provider={provider} label={sourceName}/></div>
+          <div class="source-name"><b>{sourceName}</b>{site&&!market&&<span class="source-kind">{sourceKind}</span>}</div>
+          {site&&!market?<IconCheckCircle/>:<span class="source-kind">{sourceKind}</span>}
+        </div> : <div class="where"><span>{site === null ? tr('p_unsupported') : lang==='ru'?'Определяю страницу…':'Detecting page…'}</span></div>}
+        {site && <h1 class="sr-only" title={site.title || site.label}>{site.title || site.label}</h1>}
+      </section>
+      <div id="popup-collections" class="popup-workspace-pane" hidden={pane!=='collections'}>
+        {pane==='collections'&&<ActiveWorkPanel key={pane} ru={lang==='ru'} currentMarket={market} view="collections"/>}
+      </div>
+      <div id="popup-tasks" class="popup-workspace-pane" hidden={pane!=='tasks'}>
+        {pane==='tasks'&&<ActiveWorkPanel key={pane} ru={lang==='ru'} view="tasks"/>}
+      </div>
+      <div id="popup-export" class="popup-workspace-pane" hidden={pane!=='export'}>
+      {market && panelError && <button class="btn" onClick={()=>setRevision(v=>v+1)}>{lang==='ru'?'Повторить загрузку панели':'Retry loading panel'}</button>}
+      {market && MarketPanel && <MarketPanel key={String(tabId)+':'+revision} id={market} tabId={tabId} lang={lang}
+        format={s.format==='json'?'json':s.format==='txt'?'txt':'md'} onFormat={format=>patch({format})}/>}
+      {!market && !store && site === null && (
         <section>
           <p class="muted">{tabId === null
             ? lang === 'ru' ? 'Не удалось определить открытую страницу. Вернитесь на сайт и откройте расширение снова.'
@@ -361,6 +413,8 @@ export function App() {
                 <span>{tr(d)}</span>
               </li>
             ))}
+            <li><span>Google Play, RuStore, AppGallery</span><span>APK / APKS</span></li>
+            <li><span>Chrome Web Store, Firefox Add-ons, Edge Add-ons</span><span>CRX / XPI</span></li>
             {s.generic && (
               <li>
                 <span>{tr('p_otherSites')}</span>
@@ -373,6 +427,7 @@ export function App() {
 
       {!market && site && (
         <div class="article-export">
+          {store && <h2>{lang === 'ru' ? 'Текст страницы' : 'Page text'}</h2>}
           <section class="controls" aria-label={tr('p_format')}>
             {site.modes && site.modes.length > 1 && mode && (
               <div class="row">
@@ -394,24 +449,25 @@ export function App() {
                 </select>
               </div>
             )}
+            {site.hasComments && !isDigest && (
+              <div class="row mode-row">
+                <label for="cm">{tr('p_mode')}</label>
+                <select id="cm" class="field" value={s.comments ? 'include' : 'exclude'} onChange={e => patch({ comments: e.currentTarget.value === 'include' })}>
+                  <option value="include">{tr(KIND[site.kind])}{lang==='ru'?' с комментариями':' with comments'}</option>
+                  <option value="exclude">{tr(KIND[site.kind])}{lang==='ru'?' без комментариев':' without comments'}</option>
+                </select>
+              </div>
+            )}
             <div class="row">
               <span class="lbl" id="fmt-l">{tr('p_format')}</span>
-              <Radios class="grow" name="format" labelledBy="fmt-l" value={s.format} options={FORMATS} onChange={v => patch({ format: v })} />
+              <Radios class="grow" name="format" labelledBy="fmt-l" value={s.format} options={POPUP_FORMATS} onChange={v => patch({ format: v })} />
+              {s.format==='html'&&<span class="html-format-status" role="status">{lang==='ru'?'HTML · дополнительно':'HTML · advanced'}</span>}
             </div>
             {site.kind === 'conversation' && <>
               <div class="row"><label for="chat-images">{tr('o_images')}</label><select class="field" id="chat-images" value={s.images} onChange={e=>patch({images:e.currentTarget.value as typeof s.images})}>{(['none','alt','url','download'] as const).map(v=><option value={v}>{tr(('o_img_'+v) as Key)}</option>)}</select></div>
               <label class="row">{tr('o_attachments')}<input type="checkbox" checked={!!s.attachments} onChange={e=>patch({attachments:e.currentTarget.checked})}/></label>
               <label class="row">{tr('o_links')}<input type="checkbox" checked={s.links} onChange={e=>patch({links:e.currentTarget.checked})}/></label>
             </>}
-            {site.hasComments && !isDigest && (
-              <div class="row">
-                <label for="cm">{tr('p_comments')}</label>
-                <span class="switch">
-                  <input id="cm" type="checkbox" role="switch" checked={s.comments} onChange={e => patch({ comments: e.currentTarget.checked })} />
-                  <i />
-                </span>
-              </div>
-            )}
             {site.paged && (
               <div class="amount">
                 <label for="amt" class="muted">{tr('p_amount')}</label>
@@ -428,9 +484,21 @@ export function App() {
             {needsToken && <p class="warn small">{tr('p_tokenNeeded')}</p>}
           </section>
 
+          <details class="export-details">
+            <summary>{lang==='ru'?'Дополнительно':'More options'}</summary>
+            <label class="row">{lang==='ru'?'Формат HTML':'HTML format'}<input type="checkbox" checked={s.format==='html'} onChange={event=>patch({format:event.currentTarget.checked?'html':'md'})}/></label>
+            {site.kind!=='conversation'&&<label class="row">{tr('o_links')}<input type="checkbox" checked={s.links} onChange={event=>patch({links:event.currentTarget.checked})}/></label>}
+            <label class="row">{tr('o_meta')}<input type="checkbox" checked={s.metaHeader} onChange={event=>patch({metaHeader:event.currentTarget.checked})}/></label>
+            <div class="essential-extra-actions">
+              <button type="button" class="link small" disabled={running} onClick={allTabs} title={tr('p_allTabsHint')} aria-label={tr('p_allTabs')}>{tr('p_allTabs')}</button>
+              <a class="link small" href={browser.runtime.getURL('/store.html')} target="_blank" rel="noopener">{lang==='ru'?'Загрузки':'Downloads'}</a>
+              <button type="button" class="link small" onClick={()=>promptPreview?.()}>{lang==='ru'?'Просмотреть промпт':'Preview prompt'}</button>
+            </div>
+            <p class="fname mono" title={fileHint}>{fileHint}</p>
+          </details>
           <section class="save">
             <div class="actions">
-              <button class="btn primary" disabled={running || needsToken} onClick={() => go('download')}>
+              <button class={store ? 'btn' : 'btn primary'} disabled={running || needsToken} onClick={() => go('download')}>
                 <IconDownload />
                 {running ? (lang==='ru'?'Сохраняю…':'Saving…') : tr(isDigest ? 'p_saveDigest' : 'p_save', { fmt: FORMAT_LABEL[s.format] })}
               </button>
@@ -438,11 +506,12 @@ export function App() {
                 <IconCopy />
                 {tr('p_copy')}
               </button>
+              <AnalysisPromptButton kind={analysisKind({marketplace:false,siteId:site.id,kind:site.kind,mode})} lang={lang} format={analysisFormat(s.format,false)} labelled shortLabel={lang==='ru'?'Для ИИ':'For AI'} previewButton={false} onPreviewAvailable={setPromptPreview}/>
             </div>
-            <p class="fname mono" title={fileHint}>{fileHint}</p>
           </section>
         </div>
       )}
+      </div>
 
       {mobileReady && typeof tabId === 'number' && (
         <section class="mobile-ready">
@@ -460,7 +529,9 @@ export function App() {
           }, e => setStatus({kind:'err',text:String((e as Error).message ?? e)}));
         }}>{lang === 'ru' ? 'Копировать готовый текст' : 'Copy prepared text'}</button>
       </section>}
-      <div class="status" aria-live="polite" hidden={!running && !status.text}>
+      <div class="status" aria-live="polite" hidden={!running && !status.text && online}>
+        {!online&&<p class="warn" role="status">{lang==='ru'?'Нет подключения к интернету. Локальные данные доступны; сетевые действия можно повторить после подключения.':'You are offline. Local data remains available; retry network actions after reconnecting.'}</p>}
+        {offlineRetry&&<button type="button" class="btn primary offline-retry" disabled={!online||running} aria-label={lang==='ru'?'Повторить после восстановления сети':'Retry after reconnecting'} onClick={()=>{const pending=offlineRetry;setOfflineRetry(null);void go(pending.action,pending.options);}}>{lang==='ru'?'Повторить':'Retry'}</button>}
         {running && !!prog?.total && (
           <div class="progress" role="progressbar" aria-label={tr('p_saving')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
             <i style={{ width: `${pct}%` }} />
@@ -487,31 +558,17 @@ export function App() {
         )}
       </div>
 
-      <section class="recent">
-        <header>
-          <h2>{tr('p_recent')}</h2>
-          {hist.length > 0 && (
-            <button class="link small" onClick={() => historyStore.clear()}>{tr('p_clear')}</button>
-          )}
-        </header>
-        {hist.length ? (
-          <ul>
-            {hist.map(h => (
-              <li>
-                <a href={h.url} target="_blank" rel="noreferrer" title={h.filename}>{h.title || h.url}</a>
-                <small>{h.site} · {FORMAT_LABEL[h.format]} · {fmtWhen(h.ts, lang)}</small>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p class="faint empty">{tr('p_none')}</p>
-        )}
-      </section>
-
-      <footer class="foot">
-        <button class="link" disabled={running} onClick={allTabs} title={tr('p_allTabsHint')}>{tr('p_allTabs')}</button>
-      </footer>
-      <DiagnosticsPanel ru={lang==='ru'}/>
+      {!market && <footer class="foot">
+        {site ? <>
+          <a class="link" href={browser.runtime.getURL('/options.html')+'#tasks'} target="_blank" rel="noopener"><IconTasks/>{lang==='ru'?'Задачи':'Tasks'}</a>
+          <a class="link" href={browser.runtime.getURL('/options.html')+'#history'} target="_blank" rel="noopener"><IconHistory/>{lang==='ru'?'История':'History'}</a>
+        </> : <>
+          <a class="link" href={browser.runtime.getURL('/options.html')+'#tasks'} target="_blank" rel="noopener">{lang==='ru'?'Задачи':'Tasks'}</a>
+          <a class="link" href={browser.runtime.getURL('/options.html')+'#history'} target="_blank" rel="noopener">{lang==='ru'?'История':'History'}</a>
+          <a class="link" href={browser.runtime.getURL('/store.html')} target="_blank" rel="noopener">{lang==='ru'?'Загрузки':'Downloads'}</a>
+          <button class="link" disabled={running} onClick={allTabs} title={tr('p_allTabsHint')} aria-label={tr('p_allTabs')}>{lang==='ru'?'Все вкладки':'All tabs'}</button>
+        </>}
+      </footer>}
     </main>
   );
 }

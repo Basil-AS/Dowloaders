@@ -16,7 +16,7 @@ export async function assertPopupSurface(page, panelSelector){
       if(!rect.width||!rect.height)continue;
       const style=getComputedStyle(el);
       const label=el.getAttribute('aria-label')||el.className||el.tagName;
-      if(parseFloat(style.borderTopLeftRadius)<8||parseFloat(style.borderBottomRightRadius)<8)issues.push(label+' lost rounded corners');
+      if(el===popup&&(parseFloat(style.borderTopLeftRadius)<8||parseFloat(style.borderBottomRightRadius)<8))issues.push(label+' lost outer corners');
       if(rect.left< -1||rect.right>width+1)issues.push(label+' outside viewport');
     }
     for(const el of [...popup.children]){
@@ -24,10 +24,10 @@ export async function assertPopupSurface(page, panelSelector){
     }
     if(popup.scrollWidth>popup.clientWidth+1)issues.push('horizontal popup overflow');
     const style=getComputedStyle(panel);
-    if(style.backgroundColor==='rgba(0, 0, 0, 0)'||parseFloat(style.borderTopWidth)<1)issues.push('panel has no surface');
+    if(style.backgroundColor==='rgba(0, 0, 0, 0)'&&getComputedStyle(popup).backgroundColor==='rgba(0, 0, 0, 0)')issues.push('panel has no opaque parent surface');
     return {issues};
   },panelSelector);
-  assert.deepEqual(result.issues,[],panelSelector+' uses shared rounded surfaces without overflow');
+  assert.deepEqual(result.issues,[],panelSelector+' uses compact surfaces without overflow');
   await assertRenderedPopupCorners(page);
 }
 

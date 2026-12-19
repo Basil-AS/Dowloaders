@@ -1,7 +1,7 @@
-import { isOzonUrl } from './ozon';
-import { aliKind } from './aliexpress';
-import { wbKind } from './wildberries';
-import { UAE_MARKETS,uaeMarketFromUrl } from './uae-marketplaces';
+import { isOzonUrl } from './ozon-routes';
+import { aliKind } from './aliexpress-routes';
+import { wbKind } from './wildberries-routes';
+import { UAE_MARKETS,uaeMarketFromUrl } from './retail-routes';
 
 export const marketplaces = {
   lavka:{label:UAE_MARKETS.lavka.label,state:'lavka',matches:(url?:string)=>urlMatches(url,'lavka')},
@@ -21,6 +21,8 @@ export const marketplaces = {
   ulybka:{label:UAE_MARKETS.ulybka.label,state:'ulybka',matches:(url?:string)=>urlMatches(url,'ulybka')},
   perekrestok:{label:UAE_MARKETS.perekrestok.label,state:'perekrestok',matches:(url?:string)=>urlMatches(url,'perekrestok')},
   vkusvill:{label:UAE_MARKETS.vkusvill.label,state:'vkusvill',matches:(url?:string)=>urlMatches(url,'vkusvill')},
+  dns:{label:UAE_MARKETS.dns.label,state:'dns',matches:(url?:string)=>urlMatches(url,'dns')},
+  citilink:{label:UAE_MARKETS.citilink.label,state:'citilink',matches:(url?:string)=>urlMatches(url,'citilink')},
 };
 export type MarketId = keyof typeof marketplaces;
 export type UaeMarketId=keyof typeof UAE_MARKETS;
@@ -28,5 +30,11 @@ function urlMatches(url:string|undefined,id:UaeMarketId){
   return uaeMarketFromUrl(url??'')===id;
 }
 export function detectMarketplace(url?:string): MarketId|null {
-  return (Object.keys(marketplaces) as MarketId[]).find(id=>marketplaces[id].matches(url)) ?? null;
+  // Hosts in the registry are disjoint. Resolve the common retail registry
+  // once, instead of reparsing the same address for every retail adapter.
+  if(isOzonUrl(url))return 'ozon';
+  const retail=uaeMarketFromUrl(url??'');if(retail)return retail;
+  if(aliKind(url))return 'ali';
+  if(wbKind(url))return 'wb';
+  return null;
 }

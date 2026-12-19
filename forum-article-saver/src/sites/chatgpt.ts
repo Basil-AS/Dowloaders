@@ -3,6 +3,7 @@ import { domToText, type TextOpts } from '../core/html';
 import { safeRichHtml } from '../core/rich-html';
 import { archiveChatConversation } from './chatgpt-archive';
 import { IncompleteChatError, loadCurrentChat } from './chatgpt-api';
+import {conversationProviders,isConversationUrl} from './conversation-catalog';
 import type { Ctx, ExtractOptions, Item, ParsedDoc, SiteAdapter } from '../core/types';
 
 const ROLES = ['user','assistant'] as const;
@@ -11,7 +12,7 @@ const role = (v: unknown): v is Role => ROLES.includes(v as Role);
 const selector = '[data-turn="user"],[data-turn="assistant"],[data-message-author-role],li[data-message-role],[data-chatgpt-search-unit-key$=":user"],[data-chatgpt-search-unit-key$=":assistant"]';
 
 export function chatTarget(url: URL): {id:string;shared:boolean}|null {
-  if (url.protocol !== 'https:' || !['chatgpt.com', 'chat.openai.com'].includes(url.hostname)) return null;
+  if (!isConversationUrl(url,conversationProviders.chatgpt.origins)) return null;
   // ChatGPT Export (MIT) also supports /share/e/<id>, in addition to
   // standard /share/<id> and GPT-scoped /g/<name>/c/<id>.
   const match = url.pathname.match(/^\/(?:g\/[^/]+\/)?c\/([A-Za-z0-9_-]{8,})\/?$/);
@@ -77,7 +78,8 @@ export function visibleMessages(doc: Document, url: URL, o: ExtractOptions): Ite
 export const publicMessageTree = archiveChatConversation;
 
 export const chatgpt:SiteAdapter={
-  id:'chatgpt',name:'ChatGPT',kind:'conversation',paged:false,hasComments:false,
+  id:conversationProviders.chatgpt.id,name:conversationProviders.chatgpt.name,kind:'conversation',paged:false,hasComments:false,
+  owns:({url})=>conversationProviders.chatgpt.origins.some(origin=>origin===url.origin),
   detect:({url})=>!!chatTarget(url),
   pageTitle:({doc})=>doc.title.replace(/\s*[-|·]\s*ChatGPT.*$/i,'').trim()||'ChatGPT',
   async extract(ctx,o,progress):Promise<ParsedDoc>{
@@ -139,7 +141,7 @@ export const chatgpt:SiteAdapter={
       id: target.id, site: 'chatgpt.com', kind: 'conversation',
       title: chatgpt.pageTitle!(ctx) ?? 'ChatGPT',
       url: ctx.url.origin+ctx.url.pathname, meta, body: '', items,
-      itemsTitle: o.lang==='ru'?'Сообщения':'Messages', totalItems: items.length,
+      itemsTitle: o.lang==='ru'?'Сообщения':'Messages', totalItems: source==='DOM'?null:items.length,
       warnings,
     };
   }

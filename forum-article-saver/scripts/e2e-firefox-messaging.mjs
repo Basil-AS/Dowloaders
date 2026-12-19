@@ -60,14 +60,14 @@ try {
         if(!started?.session?.active)throw Error('Ozon recording did not start');
         const end=Date.now()+15000;
         while(true){
-          const {ozonSession:s}=await browser.storage.local.get('ozonSession');
+          const s=await browser.runtime.sendMessage({type:'fas/ozon-snapshot'});
           if(s.products.some(p=>p.sku==='654321') && s.listingStats.phase==='waiting')break;
           if(Date.now()>end)throw Error('Ozon listing did not drain: '+JSON.stringify(s.listingStats));
           await new Promise(resolve=>setTimeout(resolve,150));
         }
         await browser.runtime.sendMessage({type:'fas/ozon-listing-rescan',tabId});
         await new Promise(resolve=>setTimeout(resolve,4000));
-        const {ozonSession:s}=await browser.storage.local.get('ozonSession');
+        const s=await browser.runtime.sendMessage({type:'fas/ozon-snapshot'});
         if(s.products.some(p=>p.sku==='123456'))throw Error('Unrelated open product must not enter listing recording');
         if(s.listingStats.phase!=='waiting'||s.listingStats.attempted!==1||s.listingStats.queued!==0)
           throw Error('Ozon rescan did not stay idle: '+JSON.stringify(s.listingStats));
@@ -78,7 +78,7 @@ try {
       }
       if(location.hash==='#mobile-forum'){
         const deadline=Date.now()+10000;
-        while(!document.querySelector('.page-title')?.textContent.includes('Fixture mobile topic')){
+        while(!document.querySelector('h1.sr-only')?.textContent.includes('Fixture mobile topic')){
           if(Date.now()>deadline)throw Error('Mobile forum was not detected');
           await new Promise(resolve=>setTimeout(resolve,50));
         }
