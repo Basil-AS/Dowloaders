@@ -168,6 +168,17 @@ async function run(theme, locale) {
       }, width === 320);
       await checkControls(options, '.workspace-tabs a, #appearance .seg label, #o-lang', `Settings ${locale} ${width}px`);
       await checkControls(pop, '.head button, .article-export .seg label, .save .actions button:visible', `Popup ${locale} ${width}px`);
+      const secondaryActions=await pop.evaluate(()=>{
+        const copy=document.querySelector('.article-export .save .copy-action');
+        const prompt=document.querySelector('.article-export .save .analysis-prompt-control');
+        if(!copy||!prompt)return null;
+        const promptButton=prompt.querySelector('button');
+        const a=copy.getBoundingClientRect(),b=promptButton.getBoundingClientRect();
+        return {sameRow:Math.abs(a.top-b.top)<=2,ordered:a.right<=b.left+1,label:promptButton.textContent?.trim(),copy:{top:a.top,left:a.left,right:a.right},prompt:{top:b.top,left:b.left,right:b.right},grid:getComputedStyle(copy.parentElement).gridTemplateColumns};
+      });
+      assert.equal(secondaryActions?.sameRow,true,`Compact copy and AI actions follow the Figma row at ${width}px: ${JSON.stringify(secondaryActions)}`);
+      assert.equal(secondaryActions?.ordered,true,`Copy action precedes AI action at ${width}px: ${JSON.stringify(secondaryActions)}`);
+      assert.equal(secondaryActions?.label,lang==='ru'?'Для ИИ':'For AI',`AI action label is localized at ${width}px`);
       await assertPopupSurface(pop,'.article-export');
       await checkControls(files, '.utility-nav a, .utility-nav button, .prepared-heading button, .prepared-filters input, .prepared-filters select, .prepared-item .actions a, .prepared-item .actions button, footer a', `Files ${locale} ${width}px`);
       const overflow = await files.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1);

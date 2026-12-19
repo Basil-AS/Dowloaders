@@ -501,7 +501,7 @@ export function App() {
                 <IconCopy />
                 {tr('p_copy')}
               </button>
-              <AnalysisPromptButton kind={analysisKind({marketplace:false,siteId:site.id,kind:site.kind,mode})} lang={lang} format={analysisFormat(s.format,false)} previewButton={false} onPreviewAvailable={setPromptPreview}/>
+              <AnalysisPromptButton kind={analysisKind({marketplace:false,siteId:site.id,kind:site.kind,mode})} lang={lang} format={analysisFormat(s.format,false)} labelled shortLabel={lang==='ru'?'Для ИИ':'For AI'} previewButton={false} onPreviewAvailable={setPromptPreview}/>
             </div>
           </section>
         </div>

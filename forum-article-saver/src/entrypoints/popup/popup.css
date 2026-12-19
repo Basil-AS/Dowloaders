@@ -504,7 +504,8 @@ html:not([data-mobile="true"]) > body.popup-page .popup {
 @media (max-width: 340px) {
   .popup .compact-nav { overflow-x: auto; }
   .popup .compact-nav .analysis-prompt-control { margin-inline-start: 0; }
-  .popup .article-export .actions { grid-template-columns: minmax(0, 1fr); }
+  .popup .article-export .actions { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .popup .article-export .actions > button:first-child { grid-column: 1 / -1; }
 }
 .popup .ozon-format-row { display:flex; align-items:center; justify-content:space-between; gap:10px; min-height:32px; }
 .popup .ozon-format-row > span { font-size:13px; }
@@ -574,3 +575,5 @@ html:not([data-mobile="true"]) > body.popup-page .popup {
 .popup .foot { display:flex; align-items:center; justify-content:space-between; gap:8px; min-height:46px; padding:8px; }
 .popup .foot a { display:inline-flex; align-items:center; justify-content:center; gap:5px; min-height:30px; text-decoration:none; }
 .popup .foot .i { width:16px; height:16px; }
+html:not([data-mobile="true"]) .popup .article-export .actions > button:first-child { grid-column:1/-1; }
+@media(max-width:340px){html[data-mobile="true"] .popup .article-export .save .actions { grid-template-columns:minmax(0,1fr) minmax(0,1fr); }}

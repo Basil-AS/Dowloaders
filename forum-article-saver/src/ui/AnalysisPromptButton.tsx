@@ -4,7 +4,7 @@ import { ANALYSIS_PROMPT_VERSION, buildAnalysisPrompt, estimatePromptTokens, typ
 import type { Format, Lang } from '../core/types';
 import { IconSparkles } from './icons';
 
-type Props = { kind: AnalysisKind; lang: Lang; promptLang?: Lang; format: Format; labelled?: boolean; previewButton?: boolean; onPreviewAvailable?: (open:()=>void)=>void };
+type Props = { kind: AnalysisKind; lang: Lang; promptLang?: Lang; format: Format; labelled?: boolean; shortLabel?:string; previewButton?: boolean; onPreviewAvailable?: (open:()=>void)=>void };
 
 export function PromptLanguageSelect({lang,value,onChange}:{lang:Lang;value:Lang;onChange:(value:Lang)=>void}) {
   const label=lang==='ru'?'Язык':'Language';
@@ -58,9 +58,10 @@ export function AnalysisPromptButton(props: Props) {
     }
   }
   return <div class="analysis-prompt-control">
-    <button type="button" class={props.labelled?"btn sm analysis-prompt labelled":"icon-btn analysis-prompt"} data-state={status}
+    <button type="button" class={props.labelled||props.shortLabel?"btn sm analysis-prompt labelled":"icon-btn analysis-prompt"} data-state={status}
       aria-label={label} title={notice || label} onClick={copy}>
-      {status === 'copied' ? '✓' : status === 'error' ? '!' : props.labelled?(ru?'Промпт для ИИ':'AI prompt'):<IconSparkles />}
+      {status === 'copied' ? '✓' : status === 'error' ? '!' : props.shortLabel?<IconSparkles />:props.labelled?(ru?'Промпт для ИИ':'AI prompt'):<IconSparkles />}
+      {props.shortLabel&&<span>{props.shortLabel}</span>}
     </button>
     <span class="analysis-prompt-notice" role="status">{notice}</span>
     {props.previewButton!==false&&<button type="button" class="icon-btn" aria-haspopup="dialog" aria-label={preview}
