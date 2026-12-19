@@ -6,7 +6,7 @@ import {createWbSummary,type WbRecordingMeta} from './wildberries-session-model'
 import {createCollectionNaming} from './collection-filename';
 import {moscowDate} from './customs';
 import {needsExportRate,readExportRate} from './customs-export-rate';
-import {BlobWriter,buildJsonCollectionPages} from './json-collection';
+import {BlobWriter,buildJsonCollectionPagesWithManifest,type JsonExportCountManifest} from './json-collection';
 import {createWorkBudget} from './cooperative-work';
 
 export async function exportWbRecordingPages(view:RecordingReadView<WbRecordingMeta>,format:'json'|'md',ru:boolean){
@@ -21,12 +21,15 @@ export async function exportWbRecordingPages(view:RecordingReadView<WbRecordingM
   await scanRecording(sellers,s=>{summary.addSeller(s);naming.addSeller(s);},budget);
   await scanRecording(tasks,t=>summary.addTask(t),budget);
   const rate=needsRate?await readExportRate(date):null;
-  let data:Blob;
-  if(format==='json')data=await buildJsonCollectionPages({
+  let data:Blob,countManifest:JsonExportCountManifest|undefined;
+  if(format==='json'){
+    const result=await buildJsonCollectionPagesWithManifest({
     header:{...wbJsonHeader(),collection:summary.finish()},
     headerArrays:[{key:'sellers',count:sellers.count,pages:sellers.pages()}],
     pages:products.pages(),count:products.count,project:wbJsonProject(rate),
-  },budget);
+    },{status:view.meta.paused?'paused':view.meta.active?'running':'stopped',scope:'market:wildberries',revision:view.revision},budget);
+    data=result.blob;countManifest=result.manifest;
+  }
   else{
     const writer=new BlobWriter('text/markdown;charset=utf-8');
     writer.append('# Wildberries\n');
@@ -34,7 +37,7 @@ export async function exportWbRecordingPages(view:RecordingReadView<WbRecordingM
     await scanRecording(sellers,s=>writer.append('\n'+wbMarkdownSeller(s).join('\n')),budget);
     data=writer.finish();
   }
-  return {data,name:naming.finish(format,ru)};
+  return {data,name:naming.finish(format,ru),...(countManifest?{countManifest}:{})};
 }
 export async function preparePagedWbRecording(id:string,format:'json'|'md',ru:boolean){
   const {openRecordingCollections}=await import('./recording-repository');

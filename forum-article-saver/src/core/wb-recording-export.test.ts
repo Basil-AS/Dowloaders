@@ -43,6 +43,9 @@ describe('paged Wildberries workspace export',()=>{
         expect(actual).toEqual(expected);
         expect(result.name).toBe(filename(source,'json',true));
         expect(actual.products).toHaveLength(n);expect(actual.sellers).toHaveLength(source.sellers.length);
+        expect(result.countManifest).toMatchObject({primary:{expected:n,written:n},arrays:[{key:'sellers',expected:source.sellers.length,written:source.sellers.length}],scope:'market:wildberries',revision:view.revision});
+        expect(result.countManifest?.primary.written).toBe(actual.products.length);
+        expect(result.countManifest?.arrays[0]?.written).toBe(actual.sellers.length);
         expect(JSON.stringify(actual.collection)).not.toContain('tabId');
         expect(full).not.toHaveBeenCalled();
         expect(getAll).toHaveBeenCalledTimes(2*Math.ceil(n/128)+2*Math.ceil(source.sellers.length/128)+Math.ceil(source.tasks.length/128));
@@ -56,6 +59,7 @@ describe('paged Wildberries workspace export',()=>{
       const view=await open(store,source);
       const result=await exportWbRecordingPages(view,'md',false);
       expect(await result.data.text()).toBe(formatWb(source.products,source.sellers,'md',summarizeWb(source)));
+      expect(result).not.toHaveProperty('countManifest');
       expect(result.name).toBe(filename(source,'md',false));
       if(!n){
         const json=JSON.parse(await (await exportWbRecordingPages(view,'json',true)).data.text());
