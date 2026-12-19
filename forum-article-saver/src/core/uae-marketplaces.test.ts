@@ -127,6 +127,9 @@ describe('DNS and Citilink product options',()=>{
       {name:'Цвет корпуса',options:[{label:'Серый',selected:true},{label:'Чёрный',selected:false}]},
       {name:'Объём памяти',options:[{label:'8 ГБ',selected:false},{label:'16 ГБ',selected:true}]},
     ]);
+    expect(product?.fieldEvidence?.optionGroups).toBe('dom:labelled-variant-control');
+    expect(product?.sellerId).toBeUndefined();
+    expect(product?.sellerName).toBeUndefined();
     expect(JSON.stringify(product)).not.toContain('PRIVATE_FORM_VALUE');
   });
 });
@@ -142,6 +145,22 @@ describe('Citilink live product identity and price',()=>{
     const url='https://www.citilink.ru/product/elektronnaya-kniga-digma-verse-6-2135351/';
     const doc=new DOMParser().parseFromString(`<link rel="canonical" href="${url}"><main><h1>Электронная книга Digma luma</h1><div data-meta-name="SnippetProductVerticalLayout" data-meta-product-id="2135350"><span class="price">9490₽</span></div></main>`,'text/html');
     expect(readUaePage(doc,url)?.products[0]).toMatchObject({sku:'2135351',price:null});
+  });
+  it('uses the matching structured offer when multiple unscoped price candidates make DOM evidence ambiguous',()=>{
+    const url='https://www.citilink.ru/product/example-item-2135351/';
+    const ld={'@type':'Product',url,sku:'2135351',name:'Example item',offers:{'@type':'Offer',price:'12345',priceCurrency:'RUB'}};
+    const doc=new DOMParser().parseFromString(`<link rel="canonical" href="${url}"><main><h1>Example item</h1><div data-meta-price="11111" data-meta-is-total="notTotal">11 111 ₽</div><div data-meta-price="22222" data-meta-is-total="notTotal">22 222 ₽</div><div data-meta-name="SnippetProductVerticalLayout" data-meta-product-id="9999999"><span data-meta-price="33333" data-meta-is-total="notTotal">33 333 ₽</span></div><script type="application/ld+json">${JSON.stringify(ld)}</script></main>`,'text/html');
+    const product=readUaePage(doc,url)?.products[0];
+    expect(product).toMatchObject({sku:'2135351',price:12345,currency:'RUB',fieldEvidence:{price:'jsonld:offer-price'}});
+    expect(product?.sellerId).toBeUndefined();
+    expect(product?.sellerName).toBeUndefined();
+  });
+  it('records which unique Citilink current-price node supplied the price without asserting a live amount',()=>{
+    const url='https://www.citilink.ru/product/example-item-2135351/';
+    const doc=new DOMParser().parseFromString(`<link rel="canonical" href="${url}"><main><h1>Example item</h1><div data-meta-name="Price_PriceContainer"><span data-meta-price="10101" data-meta-is-total="notTotal">10 101 ₽</span><span class="old-price">15 000 ₽</span></div><div data-meta-name="SnippetProductVerticalLayout" data-meta-product-id="9999999"><span data-meta-price="9090" data-meta-is-total="notTotal">9 090 ₽</span></div></main>`,'text/html');
+    const product=readUaePage(doc,url)?.products[0];
+    expect(product?.price).toBe(10101);
+    expect(product?.fieldEvidence?.price).toBe('dom:citilink-current-price');
   });
 });
 

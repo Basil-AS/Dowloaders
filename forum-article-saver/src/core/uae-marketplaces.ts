@@ -126,9 +126,12 @@ function productPage(doc:Document,url:URL,market:UaeMarketId):UaeProduct|null{
   const visiblePrice=pageText.match(/[\d][\d\s\u00a0.,]*\s*(?:₽|руб(?:\.|лей|ля|лями)?)/i)?.[0];
   const citilinkCurrentPrices=market==='citilink'?[...doc.querySelectorAll('main [data-meta-price]')].filter(node=>!node.closest('[data-meta-product-id]')&&node.getAttribute('data-meta-is-total')==='notTotal'):[];
   const citilinkCurrentPrice=citilinkCurrentPrices.length===1?numeric(citilinkCurrentPrices[0]?.getAttribute('data-meta-price')):null;
+  const itempropPrice=numeric(doc.querySelector('[itemprop="price"]')?.getAttribute('content'));
+  const metaPrice=numeric(meta('meta[property="product:price:amount"]'));
+  const visibleProductPrice=numeric(text(doc,['[itemprop="price"]','[data-testid*="price"]','[class*="price"]'])??visiblePrice);
   const price=market==='citilink'
-    ?citilinkCurrentPrice??numeric(doc.querySelector('[itemprop="price"]')?.getAttribute('content'))??numeric(meta('meta[property="product:price:amount"]'))
-    :numeric(doc.querySelector('[itemprop="price"]')?.getAttribute('content'))??numeric(meta('meta[property="product:price:amount"]'))??numeric(text(doc,['[itemprop="price"]','[data-testid*="price"]','[class*="price"]']))??numeric(visiblePrice);
+    ?citilinkCurrentPrice??itempropPrice??metaPrice
+    :itempropPrice??metaPrice??visibleProductPrice;
   if(price===null&&!actualSku&&!structured)return null;
   const canonical=safeProductUrl(doc.querySelector('link[rel="canonical"]')?.getAttribute('href')??url.href,url,market);if(!canonical||uaeProductKey(canonical,market)!==uaeProductKey(url,market))return null;
   if(structured?.sku&&actualSku&&structured.sku!==actualSku)return null;
@@ -136,15 +139,20 @@ function productPage(doc:Document,url:URL,market:UaeMarketId):UaeProduct|null{
   const originalPrice=numeric(meta('meta[property="product:original_price:amount"]'))??numeric(meta('meta[property="product:price:original_price:amount"]'))??numeric(meta('meta[property="product:price:original_amount"]'));
   const currency=(UAE_MARKETS[market] as {currency?:string}).currency??'AED';
   const dom:UaeProduct={sku:actualSku,name,url:canonical,price,currency:clean(doc.querySelector('[itemprop="priceCurrency"]')?.getAttribute('content')??meta('meta[property="product:price:currency"]')??currency,8),originalPrice:originalPrice!=null&&price!=null&&originalPrice>price?originalPrice:null,availability:clean(doc.querySelector('[itemprop="availability"]')?.getAttribute('href')??meta('meta[property="product:availability"]')??text(doc,['[class*="stock"]','[class*="availability"]']),100),brand:clean(doc.querySelector('[itemprop="brand"]')?.textContent??meta('meta[property="product:brand"]'),150),description:clean(doc.querySelector('[itemprop="description"]')?.textContent??meta('meta[property="product:description"]')??meta('meta[name="description"]')),image:safeImage(meta('meta[property="product:image"]')??meta('meta[property="og:image"]'),url,market),rating:numeric(doc.querySelector('[itemprop="ratingValue"]')?.getAttribute('content')),reviewCount:numeric(doc.querySelector('[itemprop="reviewCount"]')?.getAttribute('content')),specifications:props,source:'product'};
+  const domPriceEvidence=market==='citilink'&&citilinkCurrentPrice!=null?'dom:citilink-current-price':itempropPrice!=null?'microdata:price':metaPrice!=null?'meta:product-price':visibleProductPrice!=null?'dom:visible-price':null;
+  dom.fieldEvidence={...(domPriceEvidence?{price:domPriceEvidence}:{})};
   dom.optionGroups=productOptionGroups(doc,market);
+  if(dom.optionGroups?.length)dom.fieldEvidence={...dom.fieldEvidence,optionGroups:'dom:labelled-variant-control'};
   dom.composition=Object.entries(props).find(([k])=>/^(состав|ингредиенты|composition|ingredients|inci)$/i.test(k))?.[1]??labelledComposition(dom.description);
   dom.images=dom.image?[dom.image]:[];
   if(!structured)return dom;
-  return {...dom,...structured,sku:structured.sku??dom.sku,price:market==='citilink'?dom.price??structured.price:structured.price??dom.price,currency:structured.currency??dom.currency,
+  const selectedPrice=market==='citilink'?dom.price??structured.price:structured.price??dom.price;
+  const selectedPriceEvidence=selectedPrice==null?undefined:market==='citilink'&&dom.price!=null?dom.fieldEvidence?.price:structured.price!=null?'jsonld:offer-price':dom.fieldEvidence?.price;
+  return {...dom,...structured,sku:structured.sku??dom.sku,price:selectedPrice,currency:structured.currency??dom.currency,
     originalPrice:dom.originalPrice,priceBasis:structured.price!=null?structured.priceBasis:undefined,brand:structured.brand??dom.brand,availability:structured.availability??dom.availability,
     description:structured.description??dom.description,composition:structured.composition??dom.composition,
     image:structured.image??dom.image,images:[...new Set([...(structured.images??[]),...(dom.images??[])])],
-    rating:structured.rating??dom.rating,reviewCount:structured.reviewCount??dom.reviewCount,specifications:{...dom.specifications,...structured.specifications}};
+    rating:structured.rating??dom.rating,reviewCount:structured.reviewCount??dom.reviewCount,specifications:{...dom.specifications,...structured.specifications},fieldEvidence:{...structured.fieldEvidence,...dom.fieldEvidence,...(selectedPriceEvidence?{price:selectedPriceEvidence}:{})}};
 }
 /** Amazon renders the same price twice for accessibility. Read only one
  * representation and keep whole + fraction within the same offer. */
