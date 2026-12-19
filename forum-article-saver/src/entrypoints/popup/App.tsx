@@ -14,11 +14,11 @@ import { browser } from 'wxt/browser';
 import { detect, readPageContext, runOnTab, saveAllTabs } from '../../core/pipeline';
 import { ghToken, history as historyStore } from '../../core/settings';
 import { buildFilename } from '../../core/filename';
-import { EXT, FORMAT_LABEL, FORMATS } from '../../core/format';
+import { EXT, FORMAT_LABEL } from '../../core/format';
 import { count, type Key } from '../../core/i18n';
 import type { Action, DetectResult, Msg, RunResult, TabPhase } from '../../core/messages';
 import { authorizeRuntimeMessage, parseRuntimeMessage } from '../../core/runtime-rpc';
-import type { DocKind, ExtractOptions, Progress } from '../../core/types';
+import type { DocKind, ExtractOptions, Format, Progress } from '../../core/types';
 import { IconCheckCircle, IconCopy, IconDownload, IconHistory, IconTasks } from '../../ui/icons';
 import { Radios } from '../../ui/Radios';
 import { fmtWhen, useHistory, useSettings } from '../../ui/hooks';
@@ -40,6 +40,9 @@ const SITES: [string, Key][] = [
 ];
 const KIND: Record<DocKind, Key> = { article: 'p_kind_article', post: 'p_kind_post', topic: 'p_kind_topic', repo: 'p_kind_repo', list: 'p_kind_list', conversation: 'p_kind_conversation' };
 const LIST_MODES = new Set(['issues', 'pulls', 'discussions']);
+const POPUP_FORMATS: readonly (readonly [Format, string])[] = [
+  ['md', 'MD'], ['txt', 'TXT'], ['json', 'JSON'],
+];
 
 async function currentTabId(mobile=false): Promise<number | undefined> {
   const q = new URLSearchParams(location.search).get('tabId'); // для автотестов
@@ -457,7 +460,7 @@ export function App() {
             )}
             <div class="row">
               <span class="lbl" id="fmt-l">{tr('p_format')}</span>
-              <Radios class="grow" name="format" labelledBy="fmt-l" value={s.format} options={FORMATS} onChange={v => patch({ format: v })} />
+              <Radios class="grow" name="format" labelledBy="fmt-l" value={s.format} options={POPUP_FORMATS} onChange={v => patch({ format: v })} />
             </div>
             {site.kind === 'conversation' && <>
               <div class="row"><label for="chat-images">{tr('o_images')}</label><select class="field" id="chat-images" value={s.images} onChange={e=>patch({images:e.currentTarget.value as typeof s.images})}>{(['none','alt','url','download'] as const).map(v=><option value={v}>{tr(('o_img_'+v) as Key)}</option>)}</select></div>
@@ -482,6 +485,7 @@ export function App() {
 
           <details class="export-details">
             <summary>{lang==='ru'?'Дополнительно':'More options'}</summary>
+            <label class="row">{lang==='ru'?'Формат HTML':'HTML format'}<input type="checkbox" checked={s.format==='html'} onChange={event=>patch({format:event.currentTarget.checked?'html':'md'})}/></label>
             {site.kind!=='conversation'&&<label class="row">{tr('o_links')}<input type="checkbox" checked={s.links} onChange={event=>patch({links:event.currentTarget.checked})}/></label>}
             <label class="row">{tr('o_meta')}<input type="checkbox" checked={s.metaHeader} onChange={event=>patch({metaHeader:event.currentTarget.checked})}/></label>
             <div class="essential-extra-actions">

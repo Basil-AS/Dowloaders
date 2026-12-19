@@ -58,7 +58,7 @@ await opt.locator('#o-tpl').blur();
     assert.equal(st.rawCalls.length, 4);
   });
   await check('формат Markdown: блоки кода с языком', async () => {
-    await pop.getByLabel('Markdown').check({ force: true });
+    await pop.getByLabel('MD').check({ force: true });
     const md = await download(page, pop);
     assert.match(md.text, /## src\/a\.ts\n```ts\nexport const a = 1;\n```/);
     await pop.getByLabel('TXT').check({ force: true });

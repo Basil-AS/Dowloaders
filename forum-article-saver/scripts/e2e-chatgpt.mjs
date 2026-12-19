@@ -43,7 +43,7 @@ try{
   });
   const {page,pop}=await openPopup(ctx,url);
   await pop.getByText('Test conversation',{exact:true}).waitFor();
-  await pop.getByLabel('Markdown').check({force:true});
+  await pop.getByLabel('MD').check({force:true});
   await pop.locator('#chat-images').selectOption('download');
   const dl=page.waitForEvent('download',{timeout:20000});dl.catch(()=>{});
   await pop.getByRole('button',{name:/^(Сохранить как|Save as)/}).click();
@@ -60,7 +60,7 @@ try{
   // a truncated last message exists in the visible DOM.
   const {page:longPage,pop:longPop}=await openPopup(ctx,longUrl);
   await longPop.getByText('Long conversation',{exact:true}).waitFor();
-  await longPop.getByLabel('Markdown').check({force:true});
+  await longPop.getByLabel('MD').check({force:true});
   await longPop.locator('#chat-images').selectOption('none');
   await longPop.emulateMedia({colorScheme:'light'});
   const toggle = longPop.getByRole('button',{name:'Переключить тему'});
@@ -109,7 +109,7 @@ try{
       </script>`}));
     const {page:tab,pop:popup}=await openPopup(ctx,address);
     await popup.locator('#chat-images').selectOption('none');
-    await popup.getByLabel('Markdown').check({force:true});
+    await popup.getByLabel('MD').check({force:true});
     const pending=tab.waitForEvent('download',{timeout:50000});
     pending.catch(()=>{});
     await popup.getByRole('button',{name:/^(Сохранить как|Save as)/}).click();

@@ -119,8 +119,8 @@ try {
       '<div class="where"><b>ChatGPT</b><span>conversation</span></div>' +
       '<div class="head-actions"><button class="icon-btn">Theme</button><button class="icon-btn">Settings</button></div>' +
       '</div></header><section class="controls"><div class="row"><span class="lbl">Формат</span>' +
-      '<div class="seg grow"><label><input type="radio">TXT</label><label><input type="radio">Markdown</label>' +
-      '<label><input type="radio">JSON</label><label><input type="radio">HTML</label></div></div>' +
+      '<div class="seg grow"><label><input type="radio">MD</label><label><input type="radio">TXT</label>' +
+      '<label><input type="radio">JSON</label></div></div><div class="row"><label>HTML format<input type="checkbox"></label></div>' +
       '<div class="row"><label for="options">Category</label><select class="field" id="options"><option>Categories</option></select></div>' +
       '<div class="actions"><button class="btn primary">Скачать</button><button class="btn">Копировать</button></div></section>' +
       '<section class="mobile-ready"><button class="btn primary">Открыть файл на странице</button></section>' +

@@ -24,7 +24,7 @@ const bg = page => page.evaluate(() => getComputedStyle(document.querySelector('
 // ───── 1. Тема и язык «как в браузере» ─────
 {
   const dark = await launch({ colorScheme: 'dark', locale: 'en-US' });
-  const { pop } = await openPopup(dark, SITES.habr.url);
+  const { page, pop } = await openPopup(dark, SITES.habr.url);
   await check('source context uses its local favicon and Figma-aligned provider tile',async()=>{
     assert.equal(await pop.locator('.compact-nav').count(),0,'Essential uses the footer task/history navigation');
     assert.equal(await pop.locator('.foot a').count(),2);
@@ -69,13 +69,15 @@ const bg = page => page.evaluate(() => getComputedStyle(document.querySelector('
     assert.equal(await pop.locator('.save .analysis-prompt-control').count(),1,'AI action should sit with the article export actions');
     await pop.evaluate(()=>{Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async text=>{window.__analysisPrompt=text;}}});});
     const button=pop.getByRole('button',{name:'Copy AI analysis prompt'});
+    await pop.locator('.export-details').evaluate(el=>{el.open=true;});
     for(const [label,prefix] of [
       ['TXT','Analyze the attached TXT.'],
       ['JSON','Analyze the attached JSON.'],
-      ['Markdown','Analyze the attached Markdown.'],
-      ['HTML','Analyze the attached HTML.']
+      ['MD','Analyze the attached Markdown.'],
+      ['HTML format','Analyze the attached HTML.']
     ]){
-      await pop.getByLabel(label,{exact:true}).check({force:true});
+      await pop.getByLabel(label,{exact:true}).check();
+      await pop.locator('.export-details').evaluate(el=>{el.open=true;});
       await pop.evaluate(()=>{window.__analysisPrompt=null;});
       await button.click();
       await waitForValue(pop,()=>typeof window.__analysisPrompt==='string');
@@ -92,7 +94,17 @@ const bg = page => page.evaluate(() => getComputedStyle(document.querySelector('
       await pop.keyboard.press('Escape');
       await pop.getByRole('dialog').waitFor({state:'hidden'});
     }
-    await pop.getByLabel('TXT',{exact:true}).check({force:true});
+    await pop.getByLabel('MD',{exact:true}).check();
+    await pop.locator('.export-details').evaluate(el=>{el.open=false;});
+  });
+  await check('HTML remains available in additional options and exports HTML', async () => {
+    await pop.locator('.export-details').evaluate(el=>{el.open=true;});
+    await pop.getByLabel('HTML format').check();
+    const html=await runDownload(page,pop);
+    assert.match(html.text,/^<!doctype html>/i);
+    assert.match(html.text,/<meta http-equiv="Content-Security-Policy"/i);
+    await pop.getByLabel('MD').check();
+    await pop.locator('.export-details').evaluate(el=>{el.open=false;});
   });
   await check('settings radio groups expose their visible names', async () => {
     for (const name of ['Theme', 'Default format']) {
@@ -244,7 +256,7 @@ for (const [name, s] of Object.entries(SITES)) {
       await pop.getByLabel('JSON').check({ force: true });
       const dl = await runDownload(page, pop);
       assert.equal(JSON.parse(dl.text).items.length, 9);
-      await pop.getByLabel('Markdown').check({ force: true });
+      await pop.getByLabel('MD').check({ force: true });
     });
   }
   if (name === 'habr') {
