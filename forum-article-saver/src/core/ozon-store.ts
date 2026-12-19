@@ -391,9 +391,11 @@ export class OzonStore {
       if(!header.meta)return {header,session:null};
       const session={...header.meta} as OzonSession;
       await Promise.all(header.present.map(async name=>{
-        const rows=await request<Stored[]>(tx.objectStore(name).getAll());
+        // The durable order index already yields rows in append order. Avoid
+        // materializing and sorting a second 10k-row array on every snapshot.
+        const rows=await request<Stored[]>(tx.objectStore(name).index(ORDER_INDEX).getAll());
         if(rows.length!==header.counts[name])throw failure('COUNT');
-        Object.assign(session,{[name]:rows.sort((a,b)=>a.order-b.order).map(r=>r.value)});
+        Object.assign(session,{[name]:rows.map(r=>r.value)});
       }));
       return {header,session};
     });

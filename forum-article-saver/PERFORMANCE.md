@@ -162,3 +162,9 @@ The shared read view now drives Ozon full workspace export. Three bounded produc
 ### Contextual export routing
 
 All four contextual popup families now route saved-recording downloads through the same revision-fenced paged exporter as the workspace. Stop-and-download awaits export delivery, and a synchronous per-panel lock prevents concurrent preparations before the next render. Direct page exports remain separate. Existing popup subscriptions/control responses may still materialize the full session; this is a serialization-path improvement, not elimination of those reads or measured browser memory reduction.
+
+### Ozon session snapshot ordering (2026-12-19)
+
+`OzonStore.read()` now fetches rows through the existing unique `recordingOrder` index. IndexedDB returns this index in durable order, removing a JavaScript `Array.sort` and the extra O(n log n) comparison pass for each reconstructed snapshot. Regression tests assert lexical-key-independent insertion order and that snapshot reads use the index rather than object-store `getAll()`.
+
+A local `fake-indexeddb` run at 10,000 products measured 353 ms for migration plus session read and 1.5 ms for a one-product update. These are synthetic single-run measurements, not real-browser latency/RSS, and they are not a before/after comparison. Browser performance acceptance remains open.

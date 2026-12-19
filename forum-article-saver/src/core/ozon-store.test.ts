@@ -107,6 +107,17 @@ describe('Ozon durable storage',()=>{
     expect(await db.product('2')).toBeUndefined();
     await db.close();
   });
+  it('reads collection snapshots through the durable order index without sorting object-store results',async()=>{
+    const source=fixture(3),name=crypto.randomUUID(),first=new OzonStore(async()=>source,name);
+    await first.read();await first.close();
+    const reader=new OzonStore(async()=>{throw Error('existing database must not reimport');},name);
+    const indexRead=vi.spyOn(IDBIndex.prototype,'getAll'),storeRead=vi.spyOn(IDBObjectStore.prototype,'getAll');
+    try{
+      expect((await reader.read())?.products?.map(p=>p.sku)).toEqual(source.products.map(p=>p.sku));
+      expect(indexRead).toHaveBeenCalledTimes(2);
+      expect(storeRead).not.toHaveBeenCalled();
+    }finally{indexRead.mockRestore();storeRead.mockRestore();await reader.close();}
+  });
 });
 
 it.each([100,1000,10000])('keeps single-product writes bounded at %i items',async n=>{
