@@ -3,7 +3,7 @@ import {UAE_MARKETS,type UaeMarketId,type UaeProduct} from './uae-marketplaces';
 import type {UaeTask} from './uae-session-model';
 import {addRetailTask,emptyRetailTaskSummary,retailCurrencyConversion,retailProject,retailRecordingHeader,type RetailRecordingMeta} from './retail-json-export';
 import {retailMarkdownHeader,retailMarkdownRow} from './retail-export';
-import {BlobWriter,buildJsonCollectionPages} from './json-collection';
+import {BlobWriter,buildJsonCollectionPagesWithManifest,type JsonExportCountManifest} from './json-collection';
 import {listingCollectionFilename,type ExportItem} from './collection-filename';
 import {createWorkBudget} from './cooperative-work';
 import {plainTextFromMarkdown} from './plain-text';
@@ -42,12 +42,13 @@ export async function exportRetailRecordingPages(products:Products,tasks:Tasks,f
       yield page;
     }
   }
-  let data:Blob;
+  let data:Blob,countManifest:JsonExportCountManifest|undefined;
   if(format==='json'){
     const conversion=retailCurrencyConversion(rates);
-    data=await buildJsonCollectionPages({
+    const result=await buildJsonCollectionPagesWithManifest({
     header:{...retailRecordingHeader(meta,shop,count,summary),...(conversion?{currencyConversion:conversion}:{})},count,pages:pages(),project:retailProject(meta.market,rates),
-  },budget);
+  },{status:meta.paused?'paused':meta.active?'running':'stopped',scope:`retail:${meta.market}${meta.mode?':'+meta.mode:''}`,revision:products.revision},budget);
+    data=result.blob;countManifest=result.manifest;
   }
   else{
     const writer=new BlobWriter(format==='txt'?'text/plain;charset=utf-8':'text/markdown;charset=utf-8');
@@ -63,7 +64,7 @@ export async function exportRetailRecordingPages(products:Products,tasks:Tasks,f
     if(seen!==count)throw Error('JSON_COLLECTION_COUNT');
     data=writer.finish();
   }
-  return {data,name:listingCollectionFilename(shop,count,first,titles,meta.startedAt,format,ru)};
+  return {data,name:listingCollectionFilename(shop,count,first,titles,meta.startedAt,format,ru),...(countManifest?{countManifest}:{})};
 }
 
 export async function preparePagedRetailRecording(market:UaeMarketId,id:string,format:'json'|'md'|'txt',ru:boolean,rates?:ExchangeRates|null){

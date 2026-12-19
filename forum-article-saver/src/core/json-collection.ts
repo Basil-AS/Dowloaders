@@ -42,6 +42,14 @@ export interface JsonHeaderArray{
   key:string;count:number;pages:Iterable<readonly unknown[]>|AsyncIterable<readonly unknown[]>;
 }
 export interface JsonCollectionPages<T,R extends QualityRow>{header:Record<string,unknown>;headerArrays?:readonly JsonHeaderArray[];pages:Iterable<readonly T[]>|AsyncIterable<readonly T[]>;count:number;project:(row:T,index:number)=>R}
+export interface JsonExportCountMetadata {status?:string;scope?:string;revision?:string|number}
+export interface JsonExportCountManifest {
+  primary:{key:'products';expected:number;written:number};
+  arrays:{key:string;expected:number;written:number}[];
+  status?:string;
+  scope?:string;
+  revision?:string|number;
+}
 /** The iterable may perform short, revision-fenced IndexedDB reads. No
  * file is returned if iteration, validation or projection fails. */
 export async function buildJsonCollectionPages<T,R extends QualityRow>(spec:JsonCollectionPages<T,R>,budget=createWorkBudget()):Promise<Blob>{
@@ -86,4 +94,25 @@ export async function buildJsonCollectionPages<T,R extends QualityRow>(spec:Json
   if(count!==spec.count)throw Error('JSON_COLLECTION_COUNT');
   writer.append((count?'\n  ':'')+'],\n  "qualityCoverage": '+indent(JSON.stringify(coverage.finish(),null,2),2)+'\n}\n');
   return writer.finish();
+}
+
+/** Additive count-reporting API. Counts are returned only after the writer has
+ * completed its exact expected-vs-emitted checks; failures return neither. */
+export async function buildJsonCollectionPagesWithManifest<T,R extends QualityRow>(
+  spec:JsonCollectionPages<T,R>,metadata:JsonExportCountMetadata={},budget=createWorkBudget(),
+):Promise<{blob:Blob;manifest:JsonExportCountManifest}>{
+  // Capture the declared contract before awaiting any page source. Callers may
+  // update UI/session objects while an asynchronous export is in progress.
+  const count=spec.count;
+  const arrays=(spec.headerArrays??[]).map(array=>({...array}));
+  const capturedMetadata={...metadata};
+  const capturedSpec={...spec,count,headerArrays:arrays};
+  const blob=await buildJsonCollectionPages(capturedSpec,budget);
+  return {blob,manifest:{
+    primary:{key:'products',expected:count,written:count},
+    arrays:arrays.map(array=>({key:array.key,expected:array.count,written:array.count})),
+    ...(capturedMetadata.status!==undefined?{status:capturedMetadata.status}:{}),
+    ...(capturedMetadata.scope!==undefined?{scope:capturedMetadata.scope}:{}),
+    ...(capturedMetadata.revision!==undefined?{revision:capturedMetadata.revision}:{}),
+  }};
 }

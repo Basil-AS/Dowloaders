@@ -39,6 +39,11 @@ describe('paged full retail exports',()=>{
         expect(actual).toEqual(JSON.parse(await (expected.data as Blob).text()));
         expect(result.name).toBe(expected.name);
         expect(actual.products).toHaveLength(n);
+        expect(result.countManifest).toMatchObject({primary:{expected:n,written:n},status:'stopped',scope:`retail:${source.market}${source.mode?':'+source.mode:''}`,revision:products.revision});
+        expect(result.countManifest?.primary.written).toBe(actual.products.length);
+        expect(result.countManifest?.arrays).toEqual([]);
+        expect(result.countManifest?.primary.written).toBe(actual.collection.discovered);
+        expect(JSON.stringify(result.countManifest)).not.toContain('example.test');
         expect(actual).not.toHaveProperty('sourceTabId');
         expect(full).not.toHaveBeenCalled();
         expect(getAll).toHaveBeenCalledTimes(Math.ceil(n/128)+Math.ceil(source.tasks.length/128));
@@ -53,6 +58,7 @@ describe('paged full retail exports',()=>{
       const result=await exportRetailRecordingPages(products,tasks,format,ru);
       const expected=await prepareRetailExport(retailRecordingCapture(source)!,format,ru,source);
       expect(await result.data.text()).toBe(expected.data);
+      expect(result).not.toHaveProperty('countManifest');
       expect(result.name).toBe(expected.name);
       expect(result.name.endsWith('.'+format)).toBe(true);
       expect(result.data.type).toBe(format==='txt'?'text/plain;charset=utf-8':'text/markdown;charset=utf-8');

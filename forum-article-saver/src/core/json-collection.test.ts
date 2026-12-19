@@ -1,6 +1,6 @@
 // @vitest-environment node
 import {describe,it,expect,vi} from 'vitest';
-import {buildJsonCollectionBlob,buildJsonCollectionPages,formatJsonCollection} from './json-collection';
+import {buildJsonCollectionBlob,buildJsonCollectionPages,buildJsonCollectionPagesWithManifest,formatJsonCollection} from './json-collection';
 import {withCommerceQuality,RETAIL_FIELDS} from './commerce-quality';
 const product=(i:number,description:string|null=null)=>({sku:String(9007199254740991n+BigInt(i)),name:'Пример 🛒 "+\n\\ '+i,url:'https://example.test/product/'+i,currency:'RUB',price:i,available:false,description,specifications:{},source:'product'});
 const project=(row:ReturnType<typeof product>)=>withCommerceQuality(row,RETAIL_FIELDS);
@@ -43,4 +43,40 @@ it('writes paged auxiliary arrays without changing product coverage and rejects 
   await expect(buildJsonCollectionPages({...base,headerArrays:[{key:'products',count:0,pages:[]}]})).rejects.toThrow('RESERVED_KEY');
   await expect(buildJsonCollectionPages({...base,headerArrays:[{key:'site',count:0,pages:[]}]})).rejects.toThrow('RESERVED_KEY');
   await expect(buildJsonCollectionPages({...base,headerArrays:[{key:'sellers',count:0,pages:[]},{key:'sellers',count:0,pages:[]}]})).rejects.toThrow('RESERVED_KEY');
+});
+
+describe('JSON export count manifest',()=>{
+  const base={header:{site:'Fixture'},count:1,pages:[[product(0)]],project};
+  it('returns exact emitted product and auxiliary counts plus provided provenance metadata',async()=>{
+    const sellers=[{id:'one'}];
+    const result=await buildJsonCollectionPagesWithManifest({...base,headerArrays:[{key:'sellers',count:1,pages:[sellers]}]},
+      {status:'paused',scope:'selected listing',revision:7});
+    expect(result.manifest).toEqual({primary:{key:'products',expected:1,written:1},arrays:[{key:'sellers',expected:1,written:1}],status:'paused',scope:'selected listing',revision:7});
+    expect(JSON.parse(await result.blob.text()).products).toHaveLength(result.manifest.primary.written);
+  });
+  it('reports an empty export as zero only after exact validation',async()=>{
+    const result=await buildJsonCollectionPagesWithManifest({...base,count:0,pages:[]});
+    expect(result.manifest).toEqual({primary:{key:'products',expected:0,written:0},arrays:[]});
+    expect(JSON.parse(await result.blob.text()).products).toEqual([]);
+  });
+  it('uses the entry-time count and metadata snapshot while async pages are pending',async()=>{
+    let release!:()=>void,started!:()=>void;
+    const waiting=new Promise<void>(resolve=>{release=resolve;});
+    const began=new Promise<void>(resolve=>{started=resolve;});
+    const arraySpec={key:'sellers',count:1,pages:(async function*(){started();await waiting;yield [{id:'seller'}];})()};
+    const spec={...base,headerArrays:[arraySpec]};
+    const metadata={status:'paused',scope:'selected',revision:4};
+    const pending=buildJsonCollectionPagesWithManifest(spec,metadata);
+    await began;
+    spec.count=99;arraySpec.count=88;arraySpec.key='changed';metadata.status='running';metadata.revision=5;
+    release();
+    const result=await pending;
+    expect(result.manifest).toEqual({primary:{key:'products',expected:1,written:1},arrays:[{key:'sellers',expected:1,written:1}],status:'paused',scope:'selected',revision:4});
+  });
+  it.each([
+    {count:2,pages:[[product(0)]],label:'under'},
+    {count:1,pages:[[product(0),product(1)]],label:'over'},
+  ])('does not return a blob or manifest for $label-emitted data',async({count,pages})=>{
+    await expect(buildJsonCollectionPagesWithManifest({...base,count,pages})).rejects.toThrow('JSON_COLLECTION_COUNT');
+  });
 });
