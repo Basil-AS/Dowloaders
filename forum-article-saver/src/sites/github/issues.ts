@@ -2,7 +2,7 @@ import { RateLimitError } from '../../core/http';
 import { tFor } from '../../core/i18n';
 import type { Ctx, ExtractOptions, Item, Meta, ParsedDoc, ProgressFn } from '../../core/types';
 import { GitHubApi, limitPause } from './api';
-import { githubCommentId } from './comment-identity';
+import { githubCommentId,githubCommentLabel } from './comment-identity';
 import type { GhRef } from './url';
 
 interface User {
@@ -36,11 +36,13 @@ const comment = (c: GhComment, level: number, prefix = '', onFallback?: () => vo
   if(identity.fallback)onFallback?.();
   return {
   id: identity.id,
+  displayId:githubCommentLabel(identity.id),
   author: c.user?.login ?? 'ghost',
   date: c.created_at ?? c.submitted_at ?? '',
   score: reactions(c.reactions),
   level,
   replyTo: c.in_reply_to_id == null ? null : `gh-comment:${String(c.in_reply_to_id)}`,
+  ...(c.in_reply_to_id==null?{}:{replyToLabel:githubCommentLabel(c.in_reply_to_id)}),
   text: `${prefix}${body(c.body)}`.trim(),
 };
 };

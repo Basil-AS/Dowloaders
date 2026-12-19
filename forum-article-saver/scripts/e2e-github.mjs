@@ -93,7 +93,7 @@ await check('токен в настройках: Authorization на api.github.c
     assert.equal(await pop.locator('#ghstate').isVisible(), true);
     await pop.locator('#ghstate').selectOption('all');
     const out = await download(page, pop);
-    assert.match(out.text, /^o\/r: Issues\nhttps:\/\/github\.com\/o\/r\/issues\nСостояние: все \| Всего: 2\n\nIssues 2\n\n5 ann 2024-05-01 10:00 \+1\nПадает при старте \[closed, bug\]\nОписание проблемы\n\n> bob 11:00\nВоспроизвёл\n\n6 bob 2024-05-02 10:00\nНужна тёмная тема\nХочу/);
+    assert.match(out.text, /^o\/r: Issues\nhttps:\/\/github\.com\/o\/r\/issues\nСостояние: все \| Всего: 2\n\nIssues 2\n\n5 ann 2024-05-01 10:00 \+1\nПадает при старте \[closed, bug\]\nОписание проблемы\n\n> c1 bob 11:00\nВоспроизвёл\n\n6 bob 2024-05-02 10:00\nНужна тёмная тема\nХочу/);
     assert.match(out.msg, /2 элемента/);
   });
   if (shots) await pop.screenshot({ path: `${shots}/gh-issues.png`, fullPage: true });
@@ -102,7 +102,7 @@ await check('токен в настройках: Authorization на api.github.c
   const { page, pop } = await openPopup(ctx, `${GH}/o/r/discussions`);
   await check('все обсуждения с токеном (GraphQL)', async () => {
     const out = await download(page, pop);
-    assert.match(out.text, /^o\/r: Обсуждения\n.*\n\nОбсуждения 1\n\n4 ann 2024-05-01 10:00 \+2\nКак настроить\? \[Q&A\]\nВопрос\n\n> bob 11:00 \+1\n\[answer\] Попробуйте так\n$/s);
+    assert.match(out.text, /^o\/r: Обсуждения\n.*\n\nОбсуждения 1\n\n4 ann 2024-05-01 10:00 \+2\nКак настроить\? \[Q&A\]\nВопрос\n\n> c1 bob 11:00 \+1\n\[answer\] Попробуйте так\n$/s);
   });
 }
 

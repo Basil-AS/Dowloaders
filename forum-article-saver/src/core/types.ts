@@ -28,6 +28,9 @@ export interface Item {
   parentId?: string;
   branch?: boolean;
   id: string;
+  /** Compact display-only alias; stable source IDs remain in `id` and `replyTo`. */
+  displayId?: string;
+  replyToLabel?: string;
   author: string;
   /** ISO-строка или '' */
   date: string;

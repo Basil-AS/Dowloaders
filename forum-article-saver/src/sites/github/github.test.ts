@@ -345,7 +345,7 @@ describe('все issues и pull requests', () => {
     expect(calls).toHaveLength(2);
     expect(calls[1]).toContain('since=2024-05-01T00%3A00%3A00Z');
     const out = formatDoc(d, { ...o, format: 'txt' });
-    expect(out).toContain('Issues 2\n\n1 c 2024-05-01 00:00\nСтарый [closed]\n\n> gh-comment:1 x 05:00\nк старому\n\n3 a 2024-05-03 00:00 +1\nСвежий [bug]\nb3');
+    expect(out).toContain('Issues 2\n\n1 c 2024-05-01 00:00\nСтарый [closed]\n\n> c1 x 05:00\nк старому\n\n3 a 2024-05-03 00:00 +1\nСвежий [bug]\nb3');
   });
   it('состояние и лимит из настроек, без комментариев — без второго запроса', async () => {
     const s = server(...routes);

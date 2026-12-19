@@ -13,3 +13,11 @@ export function githubCommentId(id: string | number | undefined, parts: readonly
   }
   return { id: `gh-comment:fallback-${hash.toString(16).padStart(16, '0')}`, fallback: true };
 }
+
+/** Human-sized reference for Markdown/TXT; JSON retains the full source ID. */
+export function githubCommentLabel(id: string | number): string {
+  const raw=String(id).replace(/^gh-comment:/,'');
+  if(/^\d+$/.test(raw))return `c${raw}`;
+  if(/^c\d+$/.test(raw))return raw;
+  return `c${raw.slice(-6)}`;
+}
