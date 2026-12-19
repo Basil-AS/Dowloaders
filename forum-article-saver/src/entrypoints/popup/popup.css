@@ -532,22 +532,22 @@ html:not([data-mobile="true"]) .popup:has(.popup-workspace-pane > .article-expor
 .popup .ozon-advanced-details { border-top:1px solid var(--line); padding-top:7px; }
 .popup .ozon-advanced-details > summary { cursor:pointer; color:var(--fg-2); font-size:12px; line-height:1.5; }
 .popup .ozon-advanced-details[open] { display:grid; gap:8px; }
-.popup:has(.market-panel .ozon-recording-strip) { padding-bottom:0; }
-.popup .market-panel:has(.ozon-format-row):has(.ozon-recording-strip) { gap:13px; margin-bottom:-6px; }
-.popup .market-panel:has(.ozon-format-row):has(.ozon-recording-strip) .ozon-summary { position:relative; margin-bottom:18px; }
-.popup .market-panel:has(.ozon-format-row):has(.ozon-recording-strip) .ozon-summary::after { position:absolute; inset-inline:0; top:47px; border-top:1px solid var(--line); content:""; }
-.popup .market-panel:has(.ozon-format-row):has(.ozon-recording-strip) .ozon-format-row { min-height:32px; border:0; padding-top:0; }
-.popup .market-panel:has(.ozon-format-row):has(.ozon-recording-strip) .commerce-card-actions-compact { row-gap:11px; padding-bottom:22px; }
-.popup .ozon-recording-strip { display:flex; align-items:center; gap:8px; min-height:36px; border-top:1px solid var(--line); padding-top:8px; }
-.popup .market-panel:has(.ozon-format-row):has(.ozon-recording-strip) .ozon-recording-strip { min-height:36px; border-top:0; padding-top:0; }
-.popup .ozon-recording-indicator { width:7px; height:7px; flex:none; border-radius:50%; background:var(--success,#35744f); }
-.popup .ozon-recording-indicator.is-paused { background:var(--warning,#a77426); }
-.popup .ozon-recording-copy { display:grid; flex:1 1 auto; min-width:0; line-height:1.4; }
-.popup .ozon-recording-copy strong { font-size:13px; font-weight:600; }
-.popup .ozon-recording-copy span { overflow:hidden; color:var(--fg-2); font-size:12px; text-overflow:ellipsis; white-space:nowrap; }
-.popup .ozon-recording-strip .icon-btn { display:grid; width:30px; height:30px; place-items:center; border:0; background:transparent; color:var(--fg-2); }
-.popup .ozon-recording-strip .icon-btn:hover:not(:disabled) { background:var(--muted-surface); }
-.popup .ozon-recording-strip .icon-btn svg { width:16px; height:16px; }
+.popup:has(.market-panel .collection-recording-strip) { padding-bottom:0; }
+.popup .market-panel:has(.ozon-format-row):has(.collection-recording-strip) { gap:13px; margin-bottom:-6px; }
+.popup .market-panel:has(.ozon-format-row):has(.collection-recording-strip) .ozon-summary { position:relative; margin-bottom:18px; }
+.popup .market-panel:has(.ozon-format-row):has(.collection-recording-strip) .ozon-summary::after { position:absolute; inset-inline:0; top:47px; border-top:1px solid var(--line); content:""; }
+.popup .market-panel:has(.ozon-format-row):has(.collection-recording-strip) .ozon-format-row { min-height:32px; border:0; padding-top:0; }
+.popup .market-panel:has(.ozon-format-row):has(.collection-recording-strip) .commerce-card-actions-compact { row-gap:11px; padding-bottom:22px; }
+.popup .collection-recording-strip { display:flex; align-items:center; gap:8px; min-height:36px; border-top:1px solid var(--line); padding-top:8px; }
+.popup .market-panel:has(.ozon-format-row):has(.collection-recording-strip) .collection-recording-strip { min-height:36px; border-top:0; padding-top:0; }
+.popup .collection-recording-indicator { width:7px; height:7px; flex:none; border-radius:50%; background:var(--success,#35744f); }
+.popup .collection-recording-indicator.is-paused { background:var(--warning,#a77426); }
+.popup .collection-recording-copy { display:grid; flex:1 1 auto; min-width:0; line-height:1.4; }
+.popup .collection-recording-copy strong { font-size:13px; font-weight:600; }
+.popup .collection-recording-copy span { overflow:hidden; color:var(--fg-2); font-size:12px; text-overflow:ellipsis; white-space:nowrap; }
+.popup .collection-recording-strip .icon-btn { display:grid; width:30px; height:30px; place-items:center; border:0; background:transparent; color:var(--fg-2); }
+.popup .collection-recording-strip .icon-btn:hover:not(:disabled) { background:var(--muted-surface); }
+.popup .collection-recording-strip .icon-btn svg { width:16px; height:16px; }
 .popup .ozon-collection-settings { border-top:1px solid var(--line); padding-top:7px; }
 .popup .ozon-collection-settings > summary,
 .popup .ozon-session-details > summary { cursor:pointer; color:var(--fg-2); font-size:12px; line-height:1.5; }

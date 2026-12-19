@@ -15,6 +15,7 @@ import type { Lang } from '../../core/types';
 import {retailFields} from '../../core/retail-json-export';
 import {foreignCurrencies,useExchangeRates,RubleEquivalent,ExchangeRateNote} from '../../ui/CurrencyPreview';
 import {RetailFormatControl} from '../../ui/RetailFormatControl';
+import {CollectionRecordingStrip} from '../../ui/CollectionRecordingStrip';
 
 export function UaePanel({market,tabId,lang,format,onFormat}:{market:UaeMarketId;tabId:number|null|undefined;lang:Lang;format:'md'|'txt'|'json';onFormat:(format:'md'|'txt'|'json')=>void}){
   const ru=lang==='ru',l=(r:string,e:string)=>ru?r:e;
@@ -72,6 +73,8 @@ export function UaePanel({market,tabId,lang,format,onFormat}:{market:UaeMarketId
     </>}
     {page===null&&<p class="muted small">{l('Страница пока не содержит распознанных товаров.','No recognizable products on this page yet.')}</p>}
     <CommerceCardActions ru={ru} busy={busy} disabled={!page?.products.length} page={page?.pageType!=='product'} layout={single?'compact':'default'} primaryLabel={single?l('Сохранить товар','Save product'):undefined} download={download} copy={()=>copy()} ai={single?()=>copy(true):undefined} refresh={typeof tabId==='number'?()=>{setBusy(true);void read().then(setPage,e=>setStatus(String(e))).finally(()=>setBusy(false));}:undefined}/>
+    {!canRecord&&session?.active&&<CollectionRecordingStrip lang={lang} items={session.products.length} queued={stats?.pending??0} paused={!!session.paused} busy={busy}
+      onToggle={()=>void command(session.paused?'fas/uae-resume':'fas/uae-pause')} onStop={()=>void command('fas/uae-stop')}/>}
     {manualCard&&!session?.active&&<div class="actions"><button class="btn primary" disabled={busy} onClick={startManual}>{l('Запись по карточкам','Record visited cards')}</button></div>}
     {market==='lavka'&&session?.active&&session.mode==='manual'&&<p class="muted small" role="status">{l('Ручная запись: открывайте карточки в этой вкладке. Автоматические запросы отключены.','Manual capture: visit product cards in this tab. Automatic requests are disabled.')}</p>}
     {session?.active&&<div class="row">
@@ -95,7 +98,7 @@ export function UaePanel({market,tabId,lang,format,onFormat}:{market:UaeMarketId
         <div class="actions"><button class="btn" disabled={!session?.products.length||busy} onClick={()=>downloadSession()}>{l('Скачать собранное','Download collected')}</button>{session&&!session.active&&<button class="link" disabled={busy} onClick={clear}>{l('Очистить запись','Clear recording')}</button>}</div>
       </div>}
     </>}
-    {!canRecord&&session&&<div class="ozon-meta"><p class="muted small">{l('Запись каталога','Catalog capture')}: {session.products.length} · {l('в очереди','queued')}: {stats?.pending??0} · {l('ошибки','failed')}: {stats?.failed??0}</p>
+    {!canRecord&&session&&!session.active&&<div class="ozon-meta"><p class="muted small">{l('Запись каталога','Catalog capture')}: {session.products.length} · {l('в очереди','queued')}: {stats?.pending??0} · {l('ошибки','failed')}: {stats?.failed??0}</p>
       {session.paused&&<p class="muted small" role="status">{l('Запись приостановлена. Можно открыть карточку из списка ошибок, пройти проверку сайта и нажать «Продолжить».','Capture paused. Open a failed product, complete any site check, then choose Resume.')}{session.lastError?` · ${session.lastError}`:''}</p>}
       <div class="actions">{session.active&&<button class="btn primary" disabled={busy} onClick={()=>void command('fas/uae-stop')}>{l('Стоп и скачать','Stop and download')}</button>}
         {(!session.active||session.paused)&&<button class="btn" disabled={busy} onClick={resume}>{l('Продолжить / повторить','Resume / retry')}</button>}

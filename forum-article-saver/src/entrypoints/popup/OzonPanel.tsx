@@ -24,8 +24,8 @@ import { CustomsPreview } from '../../ui/CustomsPreview';
 import { Radios } from '../../ui/Radios';
 import { productPricing } from '../../core/customs';
 import { pricingText } from '../../core/price-total';
-import {IconPause,IconPlay,IconStop} from '../../ui/icons';
 import type { Lang } from '../../core/types';
+import {CollectionRecordingStrip} from '../../ui/CollectionRecordingStrip';
 
 interface Props {
   tabId: number | null | undefined;
@@ -259,16 +259,8 @@ export function OzonPanel({ tabId, lang, format, onFormat }: Props) {
       {l('Обновить данные магазина', 'Refresh store details')}
     </button>}
 
-    {!!session?.active && <div class="ozon-recording-strip" role="status" aria-live="polite">
-      <span class={`ozon-recording-indicator${session.paused?' is-paused':''}`} aria-hidden="true"/>
-      <span class="ozon-recording-copy"><strong>{session.paused?l('Сбор приостановлен','Collection paused'):l('Запись коллекции','Collection recording')}</strong>
-        <span>{session.products.length} {l('товара','products')} · {activeQueueCount} {l('в очереди','queued')}</span></span>
-      <button class="icon-btn" type="button" aria-label={session.paused?l('Продолжить запись','Resume collection'):l('Пауза записи','Pause collection')} disabled={busy}
-        onClick={()=>void run(session.paused?'fas/ozon-resume':'fas/ozon-pause')}>
-        {session.paused?<IconPlay/>:<IconPause/>}
-      </button>
-      <button class="icon-btn" type="button" aria-label={l('Стоп и скачать','Stop & download')} disabled={busy} onClick={()=>void run('fas/ozon-stop')}><IconStop/></button>
-    </div>}
+    {!!session?.active && <CollectionRecordingStrip lang={lang} items={session.products.length} queued={activeQueueCount} paused={!!session.paused} busy={busy}
+      onToggle={()=>void run(session.paused?'fas/ozon-resume':'fas/ozon-pause')} onStop={()=>void run('fas/ozon-stop')}/>}
     {!!session?.active && (!product || !!listingPage) && <details class="ozon-session-details" open={!!listingPage}>
       <summary>{l('Подробнее о записи','Recording details')}</summary>
       {!!product&&!session.paused&&<button class="btn" disabled={busy} onClick={() => void run('fas/ozon-add')}>{l('Обновить товар', 'Refresh product')}</button>}

@@ -79,8 +79,18 @@ try{
   assert.equal(resumed.id,saved.id);
   assert.deepEqual(resumed.tasks,saved.tasks);
   assert.deepEqual(resumed.products,saved.products);
+  // The approved product popup keeps the live collection controls visible even
+  // after leaving the listing tab. Exercise pause/resume from that product page.
+  await pop.close();
+  const {pop:productPopup}=await openPopup(ctx,product);
+  await productPopup.locator('.collection-recording-strip').waitFor();
+  assert.match(await productPopup.locator('.collection-recording-copy').innerText(),/Запись коллекции\s+1 товар · 0 в очереди/);
+  await productPopup.getByRole('button',{name:'Пауза записи'}).click();
+  await waitForValue(productPopup,async key=>(await globalThis.__fasReadRecording(key))?.paused===true,key);
+  await productPopup.getByRole('button',{name:'Продолжить запись'}).click();
+  await waitForValue(productPopup,async key=>{const s=await globalThis.__fasReadRecording(key);return s?.active===true&&s.paused===false;},key);
   // Stale popup stop commands must not affect the current recording.
-  await pop.evaluate(async()=>{
+  await productPopup.evaluate(async()=>{
     const before=await globalThis.__fasReadRecording('uaeSession:emax');
     if(!before?.active)throw Error('Expected active fixture');
     const reply=await chrome.runtime.sendMessage({type:'fas/uae-stop',sessionId:'obsolete-fixture',market:'emax'});
@@ -88,8 +98,8 @@ try{
     const after=await globalThis.__fasReadRecording('uaeSession:emax');
     if(!after?.active||after.id!==before.id)throw Error('Stale stop altered recording');
   });
-  const download=pop.waitForEvent('download',{timeout:15000});download.catch(()=>{});
-  await pop.getByRole('button',{name:'Стоп и скачать'}).click();
+  const download=productPopup.waitForEvent('download',{timeout:15000});download.catch(()=>{});
+  await productPopup.getByRole('button',{name:'Стоп и скачать'}).click();
   const file=await download,data=JSON.parse(fs.readFileSync(await file.path(),'utf8'));
   assert.equal(data.collection.completed,1);assert.equal(data.products[0].sku,'01ABC');
   assert.equal(data.products[0].currency,'AED');assert.equal(data.products[0].price,2499);
