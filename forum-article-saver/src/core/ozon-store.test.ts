@@ -156,6 +156,101 @@ async function collect<T>(pages:AsyncIterable<readonly T[]>){
   const rows:T[]=[];for await(const page of pages)rows.push(...page);return rows;
 }
 
+async function rawQueueHeader(name:string){
+  const db=await new Promise<IDBDatabase>((resolve,reject)=>{const req=indexedDB.open(name,3);req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});
+  try{return await new Promise<Record<string,unknown>>((resolve,reject)=>{const tx=db.transaction('head','readonly'),req=tx.objectStore('head').get('current');req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});}
+  finally{db.close();}
+}
+async function mutateQueueControl(name:string,sku:string,mutate:(row:Record<string,unknown>)=>Record<string,unknown>){
+  const db=await new Promise<IDBDatabase>((resolve,reject)=>{const req=indexedDB.open(name,3);req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});
+  try{await new Promise<void>((resolve,reject)=>{const tx=db.transaction('listingQueueControl','readwrite'),store=tx.objectStore('listingQueueControl'),get=store.get(sku);get.onsuccess=()=>{if(!get.result){tx.abort();return;}store.put(mutate(get.result));};tx.oncomplete=()=>resolve();tx.onabort=()=>reject(tx.error);tx.onerror=()=>reject(tx.error);});}
+  finally{db.close();}
+}
+
+describe('Ozon queue control v3 preparation (non-authoritative)',()=>{
+  const queueOf=(n:number)=>Array.from({length:n},(_,i)=>({...job,sku:String(50000+i),url:`https://ozon.ru/product/item-${50000+i}/`,position:i+1}));
+  it('seeds a 10000-row sidecar in bounded resumable batches without changing v2 payload',async()=>{
+    const source=fixture(),name=crypto.randomUUID();source.listingQueue=queueOf(10000);
+    const store=new OzonStore(async()=>source,name);try{
+      const before=(await store.read())!;const getAll=vi.spyOn(IDBIndex.prototype,'getAll');
+      try{
+        const result=await store.prepareListingQueueControl({batchSize:128});
+        expect(result).toMatchObject({mode:'v3',count:10000});expect(result.digest).toMatch(/^[a-f0-9]{64}$/);
+        expect(getAll).toHaveBeenCalled();expect(getAll.mock.calls.every(([,limit])=>limit===128)).toBe(true);
+        expect((await store.read())?.listingQueue).toEqual(before.listingQueue);
+        expect(await rawQueueHeader(name)).toMatchObject({queueMode:'v3',queueControlRevision:0,queueControlCount:10000,queueControlDigest:result.digest});
+      }finally{getAll.mockRestore();}
+    }finally{await store.close();}
+  },30000);
+
+  it('resumes an interrupted copy from its checkpoint and is idempotent',async()=>{
+    const source=fixture(),name=crypto.randomUUID();source.listingQueue=queueOf(700);
+    const first=new OzonStore(async()=>source,name);await first.read();
+    await expect(first.prepareListingQueueControl({batchSize:100,afterBatch:(_phase,offset)=>{if(offset===200)throw Error('interrupted');}})).rejects.toThrow('interrupted');
+    expect(await first.read()).toEqual(source);await first.close();
+    const offsets:number[]=[],second=new OzonStore(async()=>source,name);
+    try{
+      const done=await second.prepareListingQueueControl({batchSize:100,afterBatch:(phase,offset)=>{if(phase==='copy')offsets.push(offset);}});
+      expect(done).toMatchObject({mode:'v3',count:700});expect(offsets[0]).toBe(300);expect(offsets.at(-1)).toBe(700);
+      expect(await second.prepareListingQueueControl()).toEqual(done);
+      expect((await second.read())?.listingQueue).toEqual(source.listingQueue);
+    }finally{await second.close();}
+  });
+
+  it('refuses to flip the mode marker when a seeded lease/control row mismatches',async()=>{
+    const source=fixture(),name=crypto.randomUUID();
+    source.listingQueue=[{...job,lease:{generation:0,owner:'worker',token:'token',attempts:1,expiresAt:1000}}];
+    const store=new OzonStore(async()=>source,name);try{
+      await store.read();
+      await expect(store.prepareListingQueueControl({batchSize:1,afterBatch:async(phase)=>{
+        if(phase==='copy')await mutateQueueControl(name,job.sku,row=>({...row,generation:99}));
+      }})).rejects.toThrow('QUEUE_MIGRATION_VERIFY');
+      expect(await rawQueueHeader(name)).toMatchObject({queueMode:'v2',queueRevision:0});
+      expect((await store.read())?.listingQueue).toEqual(source.listingQueue);
+    }finally{await store.close();}
+  });
+
+  it('leaves the v2 queue readable after quota failure and retries safely',async()=>{
+    const source=fixture(),name=crypto.randomUUID();source.listingQueue=queueOf(3);
+    const store=new OzonStore(async()=>source,name);try{
+      await store.read();
+      const spy=vi.spyOn(IDBObjectStore.prototype,'put').mockImplementationOnce(()=>{throw new DOMException('Full','QuotaExceededError');});
+      try{await expect(store.prepareListingQueueControl({batchSize:1})).rejects.toMatchObject({name:'QuotaExceededError'});}
+      finally{spy.mockRestore();}
+      expect((await store.read())?.listingQueue).toEqual(source.listingQueue);
+      await expect(store.prepareListingQueueControl({batchSize:1})).resolves.toMatchObject({mode:'v3',count:3});
+    }finally{await store.close();}
+  });
+
+  it('pins migration to queueRevision, tolerates product-only edits, and invalidates on queue edits',async()=>{
+    const source=fixture(),name=crypto.randomUUID();source.listingQueue=queueOf(2);
+    const store=new OzonStore(async()=>source,name);try{
+      let session=(await store.read())!;await store.prepareListingQueueControl();
+      session=(await store.read())!;
+      await store.commit(session,{...session,products:[{...session.products[0]!,price:200},...session.products.slice(1)]});
+      expect(await rawQueueHeader(name)).toMatchObject({queueMode:'v3',queueRevision:0,queueControlRevision:0});
+      session=(await store.read())!;
+      await store.commit(session,{...session,listingQueue:[...session.listingQueue!,{...job,sku:'additional',url:'https://ozon.ru/product/additional/'}]});
+      expect(await rawQueueHeader(name)).toMatchObject({queueMode:'v2',queueRevision:1});
+      await expect(store.prepareListingQueueControl()).resolves.toMatchObject({mode:'v3',count:3});
+    }finally{await store.close();}
+  });
+
+  it('aborts on a concurrent authoritative queue mutation and can rebuild from v2',async()=>{
+    const source=fixture(),name=crypto.randomUUID();source.listingQueue=queueOf(3);
+    const a=new OzonStore(async()=>source,name),b=new OzonStore(async()=>source,name);
+    try{
+      await a.read();const before=(await b.read())!;let changed=false;
+      await expect(a.prepareListingQueueControl({batchSize:1,afterBatch:async(phase)=>{
+        if(phase==='copy'&&!changed){changed=true;await b.commit(before,{...before,listingQueue:before.listingQueue!.slice(1)});}
+      }})).rejects.toThrow('QUEUE_SOURCE_CHANGED');
+      expect(await rawQueueHeader(name)).toMatchObject({queueMode:'v2',queueRevision:1});
+      expect((await b.read())?.listingQueue).toEqual(before.listingQueue!.slice(1));
+      await expect(a.prepareListingQueueControl({batchSize:1})).resolves.toMatchObject({mode:'v3',count:2});
+    }finally{await a.close();await b.close();}
+  });
+});
+
 describe('Ozon ordered revision views',()=>{
   it('upgrades a populated version-1 database without reimport, rewriting order or dropping optional fields',async()=>{
     const source=fixture(259),name=crypto.randomUUID();

@@ -3,6 +3,7 @@ import { lazy, Suspense } from 'preact/compat';
 import { AccentSelect } from '../../ui/ThemeToggle';
 import {AppHeader} from '../../ui/AppHeader';
 import {WorkspaceIcons,type WorkspaceIconName} from '../../ui/icons';
+import {groupWorkspaceMarketEntries} from '../../ui/workspace-market-catalog';
 import {ProviderFavicon} from '../../ui/ProviderFavicon';
 import {PreparedFilesSummary} from '../../ui/PreparedFilesSummary';
 import { PromptPreview, AnalysisPromptButton, PromptLanguageSelect } from '../../ui/AnalysisPromptButton';
@@ -190,12 +191,16 @@ export function Options() {
     {label:ru?'Данные':'Data', ids:['github','data','cache','recovery','about']},
   ];
   const inSettings=settingsSections.includes(section);
-  const uaeMarkets=new Set(['jumbo','carrefour','virgin','sharafdg','emax','noon','amazon']);
   type IntegrationItem={id:string;name:string;group:string;href:string;icon?:string};
   const marketplaceRows=Object.entries(marketplaces).map(([id,m])=>({id,name:m.label,group:ru?'Товары':'Products',href:'#ozon'}));
+  const marketplaceCatalog=groupWorkspaceMarketEntries(marketplaceRows);
   const integrationGroups:{key:string;label:string;items:IntegrationItem[]}[]=[
-    {key:'russia',label:ru?'Магазины · Россия':'Stores · Russia',items:marketplaceRows.filter(item=>!uaeMarkets.has(item.id))},
-    {key:'uae',label:ru?'Магазины · UAE':'Stores · UAE',items:marketplaceRows.filter(item=>uaeMarkets.has(item.id))},
+    ...marketplaceCatalog.groups.map(group=>({
+      key:group.key,
+      label:group.key==='russia'?(ru?'Магазины · Россия':'Stores · Russia'):(ru?'Магазины · UAE':'Stores · UAE'),
+      items:group.items,
+    })),
+    ...(marketplaceCatalog.unassigned.length?[{key:'other-markets',label:ru?'Другие магазины':'Other stores',items:marketplaceCatalog.unassigned}]:[]),
     {key:'community',label:ru?'Сообщества и разработка':'Community & development',items:COMMUNITY_ROWS.map(item=>({...item,group:item.group==='github'?'GitHub':item.group==='forum'?(ru?'Форумы':'Forums'):(ru?'Статьи':'Articles')}))},
     {key:'ai',label:ru?'ИИ и сервисы':'AI & services',items:Object.values(conversationProviders).map(p=>({id:p.id,name:p.name,group:ru?'Диалоги':'Conversations',href:'#prompts'}))},
     {key:'stores',label:ru?'Магазины приложений и расширений':'App and extension stores',items:[
