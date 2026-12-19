@@ -54,6 +54,17 @@ export interface FetchOpts {
   blockStatuses?: readonly number[];
 }
 
+const MAX_RETRY_DELAY_MS=30_000;
+/** Exponential backoff with bounded 50–150% jitter. Exported for deterministic
+ * policy tests; production callers use Math.random(). */
+export function retryDelayMs(attempt:number,baseDelay:number,random=Math.random()):number{
+  if(!Number.isSafeInteger(attempt)||attempt<1||!Number.isSafeInteger(baseDelay)||baseDelay<0||!Number.isFinite(random))
+    throw new RangeError('Invalid retry delay');
+  const ceiling=Math.min(MAX_RETRY_DELAY_MS,baseDelay*2**Math.min(attempt-1,31));
+  const jitter=0.5+Math.max(0,Math.min(1,random));
+  return Math.min(MAX_RETRY_DELAY_MS,Math.floor(ceiling*jitter));
+}
+
 const retryable = (e: unknown) => {
   if (e instanceof HttpError) return e.status >= 500;
   if (e instanceof RateLimitError || e instanceof PausedError) return false;
@@ -67,6 +78,7 @@ const retryable = (e: unknown) => {
 async function fetchRetryInternal<T>(f: typeof fetch, url: string, init: RequestInit = {}, opts: FetchOpts = {}, consume?: (response:Response,signal:AbortSignal)=>Promise<T>): Promise<Response|T> {
   const { tries = 4, baseDelay = 800, timeoutMs = 30_000, blockStatuses = [] } = opts;
   if (!Number.isSafeInteger(tries) || tries < 1) throw new RangeError('Invalid attempt count');
+  if (!Number.isSafeInteger(baseDelay) || baseDelay < 0 || baseDelay > 300_000) throw new RangeError('Invalid retry base delay');
   if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 300_000) throw new RangeError('Invalid request timeout');
   const callerSignal=init.signal&&opts.signal&&init.signal!==opts.signal?AbortSignal.any([init.signal,opts.signal]):init.signal??opts.signal;
   const requestInit=callerSignal===init.signal?init:{...init,signal:callerSignal};
@@ -95,7 +107,7 @@ async function fetchRetryInternal<T>(f: typeof fetch, url: string, init: Request
       callerSignal?.throwIfAborted();
       if (!safe || i === tries || !retryable(e)) break;
       clearTimeout(timeout);
-      await sleep(baseDelay * i,callerSignal??undefined);
+      await sleep(retryDelayMs(i,baseDelay),callerSignal??undefined);
     } finally {
       clearTimeout(timeout);
     }

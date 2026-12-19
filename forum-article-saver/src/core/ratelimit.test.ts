@@ -1,10 +1,19 @@
 import { describe, expect, it, vi } from 'vitest';
 import { TtlCache } from './cache';
-import { abortable, fetchRetry, getJSON, getText, parseRetryAfter, PausedError, RateLimitError, runPool } from './http';
+import { abortable, fetchRetry, getJSON, getText, parseRetryAfter, PausedError, RateLimitError, retryDelayMs, runPool } from './http';
 
 const res = (status: number, headers: Record<string, string> = {}) => new Response(status === 200 ? 'ok' : '', { status, headers });
 
 describe('fetchRetry: лимиты', () => {
+  it('uses exponential retry ceilings with bounded jitter and validates inputs',()=>{
+    expect(retryDelayMs(1,100,0)).toBe(50);
+    expect(retryDelayMs(1,100,1)).toBe(150);
+    expect(retryDelayMs(2,100,0)).toBe(100);
+    expect(retryDelayMs(3,100,0)).toBe(200);
+    expect(retryDelayMs(32,300_000,1)).toBe(30_000);
+    expect(()=>retryDelayMs(0,100,0.5)).toThrow('Invalid retry delay');
+    expect(()=>retryDelayMs(1,-1,0.5)).toThrow('Invalid retry delay');
+  });
   it('bounds a stalled request attempt and clears its deadline', async()=>{
     vi.useFakeTimers();
     try{
@@ -56,6 +65,8 @@ describe('fetchRetry: лимиты', () => {
   it('rejects invalid request deadlines',async()=>{
     await expect(fetchRetry(fetch,'u',{}, {timeoutMs:0})).rejects.toThrow('Invalid request timeout');
     await expect(fetchRetry(fetch,'u',{}, {timeoutMs:300_001})).rejects.toThrow('Invalid request timeout');
+    await expect(fetchRetry(fetch,'u',{}, {baseDelay:-1})).rejects.toThrow('Invalid retry base delay');
+    await expect(fetchRetry(fetch,'u',{}, {baseDelay:300_001})).rejects.toThrow('Invalid retry base delay');
   });
   it('keeps the deadline active through response-body consumption',async()=>{
     vi.useFakeTimers();

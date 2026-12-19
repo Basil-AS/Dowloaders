@@ -203,7 +203,7 @@ describe('дайджест репозитория', () => {
     await expect(github.extract(ctxFor('https://github.com/o/r',f),{
       ...o,mode:'digest',concurrency:1,
     },noop)).rejects.toThrow(/Cannot fetch src\/a.ts/);
-  });
+  },12_000);
   it('маски из настроек: include и exclude', async () => {
     const mk = () => server(...repoRoutes(FILES));
     const inc = await github.extract(ctxFor('https://github.com/o/r', mk().f), { ...o, mode: 'digest', github: { ...o.github, include: '*.ts' } }, noop);
