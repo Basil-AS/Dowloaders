@@ -1,6 +1,6 @@
 import {describe,it,expect} from 'vitest';
 import {ADAPTERS} from '../sites';
-import {getSiteAdapterCapabilities} from './site-capabilities';
+import {getSiteAdapterCapabilities,SITE_ADAPTER_CAPABILITIES} from './site-capabilities';
 
 describe('site adapter capability inventory',()=>{
   it('reflects only registered adapter metadata and marks page-dependent modes as dynamic',()=>{
@@ -18,6 +18,7 @@ describe('site adapter capability inventory',()=>{
         modeProvider:adapter.modes?'dynamic':'none',
       });
     }
+    expect(SITE_ADAPTER_CAPABILITIES).toEqual(inventory);
   });
 
   it('does not execute page-dependent capability functions without a page context',()=>{

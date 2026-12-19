@@ -13,6 +13,23 @@ export type SiteAdapterCapability={
   modeProvider:'dynamic'|'none';
 };
 
+/** Lightweight UI metadata. Keep aligned with ADAPTERS; the test below checks
+ * the catalog against the real registrations without bundling parsers in UI. */
+export const SITE_ADAPTER_CAPABILITIES:readonly SiteAdapterCapability[]=[
+  {id:'habr',name:'Хабр',kind:'article',paged:false,hasComments:true,fallback:false,modeProvider:'none'},
+  {id:'reddit',name:'Reddit',kind:'post',paged:false,hasComments:true,fallback:false,modeProvider:'none'},
+  {id:'4pda',name:'4PDA',kind:'topic',paged:true,hasComments:false,fallback:false,modeProvider:'none'},
+  {id:'discourse',name:'Discourse',kind:'topic',paged:true,hasComments:false,fallback:false,modeProvider:'none'},
+  {id:'xenforo',name:'XenForo',kind:'topic',paged:true,hasComments:false,fallback:false,modeProvider:'none'},
+  {id:'github',name:'GitHub',kind:'post',paged:false,hasComments:true,fallback:false,modeProvider:'dynamic'},
+  {id:'chatgpt',name:'ChatGPT',kind:'conversation',paged:false,hasComments:false,fallback:false,modeProvider:'none'},
+  {id:'claude',name:'Claude',kind:'conversation',paged:false,hasComments:false,fallback:false,modeProvider:'none'},
+  {id:'gemini',name:'Gemini',kind:'conversation',paged:false,hasComments:false,fallback:false,modeProvider:'none'},
+  {id:'aistudio',name:'Google AI Studio',kind:'conversation',paged:false,hasComments:false,fallback:false,modeProvider:'none'},
+  {id:'deepseek',name:'DeepSeek',kind:'conversation',paged:false,hasComments:false,fallback:false,modeProvider:'none'},
+  {id:'generic',name:'Web',kind:'article',paged:false,hasComments:false,fallback:true,modeProvider:'none'},
+];
+
 export function getSiteAdapterCapabilities(adapters:readonly SiteAdapter[]):SiteAdapterCapability[]{
   return adapters.map(adapter=>({
     id:adapter.id,

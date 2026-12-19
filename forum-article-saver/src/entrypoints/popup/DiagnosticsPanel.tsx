@@ -5,9 +5,8 @@ import { copyTextToClipboard } from '../../core/clipboard';
 import { deliverExport,deliveryLabel } from '../../core/export-delivery';
 import { diagnosticDetails,diagnosticLine,diagnosticReason,diagnosticSeverity,diagnosticStage,filterDiagnostics,severityLabel,type DiagnosticFilter,type Severity } from '../../core/diagnostic-view';
 import type { readDiagnostics } from '../../core/diagnostics';
-import {ADAPTERS} from '../../sites';
-import {getSiteAdapterCapabilities} from '../../core/site-capabilities';
-const siteCapabilities=getSiteAdapterCapabilities(ADAPTERS);
+import {SITE_ADAPTER_CAPABILITIES} from '../../core/site-capabilities';
+const siteCapabilities=SITE_ADAPTER_CAPABILITIES;
 type Report=Awaited<ReturnType<typeof readDiagnostics>>;
 const emptyFilter:DiagnosticFilter={site:'',severity:'',tab:'',task:''};
 export function DiagnosticsPanel({ru,standalone=false}:{ru:boolean;standalone?:boolean}){
