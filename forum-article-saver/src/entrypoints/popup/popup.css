@@ -430,6 +430,7 @@ html:not([data-mobile="true"]) > body.popup-page .popup {
   padding: 0 11px 10px;
   gap: 0;
 }
+html:not([data-mobile="true"]) .popup:has(.popup-workspace-pane > .article-export) { padding-bottom:0; }
 .popup > .head { width:calc(100% + 22px); height:48px; box-sizing:border-box; margin:0 -11px; padding:8px 11px 9px; border-bottom:1px solid var(--line); }
 .popup .head-top { min-height:30px; }
 .popup .brand-row { display: flex; align-items: baseline; gap: 7px; min-width: 0; }
@@ -566,14 +567,14 @@ html:not([data-mobile="true"]) > body.popup-page .popup {
 .popup .source-identity-article .source-kind { max-width:100%; margin:0; font-size:12px; }
 .popup .source-identity-article > .i { width:16px; height:16px; color:var(--success); stroke-width:1.7; }
 .popup .article-export .controls { gap:12px; padding:0; border:0; border-radius:0; background:transparent; }
-.popup .article-export .actions { grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:0 12px; }
+.popup .article-export .actions { grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:12px 12px; }
 .popup .article-export .actions > button:first-child { grid-column:1/-1; min-height:38px; border-radius:6px; }
 .popup .article-export .actions .copy-action,
 .popup .article-export .actions .analysis-prompt-control { min-height:30px; border:0; background:transparent; }
 .popup .article-export .actions .copy-action:hover,
 .popup .article-export .actions .analysis-prompt-control:hover { background:var(--muted-surface); }
 .popup .essential-extra-actions { display:flex; align-items:center; gap:14px; padding-block:4px; }
-.popup .foot { display:flex; align-items:center; justify-content:space-between; gap:8px; min-height:46px; padding:8px; }
+.popup .foot { display:flex; align-items:center; justify-content:space-between; gap:8px; height:46px; min-height:46px; box-sizing:border-box; padding:8px; }
 .popup .foot a { display:inline-flex; align-items:center; justify-content:center; gap:5px; min-height:30px; text-decoration:none; }
 .popup .foot .i { width:16px; height:16px; }
 html:not([data-mobile="true"]) .popup .article-export .actions > button:first-child { grid-column:1/-1; }
