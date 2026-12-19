@@ -13,7 +13,7 @@ import { cacheRequest } from '../../core/page-cache-client';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { browser } from 'wxt/browser';
 import { detect, readPageContext, runOnTab, saveAllTabs } from '../../core/pipeline';
-import { ghToken, history as historyStore } from '../../core/settings';
+import { ghToken } from '../../core/settings';
 import { buildFilename } from '../../core/filename';
 import { EXT, FORMAT_LABEL } from '../../core/format';
 import { count, type Key } from '../../core/i18n';
@@ -22,7 +22,7 @@ import { authorizeRuntimeMessage, parseRuntimeMessage } from '../../core/runtime
 import type { DocKind, ExtractOptions, Format, Progress } from '../../core/types';
 import { IconCheckCircle, IconCopy, IconDownload, IconHistory, IconTasks } from '../../ui/icons';
 import { Radios } from '../../ui/Radios';
-import { fmtWhen, useHistory, useSettings } from '../../ui/hooks';
+import { useSettings } from '../../ui/hooks';
 import { resolveActiveWebTabId, uniqueWebTabId, webTabId, type TabCandidate } from '../../core/tab-target';
 import { isFirefoxAndroid } from '../../core/platform';
 import { copyTextToClipboard } from '../../core/clipboard';
@@ -66,7 +66,6 @@ export function App() {
   const [offlineRetry,setOfflineRetry]=useState<{action:Action;options:Partial<ExtractOptions>}|null>(null);
   useEffect(()=>{const on=()=>setOnline(true),off=()=>setOnline(false);window.addEventListener('online',on);window.addEventListener('offline',off);return()=>{window.removeEventListener('online',on);window.removeEventListener('offline',off);};},[]);
   useEffect(()=>{void androidRuntime().then(setMobile);},[]);
-  const hist = useHistory(3);
   const [tabId, setTabId] = useState<number | null | undefined>(undefined);
   const [store, setStore] = useState<ReturnType<typeof detectStore>>(null);
   const [market,setMarket]=useState<MarketId|null>(null);
@@ -558,27 +557,6 @@ export function App() {
           </div>
         )}
       </div>
-
-      <details class="recent" hidden={!hist.length}>
-        <summary>{tr('p_recent')} · {hist.length}</summary>
-        <header>
-          {hist.length > 0 && (
-            <button class="link small" onClick={() => historyStore.clear()}>{tr('p_clear')}</button>
-          )}
-        </header>
-        {hist.length ? (
-          <ul>
-            {hist.map(h => (
-              <li>
-                <a href={h.url} target="_blank" rel="noreferrer" title={h.filename}>{h.title || h.url}</a>
-                <small>{h.site} · {FORMAT_LABEL[h.format]} · {fmtWhen(h.ts, lang)}</small>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p class="faint empty">{tr('p_none')}</p>
-        )}
-      </details>
 
       {!market && <footer class="foot">
         {site ? <>
