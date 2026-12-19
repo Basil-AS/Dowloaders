@@ -12,8 +12,9 @@ export const needsJobRecovery=(state:RecoveryState|null|undefined)=>!!state?.act
 type Handler={check:()=>Promise<boolean>;known?:boolean;epoch:number};
 const handlers=new Map<string,Handler>();
 const report=()=>{void logDiagnostic({site:'Extension',stage:'queue-result',code:'STORAGE_ERROR'});};
-let installed=false,legacyCleared=false;
+let installed=false,legacyCleared=false,alarmSynchronized=false;
 const wake=createDrainScheduler(async()=>{
+  alarmSynchronized=false;
   const results=await Promise.allSettled([...handlers.values()].map(async handler=>{
     const epoch=handler.epoch;
     try{
@@ -32,6 +33,7 @@ const wake=createDrainScheduler(async()=>{
   if(active&&!existing)await browser.alarms.create(JOB_RECOVERY_ALARM,{periodInMinutes:1});
   if(!active&&existing)await browser.alarms.clear(JOB_RECOVERY_ALARM);
   if(!legacyCleared){await browser.alarms.clear('wb-recording-wake');legacyCleared=true;}
+  alarmSynchronized=true;
 });
 export function registerJobRecovery(key:string,check:()=>Promise<boolean>){
   if(handlers.has(key))throw Error('DUPLICATE_JOB_RECOVERY');
@@ -50,7 +52,7 @@ export function registerJobRecovery(key:string,check:()=>Promise<boolean>){
 export async function notifyJobRecovery(key:string,state:RecoveryState|null){
   const handler=handlers.get(key);if(!handler)return;
   const active=needsJobRecovery(state);
-  if(handler.known===active)return;
+  if(handler.known===active&&alarmSynchronized)return;
   handler.epoch++;handler.known=active;
   await wake().catch(report);
 }

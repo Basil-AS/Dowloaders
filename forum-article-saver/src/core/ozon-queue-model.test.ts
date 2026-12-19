@@ -54,6 +54,14 @@ it('admits a large persistent backlog before catalog navigation and appends the 
   expect(more.queue.every(j=>j.tabId===7)).toBe(true);
 });
 
+it('reuses the existing 10000-job array for acknowledgement-only batches',()=>{
+  const queue=Array.from({length:10000},(_,i)=>({sessionId:'fixture',tabId:1,sku:String(30000+i),url:`https://www.ozon.ru/product/item-${30000+i}/`,listingType:'search' as const,listingUrl:source,position:i+1}));
+  const result=admitOzonCandidates({queue,candidates:[candidate('30000')],tabId:1,source,sessionId:'fixture',recorded:new Set(),failed:new Set(),limit:10000,batch:256});
+  expect(result.changed).toBe(false);
+  expect(result.acceptedSkus).toEqual(['30000']);
+  expect(result.queue).toBe(queue);
+});
+
 it('acknowledges the same SKU after another tab changes filters, and removes stale jobs but keeps explicit enrich',()=>{
   const initial=admit([],[candidate('200'),candidate('201')]).queue;
   const replay=admitOzonCandidates({queue:[...initial, {...initial[0]!,tabId:8}],candidates:[{...candidate('200'),url:'https://www.ozon.ru/product/new-slug-200/'}],tabId:8,source:'https://www.ozon.ru/search/?text=other',sessionId:'fixture',recorded:new Set(['200']),failed:new Set(),limit:5,batch:24});

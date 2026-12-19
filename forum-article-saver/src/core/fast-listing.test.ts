@@ -8,7 +8,7 @@ const tile=(id:string)=>'<div class="tile-root"><a href="/product/example-'+id+'
 const base=(over:Partial<FastSession>={}):FastSession=>({id:'s',market:'ozon',active:true,paused:false,generation:0,startedAt:now.toISOString(),stoppedAt:null,sourceTabId:1,scopeHash:'hash',sourceUrl:'https://www.ozon.ru/search/',rows:[],lastError:null,...over});
 describe('universal listing-only capture',()=>{
   it('uses the registry for all providers and rejects unsupported routes',()=>{
-    const samples:Record<keyof typeof marketplaces,string>={ggsel:'https://ggsel.net/catalog/example',plati:'https://plati.market/games/example/123/',ozon:url,ali:'https://aliexpress.ru/wholesale?SearchText=sample',wb:'https://www.wildberries.ru/catalog/0/search.aspx?search=sample',yandexmarket:'https://market.yandex.ru/search?text=sample',lavka:'https://lavka.yandex.ru/catalog',jumbo:'https://www.jumbo.ae/personal-computers.html',carrefour:'https://www.carrefouruae.com/mafuae/en/c/NF4070501',virgin:'https://www.virginmegastore.ae/en/c/laptops',sharafdg:'https://uae.sharafdg.com/c/laptops/',emax:'https://uae.emaxme.com/shop-laptop',noon:'https://www.noon.com/uae-en/search',amazon:'https://www.amazon.ae/s?k=sample',ulybka:'https://www.r-ulybka.ru/catalog/sample/',perekrestok:'https://www.perekrestok.ru/catalog/sample',vkusvill:'https://vkusvill.ru/goods/sample/',dns:'https://www.dns-shop.ru/search/?q=ebook',citilink:'https://www.citilink.ru/catalog/elektronnye-knigi/'};
+  const samples:Record<keyof typeof marketplaces,string>={lavka:'https://lavka.yandex.ru/search?text=sample',ggsel:'https://ggsel.net/catalog/example',plati:'https://plati.market/games/example/123/',ozon:url,ali:'https://aliexpress.ru/wholesale?SearchText=sample',wb:'https://www.wildberries.ru/catalog/0/search.aspx?search=sample',yandexmarket:'https://market.yandex.ru/search?text=sample',jumbo:'https://www.jumbo.ae/personal-computers.html',carrefour:'https://www.carrefouruae.com/mafuae/en/c/NF4070501',virgin:'https://www.virginmegastore.ae/en/c/laptops',sharafdg:'https://uae.sharafdg.com/c/laptops/',emax:'https://uae.emaxme.com/shop-laptop',noon:'https://www.noon.com/uae-en/search',amazon:'https://www.amazon.ae/s?k=sample',ulybka:'https://www.r-ulybka.ru/catalog/sample/',perekrestok:'https://www.perekrestok.ru/catalog/sample',vkusvill:'https://vkusvill.ru/goods/sample/',dns:'https://www.dns-shop.ru/search/?q=sample',citilink:'https://www.citilink.ru/catalog/elektronnye-knigi/'};
     for(const [market,address] of Object.entries(samples))expect(fastListingMarket(address)).toBe(market);
     expect(fastListingMarket('https://www.ozon.ru/product/example-123456789/')).toBeNull();
     expect(fastListingMarket('https://market.yandex.ru/showcaptcha')).toBeNull();
@@ -51,4 +51,13 @@ it('writes the full listing-only JSON with the same coverage and original observ
   if(typeof file==='string')throw Error('Expected Blob');
   const actual=JSON.parse(await file.text()),expected=JSON.parse(formatFastSession(s,'json',true,'Ozon'));
   expect({...actual,exportedAt:null}).toEqual({...expected,exportedAt:null});
+});
+
+it('formats listing-only TXT without Markdown markers and keeps identifying fields',()=>{
+  const rows=scanFastListing(doc('<div data-widget="searchResultsV2">'+tile('123456789')+'</div>'),url,pass,now);
+  const s=mergeFastRows(base(),rows,base().sourceUrl).session;
+  const text=formatFastSession(s,'txt',true,'Ozon');
+  expect(text).toContain('Example 123456789');
+  expect(text).toContain('123456789');
+  expect(text).not.toMatch(/^#{1,6}\s|^\s*[-*]\s|^\s*~{3}/m);
 });

@@ -84,19 +84,20 @@ async function boundedRead(res: Response, max: number): Promise<Uint8Array> {
   for (const c of chunks) {data.set(c,off);off+=c.length;}
   return data;
 }
-export async function resolveResources(doc: ParsedDoc, registry: ReturnType<typeof resourceRegistry>, base: URL, fetcher: typeof fetch, download: boolean) {
+export async function resolveResources(doc: ParsedDoc, registry: ReturnType<typeof resourceRegistry>, base: URL, fetcher: typeof fetch, download: boolean, signal?:AbortSignal) {
   const entries: ArchiveEntry[] = [], refs: ResourceRef[] = [], replacements = new Map<string,string>();
   const used = [doc.body,doc.bodyHtml??'',...doc.items.flatMap(i=>[i.text,i.html??''])].join('\n');
   const hashes = new Map<string,string>();
   let total=0, failed=0;
   for (const {ref,source} of registry.sources.values()) {
+    signal?.throwIfAborted();
     if (!used.includes(ref.id)) continue;
     const fallback = ref.url || 'unavailable-resource';
     if (!download) {refs.push({...ref,status:ref.url?'reference':'unavailable'});replacements.set(ref.id,fallback);continue;}
     const ctl = new AbortController(); const timer=setTimeout(()=>ctl.abort(),15000);
     try {
       const u = new URL(source);
-      const res = await fetcher(source,{credentials:u.origin===base.origin?'same-origin':'omit',referrerPolicy:'no-referrer',redirect:'error',signal:ctl.signal});
+      const res = await fetcher(source,{credentials:u.origin===base.origin?'same-origin':'omit',referrerPolicy:'no-referrer',redirect:'error',signal:signal?AbortSignal.any([signal,ctl.signal]):ctl.signal});
       if (!res.ok) throw new Error('HTTP '+res.status);
       const mime=(res.headers.get('content-type')??'').split(';')[0]!.toLowerCase();
       // Prevent HTML/login responses, active SVG, and script downloads from being rendered as media.
@@ -119,9 +120,10 @@ export async function resolveResources(doc: ParsedDoc, registry: ReturnType<type
         entries.push({name:path,data});hashes.set(digest,path);total+=data.length;
       }
       refs.push({...ref,status:'saved',path});replacements.set(ref.id,encodeURI(path));
-    } catch {failed++;refs.push({...ref,status:'unavailable'});replacements.set(ref.id,fallback);}
+    } catch {signal?.throwIfAborted();failed++;refs.push({...ref,status:'unavailable'});replacements.set(ref.id,fallback);}
     finally {clearTimeout(timer);}
   }
+  signal?.throwIfAborted();
   const out=substitute(doc,replacements);
   if (refs.length) out.resources=refs;
   if (failed) out.warnings=[...out.warnings,'Resources unavailable: '+failed+' (permissions, expired URL, type or size limit)'];

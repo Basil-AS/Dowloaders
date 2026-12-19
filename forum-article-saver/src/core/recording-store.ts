@@ -7,10 +7,17 @@ const ORDER_INDEX='collectionOrder';
 export const RECORDING_PAGE_SIZE=128;
 export type RecordingValue={id:string};
 export interface RecordingCollection<M extends RecordingValue,R>{meta:M;revision:number;count:number;pages:()=>AsyncGenerator<readonly R[]>}
+export interface RecordingCollectionRequest {name:string;optional?:boolean}
+export interface RecordingReadView<M extends RecordingValue>{
+  meta:M;revision:number;
+  collection<R>(name:string):RecordingCollection<M,R>;
+}
 type Meta=Record<string,unknown>;
 export interface RecordingState {
   id:string;active:boolean;paused:boolean;lastError:string|null;revision:number;
   productCount:number;rowCount:number;pending:number;failed:number;
+  /** All observed products (including listing rows) and seller records, from the header. */
+  totalProducts?:number;sellerCount?:number;
   includeListing?:boolean;listingEnabled?:boolean;sourceTabId?:number;generation?:number;scopeHash?:string;
 }
 type Header={version:1;revision:number;meta:Meta|null;collections:string[];counts:Record<string,number>;summary:RecordingState|null;fastRowBytes?:number};
@@ -182,7 +189,9 @@ export class RecordingStore {
   async summary(namespace:string):Promise<RecordingState|null>{
     const header=await this.head(await this.ready(namespace),namespace);
     if(!header)throw error('MISSING_HEADER');
-    return header.summary&&typeof header.meta?.scopeHash==='string'?{...header.summary,scopeHash:header.meta.scopeHash}:header.summary;
+    if(!header.summary)return null;
+    return {...header.summary,totalProducts:header.counts.products??0,sellerCount:header.counts.sellers??0,
+      ...(typeof header.meta?.scopeHash==='string'?{scopeHash:header.meta.scopeHash}:{})};
   }
   async read<T extends RecordingValue>(namespace:string):Promise<T|null>{
     const snapshot=await transaction(await this.ready(namespace),'readonly',async tx=>{
@@ -202,39 +211,59 @@ export class RecordingStore {
    * if any writer changes the revision, fail rather than mix snapshots.
    * Consumers must publish output only after the iterator finishes. */
   async openCollection<M extends RecordingValue,R>(namespace:string,collection:string,expectedId?:string,pageSize=RECORDING_PAGE_SIZE):Promise<RecordingCollection<M,R>|null>{
+    const view=await this.openCollections<M>(namespace,[{name:collection}],expectedId,pageSize);
+    return view?.collection<R>(collection)??null;
+  }
+  /** Open related collections against one header and revision. Only arrays
+   * explicitly marked optional may be absent from an old recording.
+   * Check indexed counts in the same transaction, then page independently. */
+  async openCollections<M extends RecordingValue>(namespace:string,requests:readonly RecordingCollectionRequest[],expectedId?:string,pageSize=RECORDING_PAGE_SIZE):Promise<RecordingReadView<M>|null>{
     if(!Number.isSafeInteger(pageSize)||pageSize<1||pageSize>1024)throw error('PAGE_SIZE');
+    const allowed=namespace.startsWith('fastListing:')?['rows']:['products','sellers','tasks'];
+    const plans=requests.map(({name,optional})=>({name,optional}));
+    if(!plans.length||new Set(plans.map(p=>p.name)).size!==plans.length||plans.some(p=>!allowed.includes(p.name)))
+      throw error('INVALID_COLLECTION');
     const db=await this.ready(namespace);
     const head=await transaction(db,'readonly',async tx=>{
       const header=await request<Header|undefined>(tx.objectStore('headers').get(namespace));
       if(!header)throw error('MISSING_HEADER');
       if(!header.meta)return null;
       if(expectedId!==undefined&&header.meta.id!==expectedId)throw error('EXPORT_CHANGED');
-      if(!header.collections.includes(collection))throw error('INVALID_COLLECTION');
-      const count=header.counts[collection];
-      if(!Number.isSafeInteger(count)||count!<0)throw error('COUNT');
-      const range=IDBKeyRange.bound([namespace,collection],[namespace,collection,[]],false,true);
-      if(await request(tx.objectStore('rows').index(ORDER_INDEX).count(range))!==count)throw error('COUNT');
-      return {meta:header.meta as unknown as M,revision:header.revision,count:count!};
+      const counts=new Map<string,number>(),index=tx.objectStore('rows').index(ORDER_INDEX);
+      for(const {name,optional} of plans){
+        const present=header.collections.includes(name);
+        if(!present&&(!optional||Object.hasOwn(header.counts,name)))throw error('INVALID_COLLECTION');
+        const count=present?header.counts[name]:0;
+        if(!Number.isSafeInteger(count)||count!<0)throw error('COUNT');
+        const range=IDBKeyRange.bound([namespace,name],[namespace,name,[]],false,true);
+        if(await request(index.count(range))!==count)throw error('COUNT');
+        counts.set(name,count!);
+      }
+      return {meta:header.meta as unknown as M,id:header.meta.id,revision:header.revision,counts};
     });
     if(!head)return null;
     const verify=async(tx:IDBTransaction)=>{
       const current=await request<Header|undefined>(tx.objectStore('headers').get(namespace));
-      if(!current?.meta||current.revision!==head.revision||current.meta.id!==head.meta.id)throw error('EXPORT_CHANGED');
+      if(!current?.meta||current.revision!==head.revision||current.meta.id!==head.id)throw error('EXPORT_CHANGED');
     };
-    return {...head,pages:async function*(){
-      for(let offset=0;offset<head.count;offset+=pageSize){
-        const size=Math.min(pageSize,head.count-offset);
-        const page=await transaction(db,'readonly',async tx=>{
-          await verify(tx);
-          const range=IDBKeyRange.bound([namespace,collection,offset],[namespace,collection,offset+size-1]);
-          const rows=await request<Row[]>(tx.objectStore('rows').index(ORDER_INDEX).getAll(range,size+1));
-          if(rows.length!==size||rows.some((row,i)=>row.order!==offset+i))throw error('COUNT');
-          return rows.map(row=>row.value as R);
-        });
-        yield page;
-      }
-      // Also validate an empty collection and changes during the last page.
-      await transaction(db,'readonly',verify,['headers']);
+    return {meta:head.meta,revision:head.revision,collection<R>(name:string){
+      const count=head.counts.get(name);
+      if(count===undefined)throw error('INVALID_COLLECTION');
+      return {meta:head.meta,revision:head.revision,count,pages:async function*(){
+        for(let offset=0;offset<count;offset+=pageSize){
+          const size=Math.min(pageSize,count-offset);
+          const page=await transaction(db,'readonly',async tx=>{
+            await verify(tx);
+            const range=IDBKeyRange.bound([namespace,name,offset],[namespace,name,offset+size-1]);
+            const rows=await request<Row[]>(tx.objectStore('rows').index(ORDER_INDEX).getAll(range,size+1));
+            if(rows.length!==size||rows.some((row,i)=>row.order!==offset+i))throw error('COUNT');
+            return rows.map(row=>row.value as R);
+          });
+          yield page;
+        }
+        // Verify even an empty optional collection and the final page.
+        await transaction(db,'readonly',verify,['headers']);
+      }};
     }};
   }
   /** Control-only mutation: do not reconstruct listing rows or their maps.

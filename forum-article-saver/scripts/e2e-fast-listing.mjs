@@ -1,7 +1,7 @@
 // Installed extension: fast capture must never make product-detail requests.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import {launch,openPopup,cleanup,waitForValue} from './harness.mjs';
+import {launch,openPopup,cleanup,waitForValue,optionsUrl} from './harness.mjs';
 const ctx=await launch();
 try{
   const origin='https://www.ozon.ru',listing=origin+'/search/?text=sample';
@@ -20,21 +20,22 @@ try{
   await format.waitFor();
   assert.equal(await format.inputValue(),'md');
   await pop.evaluate(()=>{Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async text=>{window.__analysisPrompt=text;}}});});
+  await pop.locator('.market-prompt-details > summary').click();
   const promptButton=pop.getByRole('button',{name:'Копировать промпт для ИИ'});
   await promptButton.click();
   await waitForValue(pop,()=>typeof window.__analysisPrompt==='string');
   const markdownPrompt=await pop.evaluate(()=>window.__analysisPrompt);
-  assert.ok(markdownPrompt.startsWith('Прочитай приложенный Markdown целиком.'));
+  assert.ok(markdownPrompt.startsWith('Разбери приложенный Markdown.'));
   assert.doesNotMatch(markdownPrompt,/архив|products\[\]|JSON-пути/i);
   await format.selectOption('json');
   await pop.evaluate(()=>{window.__analysisPrompt=null;});
   await promptButton.click();
   await waitForValue(pop,()=>typeof window.__analysisPrompt==='string');
   const jsonPrompt=await pop.evaluate(()=>window.__analysisPrompt);
-  assert.ok(jsonPrompt.startsWith('Разбери приложенный JSON целиком.'));
-  assert.match(jsonPrompt,/products\[\]/);
-  assert.match(jsonPrompt,/qualityCoverage/);
-  assert.match(jsonPrompt,/Итог сразу/);
+  assert.ok(jsonPrompt.startsWith('Разбери приложенный JSON.'));
+  assert.match(jsonPrompt,/ожидаемое количество.*фактически прочитанное/);
+  assert.match(jsonPrompt,/Сразу после сверки.*выбери лучший/);
+  assert.ok(jsonPrompt.length<1400);
   assert.doesNotMatch(jsonPrompt,/архив/i);
   await pop.getByRole('button',{name:'Только выдача',exact:true}).click();
   await pop.getByRole('button',{name:'Начать быстрый сбор'}).click();
@@ -84,5 +85,23 @@ try{
   const items=[...markdown.matchAll(/~~~json\n([\s\S]*?)\n~~~/g)].map(m=>JSON.parse(m[1]));
   assert.deepEqual(items,data.products);
   assert.equal(detailRequests,0);
-  console.log('Fast listing: primary scope, scroll, pause/resume, mode lock, no detail requests and paged JSON/Markdown exports');
+  // A stopped collection must be exportable without any source tab.
+  await pop.close();await page.close();
+  const workspace=await ctx.newPage();await workspace.goto(optionsUrl+'#collections');
+  const panel=workspace.locator('.collection-exports');
+  await panel.getByRole('combobox',{name:'Коллекция'}).selectOption('fast:ozon');
+  await panel.getByRole('button',{name:'Подготовить JSON',exact:true}).click();
+  const workspaceLink=panel.locator('a[download]');
+  await workspaceLink.waitFor({timeout:15000});
+  const saving=workspace.waitForEvent('download',{timeout:15000});saving.catch(()=>{});
+  await workspaceLink.click();
+  const again=JSON.parse(fs.readFileSync(await (await saving).path(),'utf8'));
+  assert.deepEqual(again.products,data.products);
+  assert.equal(again.collection.mode,'listing_only');
+  assert.equal(detailRequests,0);
+  await panel.getByRole('button',{name:'Подготовить MD',exact:true}).click();
+  await workspaceLink.waitFor({timeout:15000});
+  assert.match(await workspaceLink.getAttribute('download'),/\.md$/);
+  await workspace.close();
+  console.log('Fast listing: primary scope, scroll, pause/resume, mode lock, no detail requests, paged JSON/Markdown and source-independent workspace export');
 }finally{await ctx.close();cleanup();}

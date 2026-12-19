@@ -3,22 +3,11 @@ import { detectPlay } from '../sites/stores';
 import { describe, expect, it, vi } from 'vitest';
 import { downloadPlay } from './play';
 import { fixtureApk } from './rustore-fixture.mjs';
+import {playField as field} from './play-fixture.mjs';
 
 const id = 'com.example.app';
 const play = 'https://play.google.com/store/apps/details?id=' + id;
 const cdn = 'https://play.googleapis.com/download/';
-const encoder = new TextEncoder();
-
-// Small synthetic FDFE responses exercise the actual upstream protocol decoder.
-function viBytes(value: number): number[] {
-  return value < 128 ? [value] : [(value & 127) | 128, ...viBytes(value >>> 7)];
-}
-function field(key: number, value: string | number | number[]): number[] {
-  if (typeof value === 'number') return [...viBytes(key * 8), ...viBytes(value)];
-  const bytes = typeof value === 'string' ? [...encoder.encode(value)] : value;
-  return [...viBytes(key * 8 + 2), ...viBytes(bytes.length), ...bytes];
-}
-
 async function setup(mode: 'single' | 'split' | 'cookies' | 'wrong' | 'forbidden' | 'unknown') {
   const base = await fixtureApk('', mode === 'wrong' ? 'com.example.other' : id);
   const split = await fixtureApk('config.arm64_v8a');
@@ -61,6 +50,7 @@ describe('Google Play', () => {
     const file = await downloadPlay(id, ctx);
     expect(file.filename).toBe(id + '-123-arm64.' + (mode === 'single' ? 'apk' : 'apks'));
     expect(file.blob.size).toBeGreaterThan(0);
+    expect(file.apk).toEqual({packageName:id,versionCode:123,parts:mode==='single'?1:2});
     expect(ctx.fetch).toHaveBeenCalledTimes(mode === 'single' ? 4 : 5);
   });
 

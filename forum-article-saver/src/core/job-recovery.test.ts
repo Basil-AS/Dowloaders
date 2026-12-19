@@ -45,6 +45,17 @@ describe('shared adaptive recovery clock',()=>{
     expect(mock.log).toHaveBeenCalled();
     fail=false;await alarm({name:JOB_RECOVERY_ALARM});
     expect(await mock.alarms.get(JOB_RECOVERY_ALARM)).toBeUndefined();
+    // A failed alarm creation must not make identical durable activity
+    // notifications a no-op, leaving an active queue without its watchdog.
+    firstActive=true;
+    mock.alarms.create.mockRejectedValueOnce(Error('alarm unavailable'));
+    await notifyJobRecovery('first',{active:true,paused:false});
+    expect(await mock.alarms.get(JOB_RECOVERY_ALARM)).toBeUndefined();
+    await notifyJobRecovery('first',{active:true,paused:false});
+    expect(await mock.alarms.get(JOB_RECOVERY_ALARM)).toBeDefined();
+    firstActive=false;
+    await notifyJobRecovery('first',null);
+    expect(await mock.alarms.get(JOB_RECOVERY_ALARM)).toBeUndefined();
   });
   it('keeps stopped, paused and explicitly disabled listing work idle',()=>{
     expect(needsJobRecovery(null)).toBe(false);

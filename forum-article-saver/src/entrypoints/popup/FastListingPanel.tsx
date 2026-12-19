@@ -1,9 +1,9 @@
 import {subscribeRecording} from '../../ui/recording-subscription';
 import {useEffect,useState,useRef} from 'preact/hooks';
 import {browser} from 'wxt/browser';
-import {fastKey,formatFastSession,type FastSession,type FastSessionHeader,type FastRow} from '../../core/fast-listing';
-import {readRecording,readRecordingSummary,openRecordingCollection} from '../../core/recording-repository';
-import {exportFastCollection} from '../../core/fast-listing-export';
+import {fastKey,formatFastSession,type FastSession} from '../../core/fast-listing';
+import {readRecording,readRecordingSummary} from '../../core/recording-repository';
+import {prepareFastRecording} from '../../core/fast-recording-export';
 import type {RecordingState} from '../../core/recording-store';
 import {probeFastTab} from '../../core/pipeline';
 import type {FastProbe} from '../../core/fast-listing-content';
@@ -12,13 +12,14 @@ import {deliverExport,deliveryLabel} from '../../core/export-delivery';
 import {androidRuntime} from '../../core/platform-runtime';
 import {copyTextToClipboard} from '../../core/clipboard';
 import {useConfirmDialog} from '../../ui/ConfirmDialog';
+import {verifiedExportCountLabel} from '../../ui/collection-export-status';
 
 export function useFastSession(market:MarketId){
   const [session,setSession]=useState<RecordingState|null|undefined>(undefined);
   useEffect(()=>{const key=fastKey(market);setSession(undefined);return subscribeRecording(key,()=>readRecordingSummary(key),setSession,()=>setSession(undefined));},[market]);
   return session;
 }
-export function FastListingPanel({market,tabId,session,ru,format}:{market:MarketId;tabId:number|null|undefined;session:RecordingState|null|undefined;ru:boolean;format:'json'|'md'}){
+export function FastListingPanel({market,tabId,session,ru,format}:{market:MarketId;tabId:number|null|undefined;session:RecordingState|null|undefined;ru:boolean;format:'json'|'md'|'txt'}){
   const [probe,setProbe]=useState<FastProbe|null|undefined>(undefined),[busy,setBusy]=useState(false),[note,setNote]=useState('');
   const [prepared,setPrepared]=useState<{url:string;name:string}|null>(null);
   const preparedUrl=useRef<string|null>(null),alive=useRef(true),inFlight=useRef(false);
@@ -50,25 +51,24 @@ export function FastListingPanel({market,tabId,session,ru,format}:{market:Market
       if(!value.rows.length)throw Error('EMPTY_RECORDING');
       await copyTextToClipboard(formatFastSession(value,format,ru,shop));setNote(l('Скопировано','Copied'));return;
     }
-    const view=await openRecordingCollection<FastSessionHeader,FastRow>(fastKey(market),'rows',id);
-    if(!view)throw Error('RECORDING_STORAGE_EXPORT_CHANGED');
-    if(!view.count)throw Error('EMPTY_RECORDING');
     setNote(l('Подготовка файла…','Preparing file…'));
-    const {data,name}=await exportFastCollection(view,format,ru,shop);
+    const {data,name,manifest}=await prepareFastRecording(market,id,format,ru);
     const mobile=await androidRuntime();
     if(!mobile){
       if(!alive.current)return;
-      const blob=data instanceof Blob?data:new Blob([data],{type:format==='json'?'application/json':'text/markdown'});
+      const blob=data instanceof Blob?data:new Blob([data],{type:format==='json'?'application/json':format==='txt'?'text/plain':'text/markdown'});
       const url=URL.createObjectURL(blob);
       if(preparedUrl.current)URL.revokeObjectURL(preparedUrl.current);
       preparedUrl.current=url;setPrepared({url,name});
       // Keep a real save link for both a stopped recording and repeated export.
       // A direct browser download may be suppressed after async serialization.
-      if(!manual)setNote(deliveryLabel(await deliverExport(blob,name,format,false),ru));
-      else setNote(l('Файл готов','File ready'));
+      const countNote=format==='json'&&manifest?verifiedExportCountLabel(manifest,ru):'';
+      if(!manual){const delivery=deliveryLabel(await deliverExport(blob,name,format,false),ru);setNote([countNote,delivery].filter(Boolean).join(' · '));}
+      else setNote(countNote||l('Файл готов','File ready'));
       return;
     }
-    setNote(deliveryLabel(await deliverExport(data,name,format,true),ru));
+    const delivery=deliveryLabel(await deliverExport(data,name,format,true),ru),countNote=format==='json'&&manifest?verifiedExportCountLabel(manifest,ru):'';
+    setNote([countNote,delivery].filter(Boolean).join(' · '));
   };
   const command=async(action:string,replace=false,download=false)=>{
     if(inFlight.current)return;inFlight.current=true;

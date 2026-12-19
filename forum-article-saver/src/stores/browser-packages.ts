@@ -1,5 +1,6 @@
 import type {StoreContext,StoreFile} from './types';
 import {validBrowserId,type BrowserStore} from '../sites/browser-stores';
+import {verifyCrx3Identity} from './crx-signature';
 
 const MAX_FILE=128*1024*1024,MAX_META=1024*1024;
 export const chromeOrigins=['https://clients2.google.com/*','https://clients2.googleusercontent.com/*'];
@@ -130,7 +131,12 @@ export async function downloadBrowserPackage(store:BrowserStore,id:string,ctx:St
   const hash=await sha256(blob);
   ctx.signal.throwIfAborted();
   if(info.hash&&hash!==info.hash)throw Error('Контрольная сумма не совпадает');
-  return {blob,filename:id+(info.version?'-'+info.version:'')+(store==='firefox'?'.xpi':'.crx'),version:info.version,sha256:hash,hashMatched:!!info.hash};
+  if(store!=='firefox'){
+    ctx.progress('Проверка подписи CRX3');
+    await verifyCrx3Identity(blob,id,ctx.signal);
+  }
+  ctx.signal.throwIfAborted();
+  return {blob,filename:id+(info.version?'-'+info.version:'')+(store==='firefox'?'.xpi':'.crx'),version:info.version,sha256:hash,hashMatched:!!info.hash,identitySignatureVerified:store!=='firefox'?true:undefined};
 }
 export const downloadChrome=(id:string,ctx:StoreContext)=>downloadBrowserPackage('chrome',id,ctx);
 export const downloadFirefox=(id:string,ctx:StoreContext)=>downloadBrowserPackage('firefox',id,ctx);

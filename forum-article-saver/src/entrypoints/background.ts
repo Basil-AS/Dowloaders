@@ -14,13 +14,15 @@ import { installPageCache } from '../core/page-cache-handler';
 import { initializeRecovery } from '../core/recovery-runtime';
 import { browser } from 'wxt/browser';
 import { copyAliTab, copyOzonTab, copyWbTab, runOnTab } from '../core/pipeline';
-import { badgeCount, badgeProgress, installBadge, recordingCounts, recordingPauses, recordingSessions, setBadge, setExportBadge, clearExportBadge, syncRecordingBadge } from '../core/badge';
+import { badgeCount, badgeProgress, installBadge, recordingCounts, recordingPauses, recordingSessions, recordingFastCollections, recordingFullCollections, setBadge, setExportBadge, clearExportBadge, syncRecordingBadge } from '../core/badge';
 import { installOzonRecording } from '../core/ozon-session';
 import { history, loadSettings } from '../core/settings';
 import { resolveLang, t } from '../core/i18n';
 import { HostGate } from '../core/gate';
+import { acceptsExportPhase,canCancelExportPhase } from '../core/export-lifecycle';
 import { resolveActiveWebTabId } from '../core/tab-target';
 import type { BgFetchResult, GateReply, Msg, TabPhase, WorkOverview } from '../core/messages';
+import { authorizeRuntimeMessage, parseRuntimeMessage } from '../core/runtime-rpc';
 
 const MENU_ID = 'fas-save';
 
@@ -198,12 +200,12 @@ export default defineBackground(() => {
 
   // прогресс из content-скрипта → бейдж иконки
   browser.runtime.onMessage.addListener((raw: unknown, sender, sendResponse) => {
-    if(!raw||typeof raw!=='object')return;
-    if((raw as {type?:unknown}).type==='fas/recovery-status'){
+    const msg=parseRuntimeMessage('background',raw);
+    if(!msg||!authorizeRuntimeMessage('background',msg,sender,browser.runtime.getURL('/'),browser.runtime.id))return;
+    if(msg.type==='fas/recovery-status'){
       if(!sender.url?.startsWith(browser.runtime.getURL('/')))return;
       void recoveryStartup.then(result=>sendResponse({result:result??null}),()=>sendResponse({result:null}));return true;
     }
-    const msg = raw as Msg;
     if(msg.type==='fas/exchange-rates'){
       if(!sender.url?.startsWith(browser.runtime.getURL('/')))return;
       void getExchangeRates(false,msg.currencies).then(rates=>sendResponse({rates}),()=>sendResponse({rates:null}));return true;
@@ -252,6 +254,7 @@ export default defineBackground(() => {
       const id=sender.tab.id;
       void ready.then(()=>{
         const previous=phases.get(id);
+        if(!acceptsExportPhase(previous,msg.phase)){sendResponse(false);return;}
         const now=Date.now();
         const topicKey=msg.phase.kind==='run'?(msg.phase.adapter==='4pda'&&msg.phase.forumCache?forumTopicKey(sender.url):undefined):previous?.topicKey;
         if(msg.phase.kind==='run'&&topicKey){
@@ -262,7 +265,6 @@ export default defineBackground(() => {
           }
         }
         const phase={...msg.phase,site:msg.phase.site??previous?.site,topicKey,startedAt:msg.phase.kind==='run'?now:previous?.startedAt??now,updatedAt:now};
-        if(phase.kind!=='run'&&(!previous||previous.runId!==phase.runId)){sendResponse(false);return;}
         if(phase.kind==='run'&&previous?.kind==='run'&&previous.runId!==phase.runId)void logDiagnostic({site:diagnosticSite(previous.adapter),stage:'lifecycle',code:'INTERRUPTED',interruption:'replaced',tabId:id,adapter:previous.adapter,taskId:previous.runId,done:previous.done,total:previous.total});
         if(phase.kind==='run'){diagnosticProgress.delete(id);lastProbe.delete(id);}
         void logDiagnostic({site:diagnosticSite(phase.adapter),stage:'phase',tabId:id,adapter:phase.adapter,taskId:phase.runId,platform:phase.platform,command:phase.command,
@@ -292,9 +294,9 @@ export default defineBackground(() => {
       void ready.then(async()=>{
         if(msg.type==='fas/work-cancel'){
           const phase=phases.get(msg.tabId);
-          if(phase?.kind!=='run'||phase.adapter!=='4pda'||phase.runId!==msg.runId)return {ok:false};
+          if(!phase||!canCancelExportPhase(phase)||phase.runId!==msg.runId)return {ok:false};
           const ok=await browser.tabs.sendMessage(msg.tabId,{type:'fas/cancel-run',runId:msg.runId} satisfies Msg,{frameId:0}).catch(()=>false);
-          void logDiagnostic({site:'4PDA',stage:'control',command:'cancel',code:ok===true?'OK':'CONTROL_FAILED',tabId:msg.tabId,taskId:msg.runId});
+          void logDiagnostic({site:diagnosticSite(phase.adapter),adapter:phase.adapter,stage:'control',command:'cancel',code:ok===true?'OK':'CONTROL_FAILED',tabId:msg.tabId,taskId:msg.runId});
           return {ok:ok===true};
         }
         // A persisted phase may outlive a closed/discarded document after a background restart.
@@ -319,7 +321,7 @@ export default defineBackground(() => {
         }
         if(changed)persist();
         for(const [id,p] of phases)if(p.kind==='run')void reconcilePhase(id).catch(()=>{});
-        return {marketplace:listWork(),recordings:recordingCounts(),pauses:recordingPauses(),sessions:recordingSessions(),
+        return {marketplace:listWork(),recordings:recordingCounts(),pauses:recordingPauses(),sessions:recordingSessions(),fastCollections:recordingFastCollections(),fullCollections:recordingFullCollections(),
           tabs:[...phases.entries()].map(([tabId,phase])=>({tabId,phase}))} satisfies WorkOverview;
       }).then(sendResponse,()=>sendResponse(null));
       return true;

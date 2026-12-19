@@ -12,6 +12,7 @@ async function checkControls(page, selector, description) {
     if (!controls.length) return ['missing controls'];
     const boxes = [];
     for (const control of controls) {
+      if (!control.getClientRects().length || getComputedStyle(control).visibility === 'hidden') continue;
       const box = control.getBoundingClientRect();
       const name = control.innerText.trim() || control.getAttribute('aria-label') || control.id;
       if (!box.width || !box.height || box.left < -1 || box.right > document.documentElement.clientWidth + 1) {
@@ -26,6 +27,7 @@ async function checkControls(page, selector, description) {
       }
       boxes.push({ name, box });
     }
+    if (!boxes.length) issues.push('no visible controls');
     return issues;
   });
   assert.deepEqual(errors, [], description);
@@ -36,6 +38,23 @@ async function checkFocus(page, selector) {
   await controls.first().focus();
   await page.keyboard.press('Tab');
   assert.ok(await controls.nth(1).evaluate(el => el.matches(':focus-visible') && parseFloat(getComputedStyle(el).outlineWidth) >= 1), `Visible keyboard focus on ${selector}`);
+}
+
+// Validate the real prepared-file tab sequence, including the new utility
+// links, search and format filter. Do not skip intermediate controls.
+async function checkPreparedFocus(page) {
+  await page.bringToFront();
+  await page.locator('.prepared-item a[download]').waitFor();
+  await page.locator('.prepared-item .actions button.btn').first().waitFor();
+  const controls=page.locator('.utility-nav a, .utility-nav button, .prepared-heading button, .prepared-filters input, .prepared-filters select, .prepared-item .actions a, .prepared-item .actions button, footer a');
+  const count=await controls.count();
+  assert.ok(count>=9,'All prepared-file navigation, filters and actions must be present');
+  await controls.first().focus();
+  for(let i=1;i<count;i++){
+    await page.keyboard.press('Tab');
+    const focused=await controls.nth(i).evaluate(el=>({focused:document.activeElement===el,visible:el.matches(':focus-visible'),outline:getComputedStyle(el).outlineStyle,width:parseFloat(getComputedStyle(el).outlineWidth)}));
+    assert.ok(focused.focused&&focused.visible&&focused.outline!=='none'&&focused.width>=1,'Prepared file keyboard focus step '+i+': '+JSON.stringify(focused));
+  }
 }
 
 async function checkPreferences(page, lang, theme) {
@@ -53,16 +72,84 @@ async function run(theme, locale) {
   try {
     const lang = locale.split('-')[0];
     const { pop } = await openPopup(ctx, SITES.habr.url);
+    const installedVersion=await pop.evaluate(()=>chrome.runtime.getManifest().version);
+    const versionMark=pop.locator('.version-mark');
+    assert.equal(await versionMark.innerText(),installedVersion.split('.').slice(0,2).join('.'),'Popup displays a compact major.minor version');
+    assert.equal(await versionMark.getAttribute('aria-label'),`${lang==='ru'?'Версия':'Version'} ${installedVersion}`,'Version is localized for assistive technology');
     const options = await ctx.newPage();
-    await options.goto(optionsUrl);
+    await options.goto(optionsUrl+'#content');
     await options.locator('#o-lang').waitFor();
-    const files = await ctx.newPage();
-    await files.goto(new URL('files.html', optionsUrl).href);
-    await files.getByText(lang === 'ru' ? 'Нет готовых файлов' : 'No prepared files').waitFor();
+    await options.goto(optionsUrl+'#appearance');
+    const workspacePosition = await options.evaluate(() => {
+      const header = document.querySelector('.opt-head')?.getBoundingClientRect();
+      const sidebar = document.querySelector('.sidebar')?.getBoundingClientRect();
+      return header && sidebar ? {headerBottom:header.bottom, sidebarTop:sidebar.top, viewportWidth:document.documentElement.clientWidth} : null;
+    });
+    if (workspacePosition && workspacePosition.viewportWidth > 900) {
+      assert.ok(workspacePosition.sidebarTop <= workspacePosition.headerBottom + 40,
+        `Desktop workspace navigation starts directly below its header: ${JSON.stringify(workspacePosition)}`);
+    }
+    const swatches=options.locator('.palette-swatch');
+    await swatches.first().waitFor();
+    const paletteLabels=await swatches.evaluateAll(items=>items.map(item=>item.getAttribute('aria-label')));
+    assert.deepEqual(paletteLabels,lang==='ru'?['Шалфей','Графит','Сланец','Лаванда','Песок']:['Sage','Graphite','Slate','Lavender','Sand'],'All five palettes are available and localized');
+    const paletteText=await options.locator('.palette-name').evaluateAll(nodes=>nodes.map(node=>({text:node.textContent?.trim(),width:node.clientWidth,scrollWidth:node.scrollWidth})));
+    assert.ok(paletteText.every(item=>item.width>=50&&item.scrollWidth<=item.width),`Palette labels fit their controls: ${JSON.stringify(paletteText)}`);
+    const paletteColors=[];
+    for(let index=0;index<paletteLabels.length;index++){
+      const previousColor=await options.evaluate(()=>getComputedStyle(document.documentElement).getPropertyValue('--accent').trim());
+      await swatches.nth(index).click();
+      await options.waitForFunction(expected=>document.querySelectorAll('.palette-swatch')[expected]?.getAttribute('aria-pressed')==='true',index);
+      await options.waitForFunction(previous=>getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()!==previous||
+        [...document.querySelectorAll('.palette-swatch')].some((item,index)=>item.getAttribute('aria-pressed')==='true'&&index===0),previousColor);
+      paletteColors.push(await options.evaluate(()=>getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()));
+    }
+    assert.equal(new Set(paletteColors).size,5,'Each palette updates the visible accent color');
+    await options.goto(optionsUrl+'#integrations');
+    const integrationRows=options.locator('.integration-group .integration');
+    await integrationRows.first().waitFor();
+    assert.equal(await options.locator('.integration-group').count(),5,'Integration catalog is grouped by provider domain');
+    assert.equal(await integrationRows.count(),37,'Integration catalog lists the complete Figma provider inventory');
+    const workspaceIcons=await options.locator('.sidebar .workspace-tabs a > svg').evaluateAll(nodes=>nodes.map(node=>({
+      className:node.getAttribute('class')??'',viewBox:node.getAttribute('viewBox'),
+      strokeWidth:node.getAttribute('stroke-width'),strokeLinecap:node.getAttribute('stroke-linecap'),
+    })));
+    assert.equal(workspaceIcons.length,11,'Primary workspace navigation matches the 11 Figma destinations; download and advanced settings routes stay nested');
+    assert.equal(workspaceIcons.length,await options.locator('.sidebar .workspace-tabs a').count(),'Every workspace route has one functional icon');
+    assert.ok(workspaceIcons.every(icon=>icon.className.includes('lucide')&&icon.viewBox==='0 0 24 24'&&icon.strokeWidth==='1.6'&&icon.strokeLinecap==='round'),
+      'Workspace controls use the shared Lucide line-icon style: '+JSON.stringify(workspaceIcons.filter(icon=>!icon.className.includes('lucide')||icon.viewBox!=='0 0 24 24'||icon.strokeWidth!=='1.6'||icon.strokeLinecap!=='round')));
+    if(process.env.FAS_LAYOUT_SHOTS){
+      fs.mkdirSync(process.env.FAS_LAYOUT_SHOTS,{recursive:true});
+      await options.screenshot({path:path.join(process.env.FAS_LAYOUT_SHOTS,`workspace-integrations-${theme}-${locale}.png`),fullPage:true});
+    }
+    const faviconImages=options.locator('.integration .provider-favicon');
+    for(let index=0;index<await faviconImages.count();index++){
+      const icon=faviconImages.nth(index);
+      await icon.scrollIntoViewIfNeeded();
+      await icon.evaluate(image=>image.decode());
+    }
+    const faviconState=await faviconImages.evaluateAll(images=>images.map(image=>({loaded:image.complete&&image.naturalWidth>0,src:image.currentSrc,alt:image.alt})));
+    const extensionBase=options.url().replace(/\/options\.html(?:[?#].*)?$/,'');
+    assert.ok(faviconState.every(image=>image.loaded&&image.alt===''&&image.src.startsWith(extensionBase+'/favicons/')),'Provider favicons load locally without external requests: '+JSON.stringify(faviconState.filter(image=>!image.loaded||image.alt!==''||!image.src.startsWith(extensionBase+'/favicons/'))));
+    await checkFocus(options,'.integration');
+    const integrationSearch=options.getByRole('searchbox',{name:lang==='ru'?'Поиск интеграций':'Search integrations'});
+    await integrationSearch.fill('citilink');
+    assert.equal(await integrationRows.count(),1,'Integration search filters provider rows by name');
+    assert.equal(await integrationRows.first().getByText('Ситилинк',{exact:true}).count(),1,'Localized provider label remains visible after filtering');
+    for (const [provider,expectedGroup] of [['ggsel',lang==='ru'?'Магазины · Россия':'Stores · Russia'],['plati',lang==='ru'?'Магазины · Россия':'Stores · Russia'],['noon',lang==='ru'?'Магазины · UAE':'Stores · UAE']]) {
+      await integrationSearch.fill(provider);
+      assert.equal(await integrationRows.count(),1,`${provider} resolves to one integration`);
+      assert.equal(await integrationRows.first().evaluate(row=>row.closest('.integration-group')?.getAttribute('aria-label')),expectedGroup,`${provider} is classified under the correct region`);
+    }
+    await integrationSearch.fill('');
     const filename = 'Очень-длинное-название-статьи-с-подробным-описанием-и-безопасным-именем-файла-'.repeat(2) + '.md';
-    await files.evaluate(name => new Promise((resolve, reject) => {
+    await options.evaluate(name => new Promise((resolve, reject) => {
       const open = indexedDB.open('fas-export-inbox');
       open.onerror = () => reject(open.error);
+      open.onupgradeneeded = () => {
+        if(!open.result.objectStoreNames.contains('files'))open.result.createObjectStore('files',{keyPath:'id'});
+        if(!open.result.objectStoreNames.contains('meta'))open.result.createObjectStore('meta',{keyPath:'id'});
+      };
       open.onsuccess = () => {
         const db = open.result;
         const tx = db.transaction(['files', 'meta'], 'readwrite');
@@ -74,6 +161,28 @@ async function run(theme, locale) {
         tx.onerror = () => reject(tx.error);
       };
     }), filename);
+    await options.goto(optionsUrl+'#files');
+    const preparedRows=options.locator('.prepared-summary-row');
+    await preparedRows.first().waitFor();
+    assert.equal(await preparedRows.count(),1,'Workspace Files reads the persisted prepared-file metadata');
+    assert.equal(await preparedRows.first().getByText(filename,{exact:true}).count(),1,'Workspace Files shows the real stored filename');
+    const fileSearch=options.getByRole('searchbox',{name:lang==='ru'?'Поиск файлов':'Search files'});
+    await fileSearch.fill('md');
+    assert.equal(await preparedRows.count(),1,'Workspace Files search also matches the actual file format');
+    await fileSearch.fill('does-not-exist');
+    await options.getByText(lang==='ru'?'Файлы не найдены':'No matching files').waitFor();
+    await fileSearch.fill('');
+    await options.getByRole('link',{name:lang==='ru'?'Открыть папку':'Open folder'}).waitFor();
+    if(process.env.FAS_LAYOUT_SHOTS){fs.mkdirSync(process.env.FAS_LAYOUT_SHOTS,{recursive:true});await options.screenshot({path:path.join(process.env.FAS_LAYOUT_SHOTS,`workspace-files-${theme}-${locale}.png`)});}
+    await options.getByRole('link',{name:lang==='ru'?'Загрузить пакет по ссылке':'Download package by URL'}).click();
+    await options.locator('#downloads').waitFor();
+    await options.locator('input[type="url"],input[type="text"]').first().waitFor();
+    await options.goto(optionsUrl+'#content');
+    const settingsTabs=options.locator('.settings-subnav-group');
+    assert.equal(await settingsTabs.count(),4,'Settings use the four Figma subnavigation groups');
+    assert.equal(await options.locator('.settings-subnav-link').count(),9,'Every existing advanced settings route remains reachable from nested navigation');
+    const files = await ctx.newPage();
+    await files.goto(new URL('files.html', optionsUrl).href);
     await files.getByRole('button', { name: lang === 'ru' ? 'Обновить' : 'Refresh' }).click();
     await files.getByRole('heading', { name: filename }).waitFor();
     await pop.getByRole('button', { name: /^(Сохранить как|Save as)/ }).waitFor();
@@ -98,18 +207,29 @@ async function run(theme, locale) {
     for (const page of [options, pop, files]) await checkPreferences(page, lang, theme);
     for (const width of [320, 1024]) {
       for (const page of [options, files]) await page.setViewportSize({ width, height: 760 });
-      await pop.setViewportSize({ width: width === 320 ? 320 : 380, height: 760 });
+      await pop.setViewportSize({ width: width === 320 ? 320 : 360, height: 760 });
       await pop.evaluate(mobile => {
         if (mobile) document.documentElement.dataset.mobile = 'true';
         else delete document.documentElement.dataset.mobile;
       }, width === 320);
       await checkControls(options, '.workspace-tabs a, #appearance .seg label, #o-lang', `Settings ${locale} ${width}px`);
       await checkControls(pop, '.head button, .article-export .seg label, .save .actions button:visible', `Popup ${locale} ${width}px`);
+      const secondaryActions=await pop.evaluate(()=>{
+        const copy=document.querySelector('.article-export .save .copy-action');
+        const prompt=document.querySelector('.article-export .save .analysis-prompt-control');
+        if(!copy||!prompt)return null;
+        const promptButton=prompt.querySelector('button');
+        const a=copy.getBoundingClientRect(),b=promptButton.getBoundingClientRect();
+        return {sameRow:Math.abs(a.top-b.top)<=2,ordered:a.right<=b.left+1,label:promptButton.textContent?.trim(),copy:{top:a.top,left:a.left,right:a.right},prompt:{top:b.top,left:b.left,right:b.right},grid:getComputedStyle(copy.parentElement).gridTemplateColumns};
+      });
+      assert.equal(secondaryActions?.sameRow,true,`Compact copy and AI actions follow the Figma row at ${width}px: ${JSON.stringify(secondaryActions)}`);
+      assert.equal(secondaryActions?.ordered,true,`Copy action precedes AI action at ${width}px: ${JSON.stringify(secondaryActions)}`);
+      assert.equal(secondaryActions?.label,lang==='ru'?'Для ИИ':'For AI',`AI action label is localized at ${width}px`);
       await assertPopupSurface(pop,'.article-export');
-      await checkControls(files, 'header button, .prepared-item .actions .btn, footer a', `Files ${locale} ${width}px`);
+      await checkControls(files, '.utility-nav a, .utility-nav button, .prepared-heading button, .prepared-filters input, .prepared-filters select, .prepared-item .actions a, .prepared-item .actions button, footer a', `Files ${locale} ${width}px`);
       const overflow = await files.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1);
       assert.equal(overflow, false, `Prepared file name overflows at ${width}px`);
-      for (const section of ['content', 'files', 'network', 'ozon', 'github', 'data', 'cache', 'about']) {
+      for (const section of ['content', 'file-settings', 'network', 'ozon', 'github', 'data', 'cache', 'recovery', 'about', 'prompts']) {
         await options.goto(optionsUrl + '#' + section);
         const root = options.locator('#' + section);
         await root.waitFor();
@@ -122,7 +242,7 @@ async function run(theme, locale) {
         }
       }
 
-      await options.goto(optionsUrl);
+      await options.goto(optionsUrl+'#content');
       await options.locator('#o-lang').waitFor();
       if (process.env.FAS_LAYOUT_SHOTS) {
         fs.mkdirSync(process.env.FAS_LAYOUT_SHOTS, { recursive: true });
@@ -213,12 +333,29 @@ async function run(theme, locale) {
         assert.equal(overflow, false, `${section} page overflows at ${width}px`);
         if (process.env.FAS_LAYOUT_SHOTS) await options.screenshot({path: path.join(process.env.FAS_LAYOUT_SHOTS, `${section}-${theme}-${locale}-${width}.png`)});
       }
-      await options.goto(optionsUrl);
+      await options.goto(optionsUrl+'#content');
       await options.locator('#o-lang').waitFor();
     }
+    await options.goto(optionsUrl+'#prompts');
+    const promptLanguage=options.locator('.prompt-language-select select');
+    await promptLanguage.waitFor();
+    const uiLanguage=await options.locator('html').getAttribute('lang');
+    const settingLanguage=await options.evaluate(async()=>((await chrome.storage.sync.get('settings')).settings?.lang??null));
+    const selectedPromptLanguage=lang==='ru'?'en':'ru';
+    await promptLanguage.selectOption(selectedPromptLanguage);
+    const promptTextarea=options.locator('#prompts textarea');
+    const expectedPrefix=selectedPromptLanguage==='ru'?'Разбери приложенный':'Analyze the attached';
+    await options.waitForFunction(prefix=>document.querySelector('#prompts textarea')?.value.startsWith(prefix),expectedPrefix);
+    assert.equal(await options.locator('html').getAttribute('lang'),uiLanguage,'Changing prompt language must not change UI language');
+    assert.equal(await options.evaluate(async()=>((await chrome.storage.sync.get('settings')).settings?.lang??null)),settingLanguage,'Prompt language must not persist to global settings');
+    await options.evaluate(()=>{Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async text=>{window.__copiedPrompt=text;}}});});
+    await options.locator('#prompts .analysis-prompt-control .analysis-prompt').click();
+    await waitForValue(options,()=>typeof window.__copiedPrompt==='string');
+    assert.ok((await options.evaluate(()=>window.__copiedPrompt)).startsWith(expectedPrefix),'Copy must use selected prompt language');
+    if(process.env.FAS_LAYOUT_SHOTS)await options.locator('#prompts').screenshot({path:path.join(process.env.FAS_LAYOUT_SHOTS,`prompt-language-${theme}-${locale}.png`)});
     await checkFocus(options, '.workspace-tabs a');
     await checkFocus(pop, '.head button');
-    await checkFocus(files, 'header button, .prepared-item .actions .btn');
+    await checkPreparedFocus(files);
   } finally { await ctx.close(); }
 }
 

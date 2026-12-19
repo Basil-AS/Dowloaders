@@ -1,13 +1,18 @@
 import { render } from 'preact';
+import { getManifestVersionName } from '../../core/build-metadata';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { browser } from 'wxt/browser';
-import { fallbackLink, parseTarget,storeFormat,detectStore } from '../../sites/stores';
+import { fallbackLink, parseTarget,storeFormat } from '../../sites/stores';
+import { AppHeader } from '../../ui/AppHeader';
+import { StoreUrlForm } from '../../ui/StoreUrlForm';
+import { androidRuntime } from '../../core/platform-runtime';
 import {isBrowserStore} from '../../sites/browser-stores';
 import {chromeOrigins,firefoxOrigins,edgeOrigins,downloadChrome,downloadFirefox,downloadEdge,browserPackageFetch} from '../../stores/browser-packages';
 import { downloadPlay, playOrigins } from '../../stores/play';
 import { downloadRustore, rustoreOrigins } from '../../stores/rustore';
 import { downloadGallery, galleryOrigins } from '../../stores/gallery';
 import { storeFetch } from '../../stores/transport';
+import type {StoreFile} from '../../stores/types';
 import { useSettings } from '../../ui/hooks';
 import { IconDownload } from '../../ui/icons';
 import '../../ui/ui.css';
@@ -24,13 +29,13 @@ const clients = {
 const target = parseTarget(location.search);
 
 function StorePage() {
-  const ru = useSettings().lang === 'ru';
+  const {s,lang,patch}=useSettings();
+  const ru = lang === 'ru';
   const [message, setMessage] = useState('');
-  const [listing,setListing]=useState('');
   const [failed, setFailed] = useState(false);
   const [percent, setPercent] = useState<number>();
   const [busy, setBusy] = useState(false);
-  const [file, setFile] = useState<{href:string; name:string;version?:string;sha256?:string;hashMatched?:boolean} | null>(null);
+  const [file, setFile] = useState<({href:string;name:string}&Pick<StoreFile,'version'|'sha256'|'hashMatched'|'identitySignatureVerified'|'apk'>) | null>(null);
   const blobUrl=useRef<string|null>(null);
   useEffect(()=>()=>{active.current?.abort();if(blobUrl.current)URL.revokeObjectURL(blobUrl.current);},[]);
   const active = useRef<AbortController | null>(null);
@@ -38,25 +43,28 @@ function StorePage() {
   useEffect(() => {
     if (!target) return;
     const { origins } = clients[target.store];
-    const check = () => void browser.permissions.contains({ origins }).then(setAccess, () => setAccess(false));
+    let live=true,revision=0;
+    const check=()=>{
+      const ticket=++revision;
+      void browser.permissions.contains({origins}).then(value=>{if(live&&ticket===revision)setAccess(value);},()=>{if(live&&ticket===revision)setAccess(false);});
+    };
     check();
+    browser.permissions.onAdded.addListener(check);
     browser.permissions.onRemoved.addListener(check);
-    return () => browser.permissions.onRemoved.removeListener(check);
+    return()=>{live=false;++revision;browser.permissions.onAdded.removeListener(check);browser.permissions.onRemoved.removeListener(check);};
   }, []);
+  useEffect(()=>{document.title=(ru?'Загрузки':'Downloads')+' · Dowloaders';},[ru]);
+  if(!s)return null;
+  const header=<AppHeader variant="utility" lang={lang} theme={s.theme} onTheme={theme=>patch({theme})} version={browser.runtime.getManifest().version} versionName={getManifestVersionName(browser.runtime.getManifest())}
+    sectionLabel={ru?'Загрузки':'Downloads'}
+    links={[{label:ru?'Рабочая область':'Workspace',href:browser.runtime.getURL('/options.html')+'#downloads'},
+      {label:ru?'Готовые файлы':'Prepared files',href:browser.runtime.getURL('/files.html')},
+      ...(target?[{label:ru?'Новая ссылка':'New link',href:browser.runtime.getURL('/store.html')}]:[])]}/>;
   if(!target)return <>
-    <header><img src="/icons/32.png" width="18" height="18" alt=""/>Dowloaders<span class="muted">{ru?'Загрузки':'Downloads'}</span></header>
+    {header}
     <section><h1>{ru?'Скачать пакет':'Download package'}</h1>
       <p class="muted">{ru?'Вставьте ссылку на приложение или расширение из поддерживаемого магазина.':'Paste an app or extension listing from a supported store.'}</p>
-      <form class="listing-form" onSubmit={event=>{
-        event.preventDefault();
-        const value=detectStore(listing.trim());
-        if(!value){setMessage(ru?'Этот адрес не поддерживается.':'Unsupported listing URL.');return;}
-        location.search=new URLSearchParams({store:value.store,id:value.id}).toString();
-      }}>
-        <label for="listing-url">{ru?'Ссылка магазина':'Store URL'}</label>
-        <input id="listing-url" type="url" required class="field" value={listing} onInput={event=>{setListing(event.currentTarget.value);setMessage('');}}/>
-        <button class="btn primary" type="submit">{ru?'Продолжить':'Continue'}</button>
-      </form><p role="status">{message}</p>
+      <StoreUrlForm lang={lang} onTarget={value=>{location.search=new URLSearchParams({store:value.store,id:value.id}).toString();}}/>
     </section><footer>Chrome Web Store · Firefox Add-ons · Edge Add-ons · Google Play · RuStore · AppGallery</footer>
   </>;
   const {store, id, name} = target;
@@ -82,7 +90,7 @@ function StorePage() {
       signal.throwIfAborted();
       const result = await download(id, {
         signal, fetch: isBrowserStore(store)?browserPackageFetch(store,signal):storeFetch(origins, signal),
-        transfer: (bytes, total) => setPercent(Math.floor(100 * bytes / total)),
+        transfer: (bytes,total)=>setPercent(Number.isFinite(bytes)&&Number.isFinite(total)&&total>0?Math.max(0,Math.min(100,Math.floor(100*bytes/total))):undefined),
         progress: text => setMessage(ru ? text : 'Preparing ' + format + '…'),
       });
       signal.throwIfAborted();
@@ -90,7 +98,7 @@ function StorePage() {
       if(blobUrl.current)URL.revokeObjectURL(blobUrl.current);
       link.href = blobUrl.current=URL.createObjectURL(result.blob);
       link.download = result.filename;
-      setFile({ href: link.href, name: result.filename,version:result.version,sha256:result.sha256,hashMatched:result.hashMatched });
+      setFile({ href: link.href, name: result.filename,version:result.version,sha256:result.sha256,hashMatched:result.hashMatched,identitySignatureVerified:result.identitySignatureVerified,apk:result.apk });
       // Browser packages use a neutral MIME and a real save link. Never
       // navigate to a CRX/XPI URL or invoke the installation workflow.
       if(!extension){document.body.append(link);link.click();link.remove();}
@@ -112,9 +120,9 @@ function StorePage() {
   }
 
   return <>
-    <header><img src="/icons/32.png" width="18" height="18" alt="" />Dowloaders<span class="muted">{ru?'Загрузки':'Downloads'}</span></header>
+    {header}
     <section>
-      <div class="source">{name} <span>{format}</span></div>
+      <div class="source">{name} <span>{format}{store==='edge'?(ru?' · экспериментально':' · experimental'):''}</span></div>
       <h1 dir="ltr">{id}</h1>
       <p class="muted">{extension?(ru?'Исходный файл расширения. Установка не выполняется.':'Original extension package. No installation.'):store === 'play'
         ? ru ? 'Профиль ARM64. Для доступа к Google Play используется анонимная сессия Aurora.' : 'ARM64 profile. Google Play access uses an anonymous Aurora session.'
@@ -128,9 +136,10 @@ function StorePage() {
       </div>
       {busy && <progress aria-label={format} value={percent} max={100}/>}
       <div role="status" class={failed ? 'error' : ''}>{message}{busy && percent !== undefined && percent < 100 && ' · ' + percent + '%'}</div>
-      {file&&<dl class="file-details"><dt>{ru?'Файл':'File'}</dt><dd class="mono">{file.name}</dd>{file.version&&<><dt>{ru?'Версия':'Version'}</dt><dd>{file.version}</dd></>}{file.sha256&&<><dt>SHA-256</dt><dd class="mono">{file.sha256}</dd><dt>{ru?'Целостность':'Integrity'}</dt><dd>{file.hashMatched?(ru?'Хеш совпадает с магазином':'Matches store hash'):(ru?'Хеш рассчитан локально':'Locally computed hash')}</dd></>}</dl>}
+      {file&&<dl class="file-details"><dt>{ru?'Файл':'File'}</dt><dd class="mono">{file.name}</dd>{file.apk&&<><dt>{ru?'Пакет':'Package'}</dt><dd class="mono">{file.apk.packageName}</dd><dt>versionCode</dt><dd>{file.apk.versionCode}</dd><dt>{ru?'Частей APK':'APK parts'}</dt><dd>{file.apk.parts}</dd><dt>{ru?'Идентификатор':'Identity'}</dt><dd>{ru?'Имя пакета и версия проверены':'Package name and version verified'}</dd></>}{file.version&&<><dt>{ru?'Версия':'Version'}</dt><dd>{file.version}</dd></>}{file.sha256&&<><dt>SHA-256</dt><dd class="mono">{file.sha256}</dd><dt>{ru?'Целостность':'Integrity'}</dt><dd>{file.hashMatched?(ru?'Хеш совпадает с магазином':'Matches store hash'):(ru?'Хеш рассчитан локально':'Locally computed hash')}</dd></>}{file.identitySignatureVerified&&<><dt>{ru?'Подпись':'Signature'}</dt><dd>{ru?'Подписи CRX3 и ID ключа расширения проверены':'CRX3 signatures and extension key ID verified'}</dd></>}</dl>}
     </section>
-    <footer>{extension?(ru?'Проверена структура файла; криптографическая подпись издателя отдельно не проверяется.':'Package framing checked; publisher signature is not independently verified.'):ru ? 'Оставьте вкладку открытой до завершения загрузки. Перед установкой проверьте подпись APK.' : 'Keep this tab open until the download finishes. Verify the APK signature before installing.'}</footer>
+    <footer>{extension?(ru?'Для CRX проверяются подписи и ID расширения; доверие к ключу магазина отдельно не подтверждается. Для XPI проверяются структура и хеш, не подпись.':'CRX signatures and extension ID are checked; store-key trust is not independently established. XPI framing and hash are checked, not its signature.'):ru ? 'Оставьте вкладку открытой до завершения загрузки. Перед установкой проверьте подпись APK.' : 'Keep this tab open until the download finishes. Verify the APK signature before installing.'}</footer>
   </>;
 }
+void androidRuntime().then(mobile=>{if(mobile)document.documentElement.dataset.mobile='true';});
 render(<StorePage/>, document.getElementById('app')!);

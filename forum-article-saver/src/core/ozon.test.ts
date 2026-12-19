@@ -124,6 +124,17 @@ describe('Ozon product extraction', () => {
     const next={...p,price:p.price!+1,customsPayment:null};
     expect(mergeOzonProduct(p,next).customsPayment).toBeNull();
   });
+  it('exports TXT without Markdown markers while preserving product identity and links', () => {
+    const {doc,url}=fixture(examples[0]);
+    const product={...parseOzonProduct(doc,url)!,url:'https://www.ozon.ru/product/item_name_123/'};
+    const txt=formatOzonProducts([product],'txt');
+    expect(txt).toContain(product.title);
+    expect(txt).toContain('Артикул: '+product.sku);
+    expect(txt).toContain(product.url);
+    expect(txt).not.toMatch(/^#{1,6}\s/m);
+    expect(txt).not.toContain('**');
+    expect(txt).not.toMatch(/\[[^\]]+\]\([^)]+\)/);
+  });
   it('deduplicates sellers across products while preserving distinct product ratings', () => {
     const a=fixture(examples[0]), b=fixture(examples[0]);
     const one=parseOzonProduct(a.doc,a.url)!;

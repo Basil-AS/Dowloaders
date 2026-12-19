@@ -1,3 +1,5 @@
+import {assertRecordingTarget} from './recording-control-target';
+import {authorizeRuntimeMessage,parseRuntimeMessage} from './runtime-rpc';
 import {claimablePending,claimPending,ownsPending,releasePending,jobGeneration,nextJobGeneration,sameJobRun,createTaskLookup,type JobLease} from './job-engine';
 import {registerJobRecovery,needsJobRecovery} from './job-recovery';
 import {readRecording,readRecordingSummary,writeRecording,patchRecordingTaskLease} from './recording-repository';
@@ -157,8 +159,10 @@ export function installWbRecording(refreshBadge:(tabId?:number)=>Promise<void>){
   browser.tabs.onActivated.addListener(info=>{if(!isWbHelperTab(info.tabId)&&!isPriceHelperTab(info.tabId))void capture(info.tabId).then(kick);});
   registerJobRecovery(KEY,async()=>{const s=await readRecordingSummary(KEY),active=needsJobRecovery(s);if(active&&s?.pending)kick();return active;});
   browser.runtime.onMessage.addListener((raw:unknown,sender,reply)=>{
-    if(!raw||typeof raw!=='object')return;
-    const m=raw as {type?:string;sessionId?:string;capture?:WbCapture;tabId?:number;replace?:boolean;includeListing?:boolean;mobileMode?:QueueMode};
+    const parsed=parseRuntimeMessage('wbSession',raw);
+    if(!parsed)return;
+    if(!authorizeRuntimeMessage('wbSession',parsed,sender,browser.runtime.getURL('/'),browser.runtime.id)){reply((parsed as {type?:string}).type==='fas/wb-observed'?false:{error:'Forbidden'});return;}
+    const m=parsed as {type?:string;sessionId?:string;capture?:WbCapture;tabId?:number;replace?:boolean;includeListing?:boolean;mobileMode?:QueueMode};
     if(m.type==='fas/wb-observed'){
       const id=sender.tab?.id,url=sender.url;
       if(id==null||isPriceHelperTab(id)||isWbHelperTab(id)||sender.frameId!==0||!url||!m.sessionId||!m.capture||!wbKind(url)){reply(false);return;}
@@ -186,12 +190,13 @@ export function installWbRecording(refreshBadge:(tabId?:number)=>Promise<void>){
       }else if(m.type==='fas/wb-pause'){
         await serial(async()=>{const s=await getWbSession();if(s?.active)await write({...s,paused:true,generation:nextJobGeneration(s)});});
       }else if(m.type==='fas/wb-stop'){
-        await serial(async()=>{const s=await getWbSession();if(s?.active)await write({...s,active:false,generation:nextJobGeneration(s),stoppedAt:new Date().toISOString()});});
+        await serial(async()=>{const s=await getWbSession();assertRecordingTarget(s,m.sessionId);if(s?.active)await write({...s,active:false,generation:nextJobGeneration(s),stoppedAt:new Date().toISOString()});});
       }else if(m.type==='fas/wb-clear'){
         await serial(async()=>{const s=await getWbSession();if(s?.active)throw Error('Stop recording before clearing');await writeRecording(KEY,null);});
       }
       await refreshBadge(m.tabId).catch(()=>{});
-      return {session:await getWbSession()};
+      const session=await getWbSession();if(m.type==='fas/wb-stop')assertRecordingTarget(session,m.sessionId);
+      return {session};
     };
     void controlDiagnostic('Wildberries',m.type,null,m.tabId);
     void (["fas/wb-start","fas/wb-resume"].includes(m.type??'')?activateFullMode('wb',run):run()).then(r=>{void controlDiagnostic('Wildberries',m.type,true,m.tabId,r.session?.id);reply(r);},e=>{void controlDiagnostic('Wildberries',m.type,false,m.tabId);reply({error:String((e as Error).message??e)});});return true;

@@ -5,9 +5,11 @@ import {browser} from 'wxt/browser';
 import {marketplaces,type MarketId} from './marketplaces';
 import {FAST_BATCH,FAST_BYTES,FAST_LIMIT,fastKey,fastListingMarket,fastScopeHash,validFastRow,type FastRow,type FastSession} from './fast-listing';
 import {assertFastModeAllowed,withCommerceModeLock} from './commerce-mode';
+import {authorizeRuntimeMessage,parseRuntimeMessage} from './runtime-rpc';
 import {probeFastTab,watchFastTab,flushFastTab} from './pipeline';
 
 const markets=Object.keys(marketplaces) as MarketId[];
+function isMarket(value:unknown):value is MarketId{return typeof value==='string'&&Object.hasOwn(marketplaces,value);}
 export async function getFastSession(market:MarketId):Promise<FastSession|null>{
   return readRecording<FastSession>(fastKey(market));
 }
@@ -21,7 +23,6 @@ async function getFastState(market:MarketId):Promise<FastState|null>{
 const next=(s:Pick<FastSession,'generation'>)=>s.generation+1;
 const fence=(s:FastState)=>({id:s.id,generation:s.generation,revision:s.revision});
 const patch=(s:FastState,value:FastMetadataPatch)=>patchFastRecording(fastKey(s.market),fence(s),value);
-function isMarket(value:unknown):value is MarketId{return typeof value==='string'&&Object.hasOwn(marketplaces,value);}
 export function installFastListingRecording(){
   const serialize=createSerialExecutor(),command=createSerialExecutor();
   const pauseInLane=async(s:FastControl,error:string)=>{
@@ -38,9 +39,13 @@ export function installFastListingRecording(){
     if(!await watchFastTab(s.sourceTabId,s).catch(()=>false))await pause(s,'SOURCE_TAB_UNAVAILABLE');
   };
   browser.runtime.onMessage.addListener((raw:unknown,sender,reply)=>{
-    if(!raw||typeof raw!=='object')return;
-    const m=raw as {type?:string;market?:MarketId;sessionId?:string;generation?:number;scopeHash?:string;rows?:FastRow[];tabId?:number;replace?:boolean};
-    if(!m.type?.startsWith('fas/fast-')||!isMarket(m.market))return;
+    const parsed=parseRuntimeMessage('fastListing',raw);
+    if(!parsed)return;
+    if(!authorizeRuntimeMessage('fastListing',parsed,sender,browser.runtime.getURL('/'),browser.runtime.id)){
+      reply(['fas/fast-observed','fas/fast-source-changed'].includes((parsed as {type?:string}).type??'')?{accepted:[]}:{error:'FORBIDDEN'});return;
+    }
+    const m=parsed as {type:string;market?:MarketId;sessionId?:string;generation?:number;scopeHash?:string;rows?:FastRow[];tabId?:number;replace?:boolean};
+    if(!isMarket(m.market))return;
     const market=m.market;
     if(m.type==='fas/fast-observed'||m.type==='fas/fast-source-changed'){
       if(sender.frameId!==0||sender.tab?.id==null||!sender.url){reply({accepted:[]});return;}

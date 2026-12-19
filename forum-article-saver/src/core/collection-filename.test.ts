@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { collectionFilename, type ExportItem } from './collection-filename';
+import { collectionFilename, createCollectionNaming, type ExportItem } from './collection-filename';
 const filename = (items:ExportItem[],format:'md'|'json',ru:boolean,startedAt?:string,sellers?:{name:string}[]) =>
   collectionFilename({site:'Ozon',items,startedAt,sellers},format,ru);
 
@@ -21,4 +21,17 @@ it('labels mixed collections and store-only exports',()=>{
 it('names exports for a new provider without site-specific branches',()=>{
   const name=collectionFilename({site:'Example',items:[{title:'Планшет',id:'123'}]},'csv',false);
   expect(name).toBe('Example - Планшет - 123.csv');
+});
+
+it('keeps bounded category and seller naming across streamed pages',()=>{
+  const naming=createCollectionNaming('Example','2026-01-02T03:04:05Z');
+  for(const value of [
+    {...item,categories:['A','B','C']},{...item,categories:['A','B','D']},{...item,categories:['A','B']},
+  ])naming.addItem(value);
+  expect(naming.finish('md',false)).toBe('Example - B - 3 - 2026-01-02T03-04-05.md');
+  naming.addItem({...item,categories:['Z']});
+  expect(naming.finish('json',true)).toBe('Example - C + D - 4 - 2026-01-02T03-04-05.json');
+  const sellers=createCollectionNaming('Example');
+  for(const name of [null,'Shop','Shop','Other'])sellers.addSeller({name});
+  expect(sellers.finish('json',false)).toBe('Example - Shop + Shop - 4.json');
 });

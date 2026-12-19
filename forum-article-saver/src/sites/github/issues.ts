@@ -2,6 +2,7 @@ import { RateLimitError } from '../../core/http';
 import { tFor } from '../../core/i18n';
 import type { Ctx, ExtractOptions, Item, Meta, ParsedDoc, ProgressFn } from '../../core/types';
 import { GitHubApi, limitPause } from './api';
+import { githubCommentId,githubCommentLabel } from './comment-identity';
 import type { GhRef } from './url';
 
 interface User {
@@ -11,6 +12,8 @@ interface Reactions {
   total_count?: number;
 }
 interface GhComment {
+  id?: number | string;
+  in_reply_to_id?: number | string | null;
   user?: User | null;
   created_at: string;
   body?: string | null;
@@ -28,22 +31,28 @@ const reactions = (r?: Reactions) => (r?.total_count ? r.total_count : null);
 const body = (s?: string | null) => (s ?? '').replace(/\r\n/g, '\n').trim();
 const numberOf = (url?: string) => Number(url?.match(/\/(\d+)$/)?.[1]);
 
-const comment = (c: GhComment, level: number, prefix = ''): Item => ({
-  id: '',
+const comment = (c: GhComment, level: number, prefix = '', onFallback?: () => void): Item => {
+  const identity=githubCommentId(c.id, [c.issue_url, c.pull_request_url, c.path, c.line ?? c.original_line, c.created_at ?? c.submitted_at, c.user?.login, body(c.body)]);
+  if(identity.fallback)onFallback?.();
+  return {
+  id: identity.id,
+  displayId:githubCommentLabel(identity.id),
   author: c.user?.login ?? 'ghost',
   date: c.created_at ?? c.submitted_at ?? '',
   score: reactions(c.reactions),
   level,
-  replyTo: null,
+  replyTo: c.in_reply_to_id == null ? null : `gh-comment:${String(c.in_reply_to_id)}`,
+  ...(c.in_reply_to_id==null?{}:{replyToLabel:githubCommentLabel(c.in_reply_to_id)}),
   text: `${prefix}${body(c.body)}`.trim(),
-});
+};
+};
 
 /** Ревью-комментарий к строке кода: сначала где он, потом текст. */
-const inline = (c: GhComment, level: number): Item => comment(c, level, c.path ? `(${c.path}${c.line ?? c.original_line ? `:${c.line ?? c.original_line}` : ''}) ` : '');
-const review = (c: GhComment, level: number): Item | null => {
+const inline = (c: GhComment, level: number, onFallback?:()=>void): Item => comment(c, level, c.path ? `(${c.path}${c.line ?? c.original_line ? `:${c.line ?? c.original_line}` : ''}) ` : '',onFallback);
+const review = (c: GhComment, level: number, onFallback?:()=>void): Item | null => {
   const text = body(c.body);
   if (!text && (c.state === 'COMMENTED' || c.state === 'DISMISSED')) return null; // пустые «просмотрено» не нужны
-  return { ...comment({ ...c, created_at: c.submitted_at ?? c.created_at }, level, `[${c.state ?? 'REVIEW'}] `), text: `[${c.state ?? 'REVIEW'}]${text ? ` ${text}` : ''}` };
+  return { ...comment({ ...c, created_at: c.submitted_at ?? c.created_at }, level, `[${c.state ?? 'REVIEW'}] `,onFallback), text: `[${c.state ?? 'REVIEW'}]${text ? ` ${text}` : ''}` };
 };
 
 const stateOf = (i: any, pr?: any) => (pr?.merged ? 'merged' : i.draft || pr?.draft ? 'draft' : i.state);
@@ -62,6 +71,8 @@ export async function extractIssue(ctx: Ctx, g: GhRef, o: ExtractOptions, progre
   const pr = isPr ? (await api.get<any>(`${base}/pulls/${n}`)).data : null;
 
   const items: Item[] = [];
+  const warnings:string[]=[];
+  const fallback=()=>{const warning=L('w_comment_id_fallback');if(!warnings.includes(warning))warnings.push(warning);};
   if (o.comments) {
     const onPage = (page: number, last: number | null) => progress({ done: page, total: Math.max(last ?? page, page) });
     const lists = await Promise.all([
@@ -70,11 +81,11 @@ export async function extractIssue(ctx: Ctx, g: GhRef, o: ExtractOptions, progre
       isPr ? api.paginate<GhComment>(`${base}/pulls/${n}/reviews`) : Promise.resolve([] as GhComment[]),
     ]);
     const merged: Item[] = [
-      ...lists[0].map(c => comment(c, 0)),
-      ...lists[1].map(c => inline(c, 0)),
-      ...lists[2].map(c => review(c, 0)).filter((x): x is Item => !!x),
+      ...lists[0].map(c => comment(c, 0, '', fallback)),
+      ...lists[1].map(c => inline(c, 0, fallback)),
+      ...lists[2].map(c => review(c, 0, fallback)).filter((x): x is Item => !!x),
     ];
-    merged.sort((a, b) => Date.parse(a.date) - Date.parse(b.date));
+    merged.sort((a, b) => Date.parse(a.date) - Date.parse(b.date) || a.id.localeCompare(b.id));
     items.push(...merged);
   }
 
@@ -97,7 +108,7 @@ export async function extractIssue(ctx: Ctx, g: GhRef, o: ExtractOptions, progre
     body: body(issue.body),
     items,
     totalItems: null, // комментарии у PR складываются из трёх источников: «собрано N из M» тут не сойдётся
-    warnings: [],
+    warnings,
   };
 }
 
@@ -138,12 +149,12 @@ export async function extractIssueList(ctx: Ctx, g: GhRef, o: ExtractOptions, pr
       const push = (num: number, it: Item) => (byNumber.get(num) ?? byNumber.set(num, []).get(num)!).push(it);
       for (const c of await api.paginate<GhComment>(`${base}/issues/comments?since=${encodeURIComponent(since)}&sort=created&direction=asc&per_page=100`, { onPage })) {
         const num = numberOf(c.issue_url);
-        if (wanted.has(num)) push(num, comment(c, 1));
+        if (wanted.has(num)) push(num, comment(c, 1, '', ()=>{const warning=L('w_comment_id_fallback');if(!warnings.includes(warning))warnings.push(warning);}));
       }
       if (kind === 'pulls') {
         for (const c of await api.paginate<GhComment>(`${base}/pulls/comments?since=${encodeURIComponent(since)}&sort=created&direction=asc&per_page=100`, { onPage })) {
           const num = numberOf(c.pull_request_url);
-          if (wanted.has(num)) push(num, inline(c, 1));
+          if (wanted.has(num)) push(num, inline(c, 1, ()=>{const warning=L('w_comment_id_fallback');if(!warnings.includes(warning))warnings.push(warning);}));
         }
         for (const arr of byNumber.values()) arr.sort((a, b) => Date.parse(a.date) - Date.parse(b.date));
       }

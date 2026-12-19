@@ -24,17 +24,38 @@ const bg = page => page.evaluate(() => getComputedStyle(document.querySelector('
 // ───── 1. Тема и язык «как в браузере» ─────
 {
   const dark = await launch({ colorScheme: 'dark', locale: 'en-US' });
-  const { pop } = await openPopup(dark, SITES.habr.url);
+  const { page, pop } = await openPopup(dark, SITES.habr.url);
+  await check('source context uses its local favicon and Figma-aligned provider tile',async()=>{
+    assert.equal(await pop.locator('.compact-nav').count(),0,'Essential uses the footer task/history navigation');
+    assert.equal(await pop.locator('.foot a').count(),2);
+    assert.equal(await pop.locator('.analysis-prompt-control [aria-haspopup="dialog"]').count(),0,'prompt preview moves into the advanced disclosure');
+    assert.equal(await pop.locator('.analysis-prompt-control dialog').evaluate(dialog=>dialog.open),false,'prompt preview starts closed');
+    assert.ok(await pop.getByRole('link',{name:'Tasks'}).isVisible());
+    assert.ok(await pop.getByRole('link',{name:'History'}).isVisible());
+    assert.equal(await pop.locator('.source-name b').innerText(),'Хабр');
+    assert.equal(await pop.locator('.source-kind').innerText(),'article');
+    assert.equal(await pop.locator('.source-identity-article').count(),1);
+    assert.equal(await pop.locator('.source-identity-article > .i').count(),1,'recognized site has a check indicator');
+    const favicon=pop.locator('.source-favicon img');
+    await favicon.evaluate(image=>image.decode());
+    assert.match(await favicon.getAttribute('src'),/\/favicons\/habr-com\.png$/);
+    assert.equal(await pop.locator('.source-favicon').evaluate(el=>el.getBoundingClientRect().width),36);
+    assert.equal(await favicon.evaluate(image=>image.getBoundingClientRect().width),21);
+    await pop.locator('.export-details > summary').click();
+    await pop.getByRole('button',{name:'Preview prompt'}).click();
+    assert.equal(await pop.getByRole('dialog',{name:'Preview prompt'}).isVisible(),true);
+    await pop.getByRole('dialog').getByRole('button',{name:'Close'}).click();
+  });
   await check('браузер dark + en-US → popup тёмный и на английском', async () => {
-    assert.equal(await bg(pop), 'rgb(37, 40, 43)');
-    assert.match(await pop.textContent('.where'), /article/);
+    assert.equal(await bg(pop), 'rgb(41, 43, 45)');
+    assert.match(await pop.textContent('.source-kind'), /article/);
     assert.ok(await saveBtn(pop).isVisible());
   });
   const opt = await dark.newPage();
   await opt.goto(optionsUrl);
   await opt.waitForSelector('.opt');
   await check('настройки: явная светлая тема перекрывает тёмную ОС', async () => {
-    await opt.getByLabel('Light').check({ force: true });
+    await opt.locator('#o-theme').selectOption('light');
     await waitForValue(opt,async()=>document.documentElement.dataset.theme==='light'&&(await chrome.storage.sync.get('settings')).settings?.theme==='light');
     assert.equal(await opt.evaluate(() => document.documentElement.dataset.theme), 'light');
     assert.equal(await bg(opt), 'rgb(248, 248, 247)');
@@ -44,22 +65,27 @@ const bg = page => page.evaluate(() => getComputedStyle(document.querySelector('
     assert.equal(await bg(p2), 'rgb(248, 248, 247)');
   });
   await check('compact AI prompt button follows article export format', async () => {
+    assert.equal(await pop.locator('.compact-nav .analysis-prompt-control').count(),0,'AI action must not consume a navigation segment');
+    assert.equal(await pop.locator('.save .analysis-prompt-control').count(),1,'AI action should sit with the article export actions');
     await pop.evaluate(()=>{Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async text=>{window.__analysisPrompt=text;}}});});
     const button=pop.getByRole('button',{name:'Copy AI analysis prompt'});
+    await pop.locator('.export-details').evaluate(el=>{el.open=true;});
     for(const [label,prefix] of [
-      ['TXT','Read the entire attached TXT.'],
-      ['JSON','Parse the entire attached JSON.'],
-      ['Markdown','Read the entire attached Markdown.'],
-      ['HTML','Parse the entire attached HTML as a document.']
+      ['TXT','Analyze the attached TXT.'],
+      ['JSON','Analyze the attached JSON.'],
+      ['MD','Analyze the attached Markdown.'],
+      ['HTML format','Analyze the attached HTML.']
     ]){
-      await pop.getByLabel(label,{exact:true}).check({force:true});
+      await pop.getByLabel(label,{exact:true}).check();
+      await pop.locator('.export-details').evaluate(el=>{el.open=true;});
       await pop.evaluate(()=>{window.__analysisPrompt=null;});
       await button.click();
       await waitForValue(pop,()=>typeof window.__analysisPrompt==='string');
       const prompt=await pop.evaluate(()=>window.__analysisPrompt);
       assert.ok(prompt.startsWith(prefix),label+' must match the selected export format');
-      assert.match(prompt,/For an article/);
-      assert.match(prompt,/Process every record/);
+      assert.match(prompt,/Immediately after verification.*main thesis/);
+      assert.match(prompt,/process every record/);
+      assert.match(prompt,/expected count.*independently counted records/);
       assert.doesNotMatch(prompt,/archive|products\[\]/i);
       await waitForValue(pop,()=>document.querySelector('.analysis-prompt')?.getAttribute('data-state')==='copied');
       assert.equal(await button.getAttribute('data-state'),'copied');
@@ -68,16 +94,27 @@ const bg = page => page.evaluate(() => getComputedStyle(document.querySelector('
       await pop.keyboard.press('Escape');
       await pop.getByRole('dialog').waitFor({state:'hidden'});
     }
-    await pop.getByLabel('TXT',{exact:true}).check({force:true});
+    await pop.getByLabel('MD',{exact:true}).check();
+    await pop.locator('.export-details').evaluate(el=>{el.open=false;});
   });
-  await check('settings radio groups expose their visible names', async () => {
-    for (const name of ['Theme', 'Default format']) {
-      assert.ok(await opt.getByRole('radiogroup', { name, exact: true }).isVisible());
-    }
+  await check('HTML remains available in additional options and exports HTML', async () => {
+    await pop.locator('.export-details').evaluate(el=>{el.open=true;});
+    await pop.getByLabel('HTML format').check();
+    assert.equal(await pop.locator('.html-format-status').textContent(),'HTML · advanced');
+    const html=await runDownload(page,pop);
+    assert.match(html.text,/^<!doctype html>/i);
+    assert.match(html.text,/<meta http-equiv="Content-Security-Policy"/i);
+    await pop.getByLabel('MD').check();
+    await pop.locator('.export-details').evaluate(el=>{el.open=false;});
+  });
+  await check('settings expose a theme select and the format radio group in Files', async () => {
+    assert.ok(await opt.getByLabel('Theme', { exact: true }).isVisible());
+    await opt.goto(optionsUrl+'#file-settings');
+    assert.ok(await opt.getByRole('radiogroup', { name: 'Default format', exact: true }).isVisible());
   });
   await opt.goto(optionsUrl+'#content');
   await check('content radio group has its visible name',async()=>assert.ok(await opt.getByRole('radiogroup',{name:'Images',exact:true}).isVisible()));
-  await opt.goto(optionsUrl);
+  await opt.goto(optionsUrl+'#content');
   await check('prepared files follow extension preferences and remain usable at narrow widths', async () => {
     await opt.locator('#o-lang').selectOption('ru');
     await opt.getByRole('heading', { name: /Настройки/ }).first().waitFor();
@@ -147,14 +184,15 @@ await check('браузер ru-RU → настройки на русском, с
   assert.match(await opt.textContent('h1'), /Настройки/);
   assert.equal(await bg(opt), 'rgb(248, 248, 247)');
 });
+await opt.goto(optionsUrl+'#file-settings');
 await opt.getByLabel('Markdown').check({ force: true });
 await opt.waitForTimeout(300);
-await opt.goto(optionsUrl+'#files');
+await opt.goto(optionsUrl+'#file-settings');
 await check('настройки: превью имени получило .md', async () => assert.ok((await opt.textContent('.preview .mono')).endsWith('.md')));
-await opt.goto(optionsUrl);
+await opt.goto(optionsUrl+'#file-settings');
 await opt.waitForSelector('.opt');
 await check('настройки: значение пережило перезагрузку', async () => assert.equal(await opt.getByLabel('Markdown').isChecked(), true));
-await opt.goto(optionsUrl+'#files');
+await opt.goto(optionsUrl+'#file-settings');
 await check('настройки: шаблон имени — вставка поля кликом', async () => {
   await opt.getByRole('button', { name: '{id}' }).click();
   await opt.waitForTimeout(200);
@@ -180,7 +218,15 @@ for (const [name, s] of Object.entries(SITES)) {
   await check(`${name}: определён`, async () => assert.ok(await saveBtn(pop).isVisible()));
   await check(`${name}: «Объём» ${expectAmount ? 'есть' : 'скрыт'}, «Комментарии» ${expectComments ? 'есть' : 'скрыты'}`, async () => {
     assert.equal(await pop.locator('input[type=range]').count(), expectAmount ? 1 : 0);
-    assert.equal(await pop.locator('input[role=switch]').count(), expectComments ? 1 : 0);
+    assert.equal(await pop.locator('select#cm').count(), expectComments ? 1 : 0);
+    if(expectComments){
+      assert.equal(await pop.locator('#cm').inputValue(),'include');
+      assert.match(await pop.locator('#cm option[value="include"]').innerText(),/с комментариями|with comments/i);
+      await pop.locator('#cm').selectOption('exclude');
+      assert.equal(await pop.locator('#cm').inputValue(),'exclude');
+      await pop.locator('#cm').selectOption('include');
+      assert.equal(await pop.locator('#cm').inputValue(),'include');
+    }
   });
   let out;
   await check(`${name}: скачивание .md`, async () => {
@@ -212,15 +258,16 @@ for (const [name, s] of Object.entries(SITES)) {
       await pop.getByLabel('JSON').check({ force: true });
       const dl = await runDownload(page, pop);
       assert.equal(JSON.parse(dl.text).items.length, 9);
-      await pop.getByLabel('Markdown').check({ force: true });
+      await pop.getByLabel('MD').check({ force: true });
     });
   }
   if (name === 'habr') {
     await check('habr: комментарии выключаются', async () => {
-      await pop.locator('input[role=switch]').uncheck({ force: true });
+      await pop.locator('#cm').selectOption('exclude');
       const o2 = await runDownload(page, pop);
       assert.doesNotMatch(o2.text, /корень/);
       assert.match(o2.text, /текст/);
+      await pop.locator('#cm').selectOption('include');
     });
   }
 }
@@ -249,6 +296,7 @@ await check('история: очистка', async () => {
 });
 for (const k of ['discourse', 'reddit', '4pda']) await (await ctx.newPage()).goto(SITES[k].url);
 await check('все вкладки: сохраняет известные площадки', async () => {
+  await hp.locator('.export-details summary').click();
   await hp.getByRole('button', { name: 'Сохранить все вкладки' }).click();
   await hp.waitForFunction(() => /Сохранено вкладок: \d+ из \d+/.test(document.querySelector('.status p')?.textContent ?? ''), null, { timeout: 30000 });
   const m = (await hp.textContent('.status p')).match(/(\d+) из (\d+)/);

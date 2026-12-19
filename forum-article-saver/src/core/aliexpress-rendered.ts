@@ -1,5 +1,5 @@
 import { browser } from 'wxt/browser';
-import { runHelperTask,markPriceHelper,forgetPriceHelper,boundedRead } from './price-helper-tabs';
+import { runHelperTask,markPriceHelper,forgetPriceHelper,boundedRead,waitForBlankHelper } from './price-helper-tabs';
 import { aliKind,aliPageKey,aliRequestMismatch,aliRequestFailure,completeAliProduct,type AliFetchResult } from './aliexpress';
 import { readRenderedAliTab } from './pipeline';
 
@@ -29,7 +29,10 @@ async function render(sourceTabId:number,value:string,allowed:()=>Promise<boolea
     id=tab.id;
     if(id==null)return fail('TAB_UNAVAILABLE','AliExpress: браузер не открыл вкладку');
     helpers.add(id);markPriceHelper(id);
-    if(!await allowed())return fail('CANCELLED','AliExpress: сбор остановлен');
+    const blank=await waitForBlankHelper(()=>browser.tabs.get(id!),allowed);
+    if(blank==='CANCELLED')return fail('CANCELLED','AliExpress: сбор остановлен');
+    if(blank==='TIMEOUT')return fail('TAB_UNAVAILABLE','AliExpress: пустая вкладка не завершила загрузку');
+    if(blank==='TAB_UNAVAILABLE')return fail('TAB_UNAVAILABLE','AliExpress: браузер не подготовил фоновую вкладку');
     await browser.tabs.update(id,{url:target.href});
     const deadline=Date.now()+22000;
     let last:AliFetchResult|undefined;

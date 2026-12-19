@@ -1,3 +1,5 @@
+import {assertRecordingTarget} from './recording-control-target';
+import {authorizeRuntimeMessage,parseRuntimeMessage} from './runtime-rpc';
 import {claimablePending,claimPending,ownsPending,releasePending,jobGeneration,nextJobGeneration,sameJobRun,createTaskLookup,type JobLease} from './job-engine';
 import {registerJobRecovery,needsJobRecovery} from './job-recovery';
 import {withMarketRequest} from './marketplace-queue';
@@ -13,7 +15,7 @@ import { isAliHelperTab, renderAliDocument } from './aliexpress-rendered';
 import { withWork } from './active-work';
 import { browser } from 'wxt/browser';
 import { aliKind, aliListingSource, aliPageKey, aliProductId, aliStoreId, mergeAliProducts, mergeAliSellers, hasAliDetails, completeAliProduct, aliRequestMismatch,
-  type AliCapture, type AliProduct, type AliSeller, type AliCollectionSummary, type AliFetchResult } from './aliexpress';
+  type AliCapture, type AliProduct, type AliSeller, type AliFetchResult } from './aliexpress';
 import { fetchAliTab, readAliTab } from './pipeline';
 import { DEFAULT_SETTINGS, loadSettings } from './settings';
 
@@ -33,15 +35,7 @@ export interface AliSession {
 export async function getAliSession():Promise<AliSession|null>{
   return readRecording<AliSession>('aliSession');
 }
-export function summarizeAli(s:AliSession):AliCollectionSummary{
-  const tasks=s.tasks??[];
-  const pending=tasks.filter(t=>t.state==='pending').length;
-  return {discovered:s.products.length,productsRead:s.products.filter(p=>hasAliDetails(p)).length,
-    productsComplete:s.products.filter(completeAliProduct).length,productsPartial:s.products.filter(p=>hasAliDetails(p)&&!completeAliProduct(p)).length,
-    storesRead:tasks.filter(t=>t.kind==='store'&&t.state==='done').length,
-    pending,failed:tasks.filter(t=>t.state==='failed').length,
-    phase:!s.active?'stopped':s.paused?'paused':tasks.some(t=>t.state==='pending'&&(t.kind==='store'||s.includeListing||t.enrich))?'collecting':'waiting',lastError:s.lastError??null};
-}
+export {summarizeAli} from './aliexpress-session-model';
 /** Every discovered candidate is retained. The queue limit bounds the active
  * request window, not the total number of products in a recording. */
 export function addAliTasks(s:AliSession,products:AliProduct[],sellers:AliSeller[],kind:'product'|'store'|'listing',tabId:number|null):AliTask[]{
@@ -331,8 +325,10 @@ export function installAliRecording(refreshBadge:(tabId?:number)=>Promise<void>)
   });
   browser.tabs.onActivated.addListener(info=>{void capture(info.tabId).catch(()=>{});kick();});
   browser.runtime.onMessage.addListener((raw:unknown,sender,reply)=>{
-    if(!raw||typeof raw!=='object')return;
-    const m=raw as {type?:string;sessionId?:string;capture?:AliCapture;tabId?:number;replace?:boolean;includeListing?:boolean;mobileMode?:QueueMode};
+    const message=parseRuntimeMessage('aliSession',raw);
+    if(!message)return;
+    if(!authorizeRuntimeMessage('aliSession',message,sender,browser.runtime.getURL('/'),browser.runtime.id)){reply(false);return;}
+    const m=message as {type?:string;sessionId?:string;capture?:AliCapture;tabId?:number;replace?:boolean;includeListing?:boolean;mobileMode?:QueueMode};
     if(m.type==='fas/ali-wake'){
       if(sender.tab?.id==null||isPriceHelperTab(sender.tab.id)||sender.frameId!==0||!aliKind(sender.url)){reply(false);return;}
       void getAliSession().then(s=>{if(s?.active&&s.id===m.sessionId){kick();reply(true);}else reply(false);},()=>reply(false));
@@ -396,15 +392,21 @@ export function installAliRecording(refreshBadge:(tabId?:number)=>Promise<void>)
       }else if(m.type==='fas/ali-clear'){
         await serialize(async()=>{const s=await getAliSession();if(s?.active)throw Error('Stop recording before clearing');await writeRecording('aliSession',null);});
       }else{
-        if(stopping)throw Error('Recording is stopping');
-        stopping=true;
+        const target=await serialize(async()=>{
+          if(stopping)throw Error('Recording is stopping');
+          const selected=await getAliSession();
+          assertRecordingTarget(selected,m.sessionId);
+          stopping=true;
+          return selected;
+        });
         try{
           await capture(m.tabId,true);
           await Promise.allSettled([...jobs.values(),...(draining?[draining]:[])]);
-          await serialize(async()=>{const s=await getAliSession();if(s?.active)await write({...s,active:false,generation:nextJobGeneration(s),stoppedAt:new Date().toISOString()});});
+          await serialize(async()=>{const s=await getAliSession();assertRecordingTarget(s,target?.id??m.sessionId);if(s?.active)await write({...s,active:false,generation:nextJobGeneration(s),stoppedAt:new Date().toISOString()});});
         }finally{stopping=false;await refreshBadge(m.tabId).catch(()=>{});}
       }
-      return {session:await getAliSession()};
+      const session=await getAliSession();if(m.type==='fas/ali-stop')assertRecordingTarget(session,m.sessionId);
+      return {session};
     };
     void controlDiagnostic('AliExpress',m.type,null,m.tabId);
     void (["fas/ali-start","fas/ali-resume","fas/ali-retry-partial"].includes(m.type??'')?activateFullMode('ali',run):run()).then(r=>{void controlDiagnostic('AliExpress',m.type,true,m.tabId,r.session?.id);reply(r);},e=>{void controlDiagnostic('AliExpress',m.type,false,m.tabId);reply({error:String((e as Error).message??e)});});

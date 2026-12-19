@@ -13,10 +13,66 @@ export function checkChat(ctx:Ctx) {
 export function transcript() {
   const rows:Item[]=[];
   const byId=new Map<string,Item>();
-  let disconnected=false,serial=0;
+  let disconnected=false,serial=0,allKeyed=true;
+  const anonymous=(m:Item)=>m.id.startsWith('dom-');
+  function refresh(old:Item,next:Item){
+    if(old.role!==next.role||!next.text.startsWith(old.text)&&!old.text.startsWith(next.text)){
+      // An edited/regenerated row is not a proven stable snapshot. Prefer
+      // the most recently observed text and report uncertain completeness.
+      disconnected=true;Object.assign(old,next);
+    }else if(next.text.length>old.text.length)Object.assign(old,next);
+  }
+  function mergeKeyed(window:Item[],up:boolean){
+    // Stable-ID windows can fill holes inside the captured history, not
+    // merely extend its ends. Insert relative to known neighboring IDs.
+    const positions=new Map(rows.map((row,i)=>[row.id,i]));
+    const seen=new Set<string>(),pending:Item[]=[];
+    const insertions=new Map<number,Item[]>();
+    let last=-1,conflict=false;
+    const insert=(at:number)=>{
+      if(!pending.length)return;
+      const batch=insertions.get(at)??[];
+      for(const row of pending)batch.push(row);
+      insertions.set(at,batch);pending.length=0;
+    };
+    for(const row of window){
+      if(seen.has(row.id)){
+        disconnected=true;
+        const old=byId.get(row.id);if(old)refresh(old,row);
+        continue;
+      }
+      seen.add(row.id);
+      const old=byId.get(row.id),position=positions.get(row.id);
+      if(old&&position!==undefined){
+        refresh(old,row);
+        if(position<=last){conflict=true;disconnected=true;continue;}
+        // Old rows between these two anchors and new rows may interleave
+        // in an unknowable order. Preserve all rows and warn.
+        if(position>last+1&&pending.length)disconnected=true;
+        insert(position);last=position;
+      }else{
+        const next={...row};byId.set(next.id,next);pending.push(next);
+      }
+    }
+    if(last<0){
+      if(rows.length&&pending.length)disconnected=true;
+      insert(up?0:rows.length);
+    }else{
+      if((conflict||last<rows.length-1)&&pending.length)disconnected=true;
+      insert(last+1);
+    }
+    if(!insertions.size)return;
+    const merged:Item[]=[];
+    for(let i=0;i<=rows.length;i++){
+      for(const row of insertions.get(i)??[])merged.push(row);
+      if(i<rows.length)merged.push(rows[i]!);
+    }
+    rows.length=0;for(const row of merged)rows.push(row);
+  }
   function merge(window:Item[],up:boolean) {
     if(!window.length)return;
-    const anonymous=(m:Item)=>m.id.startsWith('dom-');
+    if(allKeyed&&window.every(m=>!anonymous(m))){mergeKeyed(window,up);return;}
+    allKeyed=false;
     const same=(a:Item,b:Item)=>anonymous(a)&&anonymous(b)
       ? a.role===b.role && a.text===b.text : a.id===b.id;
     let overlap=0;
@@ -34,7 +90,7 @@ export function transcript() {
     for(const [i,row] of window.entries()){
       if(anonymous(row) && (up?i>=window.length-overlap:i<overlap))continue;
       const old=anonymous(row)?undefined:byId.get(row.id);
-      if(old){anchored=true;if(row.text.length>old.text.length)Object.assign(old,row);continue;}
+      if(old){anchored=true;refresh(old,row);continue;}
       const next=anonymous(row)?{...row,id:'dom-'+(++serial)}:{...row};
       if(!anonymous(row))byId.set(next.id,next);
       fresh.push(next);
@@ -45,20 +101,23 @@ export function transcript() {
   return {merge,rows,get disconnected(){return disconnected;}};
 }
 
-export async function sweepChat(ctx:Ctx, selector:string, read:()=>Item[], progress:ProgressFn, ru:boolean){
+export async function sweepChat(ctx:Ctx, selector:string, read:()=>Item[], progress:ProgressFn, ru:boolean,accept?:(el:Element)=>boolean){
   const {doc,signal}=ctx;
   checkChat(ctx);
   let initial=read();
   for(let i=0;!initial.length&&i<10;i++){await sleep(250,signal);checkChat(ctx);initial=read();}
   const scrollable=(el:HTMLElement|null)=>!!el&&el.clientHeight>0&&el.scrollHeight>el.clientHeight+4;
-  const message=doc.querySelector<HTMLElement>(selector);
+  const message=Array.from(doc.querySelectorAll<HTMLElement>(selector)).find(el=>accept?accept(el):!el.closest('aside,nav,[hidden],[aria-hidden="true"],[inert]'));
   let root:HTMLElement|null=null;
   for(let el=message?.parentElement;el;el=el.parentElement){
-    if(scrollable(el)&&(el.matches('[data-swipable-detail-body],[data-scroll-root],[data-autoscroll-container],infinite-scroller,[data-app-action-timeline-scroll]')||
+    if(scrollable(el)&&(el.matches('[data-swipable-detail-body],[data-scroll-root],[data-autoscroll-container],infinite-scroller,[data-app-action-timeline-scroll],.ds-virtual-list,.ds-scroll-area')||
       /auto|scroll/.test(doc.defaultView?.getComputedStyle(el).overflowY??''))){root=el;break;}
   }
   if(!root&&message&&scrollable(doc.scrollingElement as HTMLElement|null))root=doc.scrollingElement as HTMLElement;
-  if(!root)return {items:initial,partial:false};
+  if(!root){
+    const history=transcript();history.merge(initial,false);
+    return {items:history.rows.map((row,i,all)=>({...row,parentId:all[i-1]?.id})),partial:history.disconnected};
+  }
   const scroller=root,saved=scroller.scrollTop;
   const reversed=doc.defaultView?.getComputedStyle(root).flexDirection==='column-reverse';
   const bounds=()=>{const span=Math.max(0,scroller.scrollHeight-scroller.clientHeight);return reversed?[-span,0] as const:[0,span] as const;};
@@ -71,7 +130,7 @@ export async function sweepChat(ctx:Ctx, selector:string, read:()=>Item[], progr
   let dirty=false;
   const observer=new MutationObserver(()=>{dirty=true;});
   observer.observe(scroller,{subtree:true,childList:true,characterData:true,attributes:true,
-    attributeFilter:['data-message-id','data-index','hidden','aria-hidden','src']});
+    attributeFilter:['data-message-id','data-index','data-virtual-list-item-key','hidden','aria-hidden','src']});
   let populated=true;
   // Start at the current window. Walk upwards in overlapping steps, then
   // revisit the original anchor and cover the tail. Wait for lazy page loads.

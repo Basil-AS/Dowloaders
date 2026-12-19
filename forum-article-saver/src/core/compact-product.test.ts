@@ -19,6 +19,12 @@ describe('compact product copy',()=>{
     expect(result).toContain('Ratings (displayed): 2');expect(result).not.toContain('Reviews (displayed)');
     expect(result).not.toContain('Price per 100 ml');expect(result).not.toContain('Seller:');
   });
+  it('includes structured shipping cost and durations when present',()=>{
+    const result=formatCompactProduct({name:'Example',price:9990,currency:'RUB',shippingDetails:{cost:1300,currency:'RUB',destinationCountry:'RU',handlingTime:{min:1,max:3,unit:'DAY'},transitTime:{min:1,max:11,unit:'DAY'}}},{ru:true,provider:'retail'});
+    expect(result.replace(/\s/g,' ')).toContain('Стоимость доставки: 1 300 RUB');
+    expect(result).toContain('Обработка: 1–3 DAY');
+    expect(result).toContain('Перевозка: 1–11 DAY');
+  });
   it('matches an explicitly selected seller and keeps option identity in a public URL',()=>{
     const result=formatCompactProduct({title:'Example',id:'100001',skuId:'200002',url:'https://example.test/product/100001?sku_id=200002&token=secret',storeId:'300003',selectedOptions:[{name:'Size',value:'M'}]},{ru:false,provider:'ali',sellerName:'Matched seller'});
     expect(result).toContain('sku_id=200002');expect(result).not.toContain('token');

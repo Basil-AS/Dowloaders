@@ -1,5 +1,6 @@
 // Installed Chromium extension with synthetic UAE catalog/product pages; no live store requests.
 import assert from 'node:assert/strict';
+import {assertWorkspaceCollection} from './workspace-export-assert.mjs';
 import fs from 'node:fs';
 import {launch,openPopup,cleanup,waitForValue,popupUrl} from './harness.mjs';
 import {assertPopupSurface} from './popup-layout-assert.mjs';
@@ -34,14 +35,22 @@ try{
   await pop.reload();
   await pop.getByText('HP Test Laptop').first().waitFor();
   await pop.locator('.fx-equivalent[data-currency="AED"]').waitFor();
-  await pop.setViewportSize({width:380,height:560});
+  await pop.setViewportSize({width:360,height:560});
   await assertPopupSurface(pop,'.market-panel');
   assert.match((await pop.locator('.fx-equivalent').first().innerText()).replace(/\s/g,''),/62475₽/);
   assert.match(await pop.locator('.fx-note').innerText(),/ЦБ РФ/);
+  assert.equal(await pop.locator('.compact-nav button').count(),3,'workspace tabs retain three equal navigation slots');
+  assert.equal(await pop.locator('.market-prompt-details').getAttribute('open'),null,'secondary analysis prompt is collapsed by default');
   await pop.evaluate(()=>{Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async text=>{window.__analysisPrompt=text;}}});});
+  await pop.locator('.market-prompt-details > summary').click();
   await pop.getByRole('button',{name:'Копировать промпт для ИИ'}).click();
   assert.match(await pop.evaluate(()=>window.__analysisPrompt),/SKU\/URL/);
-  assert.match(await pop.evaluate(()=>window.__analysisPrompt),/состава/);
+  assert.match(await pop.evaluate(()=>window.__analysisPrompt),/состав/);
+  const pageDownload=pop.waitForEvent('download',{timeout:15000});pageDownload.catch(()=>{});
+  await pop.getByRole('button',{name:'Скачать страницу'}).click();
+  const pageData=JSON.parse(fs.readFileSync(await (await pageDownload).path(),'utf8'));
+  assert.equal(pageData.products.length,1);
+  await pop.locator('[role="status"]').filter({hasText:'В файле: 1 товар'}).waitFor();
   await pop.getByRole('button',{name:'Начать запись выдачи'}).click();
   const key='uaeSession:emax';
   await waitForValue(pop,async key=>{const s=await globalThis.__fasReadRecording(key);return s?.tasks?.length===1&&!!s.tasks[0].lease;},key,{timeout:15000});
@@ -70,11 +79,33 @@ try{
   assert.equal(resumed.id,saved.id);
   assert.deepEqual(resumed.tasks,saved.tasks);
   assert.deepEqual(resumed.products,saved.products);
-  const download=pop.waitForEvent('download',{timeout:15000});download.catch(()=>{});
-  await pop.getByRole('button',{name:'Стоп и скачать'}).click();
+  // The approved product popup keeps the live collection controls visible even
+  // after leaving the listing tab. Exercise pause/resume from that product page.
+  await pop.close();
+  const {pop:productPopup}=await openPopup(ctx,product);
+  await productPopup.locator('.collection-recording-strip').waitFor();
+  assert.match(await productPopup.locator('.collection-recording-copy').innerText(),/Запись коллекции\s+1 товар · 0 в очереди/);
+  await productPopup.getByRole('button',{name:'Пауза записи'}).click();
+  await waitForValue(productPopup,async key=>(await globalThis.__fasReadRecording(key))?.paused===true,key);
+  await productPopup.getByRole('button',{name:'Продолжить запись'}).click();
+  await waitForValue(productPopup,async key=>{const s=await globalThis.__fasReadRecording(key);return s?.active===true&&s.paused===false;},key);
+  // Stale popup stop commands must not affect the current recording.
+  await productPopup.evaluate(async()=>{
+    const before=await globalThis.__fasReadRecording('uaeSession:emax');
+    if(!before?.active)throw Error('Expected active fixture');
+    const reply=await chrome.runtime.sendMessage({type:'fas/uae-stop',sessionId:'obsolete-fixture',market:'emax'});
+    if(reply?.error!=='RECORDING_CHANGED')throw Error('Stale stop was not rejected');
+    const after=await globalThis.__fasReadRecording('uaeSession:emax');
+    if(!after?.active||after.id!==before.id)throw Error('Stale stop altered recording');
+  });
+  const download=productPopup.waitForEvent('download',{timeout:15000});download.catch(()=>{});
+  await productPopup.getByRole('button',{name:'Стоп и скачать'}).click();
   const file=await download,data=JSON.parse(fs.readFileSync(await file.path(),'utf8'));
   assert.equal(data.collection.completed,1);assert.equal(data.products[0].sku,'01ABC');
   assert.equal(data.products[0].currency,'AED');assert.equal(data.products[0].price,2499);
-  assert.ok(!JSON.stringify(data).includes('62475')&&!JSON.stringify(data).includes('fx:cbr-rates'),'UI conversion must never enter export');
+  assert.equal(data.currencyConversion.source,'cbr');assert.equal(data.currencyConversion.effectiveDate,new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Moscow'}));
+  assert.equal(data.products[0].priceInRUBIndicative,62475,'dated indicative conversion is separate from original price');
+  assert.ok(!JSON.stringify(data).includes('fx:cbr-rates'),'internal cache keys must never enter export');
+  await assertWorkspaceCollection(ctx,'emax',data);
   console.log('✓ UAE listing watcher, recommendation exclusion, queued same-store detail fetch, persistent progress and JSON export');
 }finally{releaseFirst();await ctx.close();cleanup();}

@@ -131,3 +131,47 @@ describe('bounded ordered recording reads',()=>{
     }finally{await store.close();}
   });
 });
+
+describe('shared multi-collection revision view',()=>{
+  const key='aliSession';
+  const source={id:'full',active:false,paused:false,products:[{id:'p1',source:'listing'},{id:'p2',source:'product'}],sellers:[{id:'seller',name:'Example'}]};
+  type FullMeta=Omit<typeof source,'products'|'sellers'>;
+  it('uses one authoritative header and handles only explicitly optional missing arrays',async()=>{
+    const store=new RecordingStore(async()=>source,crypto.randomUUID());
+    try{
+      await store.summary(key);
+      const get=vi.spyOn(IDBObjectStore.prototype,'get'),getAll=vi.spyOn(IDBIndex.prototype,'getAll');
+      try{
+        const view=(await store.openCollections<FullMeta>(key,[{name:'products'},{name:'sellers'},{name:'tasks',optional:true}],source.id,1))!;
+        expect(get).toHaveBeenCalledTimes(1);expect(getAll).not.toHaveBeenCalled();
+        expect(view.meta).not.toHaveProperty('products');expect(view.meta).not.toHaveProperty('sellers');
+        const products=view.collection<(typeof source.products)[number]>('products'),sellers=view.collection<(typeof source.sellers)[number]>('sellers'),tasks=view.collection('tasks');
+        expect(products.revision).toBe(view.revision);expect(sellers.revision).toBe(view.revision);expect(tasks.count).toBe(0);
+        expect(await readPages(products.pages())).toEqual(source.products);
+        expect(await readPages(sellers.pages())).toEqual(source.sellers);
+        expect(await readPages(tasks.pages())).toEqual([]);
+        expect(()=>view.collection('rows')).toThrow('INVALID_COLLECTION');
+      }finally{get.mockRestore();getAll.mockRestore();}
+      await expect(store.openCollections(key,[{name:'tasks'}],source.id)).rejects.toThrow('INVALID_COLLECTION');
+      await expect(store.openCollections(key,[{name:'products'},{name:'products'}],source.id)).rejects.toThrow('INVALID_COLLECTION');
+      await expect(store.openCollections(key,[{name:'unknown',optional:true}],source.id)).rejects.toThrow('INVALID_COLLECTION');
+      await expect(store.openCollections(key,[{name:'products'}],'replacement')).rejects.toThrow('EXPORT_CHANGED');
+    }finally{await store.close();}
+  });
+  it('cannot combine a completed seller read with products or absent tasks from a newer revision',async()=>{
+    const store=new RecordingStore(async()=>source,crypto.randomUUID());
+    try{
+      const view=(await store.openCollections<FullMeta>(key,[{name:'products'},{name:'sellers'},{name:'tasks',optional:true}],source.id))!;
+      expect(await readPages(view.collection('sellers').pages())).toEqual(source.sellers);
+      const current=(await store.read<typeof source>(key))!;
+      const changed:typeof source={...current,products:[...current.products,{id:'p3',source:'product'}]};
+      await store.commit(key,changed);
+      await expect(readPages(view.collection('products').pages())).rejects.toThrow('EXPORT_CHANGED');
+      await expect(readPages(view.collection('tasks').pages())).rejects.toThrow('EXPORT_CHANGED');
+      const updated=(await store.openCollections<FullMeta>(key,[{name:'products'},{name:'tasks',optional:true}],source.id))!;
+      expect(updated.revision).toBe(view.revision+1);
+      expect(updated.collection('products').count).toBe(3);
+      expect(updated.collection('tasks').count).toBe(0);
+    }finally{await store.close();}
+  });
+});

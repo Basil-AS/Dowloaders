@@ -22,6 +22,8 @@ describe('ChatGPT',()=>{
   expect(chatTarget(new URL('https://chatgpt.com/g/g-example/c/12345678'))?.id).toBe('12345678');
   expect(chatTarget(new URL('https://chatgpt.com.evil/c/12345678'))).toBeNull();
   expect(chatTarget(new URL('https://chatgpt.com/'))).toBeNull();
+  expect(chatTarget(new URL('https://chatgpt.com:8443/c/12345678'))).toBeNull();
+  expect(chatTarget(new URL('https://user:pass@chatgpt.com/c/12345678'))).toBeNull();
  });
  it('handles modern, legacy and public transcript roles and rich markdown',()=>{
   const d=doc('<main><div data-chatgpt-search-unit-key="turn:0:user" data-chatgpt-search-message-ids="u"><div data-user-message-bubble>Hi\n  indented</div></div><div data-message-author-role="assistant" data-message-id="a"><p><b>Yes</b></p><pre><code class="language-python">if True:\n    print(1)</code></pre><table><tr><th>A</th><th>B</th></tr><tr><td>1</td><td>2</td></tr></table><span class="katex"><math><annotation encoding="application/x-tex">x^2</annotation></math></span><a href="https://example.com/">Source</a><button>Copy</button><div hidden>private</div></div><li data-message-role="user" id="u2"><button data-user-message-bubble>Again</button></li></main>');

@@ -2,6 +2,14 @@ import { INBOX_MAX_FILE,inboxHasRoom,exportName,exportMime,type ExportFile,type 
 const request=<T>(r:IDBRequest<T>)=>new Promise<T>((resolve,reject)=>{r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});
 const complete=(t:IDBTransaction)=>new Promise<void>((resolve,reject)=>{t.oncomplete=()=>resolve();t.onabort=t.onerror=()=>reject(t.error??Error('INBOX_STORAGE'));});
 let db:Promise<IDBDatabase>|undefined;
+const CHANGE_CHANNEL='fas-prepared-change-v1';
+function notifyPreparedChanges(){
+  try{const channel=new BroadcastChannel(CHANGE_CHANNEL);channel.postMessage('changed');channel.close();}catch{/* Focus and explicit refresh remain available. */}
+}
+export function subscribePreparedChanges(listener:()=>void):()=>void{
+  try{const channel=new BroadcastChannel(CHANGE_CHANNEL);channel.onmessage=event=>{if(event.data==='changed')listener();};return()=>channel.close();}
+  catch{return()=>{};}
+}
 function open(){
   return db??=new Promise<IDBDatabase>((resolve,reject)=>{
     const r=indexedDB.open('fas-export-inbox',1);
@@ -27,9 +35,9 @@ export async function writePrepared(filename:unknown,data:unknown):Promise<Expor
   if(!inboxHasRoom(rows,data.byteLength)){await finished;throw Error('INBOX_FULL');}
   const mime=exportMime(name),meta:ExportMeta={id:crypto.randomUUID(),filename:name,at:Date.now(),size:data.byteLength,mime,copyable:!/\.zip$/i.test(name)&&data.byteLength<=2*1024*1024};
   metas.put(meta);tx.objectStore('files').put({...meta,blob:new Blob([data],{type:mime})});
-  await finished;return meta;
+  await finished;notifyPreparedChanges();return meta;
 }
 export async function deletePrepared(id:string){
   const d=await open(),tx=d.transaction(['meta','files'],'readwrite'),finished=complete(tx);
-  tx.objectStore('meta').delete(id);tx.objectStore('files').delete(id);await finished;
+  tx.objectStore('meta').delete(id);tx.objectStore('files').delete(id);await finished;notifyPreparedChanges();
 }

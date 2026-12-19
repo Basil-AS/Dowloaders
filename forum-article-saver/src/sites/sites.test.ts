@@ -5,6 +5,7 @@ import { detectPagination, fourpda, MAX_4PDA_PAGES, MAX_4PDA_EXPORT_PAGES, parse
 import { discourse, cookedToText } from './discourse';
 import { generic } from './generic';
 import { ADAPTERS } from './index';
+import {conversationProviders} from './conversation-catalog';
 import { pickAdapter } from '../core/run';
 import { toExtractOptions, DEFAULT_SETTINGS } from '../core/settings-model';
 import { TtlCache } from '../core/cache';
@@ -31,6 +32,9 @@ describe('определение площадки', () => {
     expect(id('https://ntc.party/t/slug/18333/178', '<html><head><meta name="generator" content="Discourse 3.3"></head><body></body></html>')).toBe('discourse');
     expect(id('https://ntc.party/t/slug/18333')).toBeUndefined(); // нет признаков Discourse
     expect(id('https://example.com/')).toBeUndefined();
+    expect(id('https://chat.deepseek.com/a/chat/s/example')).toBe('deepseek');
+    expect(id('https://chat.deepseek.com/share/example')).toBe('deepseek');
+    expect(pickAdapter(ADAPTERS,mkCtx('https://chat.deepseek.com/','<article>'+('Example non-chat content. '.repeat(200))+'</article>'),{fallback:true})).toBeUndefined();
   });
 });
 
@@ -309,4 +313,11 @@ describe('429 у остальных площадок: пауза вместо т
     expect(chunks).toEqual([5]); // только недостающий блок
     expect(d.items).toHaveLength(45);
   });
+});
+
+it('keeps the registered conversation adapters and lightweight UI catalog in exact agreement',()=>{
+  const actual=ADAPTERS.filter(a=>a.kind==='conversation').map(({id,name})=>({id,name})).sort((a,b)=>a.id.localeCompare(b.id));
+  const expected=Object.values(conversationProviders).map(({id,name})=>({id,name})).sort((a,b)=>a.id.localeCompare(b.id));
+  expect(actual).toEqual(expected);
+  expect(new Set(actual.map(a=>a.id)).size).toBe(actual.length);
 });

@@ -1,9 +1,10 @@
 import { conversationSite } from './chat-dom';
+import {conversationProviders} from './conversation-catalog';
 
 // Read only mounted conversation turns. Never inspect Drive, account state,
 // system instructions, prompt drafts or the developer tools on this origin.
 export const aistudio=conversationSite({
-  id:'aistudio',name:'Google AI Studio',origin:'https://aistudio.google.com',
+  ...conversationProviders.aistudio,
   path:/^\/(?:u\/\d+\/)?prompts\/([\w-]+)\/?$/,
   user:'[data-turn-role="User"],[data-turn-role="user"],ms-chat-turn .chat-turn-container.user,ms-chat-turn .user-prompt-container',
   assistant:'[data-turn-role="Model"],[data-turn-role="model"],ms-chat-turn .chat-turn-container.model,ms-chat-turn .model-prompt-container',

@@ -55,5 +55,5 @@ export async function downloadGallery(id: string, ctx: StoreContext): Promise<St
   if (manifest.split || manifest.packageName !== app.packageName ||
       (app.versionCode && manifest.versionCode !== app.versionCode))
     throw new Error('APK не соответствует карточке AppGallery');
-  return { filename: `${manifest.packageName}-${manifest.versionCode}.apk`, blob };
+  return { filename: `${manifest.packageName}-${manifest.versionCode}.apk`, blob, apk:{packageName:manifest.packageName,versionCode:manifest.versionCode,parts:1} };
 }

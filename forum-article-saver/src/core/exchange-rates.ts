@@ -39,6 +39,15 @@ export function validExchangeRates(table:unknown,date:string):table is ExchangeR
   const entries=Object.entries(t.rates);
   return entries.length>0&&entries.length<=200&&entries.every(([k,v])=>currencyCode(k)===k&&k!=='RUB'&&rateValue(v));
 }
+/** A current preview rate may decorate a capture only when its timestamps
+ * fall on the rate's request day. Never attach today's FX rate to old data. */
+export function ratesMatchCaptureDay(table:ExchangeRates|null|undefined,...timestamps:string[]):table is ExchangeRates{
+  const today=moscowDate();
+  return !!table&&validExchangeRates(table,today)&&timestamps.length>0&&timestamps.every(value=>{
+    const at=Date.parse(value);
+    return Number.isFinite(at)&&moscowDate(at)===table.requestDate;
+  });
+}
 export function parseExchangeXml(xml:string,requestDate:string,fetchedAt=Date.now()):ExchangeRates|null{
   if(xml.length>256000||/<!DOCTYPE|<!ENTITY/i.test(xml))return null;
   const date=xml.match(/<ValCurs\b[^>]*\bDate=["'](\d{2})\.(\d{2})\.(\d{4})["']/i);

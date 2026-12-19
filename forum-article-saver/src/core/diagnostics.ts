@@ -4,7 +4,7 @@ import { browser } from 'wxt/browser';
 import { ALI_READ_CODES,type AliReadDiagnostic, type AliListingSource } from './aliexpress';
 const KEY='fasDiagnosticLog';
 export const DIAGNOSTIC_LIMIT=600;
-const SITES=['AliExpress','Ozon','Wildberries','Export','4PDA','ChatGPT','Claude','Gemini','AI Studio','GitHub','Habr','Reddit','Discourse','XenForo','Generic','Extension'] as const;
+const SITES=['AliExpress','Ozon','Wildberries','Export','4PDA','ChatGPT','Claude','Gemini','AI Studio','DeepSeek','GitHub','Habr','Reddit','Discourse','XenForo','Generic','Extension'] as const;
 const STAGES=['html','render-start','render-result','queue-result','phase','request','discover','price-check','cache','download','parse','control','messaging','gate','capture','storage','lifecycle','delivery','progress'] as const;
 const EXTRA_CODES=['OK','FAILED','PAUSED','DONE','RUN','READY','BLOCKED','CANCELLED','MESSAGING','WAIT','RATE_LIMIT','INTERRUPTED','STORAGE_ERROR','CONTROL_FAILED','CACHE_UNAVAILABLE','BUFFER_LIMIT','TIMEOUT','WARNING','BUSY','HELPER_ACTIVATED'] as const;
 export type DiagnosticCode=AliReadDiagnostic['code']|typeof EXTRA_CODES[number]|ExportFailureCode|WatchErrorCode;
@@ -34,7 +34,7 @@ export function sanitizeDiagnostic(input:DiagnosticInput,at=Date.now()):Diagnost
   if(int(input.durationMs,3600000))e.durationMs=input.durationMs;
   if(input.catalog==='search'||input.catalog==='category'||input.catalog==='store'||input.catalog==='brand')e.catalog=input.catalog;
   if(int(input.discovered,100000))e.discovered=input.discovered;
-  if(['4pda','xenforo','chatgpt','claude','gemini','aistudio','github','habr','reddit','discourse','generic'].includes(input.adapter??''))e.adapter=input.adapter;
+  if(['4pda','xenforo','chatgpt','claude','gemini','aistudio','deepseek','github','habr','reddit','discourse','generic'].includes(input.adapter??''))e.adapter=input.adapter;
   if(input.platform==='android'||input.platform==='desktop')e.platform=input.platform;
   if(input.layout==='mobile'||input.layout==='desktop'||input.layout==='unknown')e.layout=input.layout;
   const d=input.detail;
@@ -50,7 +50,7 @@ export function sanitizeDiagnostic(input:DiagnosticInput,at=Date.now()):Diagnost
 /** No URL, title, raw exception, or user content is ever written. */
 export function diagnosticSite(adapter?:string):DiagnosticInput['site']{
   switch(adapter){
-    case '4pda':return '4PDA';case 'claude':return 'Claude';case 'aistudio':return 'AI Studio';case 'gemini':return 'Gemini';case 'chatgpt':return 'ChatGPT';case 'github':return 'GitHub';
+    case '4pda':return '4PDA';case 'claude':return 'Claude';case 'aistudio':return 'AI Studio';case 'gemini':return 'Gemini';case 'deepseek':return 'DeepSeek';case 'chatgpt':return 'ChatGPT';case 'github':return 'GitHub';
     case 'habr':return 'Habr';case 'reddit':return 'Reddit';case 'discourse':return 'Discourse';
     case 'xenforo':return 'XenForo';case 'generic':return 'Generic';default:return 'Export';
   }
