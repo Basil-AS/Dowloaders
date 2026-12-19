@@ -93,6 +93,7 @@ html:not([data-mobile="true"]) > body.popup-page .popup {
   min-width: 0;
   flex-wrap: wrap;
 }
+.article-export .controls .mode-row { display:grid; grid-template-columns:minmax(0,1fr); gap:5px; }
 
 .article-export .row :is(label, select, .lbl) {
   max-width: 100%;

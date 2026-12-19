@@ -446,6 +446,15 @@ export function App() {
                 </select>
               </div>
             )}
+            {site.hasComments && !isDigest && (
+              <div class="row mode-row">
+                <label for="cm">{tr('p_mode')}</label>
+                <select id="cm" class="field" value={s.comments ? 'include' : 'exclude'} onChange={e => patch({ comments: e.currentTarget.value === 'include' })}>
+                  <option value="include">{tr(KIND[site.kind])}{lang==='ru'?' с комментариями':' with comments'}</option>
+                  <option value="exclude">{tr(KIND[site.kind])}{lang==='ru'?' без комментариев':' without comments'}</option>
+                </select>
+              </div>
+            )}
             <div class="row">
               <span class="lbl" id="fmt-l">{tr('p_format')}</span>
               <Radios class="grow" name="format" labelledBy="fmt-l" value={s.format} options={FORMATS} onChange={v => patch({ format: v })} />
@@ -455,15 +464,6 @@ export function App() {
               <label class="row">{tr('o_attachments')}<input type="checkbox" checked={!!s.attachments} onChange={e=>patch({attachments:e.currentTarget.checked})}/></label>
               <label class="row">{tr('o_links')}<input type="checkbox" checked={s.links} onChange={e=>patch({links:e.currentTarget.checked})}/></label>
             </>}
-            {site.hasComments && !isDigest && (
-              <div class="row">
-                <label for="cm">{tr('p_comments')}</label>
-                <span class="switch">
-                  <input id="cm" type="checkbox" role="switch" checked={s.comments} onChange={e => patch({ comments: e.currentTarget.checked })} />
-                  <i />
-                </span>
-              </div>
-            )}
             {site.paged && (
               <div class="amount">
                 <label for="amt" class="muted">{tr('p_amount')}</label>

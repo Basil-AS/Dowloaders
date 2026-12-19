@@ -204,7 +204,15 @@ for (const [name, s] of Object.entries(SITES)) {
   await check(`${name}: определён`, async () => assert.ok(await saveBtn(pop).isVisible()));
   await check(`${name}: «Объём» ${expectAmount ? 'есть' : 'скрыт'}, «Комментарии» ${expectComments ? 'есть' : 'скрыты'}`, async () => {
     assert.equal(await pop.locator('input[type=range]').count(), expectAmount ? 1 : 0);
-    assert.equal(await pop.locator('input[role=switch]').count(), expectComments ? 1 : 0);
+    assert.equal(await pop.locator('select#cm').count(), expectComments ? 1 : 0);
+    if(expectComments){
+      assert.equal(await pop.locator('#cm').inputValue(),'include');
+      assert.match(await pop.locator('#cm option[value="include"]').innerText(),/с комментариями|with comments/i);
+      await pop.locator('#cm').selectOption('exclude');
+      assert.equal(await pop.locator('#cm').inputValue(),'exclude');
+      await pop.locator('#cm').selectOption('include');
+      assert.equal(await pop.locator('#cm').inputValue(),'include');
+    }
   });
   let out;
   await check(`${name}: скачивание .md`, async () => {
@@ -241,10 +249,11 @@ for (const [name, s] of Object.entries(SITES)) {
   }
   if (name === 'habr') {
     await check('habr: комментарии выключаются', async () => {
-      await pop.locator('input[role=switch]').uncheck({ force: true });
+      await pop.locator('#cm').selectOption('exclude');
       const o2 = await runDownload(page, pop);
       assert.doesNotMatch(o2.text, /корень/);
       assert.match(o2.text, /текст/);
+      await pop.locator('#cm').selectOption('include');
     });
   }
 }
