@@ -105,6 +105,22 @@ async function run(theme, locale) {
       paletteColors.push(await options.evaluate(()=>getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()));
     }
     assert.equal(new Set(paletteColors).size,5,'Each palette updates the visible accent color');
+    // Figma Appearance: full-width stacked theme and palette, 28px swatches,
+    // a selected check without an extra border, and available custom-color field.
+    await options.setViewportSize({width:1024,height:760});
+    const appearance=await options.evaluate(()=>{
+      const theme=document.querySelector('.appearance-theme'),label=theme.querySelector('label'),select=theme.querySelector('#o-theme');
+      const picker=document.querySelector('.palette-picker'),row=picker.querySelector('.palette-swatch'),color=row.querySelector('.palette-color');
+      const selected=picker.querySelector('.palette-swatch[aria-pressed="true"]');
+      const b=el=>el.getBoundingClientRect();
+      return {stacked:b(select).top>=b(label).bottom,themeWidth:b(theme).width,selectWidth:b(select).width,pickerWidth:b(picker).width,rowWidth:b(row).width,
+        colorWidth:b(color).width,selectedBorder:getComputedStyle(selected).borderTopWidth,custom:!!document.querySelector('#o-custom-accent')};
+    });
+    assert.ok(appearance.stacked&&Math.abs(appearance.themeWidth-appearance.selectWidth)<=2);
+    assert.ok(Math.abs(appearance.pickerWidth-appearance.rowWidth)<=2);
+    assert.equal(appearance.colorWidth,28);assert.equal(appearance.selectedBorder,'0px');assert.equal(appearance.custom,true);
+    if(process.env.FAS_LAYOUT_SHOTS){fs.mkdirSync(process.env.FAS_LAYOUT_SHOTS,{recursive:true});await options.screenshot({path:path.join(process.env.FAS_LAYOUT_SHOTS,`workspace-appearance-${theme}-${locale}.png`),fullPage:true});}
+
     await options.goto(optionsUrl+'#integrations');
     const integrationRows=options.locator('.integration-group .integration');
     await integrationRows.first().waitFor();

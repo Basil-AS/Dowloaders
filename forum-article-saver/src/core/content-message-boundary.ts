@@ -35,6 +35,7 @@ export function parseContentMessage(raw: unknown): Msg | null {
   if (raw.type === 'fas/uae-fetch') return text(raw.url) && typeof raw.market === 'string' && Object.hasOwn(UAE_MARKETS, raw.market) ? raw as Msg : null;
   if (URL_TYPES.has(raw.type)) return text(raw.url) && (raw.market === undefined || text(raw.market, 40)) ? raw as Msg : null;
   switch (raw.type) {
+    case 'fas/quick-commerce': return (raw.kind==='product'||raw.kind==='listing')&&(raw.lang==='ru'||raw.lang==='en')?raw as Msg:null;
     case 'fas/cancel-run': return text(raw.runId, 80) ? raw as Msg : null;
     case 'fas/fast-watch': return record(raw.session) && text(raw.session.id, 80) && text(raw.session.scopeHash, 128) && Number.isSafeInteger(raw.session.generation) ? raw as Msg : null;
     case 'fas/uae-listing-watch': return text(raw.sessionId, 80) && text(raw.market, 40) && (raw.mode === undefined || ['auto','manual'].includes(String(raw.mode))) ? raw as Msg : null;
@@ -48,3 +49,4 @@ export function parseContentMessage(raw: unknown): Msg | null {
   }
 }
 export function authorizeContentMessageSender(sender: { id?: string }, extensionId: string): boolean { return sender.id === extensionId; }
+

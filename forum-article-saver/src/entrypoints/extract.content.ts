@@ -1,3 +1,4 @@
+import {quickCommerceSnapshot} from '../core/quick-commerce';
 import {createFastListingWatcher,probeFastListing} from '../core/fast-listing-content';
 import { detectMarketplace } from '../core/marketplaces';
 import { readUaePage,uaeListingMarket,uaeProductKey } from '../core/uae-marketplaces';
@@ -145,6 +146,10 @@ export default defineContentScript({
       if(msg.type==='fas/price-read'){
         const nav=performance.getEntriesByType('navigation')[0] as (PerformanceNavigationTiming&{responseStatus?:number})|undefined;
         try{sendResponse(readWatchDocument(document,msg.url,location.href,nav?.responseStatus));}catch{sendResponse({error:'NO_PRICE'});}
+        return;
+      }
+      if(msg.type==='fas/quick-commerce'){
+        try{sendResponse(quickCommerceSnapshot(document,location.href,msg.kind,msg.lang==='ru'));}catch{sendResponse(null);}
         return;
       }
       if(msg.type==='fas/fast-probe'){void probeFastListing().then(sendResponse,()=>sendResponse(null));return true;}
@@ -346,3 +351,4 @@ export default defineContentScript({
     browser.runtime.onMessage.addListener(onMessage as never);
   },
 });
+

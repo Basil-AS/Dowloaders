@@ -1,3 +1,4 @@
+import {quickCommerceSnapshot} from './quick-commerce';
 import {describe,it,expect} from 'vitest';
 import {fastListingMarket,fastScope,scanFastListing,mergeFastRows,formatFastSession,formatFastSessionFile,type FastSession} from './fast-listing';
 import {marketplaces} from './marketplaces';
@@ -20,6 +21,7 @@ describe('universal listing-only capture',()=>{
     const rows=scanFastListing(doc(html),url,pass,now);
     expect(rows).toHaveLength(1);
     expect(rows[0]?.product).toMatchObject({sku:'123456789',source:'listing',price:null,listingPrice:900,listingPriceBasis:'minimum',rating:4.4,reviewCount:123});
+    expect(quickCommerceSnapshot(doc(html),url,'listing',true)).toMatchObject({count:1,text:'Example 123456789 — от 900 ₽'});
     const s=mergeFastRows(base(),rows,base().sourceUrl).session;
     const again=mergeFastRows(s,rows,base().sourceUrl);
     expect(again.session.rows).toHaveLength(1);expect(again.accepted).toEqual(['123456789']);
@@ -41,6 +43,7 @@ describe('universal listing-only capture',()=>{
     const html='<div class="catalog-page__content"><div class="product-card-list">'+wbTile('123456789')+'<div class="commonCarousel">'+wbTile('123456790')+'</div></div></div>';
     const rows=scanFastListing(doc(html),'https://www.wildberries.ru/catalog/0/search.aspx?search=sample',pass,now);
     expect(rows).toHaveLength(1);expect(rows[0]?.product).toMatchObject({id:'123456789',price:null,listingPrice:123,listingPriceBasis:'minimum'});
+    expect(quickCommerceSnapshot(doc(html),'https://www.wildberries.ru/catalog/0/search.aspx?search=sample','listing',true)).toMatchObject({count:1,text:'Example — от 123 ₽'});
   });
 });
 
@@ -61,3 +64,4 @@ it('formats listing-only TXT without Markdown markers and keeps identifying fiel
   expect(text).toContain('123456789');
   expect(text).not.toMatch(/^#{1,6}\s|^\s*[-*]\s|^\s*~{3}/m);
 });
+

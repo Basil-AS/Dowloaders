@@ -1,3 +1,4 @@
+import {quickCommerceSnapshot} from './quick-commerce';
 import {describe,it,expect} from 'vitest';
 import {readUaePage,scanUaeListing,uaeListingMarket,uaeProductKey} from './uae-marketplaces';
 import {detectMarketplace} from './marketplaces';
@@ -23,6 +24,10 @@ describe('Yandex Market adapter',()=>{
     const r=readUaePage(d,listing)!;
     expect(r.products).toHaveLength(1);
     expect(scanUaeListing(d,listing)).toHaveLength(1);
+    const quick=quickCommerceSnapshot(d,listing,'listing',true);
+    expect(quick).toMatchObject({count:1});
+    expect(quick?.text).toMatch(/Example iron — 3\s*000 ₽ \(с Яндекс Пэй\)/);
+    expect(quick?.text).not.toContain('DO_NOT_EXPORT');
     const p=r.products[0]!;
     expect(p).toMatchObject({sku:'100000001',marketSku:'200000001',sellerId:'300001',price:null,displayedPrice:3000,displayedPriceBasis:'ya_pay',payPrice:3000,discountPrice:3100,basePrice:6000,originalPrice:6000,currency:'RUB',rating:4.4,ratingCount:1273,reviewCount:328,purchasesCount:4567,sponsored:true,stockCount:1});
     expect(p.deliveries).toEqual([{type:'COURIER',dateFrom:'2025-01-03',dateTo:'2025-01-04'}]);
@@ -82,3 +87,4 @@ describe('Yandex server-rendered digital cards',()=>{
     }
   });
 });
+

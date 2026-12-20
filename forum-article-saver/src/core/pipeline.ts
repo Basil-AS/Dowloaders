@@ -19,6 +19,7 @@ const send = createContentMessenger({
 }, CONTENT_FILE).send;
 
 export const readWatchProductTab=(tabId:number,url:string)=>send<WatchRead>(tabId,{type:'fas/price-read',url});
+export const readQuickCommerceTab=(tabId:number,kind:import('./quick-commerce').QuickCommerceKind,lang:'ru'|'en')=>send<import('./quick-commerce').QuickCommerceResult|null>(tabId,{type:'fas/quick-commerce',kind,lang});
 export const probeFastTab=(tabId:number)=>send<import('./fast-listing-content').FastProbe|null>(tabId,{type:'fas/fast-probe'});
 export const watchFastTab=(tabId:number,s:Pick<import('./fast-listing').FastSession,'id'|'market'|'scopeHash'|'generation'>)=>send<boolean>(tabId,{type:'fas/fast-watch',session:{id:s.id,market:s.market,scopeHash:s.scopeHash,generation:s.generation}});
 export const flushFastTab=(tabId:number)=>send<boolean>(tabId,{type:'fas/fast-flush'});
@@ -80,3 +81,4 @@ export async function saveAllTabs(settings: Settings, concurrency = 2): Promise<
   const supported = results.filter(r => !r.unsupported);
   return { ok: supported.filter(r => r.ok).length, total: supported.length };
 }
+

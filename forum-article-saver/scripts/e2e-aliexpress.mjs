@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import {assertWorkspaceCollection} from './workspace-export-assert.mjs';
 import fs from 'node:fs';
-import { launchLocal, openPopup, cleanup } from './harness.mjs';
+import { launchLocal, openPopup, cleanup, waitForValue } from './harness.mjs';
 const origin='https://aliexpress.ru';
 const ids=['5550000000001','5550000000004','1_5550000000005'];
 const sku='5550000000002',storeId='5550000003',shop=origin+'/store/'+storeId;
@@ -37,7 +37,7 @@ const handle=({url:u,headers})=>{
 };
 const {ctx,close}=await launchLocal({extraHosts:{'aliexpress.ru':handle}});
 try{
-  const {pop}=await openPopup(ctx,search);
+  const {pop,page}=await openPopup(ctx,search);
   pop.on('pageerror',error=>console.error('Ali popup page error:',error.message));
   pop.on('console',message=>{if(message.type()==='error')console.error('Ali popup console:',message.text());});
   await pop.locator('section[aria-label="AliExpress"]').waitFor();
@@ -89,4 +89,34 @@ try{
   await assertWorkspaceCollection(ctx,'ali',json);
   await pop.waitForFunction(async()=>await chrome.action.getBadgeText({})==='');
   console.log('✓ AliExpress automatic full listing enrichment, seller deduplication, 429 pause/resume, pacing, badge and JSON export');
+  // The same installed extension must also support a strictly DOM-only mode.
+  const beforeFast=requests.length,key='fastListing:ali';
+  await pop.evaluate(()=>{Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async text=>{window.__quickListing=text;}}});});
+  await pop.getByRole('button',{name:'Копировать текущую выдачу'}).click();
+  await pop.waitForFunction(()=>typeof window.__quickListing==='string');
+  const quick=await pop.evaluate(()=>window.__quickListing);
+  assert.equal(quick.split('\n').length,3);assert.match(quick,/Sample phone — 51\s*517 ₽/);
+  await pop.getByRole('combobox',{name:'Режим сбора'}).selectOption('fast');
+  await pop.getByRole('button',{name:'Начать быстрый сбор'}).click();
+  await waitForValue(pop,async key=>(await globalThis.__fasReadRecording(key))?.rows?.length===3,key,{timeout:15000});
+  const initial=await pop.evaluate(async key=>await globalThis.__fasReadRecording(key),key);
+  assert.deepEqual(initial.rows.map(r=>r.product.id),ids);
+  // A URL-only SPA change to a product must pause even though the old DOM
+  // is still mounted and the sender is no longer a listing page.
+  await page.evaluate(url=>history.pushState({},'',url),item(ids[0]));
+  await waitForValue(pop,async key=>{const s=await globalThis.__fasReadRecording(key);return s?.active&&s.paused&&s.lastError==='SOURCE_CHANGED';},key,{timeout:15000});
+  await page.evaluate(url=>history.pushState({},'',url),search);
+  await pop.reload();
+  await pop.getByRole('button',{name:'Продолжить',exact:true}).click();
+  await waitForValue(pop,async key=>{const s=await globalThis.__fasReadRecording(key);return s?.active&&!s.paused;},key,{timeout:15000});
+  const fastDownload=pop.waitForEvent('download',{timeout:15000});fastDownload.catch(()=>{});
+  await pop.getByRole('button',{name:'Стоп и скачать'}).click();
+  const fast=JSON.parse(fs.readFileSync(await (await fastDownload).path(),'utf8'));
+  assert.equal(fast.collection.mode,'listing_only');
+  assert.equal(fast.collection.detailsRequested,0);
+  assert.deepEqual(fast.products.map(p=>p.id),ids);
+  assert.equal(requests.length,beforeFast,'quick and fast listing modes must not request product or seller details');
+  console.log('✓ AliExpress quick copy, fast listing, SPA source pause/resume and zero detail requests');
+
 }finally{await close();cleanup();}
+

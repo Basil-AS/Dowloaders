@@ -11,5 +11,7 @@ describe('fast-listing message boundary', () => {
     expect(parseFastListingMessage({ type: 'fas/fast-start', market: 'ozon', tabId: 3, replace: false })).not.toBeNull();
     expect(parseFastListingMessage({ type: 'fas/fast-observed', market: 'ozon', sessionId: 's', generation: 1, scopeHash: 'h', rows: [] })).not.toBeNull();
     expect(parseFastListingMessage({ type: 'fas/fast-source-changed', market: 'ozon', sessionId: 's', generation: 1, scopeHash: 'h' })).not.toBeNull();
+    expect(parseFastListingMessage({ type: 'fas/fast-source-changed', market: 'ozon', sessionId: 's', generation: 1 })).toBeNull();
   });
 });
+

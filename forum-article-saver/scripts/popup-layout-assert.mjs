@@ -23,6 +23,34 @@ export async function assertPopupSurface(page, panelSelector){
       if(getComputedStyle(el).flexShrink!=='0')issues.push('popup section shrinks');
     }
     if(popup.scrollWidth>popup.clientWidth+1)issues.push('horizontal popup overflow');
+    // Essential fields must be stacked, and both secondary actions use the
+    // actual rendered buttons (not the AI wrapper).
+    if(panel.matches('.article-export')){
+      for(const row of panel.querySelectorAll('.mode-row,.format-row')){
+        const label=row.firstElementChild, control=row.querySelector('select,.seg');
+        if(!label||!control)continue;
+        const a=label.getBoundingClientRect(),b=control.getBoundingClientRect(),r=row.getBoundingClientRect();
+        if(!b.width||!b.height)continue;
+        if(b.top<a.bottom-1||Math.abs(b.left-r.left)>1||Math.abs(b.width-r.width)>1)issues.push('Essential field not stacked/full width');
+      }
+      const seg=panel.querySelector('.format-row .seg');
+      if(seg&&getComputedStyle(seg).borderTopWidth!=='0px')issues.push('legacy format outer border');
+      const selected=seg?.querySelector('label:has(input:checked)');
+      if(selected&&(getComputedStyle(selected).boxShadow!=='none'||parseFloat(getComputedStyle(selected).borderTopLeftRadius)<3))issues.push('legacy selected format skin');
+      const copy=panel.querySelector('.copy-action'),ai=panel.querySelector('.analysis-prompt-control > .analysis-prompt');
+      if(copy&&ai){
+        for(const button of [copy,ai])if(getComputedStyle(button).borderTopWidth!=='0px')issues.push('legacy secondary action border');
+        const a=copy.getBoundingClientRect(),b=ai.getBoundingClientRect();
+        if(Math.abs(a.width-b.width)>2||Math.abs(a.top-b.top)>2)issues.push('unequal secondary actions');
+      }
+      if(document.documentElement.dataset.mobile!=='true'){
+        const shell=popup.getBoundingClientRect();
+        for(const el of popup.querySelectorAll(':scope > .head,:scope > .foot')){
+          const r=el.getBoundingClientRect();
+          if(r.width&&(Math.abs(r.left-shell.left)>1||Math.abs(r.right-shell.right)>1))issues.push('header/footer does not span popup');
+        }
+      }
+    }
     const style=getComputedStyle(panel);
     if(style.backgroundColor==='rgba(0, 0, 0, 0)'&&getComputedStyle(popup).backgroundColor==='rgba(0, 0, 0, 0)')issues.push('panel has no opaque parent surface');
     return {issues};

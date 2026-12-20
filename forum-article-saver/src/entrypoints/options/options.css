@@ -409,85 +409,84 @@ html[data-mobile="true"] .options-workspace .sidebar .workspace-tabs a {min-heig
 @media(max-width:480px){.watch-filters input{flex-basis:100%}.watch-filters select{flex:1 1 125px;width:0}}
 html[data-mobile="true"] .watch-pager button{min-height:44px}
 
-/* Appearance controls follow the compact settings rows in the approved design. */
-.options-workspace .appearance-settings > h2 { margin-bottom: 18px; }
-.options-workspace .appearance-theme,
-.options-workspace .accent-select,
-.options-workspace .custom-accent-select {
-  display: grid;
-  grid-template-columns: minmax(180px, 1fr) minmax(220px, 280px);
-  align-items: center;
-  column-gap: 24px;
-  row-gap: 4px;
-  min-height: 52px;
-  padding: 9px 0;
-  border-bottom: 1px solid var(--line);
+/* Soft Precision appearance: full-width theme and palette followed by
+ * compact accent rows. The palette preview colors are presentation-only. */
+.options-workspace .appearance-settings > h2 { margin-bottom: 12px; }
+.options-workspace .appearance-theme {
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  gap:6px;
+  padding:0 0 12px;
 }
 .options-workspace .appearance-theme > label,
-.options-workspace .accent-select > label { font-weight: 550; }
-.options-workspace .appearance-theme .field,
-.options-workspace .accent-control select { width: 100%; }
-.options-workspace .appearance-settings .accent-hint {
-  grid-column: 1;
-  grid-row: 2;
-  color: var(--fg-2);
-  font-size: 11px;
-  line-height: 1.4;
-}
-.options-workspace .accent-control { grid-column: 2; grid-row: 1 / span 2; min-width: 0; }
-.options-workspace .palette-picker {
-  display: grid;
-  grid-template-columns: minmax(180px, 1fr) minmax(220px, 280px);
-  align-items: start;
-  gap: 24px;
-  padding: 14px 0;
-  border-top: 0;
-  border-bottom: 1px solid var(--line);
-}
 .options-workspace .palette-picker legend {
-  float: none;
-  grid-column: 1;
-  grid-row: 1;
-  width: auto;
-  padding: 2px 0;
-  font-weight: 550;
+  color:var(--fg-2);
+  font-size:12px;
+  font-weight:400;
 }
-.options-workspace .palette-options {
-  display: grid;
-  grid-column: 2;
-  grid-row: 1;
-  gap: 2px;
-  min-width: 0;
+.options-workspace .appearance-theme .field { width:100%; min-height:34px; }
+.options-workspace .accent-select,
+.options-workspace .custom-accent-select {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) minmax(200px,240px);
+  align-items:center;
+  column-gap:24px;
+  row-gap:4px;
+  min-height:77px;
+  padding:14px 0;
+  border-bottom:1px solid var(--line);
 }
+.options-workspace .accent-select > label { font-weight:500; }
+.options-workspace .accent-control select { width:100%; min-height:34px; }
+.options-workspace .appearance-settings .accent-hint {
+  grid-column:1;
+  grid-row:2;
+  color:var(--fg-2);
+  font-size:12px;
+  line-height:1.4;
+}
+.options-workspace .accent-control { grid-column:2; grid-row:1 / span 2; min-width:0; }
+.options-workspace .palette-picker {
+  display:block;
+  min-width:0;
+  margin:0;
+  padding:8px 0 6px;
+  border:0;
+  border-bottom:1px solid var(--line);
+}
+.options-workspace .palette-picker legend { float:none; width:auto; padding:0; }
+.options-workspace .palette-options { display:grid; gap:0; min-width:0; }
 .options-workspace .palette-swatch {
-  display: grid;
-  grid-template-columns: 28px minmax(0, 1fr) 18px;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  min-height: 38px;
-  padding: 4px 8px;
-  border: 1px solid transparent;
-  border-radius: 5px;
-  background: transparent;
-  color: var(--fg);
-  text-align: start;
+  display:grid;
+  grid-template-columns:28px minmax(0,1fr) 18px;
+  align-items:center;
+  justify-items:start;
+  gap:10px;
+  width:100%;
+  height:auto;
+  min-height:50px;
+  padding:6px 0;
+  border:0;
+  border-radius:6px;
+  background:transparent;
+  color:var(--fg);
+  text-align:start;
 }
-.options-workspace .palette-swatch:hover { transform: none; background: var(--surface); }
-.options-workspace .palette-swatch[aria-pressed="true"] { outline: 0; border-color: var(--line-strong); background: var(--surface); }
-.options-workspace .palette-swatch .palette-color { width: 22px; height: 22px; border-radius: 5px; background: var(--swatch); }
+.options-workspace .palette-swatch:hover { transform:none; background:var(--muted-surface); }
+.options-workspace .palette-swatch[aria-pressed="true"] { outline:0; border:0; background:transparent; }
+.options-workspace .palette-swatch .palette-color { width:28px; height:28px; border-radius:6px; background:var(--swatch); }
 .options-workspace .palette-swatch .palette-name {
-  display: block;
-  width: 100%;
-  min-width: 0;
-  height: auto;
-  border-radius: 0;
-  background: none;
-  font-size: 12px;
+  display:block;
+  width:100%;
+  min-width:0;
+  height:auto;
+  border-radius:0;
+  background:none;
+  font-size:13px;
 }
-.options-workspace .palette-swatch .palette-check { justify-self: end; color: var(--accent); }
-.options-workspace .palette-swatch:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
-.options-workspace .custom-accent-select { border-bottom: 0; }
+.options-workspace .palette-swatch .palette-check { justify-self:end; color:var(--success); }
+.options-workspace .palette-swatch:focus-visible { outline:2px solid var(--focus); outline-offset:1px; }
+.options-workspace .custom-accent-select { border-bottom:1px solid var(--line); }
 .options-workspace .custom-accent-field {
   position: relative;
   display: flex;
@@ -527,3 +526,4 @@ html[data-mobile="true"] .watch-pager button{min-height:44px}
   .options-workspace .palette-picker legend,
   .options-workspace .palette-options { grid-column: 1; grid-row: auto; }
 }
+

@@ -2,6 +2,8 @@ import {describe,it,expect} from 'vitest';
 import {readUaePage,scanUaeListing,uaeListingMarket,uaeProductKey,UAE_MARKETS,type UaeMarketId} from './uae-marketplaces';
 import {detectMarketplace} from './marketplaces';
 import {retailMarkdownRow} from './retail-export';
+import {quickCommerceSnapshot} from './quick-commerce';
+import {scanFastListing} from './fast-listing';
 
 const cases:[UaeMarketId,string,string,string][]=[
   ['jumbo','https://www.jumbo.ae/personal-computers.html','product-item','/p/laptop-1'],
@@ -35,6 +37,13 @@ describe('retail marketplace browser adapters',()=>{
     const result=readUaePage(doc,url)!;
     expect(result.market).toBe(market);expect(result.shop).toBe(UAE_MARKETS[market].label);expect(result.pageType).toBe('listing');expect(result.products,JSON.stringify({market:result.market,pageType:result.pageType,route:uaeListingMarket(url),scan:scanUaeListing(doc,url)})).toHaveLength(1);
     expect(result.products[0]).toMatchObject({sku:market==='amazon'?'B0C1234XYZ':market==='dns'?'9217495':market==='citilink'?'2135351':'SKU-1',name:'Notebook Pro',price:market==='citilink'?9990:2499,currency:['ulybka','perekrestok','vkusvill','dns','citilink'].includes(market)?'RUB':'AED',source:'listing',image:'https://cdn.example.test/laptop.jpg'});
+    const fast=scanFastListing(doc,url,'00000000-0000-4000-8000-000000000001');
+    expect(fast).toHaveLength(1);
+    expect(fast[0]?.product).toMatchObject({name:'Notebook Pro',price:market==='citilink'?9990:2499,source:'listing'});
+    const quick=quickCommerceSnapshot(doc,url,'listing',true);
+    expect(quick).toMatchObject({market,kind:'listing',count:1});
+    expect(quick?.text.replace(/\s/g,'')).toBe('NotebookPro—'+(market==='citilink'?'9990': '2499')+(['ulybka','perekrestok','vkusvill','dns','citilink'].includes(market)?'₽':'AED'));
+
   });
   it('reads product JSON-LD including description, specifications and a safe canonical URL',()=>{
     const doc=new DOMParser().parseFromString(`<title>Notebook</title><script type="application/ld+json">{"@type":"Product","sku":"N-42","name":"Laptop X","url":"https://uae.sharafdg.com/product/laptop-x/","description":"A laptop","brand":{"name":"Acme"},"image":"https://img.example.test/x.jpg","offers":{"price":"3299.00","priceCurrency":"AED","availability":"https://schema.org/InStock"},"additionalProperty":[{"name":"RAM","value":"16 GB"}]}</script>`,'text/html');
@@ -198,3 +207,4 @@ describe('Amazon.ae currency evidence',()=>{
     expect(read(json+'<main><div data-component-type="s-search-result" data-asin="B0C1234XYZ"><a href="/dp/B0C1234XYZ"><h2>Demo</h2></a><span class="a-price"><span class="a-offscreen">د.إ ١٬٠٠٠٫٥٠</span></span></div></main>','/s?k=demo')).toMatchObject({price:1000.5,currency:'AED'});
   });
 });
+

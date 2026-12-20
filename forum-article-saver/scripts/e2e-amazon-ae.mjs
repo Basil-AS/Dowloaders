@@ -33,8 +33,17 @@ try{
   assert.equal(await productPopup.locator('.market-panel').evaluate(el=>el.classList.contains('has-product-page')),true);
   assert.equal(await productPopup.locator('.market-prompt-details').count(),1);
   assert.equal(await productPopup.getByRole('button',{name:'Для ИИ'}).count(),1);
+  await productPopup.getByRole('button',{name:'Быстро копировать карточку'}).waitFor();
   const productPopupHeight=await productPopup.locator('.popup').evaluate(el=>el.getBoundingClientRect().height);
-  assert.ok(productPopupHeight<=435,`Compact Pro product popup is ${productPopupHeight}px; Figma frame is 435px`);
+  assert.ok(productPopupHeight<=480,`Compact Pro product popup is ${productPopupHeight}px; Figma frame with quick copy is 480px`);
+  await productPopup.evaluate(()=>{Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async text=>{window.__quickProduct=text;}}});});
+  await productPopup.getByRole('button',{name:'Быстро копировать карточку'}).click();
+  await waitForValue(productPopup,()=>typeof window.__quickProduct==='string');
+  const quickProduct=await productPopup.evaluate(()=>window.__quickProduct);
+  assert.match(quickProduct,/Amazon laptop — .*4[\s,]?299.*AED/);
+  assert.match(quickProduct,/B0C1234XYZ/);
+  await productPopup.reload();
+  await productPopup.locator('.product-price').waitFor();
   const productFormats=productPopup.locator('.market-format-row .seg');
   await productFormats.locator('label').first().click();
   assert.equal(await productFormats.locator('input[value="md"]').isChecked(),true);
@@ -73,7 +82,7 @@ try{
   assert.ok(textFile.suggestedFilename().endsWith('.txt'));
   assert.match(text,/Amazon laptop/);assert.match(text,/B0C1234XYZ/);
   assert.doesNotMatch(text,/^#{1,6}\s|^\s*[-*]\s/m);
-  await pop.getByRole('button',{name:'Только выдача',exact:true}).click();
+  await pop.getByRole('combobox',{name:'Режим сбора'}).selectOption('fast');
   const fastFormats=pop.locator('.market-format-row .seg');
   assert.deepEqual((await fastFormats.locator('label').allTextContents()).map(text=>text.trim()),['MD','TXT','JSON']);
   await fastFormats.locator('input[value="txt"]').check();
@@ -90,3 +99,4 @@ try{
   assert.doesNotMatch(fastText,/^#{1,6}\s|^\s*[-*]\s/m);
   console.log('✓ Amazon.ae scoped results, ASIN normalization, queued details, recommendation exclusion and JSON/TXT export');
 }finally{await ctx.close();cleanup();}
+
