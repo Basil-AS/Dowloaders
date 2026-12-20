@@ -129,6 +129,25 @@ export function installFastListingRecording(){
     }
   };
   browser.tabs.onRemoved.addListener(id=>void visit(id,true).catch(()=>{}));
-  browser.tabs.onUpdated.addListener((id,change)=>{if(change.status==='complete')void visit(id).catch(()=>{});});
+  // History API navigation may change the URL without a load-complete event.
+  // Check the actual tab URL inside the lane so a stale event cannot pause
+  // a newly appended or resumed capture. Pagination in the same scope stays active.
+  const pauseChangedSource=(tabId:number)=>serialize(async()=>{
+    const tab=await browser.tabs.get(tabId).catch(()=>undefined);
+    if(!tab?.url)return;
+    const scope=await fastScopeHash(tab.url).catch(()=>null);
+    for(const market of markets){
+      const s=await getFastState(market);
+      if(!s?.active||s.paused||s.sourceTabId!==tabId||s.scopeHash===scope)continue;
+      const latest=await browser.tabs.get(tabId).catch(()=>undefined);
+      if(latest?.url!==tab.url)continue;
+      await pauseInLane(s,'SOURCE_CHANGED');
+    }
+  });
+  browser.tabs.onUpdated.addListener((id,change)=>{
+    if(change.url)void pauseChangedSource(id).then(()=>change.status==='complete'?visit(id):undefined).catch(()=>{});
+    else if(change.status==='complete')void visit(id).catch(()=>{});
+  });
   void visit().catch(()=>{});
 }
+

@@ -42,7 +42,7 @@ try{
   const {page,pop}=await openPopup(ctx,origin+'/catalog/elektronika/smartfony');
   const panel=pop.locator('section[aria-label="Wildberries"]');
   await panel.getByText('Категория · товаров: 1',{exact:true}).waitFor();
-  await panel.getByRole('combobox').selectOption('json');
+  await panel.getByRole('combobox',{name:'Формат'}).selectOption('json');
   await panel.getByRole('button',{name:'Начать запись'}).click();
   const ready=async(p,n)=>{try{await waitForValue(p,async n=>{
     const s=(await globalThis.__fasReadRecording('wbSession'));
@@ -125,3 +125,4 @@ try{
   const before=requests.length;await check();await opt.waitForTimeout(3000);assert.equal(requests.length,before);
   console.log('OK: WB categories, SPA/lazy capture, seller/brand/search, expanded products, export, browser price history, restriction cooldown');
 }finally{await close();cleanup();}
+

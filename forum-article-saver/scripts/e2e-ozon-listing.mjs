@@ -67,7 +67,7 @@ try {
   const { page, pop } = await openPopup(ctx, search);
   await pop.getByText('Выдача Ozon', {exact:false}).waitFor();
   assert.equal(await pop.locator('.source-kind').innerText(),'Выдача товаров');
-  await pop.locator('.market-panel > .actions[aria-label]').waitFor();
+  await pop.getByRole('combobox',{name:'Режим сбора'}).waitFor();
   await pop.locator('.ozon-collection-settings > summary').click();
   await pop.locator('#ozon-collect-listings').check();
   await pop.locator('#ozon-format').selectOption('json');
@@ -221,3 +221,4 @@ try {
   assert.ok(!JSON.stringify(exported).includes('DO_NOT_EXPORT'));
   console.log('✓ opt-in main-results auto-capture, no visible detail tabs, dedup, excluded recommendations, lazy results, mode off, breadcrumb export, badge');
 } finally { releaseFifth(); releaseThird(); await ctx.close(); cleanup(); }
+

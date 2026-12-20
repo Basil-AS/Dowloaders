@@ -25,7 +25,7 @@ export function createFastListingWatcher(){
       const startUrl=location.href,p=await probeFastListing();
       if(stopped)return false;
       if(!p||p.market!==session.market||p.scopeHash!==session.scopeHash){
-        await browser.runtime.sendMessage({type:'fas/fast-source-changed',market:session.market,sessionId:session.id,generation:session.generation}).catch(()=>{});
+        await browser.runtime.sendMessage({type:'fas/fast-source-changed',market:session.market,sessionId:session.id,generation:session.generation,scopeHash:session.scopeHash}).catch(()=>{});
         stop();return false;
       }
       if(startUrl!==passUrl){passUrl=startUrl;passId=crypto.randomUUID();position=0;}
@@ -63,3 +63,4 @@ export function createFastListingWatcher(){
     void run();return true;
   }};
 }
+
