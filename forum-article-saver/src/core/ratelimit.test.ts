@@ -252,19 +252,19 @@ describe('shared host request budget',()=>{
       const outcomes=Promise.allSettled(jobs);
       await vi.advanceTimersByTimeAsync(0);
       expect(gates).toHaveLength(4);
-      gates[0](res(429,{'retry-after':'10'}));
+      gates[0]!(res(429,{'retry-after':'10'}));
       await vi.advanceTimersByTimeAsync(0);
       await expect(fetchRetry(f,'https://limited.example/new')).rejects.toMatchObject({status:429,retryAfterMs:10000});
       expect(f).toHaveBeenCalledTimes(4);
       gates.slice(1).forEach(resolve=>resolve(res(200)));
       const result=await outcomes;
-      expect(result[0].status).toBe('rejected');
-      expect(result[4].status).toBe('rejected');
+      expect(result[0]?.status).toBe('rejected');
+      expect(result[4]?.status).toBe('rejected');
       await vi.advanceTimersByTimeAsync(10000);
       const next=fetchRetry(f,'https://limited.example/next');
       await vi.advanceTimersByTimeAsync(0);
       expect(gates).toHaveLength(5);
-      gates[4](res(200));expect((await next).status).toBe(200);
+      gates[4]!(res(200));expect((await next).status).toBe(200);
     }finally{vi.useRealTimers();}
   });
   it('does not send an aborted request waiting for a host slot',async()=>{
