@@ -438,7 +438,7 @@ html:not([data-mobile="true"]) .popup > .head { width:calc(100% + 24px); max-wid
 .popup .brand-row { display: flex; align-items: baseline; gap: 7px; min-width: 0; }
 .popup .brand-row .version-mark { flex: none; margin: 0; font-size: 10px; }
 .popup .wordmark { font-size: 13px; font-weight: 620; }
-.popup .version-mark { font-size: 9px; opacity: .68; }
+.popup .version-mark { font-size: 10px; opacity: 1; }
 .popup .wordmark svg { width: 16px; height: 16px; }
 .popup .source-context { display: flex; align-items: center; min-height: 20px; padding-block:0; }
 .popup .source-identity { display:flex; align-items:center; gap:6px; width:100%; min-width:0; min-height:20px; }
