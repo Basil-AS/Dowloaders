@@ -13,6 +13,7 @@ describe('palette picker', () => {
       const swatches = [...root.querySelectorAll<HTMLButtonElement>('.palette-swatch')];
       expect(swatches.map(button => button.getAttribute('aria-label')))
         .toEqual(['Sage','Graphite','Slate','Lavender','Sand']);
+      expect(root.querySelector('#o-custom-accent')).not.toBeNull();
       expect(swatches.filter(button => button.getAttribute('aria-pressed') === 'true'))
         .toHaveLength(1);
       await act(async () => { swatches[2]!.click(); });
@@ -38,3 +39,4 @@ describe('palette picker', () => {
     } finally { render(null, root); }
   });
 });
+

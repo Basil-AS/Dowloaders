@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import type { Lang, Theme, Settings } from '../core/types';
 import { IconSun, IconMoon } from './icons';
-import {Check,ChevronRight} from 'lucide-preact';
+import {CircleCheck,ChevronRight} from 'lucide-preact';
 
 const query = '(prefers-color-scheme: dark)';
 
@@ -33,7 +33,7 @@ const palettes = [
   ['lavender', 'Лаванда', 'Lavender'], ['sand', 'Песок', 'Sand']
 ] as const;
 const paletteColors: Record<NonNullable<Settings['preset']>, string> = {
-  sage: '#526b5c', graphite: '#555b60', slate: '#526b83', lavender: '#756990', sand: '#8a7057'
+  sage: '#719681', graphite: '#777777', slate: '#7295c0', lavender: '#9a88bb', sand: '#ad9378'
 };
 
 export function AccentSelect({lang, settings, onChange}: {
@@ -50,7 +50,7 @@ export function AccentSelect({lang, settings, onChange}: {
           onClick={()=>onChange({preset:value})}>
           <span class="palette-color" aria-hidden="true"/>
           <span class="palette-name">{ru?name:en}</span>
-          {settings.preset===value&&<Check class="palette-check" size={16} strokeWidth={2} aria-hidden="true"/>}
+          {settings.preset===value&&<CircleCheck class="palette-check" size={16} strokeWidth={2} aria-hidden="true"/>}
         </button>)}
       </div>
     </fieldset>
@@ -64,7 +64,7 @@ export function AccentSelect({lang, settings, onChange}: {
         </select>
       </div>
     </div>
-    {settings.accent === 'custom' && <div class="accent-select custom-accent-select">
+    <div class="accent-select custom-accent-select">
       <label for="o-custom-accent">{ru ? 'Свой цвет' : 'Custom color'}</label>
       <p class="accent-hint">{ru ? 'Применяется только при выборе ручного акцента' : 'Only used when the custom accent is selected'}</p>
       <label class="field custom-accent-field" for="o-custom-accent">
@@ -72,6 +72,7 @@ export function AccentSelect({lang, settings, onChange}: {
         <input id="o-custom-accent" type="color" aria-label={ru ? 'Свой цвет' : 'Custom color'}
           value={settings.customAccent ?? '#426d61'} onInput={e => onChange({customAccent:e.currentTarget.value})}/>
       </label>
-    </div>}
+    </div>
   </>;
 }
+
