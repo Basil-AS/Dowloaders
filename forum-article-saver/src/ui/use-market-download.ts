@@ -10,7 +10,7 @@ type Prepared={data:string|Blob;name:string;countManifest?:JsonExportCountManife
 
 /** One preparation/delivery at a time per popup. Pass only an explicit
  * recording ID to the durable exporter; never serialize a UI snapshot. */
-export function useMarketDownload(market:MarketId,format:'md'|'txt'|'json',ru:boolean,setStatus:(text:string)=>void){
+export function useMarketDownload(market:MarketId,format:'md'|'txt'|'json'|'toon',ru:boolean,setStatus:(text:string)=>void){
   const [exporting,setExporting]=useState(false),locked=useRef(false),alive=useRef(false);
   useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
   const run=async(prepare:()=>Promise<Prepared>)=>{

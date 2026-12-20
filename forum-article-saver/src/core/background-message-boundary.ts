@@ -72,7 +72,7 @@ export function parseBackgroundMessage(raw: unknown): BackgroundMessage | null {
       const e = raw.entry;
       if (!objectHas(e, ['ts', 'title', 'url', 'site', 'filename', 'count', 'format']) || !integer(e.ts) ||
           !text(e.title, 1000) || !text(e.url, 4096) || !text(e.site, 160) || !text(e.filename, 300) ||
-          !integer(e.count, 1_000_000) || !['txt', 'md', 'json', 'html'].includes(String(e.format))) return null;
+          !integer(e.count, 1_000_000) || !['txt', 'md', 'json', 'html', 'toon'].includes(String(e.format))) return null;
       try { if (!['http:', 'https:'].includes(new URL(e.url).protocol)) return null; } catch { return null; }
       return raw as BackgroundMessage;
     }

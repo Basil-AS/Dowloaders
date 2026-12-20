@@ -88,7 +88,7 @@ export function sanitizeSettings(s: Partial<Settings>): Settings {
   return {
     ...d,
     ...s,
-    format: (['txt', 'md', 'json', 'html'] as const).includes(s.format as never) ? (s.format as Settings['format']) : d.format,
+    format: (['txt', 'md', 'json', 'html', 'toon'] as const).includes(s.format as never) ? (s.format as Settings['format']) : d.format,
     lang: (['auto', 'ru', 'en'] as const).includes(s.lang as never) ? (s.lang as Settings['lang']) : d.lang,
     theme: (['system', 'light', 'dark'] as const).includes(s.theme as never) ? (s.theme as Settings['theme']) : d.theme,
     accent: ['auto','system','browser','preset','custom'].includes(s.accent ?? '') ? s.accent : d.accent,

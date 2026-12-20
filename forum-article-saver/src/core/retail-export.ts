@@ -30,9 +30,9 @@ export function retailMarkdownHeader(p:Pick<UaePageCapture,'shop'|'title'|'pageT
   const note=rateTable?`${ru?'Курс для ориентировочного пересчёта':'Indicative conversion rate'}: ${source} · ${rateTable.effectiveDate}${rateTable.cached?(ru?' · кэш':' · cached'):''} · ${ru?'без учёта комиссии':'excluding fees'}`:'';
   return [`# ${p.shop} · ${p.title}`,``,`${ru?'Тип страницы':'Page type'}: ${p.pageType}`,`${ru?'Собрано':'Collected'}: ${p.observedAt}`,`${ru?'Товаров на открытой странице':'Products on the open page'}: ${count}`,note,``].filter(Boolean).join('\n')+'\n';
 }
-export function renderRetailExport(p:UaePageCapture,format:'md'|'txt'|'json',ru:boolean,rates?:ExchangeRates|null){
+export function renderRetailExport(p:UaePageCapture,format:'md'|'txt'|'json'|'toon',ru:boolean,rates?:ExchangeRates|null){
   const matchingRates=ratesMatchCaptureDay(rates,p.observedAt)?rates:null;
-  if(format==='json')return formatJsonCollection(retailJsonSpec(p,undefined,matchingRates))+'\n';
+  if((format==='json'||format==='toon'))return formatJsonCollection(retailJsonSpec(p,undefined,matchingRates),format)+'\n';
   const markdown=retailMarkdownHeader(p,p.products.length,ru,matchingRates)+p.products.map(x=>retailMarkdownRow(x,p.market,ru,matchingRates)+'\n').join('');
   return format==='txt'?plainTextFromMarkdown(markdown):markdown;
 }
@@ -44,17 +44,17 @@ export function retailRecordingCapture(s:UaeSession,title?:string):UaePageCaptur
   return {market:s.market,shop,pageType:'listing',sourceUrl:s.sourceUrl,title:title??shop,observedAt:s.startedAt,products:s.products,
     warnings:failed?[failed+' product detail requests failed.']:[]};
 }
-export async function prepareRetailExport(value:UaePageCapture,format:'md'|'txt'|'json',ru:boolean,session?:UaeSession,rates?:ExchangeRates|null){
+export async function prepareRetailExport(value:UaePageCapture,format:'md'|'txt'|'json'|'toon',ru:boolean,session?:UaeSession,rates?:ExchangeRates|null){
   if(!value.products.length)throw Error('EMPTY_RECORDING');
   const name=collectionFilename({site:UAE_MARKETS[value.market].label,items:value.products.map(p=>({title:p.name,id:p.sku??p.url})),
     startedAt:session?.startedAt??value.observedAt},format,ru);
   let data:string|Blob,countManifest:JsonExportCountManifest|undefined;
-  if(format==='json'){
+  if((format==='json'||format==='toon')){
     const spec=retailJsonSpec(value,session,rates);
     const result=await buildJsonCollectionPagesWithManifest({...spec,count:spec.rows.length,pages:[spec.rows]}, {
       ...(session?{status:session.active?(session.paused?'paused':'running'):'stopped'}:{}),scope:`${value.market}:${value.pageType}`,
       revision:session?.generation??value.observedAt,
-    });
+    },undefined,format);
     data=result.blob;countManifest=result.manifest;
   }else data=renderRetailExport(value,format,ru,rates);
   return {data,name,...(countManifest?{countManifest}:{})};

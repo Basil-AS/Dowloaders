@@ -26,7 +26,7 @@ export function PreparedFilesSummary({lang}:{lang:Lang}){
     const normalized=query.trim().toLocaleLowerCase(lang);
     return normalized?rows.filter(row=>row.filename.toLocaleLowerCase(lang).includes(normalized)||preparedFormat(row).includes(normalized)):rows;
   },[rows,query,lang]);
-  const formatLabel=(format:string)=>({md:'Markdown',txt:l('Текст','Text'),json:'JSON',html:'HTML',zip:'ZIP',xpi:'XPI',crx:'CRX',apk:'APK',apks:'APKS'}[format]??format.toUpperCase());
+  const formatLabel=(format:string)=>({md:'Markdown',txt:l('Текст','Text'),json:'JSON',toon:'TOON',html:'HTML',zip:'ZIP',xpi:'XPI',crx:'CRX',apk:'APK',apks:'APKS'}[format]??format.toUpperCase());
   const allUrl=browser.runtime.getURL('/files.html');
   return <section class="prepared-summary" aria-label={l('Готовые файлы','Prepared files')}>
     <div class="prepared-summary-toolbar">

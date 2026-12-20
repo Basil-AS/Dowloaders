@@ -9,7 +9,7 @@ import {needsExportRate,readExportRate} from './customs-export-rate';
 import {BlobWriter,buildJsonCollectionPagesWithManifest,verifiedExportCountManifest,type JsonExportCountManifest} from './json-collection';
 import {createWorkBudget} from './cooperative-work';
 
-export async function exportWbRecordingPages(view:RecordingReadView<WbRecordingMeta>,format:'json'|'md',ru:boolean){
+export async function exportWbRecordingPages(view:RecordingReadView<WbRecordingMeta>,format:'json'|'md'|'toon',ru:boolean){
   const products=view.collection<WbProduct>('products'),sellers=view.collection<WbSeller>('sellers'),tasks=view.collection<WbTask>('tasks');
   if(!products.count&&!sellers.count)throw Error('EMPTY_RECORDING');
   const budget=createWorkBudget(),summary=createWbSummary(view.meta),naming=createCollectionNaming('Wildberries',view.meta.startedAt);
@@ -22,12 +22,12 @@ export async function exportWbRecordingPages(view:RecordingReadView<WbRecordingM
   await scanRecording(tasks,t=>summary.addTask(t),budget);
   const rate=needsRate?await readExportRate(date):null;
   let data:Blob,countManifest:JsonExportCountManifest|undefined;
-  if(format==='json'){
+  if((format==='json'||format==='toon')){
     const result=await buildJsonCollectionPagesWithManifest({
     header:{...wbJsonHeader(),collection:summary.finish()},
     headerArrays:[{key:'sellers',count:sellers.count,pages:sellers.pages()}],
     pages:products.pages(),count:products.count,project:wbJsonProject(rate),
-    },{status:view.meta.paused?'paused':view.meta.active?'running':'stopped',scope:'market:wildberries',revision:view.revision},budget);
+    },{status:view.meta.paused?'paused':view.meta.active?'running':'stopped',scope:'market:wildberries',revision:view.revision},budget,format);
     data=result.blob;countManifest=result.manifest;
   }
   else{
@@ -43,7 +43,7 @@ export async function exportWbRecordingPages(view:RecordingReadView<WbRecordingM
   }
   return {data,name:naming.finish(format,ru),...(countManifest?{countManifest}:{})};
 }
-export async function preparePagedWbRecording(id:string,format:'json'|'md',ru:boolean){
+export async function preparePagedWbRecording(id:string,format:'json'|'md'|'toon',ru:boolean){
   const {openRecordingCollections}=await import('./recording-repository');
   const view=await openRecordingCollections<WbRecordingMeta>('wbSession',[{name:'products'},{name:'sellers'},{name:'tasks'}],id);
   if(!view)throw Error('RECORDING_STORAGE_EXPORT_CHANGED');

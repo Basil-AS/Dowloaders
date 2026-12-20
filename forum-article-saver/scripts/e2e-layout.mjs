@@ -277,6 +277,13 @@ async function run(theme, locale) {
         assert.equal(await options.locator('.settings-body > section[id]').count(),1,'Only the selected settings section should be mounted');
         await root.scrollIntoViewIfNeeded();
         await checkControls(options, `#${section} input.field, #${section} textarea.field, #${section} select.field, #${section} button, #${section} a[href], #${section} label.btn`, `Settings ${section} ${locale} ${width}px`);
+        if(section==='content'||section==='file-settings') {
+          const clipped=await root.locator('.seg label').evaluateAll(labels=>labels.flatMap(label=>{
+            const b=label.getBoundingClientRect();const range=document.createRange();const text=[...label.childNodes].find(n=>n.nodeType===Node.TEXT_NODE&&n.textContent?.trim());if(!text)return [];
+            range.selectNodeContents(text);return [...range.getClientRects()].some(r=>r.left<b.left-1||r.right>b.right+1||r.top<b.top-1||r.bottom>b.bottom+1)?[label.textContent]:[];
+          }));
+          assert.deepEqual(clipped,[],`Clipped segmented labels ${section} ${locale} ${width}px`);
+        }
         if (process.env.FAS_LAYOUT_SHOTS) {
           fs.mkdirSync(process.env.FAS_LAYOUT_SHOTS, { recursive: true });
           await root.screenshot({path: path.join(process.env.FAS_LAYOUT_SHOTS, `settings-${section}-${theme}-${locale}-${width}.png`)});

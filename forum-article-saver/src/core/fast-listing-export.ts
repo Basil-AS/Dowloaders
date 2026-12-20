@@ -8,7 +8,7 @@ import {plainTextFromMarkdown} from './plain-text';
 /** No complete raw collection or complete serialized string is needed.
  * Filename samples come from the same verified pages as the exported rows.
  * The final file is returned only after the revision-fenced iterator succeeds. */
-export async function exportFastCollection(view:RecordingCollection<FastSessionHeader,FastRow>,format:'json'|'md'|'txt',ru:boolean,shop:string){
+export async function exportFastCollection(view:RecordingCollection<FastSessionHeader,FastRow>,format:'json'|'md'|'txt'|'toon',ru:boolean,shop:string){
   const {meta,count}=view,project=fastProject(meta.market);
   let first:ExportItem|undefined;
   const titles:string[]=[];
@@ -23,10 +23,10 @@ export async function exportFastCollection(view:RecordingCollection<FastSessionH
     }
   }
   let data:Blob,manifest:JsonExportCountManifest|undefined;
-  if(format==='json'){
+  if((format==='json'||format==='toon')){
     const result=await buildJsonCollectionPagesWithManifest({header:fastJsonHeader(meta,count,shop),count,pages:pages(),project},{
       status:meta.active?(meta.paused?'paused':'running'):'stopped',scope:`${meta.market}:listing:${meta.scopeHash}`,revision:view.revision,
-    });
+    },undefined,format);
     data=result.blob;manifest=result.manifest;
   }
   else{

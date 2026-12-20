@@ -26,7 +26,7 @@ try{
   await pop.locator('.fx-equivalent[data-currency="AED"]').waitFor();
   assert.match((await pop.locator('.fx-equivalent').first().innerText()).replace(/\s/g,''),/107475₽/);
   const formats=pop.locator('.market-format-row .seg');
-  assert.deepEqual((await formats.locator('label').allTextContents()).map(text=>text.trim()),['MD','TXT','JSON']);
+  assert.deepEqual((await formats.locator('label').allTextContents()).map(text=>text.trim()),['MD','TXT','JSON','TOON']);
   if(screenshotDir)await pop.locator('.popup').screenshot({path:`${screenshotDir}/amazon-compact-md.png`,omitBackground:true,scale:'css'});
   const {pop:productPopup}=await openPopup(ctx,product);
   await productPopup.locator('.product-price').waitFor();
@@ -84,7 +84,7 @@ try{
   assert.doesNotMatch(text,/^#{1,6}\s|^\s*[-*]\s/m);
   await pop.getByRole('combobox',{name:'Режим сбора'}).selectOption('fast');
   const fastFormats=pop.locator('.market-format-row .seg');
-  assert.deepEqual((await fastFormats.locator('label').allTextContents()).map(text=>text.trim()),['MD','TXT','JSON']);
+  assert.deepEqual((await fastFormats.locator('label').allTextContents()).map(text=>text.trim()),['MD','TXT','JSON','TOON']);
   await fastFormats.locator('input[value="txt"]').check();
   const fastKey='fastListing:amazon';
   await pop.getByRole('button',{name:'Начать быстрый сбор',exact:true}).click();

@@ -216,7 +216,7 @@ export function OzonPanel({ tabId, lang, format, onFormat }: Props) {
       {!listingPage&&<div class="ozon-format-row">
         <span id="ozon-format-label">{l('Формат','Format')}</span>
         <Radios<OzonProductFormat> name="ozon-output-format" labelledBy="ozon-format-label" value={format} onChange={onFormat}
-          options={[["md","MD"],["txt","TXT"],["json","JSON"]]}/>
+          options={[["md","MD"],["txt","TXT"],["json","JSON"],["toon","TOON"]]}/>
       </div>}
       <CommerceCardActions ru={ru} busy={busy} layout="compact" primaryLabel={l('Сохранить товар','Save product')}
         download={()=>void current('download')} copy={()=>void current('copy')} ai={()=>void current('ai')}/>

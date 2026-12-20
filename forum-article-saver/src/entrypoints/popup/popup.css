@@ -599,7 +599,7 @@ html:not([data-mobile="true"]) .popup > .foot { width:calc(100% + 24px); max-wid
 html:not([data-mobile="true"]) .popup .article-export .actions > button:first-child { grid-column:1/-1; }
 @media(max-width:340px){html[data-mobile="true"] .popup .article-export .save .actions { grid-template-columns:minmax(0,1fr) minmax(0,1fr); }}
 
-html[data-mobile="true"] .popup .article-export .format-row .seg { grid-template-columns:repeat(3,minmax(0,1fr)); }
+html[data-mobile="true"] .popup .article-export .format-row .seg { grid-template-columns:repeat(4,minmax(0,1fr)); }
 html[data-mobile="true"] .popup .article-export .format-row .seg label,
 html[data-mobile="true"] .popup .article-export .mode-row select,
 html[data-mobile="true"] .popup .article-export .actions :is(.copy-action,.analysis-prompt) { min-height:44px; }

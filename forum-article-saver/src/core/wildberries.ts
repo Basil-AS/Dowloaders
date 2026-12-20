@@ -275,8 +275,8 @@ export const wbJsonProject=(rate:CustomsRate|null)=>(p:WbProduct)=>withCommerceQ
 function wbJsonSpec(products:WbProduct[],sellers:WbSeller[],collection?:unknown,rate:CustomsRate|null=null){
   return {header:{...wbJsonHeader(),sellers,...(collection?{collection}:{})},rows:products,project:wbJsonProject(rate)};
 }
-export function formatWbFile(products:WbProduct[],sellers:WbSeller[],format:'md'|'json',collection?:unknown,rate:CustomsRate|null=null):string|Promise<Blob>{
-  return format==='json'?buildJsonCollectionBlob(wbJsonSpec(products,sellers,collection,rate)):formatWb(products,sellers,format,collection,rate);
+export function formatWbFile(products:WbProduct[],sellers:WbSeller[],format:'md'|'json'|'toon',collection?:unknown,rate:CustomsRate|null=null):string|Promise<Blob>{
+  return (format==='json'||format==='toon')?buildJsonCollectionBlob(wbJsonSpec(products,sellers,collection,rate),undefined,format):formatWb(products,sellers,format,collection,rate);
 }
 const wbMarkdownEscape=(v:unknown)=>String(v).replace(/[\\|<>]/g,c=>'\\'+c).replace(/\r?\n/g,' ');
 const wbMarkdownField=(key:string,value:unknown)=>value!=null&&value!==''?'- '+key+': '+wbMarkdownEscape(value):null;
@@ -297,7 +297,7 @@ export function wbMarkdownProduct(p:WbProduct,rate:CustomsRate|null){
 export function wbMarkdownSeller(s:WbSeller){
   return ['## Продавец: '+wbMarkdownEscape(s.name),s.url,...[wbMarkdownField('Рейтинг',s.rating),wbMarkdownField('Оценок',s.ratingsCount),wbMarkdownField('Продано',s.soldCount),wbMarkdownField('Выкуп, %',s.buyoutPercent),wbMarkdownField('На WB',s.tenure),wbMarkdownField('Премиум',s.premium),wbMarkdownField('Источник',s.source)].filter((x):x is string=>!!x),''];
 }
-export function formatWb(products:WbProduct[],sellers:WbSeller[],format:'md'|'json',collection?:unknown,rate:CustomsRate|null=null){
-  if(format==='json')return formatJsonCollection(wbJsonSpec(products,sellers,collection,rate));
+export function formatWb(products:WbProduct[],sellers:WbSeller[],format:'md'|'json'|'toon',collection?:unknown,rate:CustomsRate|null=null){
+  if((format==='json'||format==='toon'))return formatJsonCollection(wbJsonSpec(products,sellers,collection,rate),format);
   return ['# Wildberries','',...products.flatMap(p=>wbMarkdownProduct(p,rate)),...sellers.flatMap(wbMarkdownSeller)].join('\n');
 }

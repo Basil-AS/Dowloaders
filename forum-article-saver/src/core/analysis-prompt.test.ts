@@ -13,6 +13,7 @@ describe('shared analysis prompt',()=>{
   });
   it('uses the effective selected export format for every marketplace',()=>{
     expect(analysisFormat('json',true)).toBe('json');
+    expect(analysisFormat('toon',true)).toBe('toon');
     expect(analysisFormat('md',true)).toBe('md');
     expect(analysisFormat('txt',true)).toBe('md');
     expect(analysisFormat('html',true)).toBe('md');
@@ -20,9 +21,9 @@ describe('shared analysis prompt',()=>{
     expect(analysisFormat('html')).toBe('html');
   });
   it('all kinds and languages identify the chosen format without archive assumptions',()=>{
-    const names:Record<Format,string>={json:'JSON',md:'Markdown',txt:'TXT',html:'HTML'};
+    const names:Record<Format,string>={json:'JSON',md:'Markdown',txt:'TXT',html:'HTML',toon:'TOON'};
     for(const kind of ['commerce','conversation','discussion','article','repository','auto'] as AnalysisKind[]){
-      for(const format of ['json','md','txt','html'] as Format[]){
+      for(const format of ['json','md','txt','html','toon'] as Format[]){
         for(const lang of ['ru','en'] as Lang[]){
           const prompt=buildAnalysisPrompt({version:ANALYSIS_PROMPT_VERSION,kind,lang,format});
           expect(prompt.split('\n')[0]).toContain(names[format]);

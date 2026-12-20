@@ -36,8 +36,8 @@ export function MarketPanel({id,lang,format,onFormat,tabId}: {
   // The explicit full/fast selection is retained when a live recording stops.
   const selected=productPage?'full':fast?.active?'fast':mode??(fast?'fast':'full');
   const Panel=panels[id as keyof typeof panels];
-  const sharedFormat=format==='json'?'json':'md';
-  const retailFormat=format==='json'?'json':format==='txt'?'txt':'md';
+  const sharedFormat=format==='json'||format==='toon'?format:'md';
+  const retailFormat=format==='json'||format==='toon'||format==='txt'?format:'md';
   return <section class={'controls market-panel'+(productPage?' has-product-page':'')} data-market={id} aria-label={marketplaces[id].label}>
     {!productPage&&<div class="market-capture-mode">
       <label for={id+'-capture-mode'}>{ru?'Режим сбора':'Capture mode'}</label>
@@ -48,8 +48,8 @@ export function MarketPanel({id,lang,format,onFormat,tabId}: {
     </div>}
     {typeof tabId==='number'&&page&&(productPage||page.listing)&&<QuickCommerceCopy key={id+':'+tabId+':'+(productPage?'product':'listing')} market={id} tabId={tabId} kind={productPage?'product':'listing'} lang={lang}/>}
     {!(id==='ozon'&&productPage)&&!(id in UAE_MARKETS)&&<header class="market-heading"><label for={id+'-format'}>{ru?'Формат':'Format'}</label>
-        <select class="field" id={id+'-format'} value={sharedFormat} onChange={e=>onFormat(e.currentTarget.value==='json'?'json':'md')}>
-          <option value="md">Markdown</option><option value="json">JSON</option>
+        <select class="field" id={id+'-format'} value={sharedFormat} onChange={e=>onFormat(e.currentTarget.value==='toon'?'toon':e.currentTarget.value==='json'?'json':'md')}>
+          <option value="md">Markdown</option><option value="json">JSON</option><option value="toon">TOON</option>
         </select>
       </header>}
     {selected==='fast'&&id in UAE_MARKETS&&<RetailFormatControl market={id} lang={lang} value={retailFormat} onChange={onFormat}/>}

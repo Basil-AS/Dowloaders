@@ -4,12 +4,12 @@ import { UAE_MARKETS } from './retail-routes';
 const record = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 const text = (v: unknown, max = 4096): v is string => typeof v === 'string' && v.length > 0 && v.length <= max;
 const bool = (v: unknown): boolean => typeof v === 'boolean';
-const format = (v: unknown): v is Format => ['txt','md','json','html'].includes(String(v));
+const format = (v: unknown): v is Format => ['txt','md','json','html','toon'].includes(String(v));
 const URL_TYPES = new Set(['fas/price-read','fas/ali-fetch','fas/ali-rendered-read','fas/ozon-rendered-read','fas/ozon-listing-fetch']);
 const EMPTY_TYPES = new Set(['fas/ping','fas/page-context','fas/run-status','fas/fast-probe','fas/fast-flush','fas/uae-read','fas/uae-listing-stop','fas/wb-copy','fas/ali-details','fas/ali-copy','fas/ozon-seller-read','fas/ozon-copy','fas/ozon-details','fas/ozon-listing-stop']);
 function validRun(raw: Record<string, unknown>): boolean {
   const o = raw.opts;
-  if (!record(o) || !['download','copy'].includes(String(raw.action)) || !['txt','md','json','html'].includes(String(o.format)) ||
+  if (!record(o) || !['download','copy'].includes(String(raw.action)) || !['txt','md','json','html','toon'].includes(String(o.format)) ||
       !['ru','en'].includes(String(o.lang)) || !Number.isFinite(o.percent) || (o.percent as number) < 0 || (o.percent as number) > 100 ||
       !bool(o.comments) || !Number.isSafeInteger(o.maxDepth) || (o.maxDepth as number) < 0 ||
       !(o.minScore === null || typeof o.minScore === 'number' && Number.isFinite(o.minScore)) || !bool(o.links) ||
