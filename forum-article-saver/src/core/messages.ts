@@ -8,6 +8,7 @@ export type Action = 'download' | 'copy';
 
 export type Msg =
   | {type:'fas/fast-probe'|'fas/fast-flush'}
+  | {type:'fas/quick-commerce';kind:import('./quick-commerce').QuickCommerceKind;lang:'ru'|'en'}
   | {type:'fas/fast-watch';session:Pick<import('./fast-listing').FastSession,'id'|'market'|'scopeHash'|'generation'>}
   | { type:'fas/exchange-rates'; currencies?:string[] }
   | { type:'fas/uae-queue-clear'|'fas/uae-listing-mode';market:import('./uae-marketplaces').UaeMarketId;sessionId:string;tabId?:number;enabled?:boolean }
@@ -134,3 +135,4 @@ export interface RunResult {
 }
 
 export const CONTENT_FILE = '/content-scripts/extract.js';
+

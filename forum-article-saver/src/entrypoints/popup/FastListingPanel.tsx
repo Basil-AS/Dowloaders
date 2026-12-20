@@ -20,6 +20,7 @@ export function useFastSession(market:MarketId){
   return session;
 }
 export function FastListingPanel({market,tabId,session,ru,format}:{market:MarketId;tabId:number|null|undefined;session:RecordingState|null|undefined;ru:boolean;format:'json'|'md'|'txt'}){
+  const [probeRevision,setProbeRevision]=useState(0);
   const [probe,setProbe]=useState<FastProbe|null|undefined>(undefined),[busy,setBusy]=useState(false),[note,setNote]=useState('');
   const [prepared,setPrepared]=useState<{url:string;name:string}|null>(null);
   const preparedUrl=useRef<string|null>(null),alive=useRef(true),inFlight=useRef(false);
@@ -31,7 +32,7 @@ export function FastListingPanel({market,tabId,session,ru,format}:{market:Market
     if(tabId==null){setProbe(null);return;}
     void probeFastTab(tabId).then(p=>{if(alive)setProbe(p);},()=>{if(alive)setProbe(null);});
     return()=>{alive=false;};
-  },[tabId,market]);
+  },[tabId,market,probeRevision]);
   const valid=probe?.market===market,same=valid&&probe?.scopeHash===session?.scopeHash;
   const errors:Record<string,string>={STOP_FULL_RECORDING_FIRST:l('Сначала остановите полный сбор. Его данные сохранятся.','Stop full capture first. Its data is retained.'),
     OPEN_ORIGINAL_LISTING_OR_START_NEW:l('Откройте исходную выдачу или добавьте текущую к записи.','Open the original listing or append the current one.'),
@@ -87,7 +88,7 @@ export function FastListingPanel({market,tabId,session,ru,format}:{market:Market
   };
   return <section class="fast-listing-panel">
     <p class="muted small">{l('Только основные товары при прокрутке. Без запросов отдельных карточек.','Primary results while scrolling. No product-detail requests.')}</p>
-    {!valid&&probe!==undefined&&<p class="muted small">{l('Откройте поиск, категорию или поддерживаемый каталог.','Open a search, category or supported catalog.')}</p>}
+    {!valid&&probe!==undefined&&<div class="fast-probe-retry"><p class="muted small">{l('Выдача не распознана. Откройте поиск или каталог и повторите проверку.','Listing not detected. Open a search or catalog and retry.')}</p><button class="btn" disabled={busy} onClick={()=>setProbeRevision(v=>v+1)}>{l('Повторить проверку','Retry detection')}</button></div>}
     {session?.active?<><p class="small">{l('Собрано','Collected')}: <b>{session.rowCount}</b> · {session.paused?l('Пауза','Paused'):l('Только выдача','Listing only')}</p>
       <div class="actions"><button class="btn primary" disabled={busy} onClick={()=>void command('stop',false,true)}>{l('Стоп и скачать','Stop and download')}</button>
       <button class="btn" disabled={busy||session.paused&&!same} onClick={()=>void command(session.paused?'resume':'pause')}>{session.paused?l('Продолжить','Resume'):l('Пауза','Pause')}</button></div>
@@ -102,3 +103,4 @@ export function FastListingPanel({market,tabId,session,ru,format}:{market:Market
     {note&&<p role="status" class="muted small">{note}</p>}
   </section>;
 }
+

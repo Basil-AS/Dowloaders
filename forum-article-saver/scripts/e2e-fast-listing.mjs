@@ -37,7 +37,13 @@ try{
   assert.match(jsonPrompt,/Сразу после сверки.*выбери лучший/);
   assert.ok(jsonPrompt.length<1400);
   assert.doesNotMatch(jsonPrompt,/архив/i);
-  await pop.getByRole('button',{name:'Только выдача',exact:true}).click();
+  // Quick copy works without an existing collection and excludes recommendations.
+  await pop.evaluate(()=>{window.__analysisPrompt=null;});
+  await pop.getByRole('button',{name:'Копировать текущую выдачу'}).click();
+  await waitForValue(pop,()=>typeof window.__analysisPrompt==='string');
+  assert.equal(await pop.evaluate(()=>window.__analysisPrompt),'Example 123456789 — 900 ₽');
+  assert.equal(detailRequests,0);
+  await pop.getByRole('combobox',{name:'Режим сбора'}).selectOption('fast');
   await pop.getByRole('button',{name:'Начать быстрый сбор'}).click();
   const key='fastListing:ozon';
   await waitForValue(pop,async key=>(await globalThis.__fasReadRecording(key))?.rows?.length===1,key,{timeout:15000});
@@ -105,3 +111,4 @@ try{
   await workspace.close();
   console.log('Fast listing: primary scope, scroll, pause/resume, mode lock, no detail requests, paged JSON/Markdown and source-independent workspace export');
 }finally{await ctx.close();cleanup();}
+

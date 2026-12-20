@@ -10,6 +10,8 @@ describe('content-script message boundary', () => {
   });
   it('accepts known read/control messages and valid export commands', () => {
     expect(parseContentMessage({ type: 'fas/ping' })).not.toBeNull();
+    expect(parseContentMessage({type:'fas/quick-commerce',kind:'listing',lang:'ru'})).not.toBeNull();
+    expect(parseContentMessage({type:'fas/quick-commerce',kind:'all',lang:'ru'})).toBeNull();
     expect(parseContentMessage({ type: 'fas/ozon-rendered-read', url: 'https://www.ozon.ru/product/1' })).not.toBeNull();
     expect(parseContentMessage({ type: 'fas/uae-fetch', market: 'amazon', url: 'https://www.amazon.ae/dp/B0C1234XYZ/' })).not.toBeNull();
     expect(parseContentMessage({ type: 'fas/uae-fetch', market: 'unknown', url: 'https://example.test/item' })).toBeNull();
@@ -21,3 +23,4 @@ describe('content-script message boundary', () => {
     expect(authorizeContentMessageSender({}, 'extension-id')).toBe(false);
   });
 });
+

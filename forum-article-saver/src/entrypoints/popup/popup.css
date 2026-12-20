@@ -606,3 +606,17 @@ html[data-mobile="true"] .popup .article-export .mode-row select,
 html[data-mobile="true"] .popup .article-export .actions :is(.copy-action,.analysis-prompt) { min-height:44px; }
 html[data-mobile="true"] .popup .article-export .save .actions { grid-template-columns:repeat(2,minmax(0,1fr)); }
 @media (forced-colors: active) { .popup .article-export .format-row .seg label:has(input:checked) { border-color:Highlight; outline:2px solid Highlight; outline-offset:-2px; } }
+
+/* Quick copy is a lightweight, independent action: no export format or
+   collection state is needed. Match the Compact Pro light/dark frames. */
+.popup .market-panel .quick-commerce { display:grid; gap:4px; min-width:0; }
+.popup .market-panel .quick-commerce-copy { width:100%; min-height:32px; border:0; border-radius:6px; background:var(--muted-surface); color:var(--fg); font:400 12px/1.35 var(--font); gap:5px; }
+.popup .market-panel .quick-commerce-copy:hover:not(:disabled) { background:var(--selected); }
+.popup .market-panel .quick-commerce-copy svg { width:16px; height:16px; flex:none; }
+.popup .market-panel .quick-commerce p { margin:0; color:var(--fg-2); overflow-wrap:anywhere; }
+html[data-mobile="true"] .popup .market-panel .quick-commerce-copy { min-height:44px; }
+.popup .market-panel .market-capture-mode { display:grid; gap:5px; min-width:0; }
+.popup .market-panel .market-capture-mode label { color:var(--fg-3); font-size:12px; }
+.popup .market-panel .market-capture-mode select { width:100%; min-width:0; height:34px; }
+.popup .market-panel .fast-probe-retry { display:grid; gap:6px; }
+html[data-mobile="true"] .popup .market-panel .market-capture-mode select { min-height:44px; }
