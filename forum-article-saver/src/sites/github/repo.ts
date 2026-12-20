@@ -149,7 +149,7 @@ export async function extractRepo(ctx: Ctx, g: GhRef, o: ExtractOptions, progres
     } catch (e) {
       const rate = e instanceof RateLimitError ? e : (e instanceof Error && e.cause instanceof RateLimitError ? e.cause : null);
       if (!rate) throw e;
-      throw new PausedError(L('w_paused', { site: 'GitHub', status: rate.status, done: doneCount(), total }), doneCount(), total, rate.resetAt);
+      throw new PausedError(L('w_paused', { site: 'GitHub', status: rate.status, done: doneCount(), total }), doneCount(), total, rate.resetAt ?? (rate.retryAfterMs != null ? Date.now() + rate.retryAfterMs : null));
     }
   }
 

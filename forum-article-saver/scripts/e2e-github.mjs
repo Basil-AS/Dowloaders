@@ -168,7 +168,9 @@ await check('без токена: одно обсуждение читается
     await pop.waitForSelector('.status p.ok, .status p.warn');
     st.rawLimit = new Set();
     st.rawCalls.length = 0;
-    // новая пауза не нужна: просто запускаем сохранение ещё раз — скачанное берётся из кэша
+    // The local fixture omits Retry-After. Respect the shared fallback
+    // cooldown (30 s) before attempting another save of the cached work.
+    await pop.waitForTimeout(31_000);
     const out = await download(page, pop);
     assert.match(out.text, /=== FILE: src\/b\.ts/);
     assert.match(out.text, /=== FILE: docs\/guide\.md/);
@@ -256,3 +258,4 @@ for (const [s, n] of results) console.log(s === 'ok' ? '✓' : '✗', n);
 const failed = results.filter(r => r[0] !== 'ok').length;
 console.log(`\n${results.length - failed}/${results.length} passed`);
 process.exit(failed ? 1 : 0);
+
