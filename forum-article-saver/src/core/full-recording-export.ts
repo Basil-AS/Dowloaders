@@ -18,7 +18,7 @@ export function requireRecording<T extends RecordingValue>(value:T|null,id:strin
   if(!value||value.id!==id)throw Error('RECORDING_STORAGE_EXPORT_CHANGED');
   return value;
 }
-export async function prepareFullRecording(market:MarketId,id:string,format:'json'|'md'|'txt',ru:boolean,rates?:ExchangeRates|null){
+export async function prepareFullRecording(market:MarketId,id:string,format:'json'|'md'|'txt'|'toon',ru:boolean,rates?:ExchangeRates|null){
   const providerFormat=format==='txt'?'md':format;
   if(market==='ozon'){
     const {preparePagedOzonRecording}=await import('./ozon-recording-export');

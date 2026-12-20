@@ -107,7 +107,7 @@ export function createWbWatcher(){
   }
   return {watch,stop};
 }
-export async function copyWbPage(format:'json'|'md'){
+export async function copyWbPage(format:'json'|'md'|'toon'){
   try{
     const r=await readWbPage(true,false);
     if(!r.capture)throw Error(r.error??'DETAILS_MISSING');

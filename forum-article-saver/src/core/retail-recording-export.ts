@@ -15,7 +15,7 @@ type Tasks=RecordingCollection<RetailRecordingMeta,UaeTask>;
 /** The two collections must come from the same authoritative revision.
  * Each iterator verifies the header before every page and at completion.
  * A changed recording never produces a partial or mixed-revision file. */
-export async function exportRetailRecordingPages(products:Products,tasks:Tasks,format:'json'|'md'|'txt',ru:boolean,rates?:ExchangeRates|null){
+export async function exportRetailRecordingPages(products:Products,tasks:Tasks,format:'json'|'md'|'txt'|'toon',ru:boolean,rates?:ExchangeRates|null){
   const {meta,count}=products;
   if(meta.id!==tasks.meta.id||meta.market!==tasks.meta.market||products.revision!==tasks.revision)
     throw Error('RECORDING_STORAGE_EXPORT_CHANGED');
@@ -43,11 +43,11 @@ export async function exportRetailRecordingPages(products:Products,tasks:Tasks,f
     }
   }
   let data:Blob,countManifest:JsonExportCountManifest|undefined;
-  if(format==='json'){
+  if((format==='json'||format==='toon')){
     const conversion=retailCurrencyConversion(rates);
     const result=await buildJsonCollectionPagesWithManifest({
     header:{...retailRecordingHeader(meta,shop,count,summary),...(conversion?{currencyConversion:conversion}:{})},count,pages:pages(),project:retailProject(meta.market,rates),
-  },{status:meta.paused?'paused':meta.active?'running':'stopped',scope:`retail:${meta.market}${meta.mode?':'+meta.mode:''}`,revision:products.revision},budget);
+  },{status:meta.paused?'paused':meta.active?'running':'stopped',scope:`retail:${meta.market}${meta.mode?':'+meta.mode:''}`,revision:products.revision},budget,format);
     data=result.blob;countManifest=result.manifest;
   }
   else{
@@ -70,7 +70,7 @@ export async function exportRetailRecordingPages(products:Products,tasks:Tasks,f
   return {data,name:listingCollectionFilename(shop,count,first,titles,meta.startedAt,format,ru),...(countManifest?{countManifest}:{})};
 }
 
-export async function preparePagedRetailRecording(market:UaeMarketId,id:string,format:'json'|'md'|'txt',ru:boolean,rates?:ExchangeRates|null){
+export async function preparePagedRetailRecording(market:UaeMarketId,id:string,format:'json'|'md'|'txt'|'toon',ru:boolean,rates?:ExchangeRates|null){
   const {openRecordingCollections}=await import('./recording-repository');
   const view=await openRecordingCollections<RetailRecordingMeta>('uaeSession:'+market,[{name:'products'},{name:'tasks'}],id);
   if(!view||view.meta.market!==market)throw Error('RECORDING_STORAGE_EXPORT_CHANGED');

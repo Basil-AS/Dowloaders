@@ -8,7 +8,7 @@ import { extractOzonImages, extractOzonCoupons, labelledComposition, ozonDetails
 import { extractOzonCustomsPayment, type OzonCustomsPayment } from './ozon-customs';
 import {isOzonUrl,ozonSku} from './ozon-routes';
 export {isOzonUrl,ozonSku,OZON_ORIGINS} from './ozon-routes';
-export type OzonFormat = 'md' | 'json';
+export type OzonFormat = 'md' | 'json' | 'toon';
 export type OzonProductFormat = OzonFormat | 'txt';
 export interface OzonSeller {
   name: string | null;
@@ -574,7 +574,7 @@ function ozonJsonSpec(products:OzonProduct[],profiles:readonly OzonSeller[],rate
     project:ozonJsonProject(rate,collection,p=>p.seller?registry.idFor(p.seller):null)};
 }
 export function formatOzonProductsFile(products:OzonProduct[],format:OzonProductFormat,profiles:readonly OzonSeller[]=[],rate:CustomsRate|null=null,collection?:OzonExportCollection):string|Promise<Blob>{
-  return format==='json'?buildJsonCollectionBlob(ozonJsonSpec(products,profiles,rate,collection)):formatOzonProducts(products,format,profiles,rate,collection);
+  return (format==='json'||format==='toon')?buildJsonCollectionBlob(ozonJsonSpec(products,profiles,rate,collection),undefined,format):formatOzonProducts(products,format,profiles,rate,collection);
 }
 const ozonMarkdownMoney = (v: number | null, currency: string | null) => v === null ? '—' :
     v.toLocaleString('ru-RU') + (currency === 'RUB' ? ' ₽' : currency ? ' ' + currency : '');
@@ -646,7 +646,7 @@ export function ozonMarkdownHead(sellerCount:number,collection?:OzonExportCollec
 export const ozonMarkdownProductsHead=(count:number)=>'\n\n## Товары ('+count+')\n\n';
 export const OZON_PRODUCT_SEPARATOR='\n\n---\n\n';
 export function formatOzonProducts(products:OzonProduct[],format:OzonProductFormat,profiles:readonly OzonSeller[]=[],rate:CustomsRate|null=null,collection?:OzonExportCollection):string{
-  if(format==='json')return formatJsonCollection(ozonJsonSpec(products,profiles,rate,collection));
+  if((format==='json'||format==='toon'))return formatJsonCollection(ozonJsonSpec(products,profiles,rate,collection),format);
   const registry=sellerIndex(products,profiles);
   const sellers=[...registry.sellers].map(([id,s])=>ozonMarkdownSeller(id,s)).join('\n\n');
   const body=products.map(p=>ozonMarkdownProduct(p,rate,p.seller?registry.idFor(p.seller):null)).join(OZON_PRODUCT_SEPARATOR);

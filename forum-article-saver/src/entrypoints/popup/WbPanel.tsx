@@ -17,7 +17,7 @@ import { useConfirmDialog } from '../../ui/ConfirmDialog';
 import { copyTextToClipboard } from '../../core/clipboard';
 import { formatCompactProduct, formatCompactProductForAi } from '../../core/compact-product';
 import type { Lang } from '../../core/types';
-interface Props{tabId:number|null|undefined;lang:Lang;format:'md'|'json';onFormat:(f:'md'|'json')=>void}
+interface Props{tabId:number|null|undefined;lang:Lang;format:'md'|'json'|'toon';onFormat:(f:'md'|'json'|'toon')=>void}
 export function WbPanel({tabId,lang,format,onFormat}:Props){
   const ru=lang==='ru',l=(r:string,e:string)=>ru?r:e,ask=useConfirmDialog();
   const [page,setPage]=useState<WbCapture|null|undefined>(undefined);

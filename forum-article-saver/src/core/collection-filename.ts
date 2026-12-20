@@ -36,7 +36,7 @@ export function createCollectionNaming(site:string,startedAt?:string){
       sellerCount++;
       if(seller.name&&sellerNames.length<2)sellerNames.push(seller.name);
     },
-    finish(format:'md'|'txt'|'json'|'csv',ru:boolean){
+    finish(format:'md'|'txt'|'json'|'toon'|'csv',ru:boolean){
       const single=count===1?first:undefined;
       const label=single?single.title||(ru?'Товар':'Product'):count?
         common.at(-1)||labels.join(' + ')||(ru?'Товары':'Products'):
@@ -46,7 +46,7 @@ export function createCollectionNaming(site:string,startedAt?:string){
   };
 }
 
-export function collectionFilename({site,items,startedAt,sellers=[]}:ExportCollection,format:'md'|'txt'|'json'|'csv',ru:boolean){
+export function collectionFilename({site,items,startedAt,sellers=[]}:ExportCollection,format:'md'|'txt'|'json'|'toon'|'csv',ru:boolean){
   const naming=createCollectionNaming(site,startedAt);
   for(const item of items)naming.addItem(item);
   for(const seller of sellers)naming.addSeller(seller);
@@ -55,11 +55,11 @@ export function collectionFilename({site,items,startedAt,sellers=[]}:ExportColle
 
 /** A bounded sample of distinct titles is sufficient for listing exports,
  * which do not use category paths. Retain the actual collection count. */
-export function listingCollectionFilename(site:string,count:number,first:ExportItem|undefined,titles:readonly string[],startedAt:string|undefined,format:'md'|'txt'|'json',ru:boolean){
+export function listingCollectionFilename(site:string,count:number,first:ExportItem|undefined,titles:readonly string[],startedAt:string|undefined,format:'md'|'txt'|'json'|'toon',ru:boolean){
   const label=count===1?(first?.title||(ru?'Товар':'Product')):titles.slice(0,2).join(' + ')||(ru?'Товары':'Products');
   return namedFile(site,label,count===1?first?.id:undefined,String(count),startedAt,format);
 }
-function namedFile(site:string,label:string,id:string|undefined,count:string,startedAt:string|undefined,format:'md'|'txt'|'json'|'csv'){
+function namedFile(site:string,label:string,id:string|undefined,count:string,startedAt:string|undefined,format:'md'|'txt'|'json'|'toon'|'csv'){
   const stamp = startedAt?.match(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/)?.[0].replace(/:/g,'-');
   const suffix = id!==undefined ? truncateFilename(sanitize(id),40) : count;
   // Reserve space for the identifier, timestamp and extension on byte-limited filesystems.

@@ -7,7 +7,7 @@ import { pricingText } from './price-total';
 import {ALI_FIELDS,withCommerceQuality,compositionFromRecord} from './commerce-quality';
 /** AliExpress.ru public marketplace snapshots. No account data or raw site state. */
 export const ALI_ORIGINS = ['https://aliexpress.ru/*', 'https://www.aliexpress.ru/*'];
-export type AliFormat = 'md' | 'json';
+export type AliFormat = 'md' | 'json' | 'toon';
 type Dict = Record<string, unknown>;
 const obj = (v: unknown): Dict => v && typeof v === 'object' && !Array.isArray(v) ? v as Dict : {};
 const arr = (v: unknown): unknown[] => Array.isArray(v) ? v : [];
@@ -515,7 +515,7 @@ function aliJsonSpec(products:AliProduct[],sellers:AliSeller[],collection?:AliCo
   return {header:{...aliJsonHeader(collection),sellers,sellerMissingFields:sellers.map(aliSellerMissingFields)},rows:products,project:aliJsonProject(rate)};
 }
 export function formatAliFile(products:AliProduct[],sellers:AliSeller[],format:AliFormat,collection?:AliCollectionSummary,rate:CustomsRate|null=null):string|Promise<Blob>{
-  return format==='json'?buildJsonCollectionBlob(aliJsonSpec(products,sellers,collection,rate)):formatAli(products,sellers,format,collection,rate);
+  return (format==='json'||format==='toon')?buildJsonCollectionBlob(aliJsonSpec(products,sellers,collection,rate),undefined,format):formatAli(products,sellers,format,collection,rate);
 }
 const aliMarkdownEscape=(v:unknown)=>String(v??'—').replace(/[\\*_<>|\u0060\[\]]/g,'\\$&').replace(/[\r\n]+/g,' ');
 const aliMarkdownRub=(v:number|null)=>v===null?'—':v.toLocaleString('ru-RU')+' ₽';
@@ -554,6 +554,6 @@ export function aliMarkdownProduct(p:AliProduct,rate:CustomsRate|null){
     '','#### Описание','',p.description??'Нет данных','','---',''];
 }
 export function formatAli(products:AliProduct[],sellers:AliSeller[],format:AliFormat,collection?:AliCollectionSummary,rate:CustomsRate|null=null):string{
-  if(format==='json')return formatJsonCollection(aliJsonSpec(products,sellers,collection,rate));
+  if((format==='json'||format==='toon'))return formatJsonCollection(aliJsonSpec(products,sellers,collection,rate),format);
   return [...aliMarkdownHeader(sellers.length,collection),...sellers.flatMap(aliMarkdownSeller),...aliMarkdownProductsHeader(products.length),...products.flatMap(p=>aliMarkdownProduct(p,rate))].join('\n');
 }

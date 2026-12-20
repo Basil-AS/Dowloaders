@@ -173,7 +173,7 @@ export default defineBackground(() => {
       const s = await loadSettings();
       const tab = await browser.tabs.get(tabId).catch(()=>undefined);
       const copy=wbKind(tab?.url??tab?.pendingUrl)?copyWbTab:aliKind(tab?.url??tab?.pendingUrl)?copyAliTab:copyOzonTab;
-      const r = await copy(tabId, s.format === 'json' ? 'json' : 'md').catch(() => ({ ok: false }));
+      const r = await copy(tabId, s.format === 'json'||s.format==='toon' ? s.format : 'md').catch(() => ({ ok: false }));
       await setBadge(tabId, r.ok ? '✓' : '!', r.ok ? '#2f7d32' : '#b3261e', 4000);
       return;
     }

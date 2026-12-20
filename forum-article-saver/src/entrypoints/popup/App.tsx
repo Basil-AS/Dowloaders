@@ -42,7 +42,7 @@ const SITES: [string, Key][] = [
 const KIND: Record<DocKind, Key> = { article: 'p_kind_article', post: 'p_kind_post', topic: 'p_kind_topic', repo: 'p_kind_repo', list: 'p_kind_list', conversation: 'p_kind_conversation' };
 const LIST_MODES = new Set(['issues', 'pulls', 'discussions']);
 const POPUP_FORMATS: readonly (readonly [Format, string])[] = [
-  ['md', 'MD'], ['txt', 'TXT'], ['json', 'JSON'],
+  ['md', 'MD'], ['txt', 'TXT'], ['json', 'JSON'], ['toon', 'TOON'],
 ];
 
 async function currentTabId(mobile=false): Promise<number | undefined> {
@@ -399,7 +399,7 @@ export function App() {
       <div id="popup-export" class="popup-workspace-pane" hidden={pane!=='export'}>
       {market && panelError && <button class="btn" onClick={()=>setRevision(v=>v+1)}>{lang==='ru'?'Повторить загрузку панели':'Retry loading panel'}</button>}
       {market && MarketPanel && <MarketPanel key={String(tabId)+':'+revision} id={market} tabId={tabId} lang={lang}
-        format={s.format==='json'?'json':s.format==='txt'?'txt':'md'} onFormat={format=>patch({format})}/>}
+        format={s.format==='json'||s.format==='toon'||s.format==='txt'?s.format:'md'} onFormat={format=>patch({format})}/>}
       {!market && !store && site === null && (
         <section>
           <p class="muted">{tabId === null

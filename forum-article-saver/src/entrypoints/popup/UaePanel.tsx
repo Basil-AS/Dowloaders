@@ -17,7 +17,7 @@ import {foreignCurrencies,useExchangeRates,RubleEquivalent,ExchangeRateNote} fro
 import {RetailFormatControl} from '../../ui/RetailFormatControl';
 import {CollectionRecordingStrip} from '../../ui/CollectionRecordingStrip';
 
-export function UaePanel({market,tabId,lang,format,onFormat}:{market:UaeMarketId;tabId:number|null|undefined;lang:Lang;format:'md'|'txt'|'json';onFormat:(format:'md'|'txt'|'json')=>void}){
+export function UaePanel({market,tabId,lang,format,onFormat}:{market:UaeMarketId;tabId:number|null|undefined;lang:Lang;format:'md'|'txt'|'json'|'toon';onFormat:(format:'md'|'txt'|'json'|'toon')=>void}){
   const ru=lang==='ru',l=(r:string,e:string)=>ru?r:e;
   const ask=useConfirmDialog();
   const [page,setPage]=useState<UaePageCapture|null|undefined>(undefined),[session,setSession]=useState<UaeSession|null>(null),[working,setBusy]=useState(false),[status,setStatus]=useState('');

@@ -1,3 +1,4 @@
+import {encodeToon} from './toon-export';
 import { codeFence } from './code-fence';
 import { escapeHtml } from './rich-html';
 import type { ExtractOptions, Format, Item, Lang, Meta, ParsedDoc } from './types';
@@ -8,16 +9,18 @@ export const FORMATS: [Format, string][] = [
   ['txt', 'TXT'],
   ['md', 'Markdown'],
   ['json', 'JSON'],
+  ['toon', 'TOON'],
   ['html', 'HTML'],
 ];
 export const FORMAT_LABEL = Object.fromEntries(FORMATS) as Record<Format, string>;
 
-export const EXT: Record<Format, string> = { txt: 'txt', md: 'md', json: 'json', html: 'html' };
+export const EXT: Record<Format, string> = { txt: 'txt', md: 'md', json: 'json', html: 'html', toon: 'toon' };
 export const MIME: Record<Format, string> = {
   txt: 'text/plain;charset=utf-8',
   md: 'text/markdown;charset=utf-8',
   json: 'application/json;charset=utf-8',
   html: 'text/html;charset=utf-8',
+  toon: 'text/toon;charset=utf-8',
 };
 
 const p2 = (n: number) => String(n).padStart(2, '0');
@@ -144,6 +147,7 @@ function renderHtml(doc: ParsedDoc, o: ExtractOptions): string {
 export function formatDoc(doc: ParsedDoc, o: ExtractOptions, opts: { detailed?: boolean; now?: Date } = {}): string {
   const now = opts.now ?? new Date();
   const detailed = opts.detailed ?? false;
+  if (o.format === 'toon') return encodeToon({...doc,exportedAt:now.toISOString(),exportCounts:{items:doc.items.length,sourceTotal:doc.totalItems,files:doc.files?.length??0,resources:doc.resources?.length??0}});
   if (o.format === 'html') return renderHtml(doc,o);
   return o.format === 'json' ? toJson(doc, now) : render(doc, o, detailed, now, o.format === 'md');
 }
