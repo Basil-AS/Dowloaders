@@ -430,7 +430,7 @@ export function App() {
           {store && <h2>{lang === 'ru' ? 'Текст страницы' : 'Page text'}</h2>}
           <section class="controls" aria-label={tr('p_format')}>
             {site.modes && site.modes.length > 1 && mode && (
-              <div class="row">
+              <div class="row mode-row">
                 <label for="mode">{tr('p_mode')}</label>
                 <select id="mode" class="field" value={mode} onChange={e => setMode(e.currentTarget.value)}>
                   {site.modes.map(m => (
@@ -440,7 +440,7 @@ export function App() {
               </div>
             )}
             {mode && LIST_MODES.has(mode) && (
-              <div class="row">
+              <div class="row mode-row">
                 <label for="ghstate">{tr('p_state')}</label>
                 <select id="ghstate" class="field" value={s.github.state} onChange={e => setGh({ state: e.currentTarget.value as typeof s.github.state })}>
                   {(['all', 'open', 'closed'] as const).map(v => (
@@ -458,7 +458,7 @@ export function App() {
                 </select>
               </div>
             )}
-            <div class="row">
+            <div class="row format-row">
               <span class="lbl" id="fmt-l">{tr('p_format')}</span>
               <Radios class="grow" name="format" labelledBy="fmt-l" value={s.format} options={POPUP_FORMATS} onChange={v => patch({ format: v })} />
               {s.format==='html'&&<span class="html-format-status" role="status">{lang==='ru'?'HTML · дополнительно':'HTML · advanced'}</span>}
@@ -480,12 +480,12 @@ export function App() {
               {topicCache&&topicCache.pages>0&&<div class="row"><span class="muted small">{lang==='ru'?'В кэше':'Cached'}: {topicCache.pages} {lang==='ru'?'стр.':'pages'}</span><button class="link small" disabled={running||!!paused} onClick={()=>ask(lang==='ru'?'Удалить кэш этой темы?':'Clear this topic cache?',()=>{void Promise.all(topicCache.scopes.map(scope=>cacheRequest<void>({type:'fas/page-cache-clear',scope}))).then(()=>{setTopicCache({pages:0,scopes:[]});setCacheNote(lang==='ru'?'Кэш темы очищен':'Topic cache cleared');},e=>setCacheNote(String(e)));})}>{lang==='ru'?'Очистить':'Clear'}</button></div>}
               {cacheNote&&<p class="muted small">{cacheNote}</p>}
             </>}
-            {isDigest && <p class="faint small format-hint">{tr(`p_repoHint_${s.format}` as Key)}</p>}
             {needsToken && <p class="warn small">{tr('p_tokenNeeded')}</p>}
           </section>
 
           <details class="export-details">
             <summary>{lang==='ru'?'Дополнительно':'More options'}</summary>
+            {isDigest && <p class="faint small format-hint">{tr(`p_repoHint_${s.format}` as Key)}</p>}
             <label class="row">{lang==='ru'?'Формат HTML':'HTML format'}<input type="checkbox" checked={s.format==='html'} onChange={event=>patch({format:event.currentTarget.checked?'html':'md'})}/></label>
             {site.kind!=='conversation'&&<label class="row">{tr('o_links')}<input type="checkbox" checked={s.links} onChange={event=>patch({links:event.currentTarget.checked})}/></label>}
             <label class="row">{tr('o_meta')}<input type="checkbox" checked={s.metaHeader} onChange={event=>patch({metaHeader:event.currentTarget.checked})}/></label>
@@ -498,9 +498,11 @@ export function App() {
           </details>
           <section class="save">
             <div class="actions">
-              <button class={store ? 'btn' : 'btn primary'} disabled={running || needsToken} onClick={() => go('download')}>
+              <button class={store ? 'btn' : 'btn primary'} disabled={running || needsToken} onClick={() => go('download')}
+                aria-label={running ? (lang==='ru'?'Сохраняю…':'Saving…') : tr(isDigest ? 'p_saveDigest' : 'p_save', { fmt: FORMAT_LABEL[s.format] })}
+                title={tr(isDigest ? 'p_saveDigest' : 'p_save', { fmt: FORMAT_LABEL[s.format] })}>
                 <IconDownload />
-                {running ? (lang==='ru'?'Сохраняю…':'Saving…') : tr(isDigest ? 'p_saveDigest' : 'p_save', { fmt: FORMAT_LABEL[s.format] })}
+                {running ? (lang==='ru'?'Сохраняю…':'Saving…') : (lang==='ru'?'Сохранить':'Save')}
               </button>
               <button class="btn copy-action" disabled={running || needsToken} onClick={() => go('copy')} title={tr('p_copy')} aria-label={tr('p_copy')}>
                 <IconCopy />
