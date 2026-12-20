@@ -74,7 +74,7 @@ async function run(theme, locale) {
     const { pop } = await openPopup(ctx, SITES.habr.url);
     const installedVersion=await pop.evaluate(()=>chrome.runtime.getManifest().version);
     const versionMark=pop.locator('.version-mark');
-    assert.equal(await versionMark.innerText(),installedVersion.split('.').slice(0,2).join('.'),'Popup displays a compact major.minor version');
+    assert.equal(await versionMark.innerText(),installedVersion,'Popup displays the complete manifest version');
     assert.equal(await versionMark.getAttribute('aria-label'),`${lang==='ru'?'Версия':'Version'} ${installedVersion}`,'Version is localized for assistive technology');
     const options = await ctx.newPage();
     await options.goto(optionsUrl+'#content');
@@ -196,7 +196,32 @@ async function run(theme, locale) {
     await options.goto(optionsUrl+'#content');
     const settingsTabs=options.locator('.settings-subnav-group');
     assert.equal(await settingsTabs.count(),4,'Settings use the four Figma subnavigation groups');
-    assert.equal(await options.locator('.settings-subnav-link').count(),9,'Every existing advanced settings route remains reachable from nested navigation');
+    assert.equal(await options.locator('.settings-category').count(),4,'Four compact settings category links');
+    assert.equal(await options.locator('.settings-category[aria-current="page"]').count(),1);
+    await options.locator('.settings-category[href="#network"]').click();
+    await options.locator('#o-concurrency').waitFor();
+    assert.equal(await options.locator('.settings-routes a').count(),2);
+    await options.locator('.settings-routes a[href="#ozon"]').click();
+    await options.locator('#o-ozon-queueLimit').waitFor();
+    await options.locator('.settings-category[href="#github"]').click();
+    await options.locator('#github').waitFor();
+    assert.equal(await options.locator('.settings-routes a').count(),5);
+    for(const width of [1024,1440,1920,320]){
+      await options.setViewportSize({width,height:760});
+      await options.goto(optionsUrl+'#network');
+      await options.locator('#o-delayMs').waitFor();
+      const boxes=await options.evaluate(()=>{
+        const rect=el=>el.getBoundingClientRect();
+        const section=document.querySelector('#network'),first=document.querySelector('#o-concurrency'),second=document.querySelector('#o-delayMs');
+        const b=rect(section),a=rect(first),d=rect(second),nav=rect(document.querySelector('.settings-subnav'));
+        return {width:b.width,navWidth:nav.width,controlRight:a.right,sectionRight:b.right,controlWidth:a.width,secondWidth:d.width,viewport:document.documentElement.clientWidth,version:document.querySelector('.version-mark')?.textContent};
+      });
+      assert.ok(boxes.width<=778&&boxes.navWidth<=416&&boxes.controlRight<=boxes.sectionRight+1&&boxes.controlRight<=boxes.viewport+1&&boxes.controlWidth>70&&boxes.secondWidth>70,JSON.stringify(boxes));
+      assert.equal(boxes.version,installedVersion);
+      if(process.env.FAS_LAYOUT_SHOTS&&width===1440)await options.screenshot({path:path.join(process.env.FAS_LAYOUT_SHOTS,`workspace-network-${theme}-${locale}-1440.png`)});
+    }
+    await options.setViewportSize({width:1024,height:760});
+    await options.goto(optionsUrl+'#content');
     const files = await ctx.newPage();
     await files.goto(new URL('files.html', optionsUrl).href);
     await files.getByRole('button', { name: lang === 'ru' ? 'Обновить' : 'Refresh' }).click();

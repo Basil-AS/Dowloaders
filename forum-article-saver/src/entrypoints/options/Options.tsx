@@ -177,7 +177,7 @@ export function Options() {
     ['content','Настройки','Settings','settings'],
     ['diagnostics','Диагностика','Diagnostics','diagnostics']
   ] as const;
-  const current=section;
+  const current=settingsSections.includes(section)&&section!=='appearance'?'content':section;
   const groups = [
     {label:'', ids:['overview','integrations','collections','tasks','monitor','prompts','history','files','appearance','content','diagnostics']},
   ];
@@ -191,7 +191,8 @@ export function Options() {
     {label:ru?'Сеть':'Network', ids:['network','ozon']},
     {label:ru?'Данные':'Data', ids:['github','data','cache','recovery','about']},
   ];
-  const inSettings=settingsSections.includes(section);
+  const inSettings=settingsSections.includes(section)&&section!=='appearance';
+  const activeSettingsGroup=settingsTabGroups.find(group=>group.ids.includes(section));
   type IntegrationItem={id:string;name:string;group:string;href:string;icon?:string};
   const marketplaceRows=Object.entries(marketplaces).map(([id,m])=>({id,name:m.label,group:ru?'Товары':'Products',href:'#ozon'}));
   const marketplaceCatalog=groupWorkspaceMarketEntries(marketplaceRows);
@@ -232,17 +233,22 @@ export function Options() {
         </div>
       </aside>
 
-      <div class="settings-body">
-        {inSettings&&<nav class="settings-subnav" aria-label={ru?'Настройки':'Settings'}>
-          {settingsTabGroups.map(group=><div class="settings-subnav-group" key={group.label}>
-            <span class="settings-subnav-label">{group.label}</span>
-            {group.ids.map(id=>{
+      <div class={`settings-body${inSettings||section==='appearance'?' settings-form':''}`}>
+        {inSettings&&<>
+          <h2 class="settings-title">{ru?'Настройки':'Settings'}</h2>
+          <nav class="settings-subnav" aria-label={ru?'Группы настроек':'Settings groups'}>
+            {settingsTabGroups.map(group=><div class="settings-subnav-group" key={group.label}>
+              <a class="settings-category" href={'#'+group.ids[0]} aria-current={group===activeSettingsGroup?'page':undefined}>{group.label}</a>
+            </div>)}
+          </nav>
+          {activeSettingsGroup&&activeSettingsGroup.ids.length>1&&<nav class="settings-routes" aria-label={ru?'Разделы настроек':'Settings sections'}>
+            {activeSettingsGroup.ids.map(id=>{
               const entry=sections.find(([key])=>key===id);
               if(!entry)return null;
               return <a class="settings-subnav-link" href={'#'+id} aria-current={section===id?'page':undefined} key={id}>{entry[1]}</a>;
             })}
-          </div>)}
-        </nav>}
+          </nav>}
+        </>}
         {extra && <section id={section}>
           <h2>{pages.find(([id])=>id===section)?.[ru?1:2]}</h2>
           {section==='overview'&&<>

@@ -13,8 +13,7 @@ type Props=Common&(
  * the same identity and appearance control without a redundant settings button. */
 export function AppHeader(props:Props){
   const toggle=<ThemeToggle lang={props.lang} theme={props.theme} onChange={props.onTheme}/>;
-  const shortVersion=props.version.split('.').slice(0,2).join('.');
-  const version=<span class="version-mark" aria-label={`${props.lang==='ru'?'Версия':'Version'} ${props.version}`} title={props.versionName}>{shortVersion}</span>;
+  const version=<span class="version-mark" aria-label={`${props.lang==='ru'?'Версия':'Version'} ${props.version}`} title={props.versionName??props.version}>{props.version}</span>;
   const brand=<div class="brand-row"><strong class="wordmark"><BrandMark/>Dowloaders</strong>{version}</div>;
   if(props.variant==='utility')return <header class="utility-head">
     {brand}
