@@ -96,7 +96,7 @@ export const discourse: SiteAdapter = {
         if (!(e instanceof RateLimitError)) throw e;
         const have = wanted.filter(i => byId.has(i)).length;
         const total = wanted.length - skipped.size;
-        throw new PausedError(L('w_paused', { site: url.hostname, status: e.status, done: have, total }), have, total, null, true);
+        throw new PausedError(L('w_paused', { site: url.hostname, status: e.status, done: have, total }), have, total, e.retryAfterMs==null?null:Date.now()+e.retryAfterMs, true);
       }
     }
 
@@ -146,3 +146,4 @@ export const discourse: SiteAdapter = {
     };
   },
 };
+

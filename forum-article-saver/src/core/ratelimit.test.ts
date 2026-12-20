@@ -224,3 +224,60 @@ describe('HTTP cancellation and queue ownership', () => {
     } finally {vi.useRealTimers();}
   });
 });
+
+
+describe('shared host request budget',()=>{
+  it('limits concurrent body reads across tasks but leaves another host independent',async()=>{
+    const gates:Array<()=>void>=[];
+    const f=vi.fn<typeof fetch>(async url=>{
+      if(String(url).includes('other.example'))return new Response('other');
+      return new Response(new ReadableStream<Uint8Array>({start(controller){
+        gates.push(()=>{controller.enqueue(new TextEncoder().encode('ok'));controller.close();});
+      }}));
+    });
+    const jobs=Array.from({length:6},(_,i)=>getText(f,'https://shared.example/'+i));
+    await vi.waitFor(()=>expect(gates).toHaveLength(4));
+    expect(await getText(f,'https://other.example/')).toBe('other');
+    gates.slice(0,4).forEach(release=>release());
+    await vi.waitFor(()=>expect(gates).toHaveLength(6));
+    gates.slice(4).forEach(release=>release());
+    expect(await Promise.all(jobs)).toEqual(Array(6).fill('ok'));
+  });
+  it('rejects queued and new requests after a 429, and permits them after Retry-After',async()=>{
+    vi.useFakeTimers();
+    try{
+      const gates:Array<(r:Response)=>void>=[];
+      const f=vi.fn<typeof fetch>(()=>new Promise<Response>(resolve=>gates.push(resolve)));
+      const jobs=Array.from({length:5},(_,i)=>fetchRetry(f,'https://limited.example/'+i,{}, {tries:1}));
+      const outcomes=Promise.allSettled(jobs);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(gates).toHaveLength(4);
+      gates[0]!(res(429,{'retry-after':'10'}));
+      await vi.advanceTimersByTimeAsync(0);
+      await expect(fetchRetry(f,'https://limited.example/new')).rejects.toMatchObject({status:429,retryAfterMs:10000});
+      expect(f).toHaveBeenCalledTimes(4);
+      gates.slice(1).forEach(resolve=>resolve(res(200)));
+      const result=await outcomes;
+      expect(result[0]?.status).toBe('rejected');
+      expect(result[4]?.status).toBe('rejected');
+      await vi.advanceTimersByTimeAsync(10000);
+      const next=fetchRetry(f,'https://limited.example/next');
+      await vi.advanceTimersByTimeAsync(0);
+      expect(gates).toHaveLength(5);
+      gates[4]!(res(200));expect((await next).status).toBe(200);
+    }finally{vi.useRealTimers();}
+  });
+  it('does not send an aborted request waiting for a host slot',async()=>{
+    const gates:Array<(r:Response)=>void>=[];
+    const f=vi.fn<typeof fetch>(()=>new Promise<Response>(resolve=>gates.push(resolve)));
+    const running=Array.from({length:4},()=>fetchRetry(f,'https://busy.example/'));
+    await vi.waitFor(()=>expect(gates).toHaveLength(4));
+    const controller=new AbortController();
+    const waiting=fetchRetry(f,'https://busy.example/queued',{}, {signal:controller.signal});
+    controller.abort();
+    await expect(waiting).rejects.toMatchObject({name:'AbortError'});
+    gates.forEach(resolve=>resolve(res(200)));
+    await Promise.all(running);
+    expect(f).toHaveBeenCalledTimes(4);
+  });
+});

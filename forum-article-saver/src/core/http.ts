@@ -65,6 +65,46 @@ export function retryDelayMs(attempt:number,baseDelay:number,random=Math.random(
   return Math.min(MAX_RETRY_DELAY_MS,Math.floor(ceiling*jitter));
 }
 
+/** Shared within a transport/context: independent adapters cannot collectively
+ * exceed the host budget or immediately continue after a server rate limit.
+ * A raw Response holds its slot through headers; getJSON/getText hold it through
+ * body consumption. Browser restarts and other extension contexts are separate. */
+const HOST_CONCURRENCY=4;
+const DEFAULT_HOST_COOLDOWN_MS=30_000;
+type HostBudget={active:number;waiters:Set<()=>void>;blockedUntil:number;status:number};
+const hostBudgets=new WeakMap<typeof fetch,Map<string,HostBudget>>();
+function hostBudget(f:typeof fetch,url:string):HostBudget|undefined{
+  let host:string;
+  try{const parsed=new URL(url);if(!['http:','https:'].includes(parsed.protocol))return;host=parsed.hostname;}catch{return;}
+  let budgets=hostBudgets.get(f);
+  if(!budgets){budgets=new Map();hostBudgets.set(f,budgets);}
+  const now=Date.now();
+  for(const [key,budget] of budgets)if(!budget.active&&!budget.waiters.size&&budget.blockedUntil<=now)budgets.delete(key);
+  let budget=budgets.get(host);
+  if(!budget){budget={active:0,waiters:new Set(),blockedUntil:0,status:429};budgets.set(host,budget);}
+  return budget;
+}
+function wakeHost(budget:HostBudget){for(const wake of budget.waiters)wake();}
+async function acquireHost(budget:HostBudget,signal?:AbortSignal):Promise<()=>void>{
+  for(;;){
+    signal?.throwIfAborted();
+    const remaining=budget.blockedUntil-Date.now();
+    if(remaining>0)throw new RateLimitError(budget.status,remaining);
+    if(budget.active<HOST_CONCURRENCY){
+      budget.active++;
+      return ()=>{budget.active--;wakeHost(budget);};
+    }
+    let wake!:()=>void;
+    const available=new Promise<void>(resolve=>{wake=resolve;budget.waiters.add(wake);});
+    try{await abortable(available,signal);}finally{budget.waiters.delete(wake);}
+  }
+}
+function blockHost(budget:HostBudget|undefined,status:number,after:number|null){
+  if(!budget)return;
+  const until=Date.now()+(after??DEFAULT_HOST_COOLDOWN_MS);
+  if(until>budget.blockedUntil){budget.blockedUntil=until;budget.status=status;wakeHost(budget);}
+}
+
 const retryable = (e: unknown) => {
   if (e instanceof HttpError) return e.status >= 500;
   if (e instanceof RateLimitError || e instanceof PausedError) return false;
@@ -86,10 +126,13 @@ async function fetchRetryInternal<T>(f: typeof fetch, url: string, init: Request
   let last: unknown;
   for (let i = 1; i <= tries; i++) {
     callerSignal?.throwIfAborted();
+    const budget = hostBudget(f,url);
+    const release = budget ? await acquireHost(budget,callerSignal??undefined) : undefined;
     const deadline = new AbortController();
     const timeout = setTimeout(() => deadline.abort(new DOMException('Request timed out', 'TimeoutError')), timeoutMs);
     const signal = callerSignal ? AbortSignal.any([callerSignal, deadline.signal]) : deadline.signal;
     try {
+      signal.throwIfAborted();
       const res = await abortable(f(url, { credentials: 'include', ...requestInit, signal }), signal);
       callerSignal?.throwIfAborted();
       if (!res.ok || blockStatuses.includes(res.status)) {
@@ -97,7 +140,9 @@ async function fetchRetryInternal<T>(f: typeof fetch, url: string, init: Request
         // No consumer will read this response. Release the stream before retrying.
         void res.body?.cancel?.().catch(() => {});
         if (res.status === 429 || blockStatuses.includes(res.status) || (res.status === 503 && after !== null)) {
-          throw new RateLimitError(res.status, after);
+          const effectiveDelay=after??(budget?DEFAULT_HOST_COOLDOWN_MS:null);
+          blockHost(budget,res.status,effectiveDelay);
+          throw new RateLimitError(res.status,effectiveDelay);
         }
         throw new HttpError(res.status, url);
       }
@@ -106,11 +151,11 @@ async function fetchRetryInternal<T>(f: typeof fetch, url: string, init: Request
       last = e;
       callerSignal?.throwIfAborted();
       if (!safe || i === tries || !retryable(e)) break;
-      clearTimeout(timeout);
-      await sleep(retryDelayMs(i,baseDelay),callerSignal??undefined);
     } finally {
       clearTimeout(timeout);
+      release?.();
     }
+    await sleep(retryDelayMs(i,baseDelay),callerSignal??undefined);
   }
   throw last;
 }
