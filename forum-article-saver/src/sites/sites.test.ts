@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { habr,habrArticleId } from './habr';
 import { reddit } from './reddit';
 import { detectPagination, fourpda, MAX_4PDA_PAGES, MAX_4PDA_EXPORT_PAGES, parsePosts } from './fourpda';
@@ -309,9 +309,15 @@ describe('429 у остальных площадок: пауза вместо т
     expect([err.done, err.total]).toEqual([40, 45]);
     limit = false;
     chunks.length = 0;
-    const d = await discourse.extract(ctx(), { ...o, concurrency: 1, delayMs: 0 }, noop);
-    expect(chunks).toEqual([5]); // только недостающий блок
-    expect(d.items).toHaveLength(45);
+    // Do not retry the same host during its shared fallback cooldown. Resume
+    // after that deadline and verify the cache is still used.
+    expect(err.retryAt).toBeGreaterThan(Date.now());
+    const clock=vi.spyOn(Date,'now').mockReturnValue(err.retryAt+1);
+    try{
+      const d = await discourse.extract(ctx(), { ...o, concurrency: 1, delayMs: 0 }, noop);
+      expect(chunks).toEqual([5]); // только недостающий блок
+      expect(d.items).toHaveLength(45);
+    }finally{clock.mockRestore();}
   });
 });
 
@@ -321,3 +327,4 @@ it('keeps the registered conversation adapters and lightweight UI catalog in exa
   expect(actual).toEqual(expected);
   expect(new Set(actual.map(a=>a.id)).size).toBe(actual.length);
 });
+

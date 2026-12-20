@@ -140,8 +140,9 @@ async function fetchRetryInternal<T>(f: typeof fetch, url: string, init: Request
         // No consumer will read this response. Release the stream before retrying.
         void res.body?.cancel?.().catch(() => {});
         if (res.status === 429 || blockStatuses.includes(res.status) || (res.status === 503 && after !== null)) {
-          blockHost(budget,res.status,after);
-          throw new RateLimitError(res.status, after);
+          const effectiveDelay=after??(budget?DEFAULT_HOST_COOLDOWN_MS:null);
+          blockHost(budget,res.status,effectiveDelay);
+          throw new RateLimitError(res.status,effectiveDelay);
         }
         throw new HttpError(res.status, url);
       }
