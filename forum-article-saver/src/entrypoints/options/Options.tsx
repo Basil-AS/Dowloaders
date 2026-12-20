@@ -326,7 +326,7 @@ export function Options() {
           </Setting>
           {toggle('comments', 'o_comments', 'o_commentsHint')}
           {toggle('links', 'o_links', 'o_linksHint')}
-          <Setting label={tr('o_images')} labelId="o-images-label" hint={tr('o_imagesHint')}>
+          <Setting label={tr('o_images')} labelId="o-images-label" stack hint={tr('o_imagesHint')}>
             <Radios<ImageMode> name="images" labelledBy="o-images-label" value={s.images} onChange={v => set({ images: v })} options={[['none', tr('o_img_none')], ['alt', tr('o_img_alt')], ['url', tr('o_img_url')], ['download', tr('o_img_download')]]} />
           </Setting>
           {toggle('attachments', 'o_attachments')}
@@ -343,7 +343,7 @@ export function Options() {
 
         {section==='file-settings'&&<section id="file-settings">
           <h2>{tr('o_files')}</h2>
-          <Setting label={tr('o_format')} labelId="o-format-label">
+          <Setting label={tr('o_format')} labelId="o-format-label" stack>
             <Radios name="format" labelledBy="o-format-label" value={s.format} onChange={v => set({ format: v })} options={FORMATS} />
           </Setting>
           <div class="btn-row"><button class="btn" onClick={()=>void openPreparedFiles()}>{ru?'Готовые файлы':'Prepared files'}</button><a class="btn" href="#downloads">{ru?'Скачать пакет по ссылке':'Download package by URL'}</a></div>
