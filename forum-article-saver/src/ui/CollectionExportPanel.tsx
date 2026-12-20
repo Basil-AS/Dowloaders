@@ -27,12 +27,12 @@ export function CollectionExportPanel({fast,full,ru,disabled}:{fast:FastCollecti
   const selection=row?key(row)+':'+row.id:'';
   const latest=useRef(selection);latest.current=selection;
   const [busy,setBusy]=useState(false),[note,setNote]=useState(''),[inbox,setInbox]=useState(false);
-  const [prepared,setPrepared]=useState<{url:string;name:string;selection:string;format:'json'|'md'}|null>(null);
+  const [prepared,setPrepared]=useState<{url:string;name:string;selection:string;format:'json'|'md'|'toon'}|null>(null);
   const alive=useRef(false),inFlight=useRef(false),objectUrl=useRef('');
   const clear=()=>{if(objectUrl.current)URL.revokeObjectURL(objectUrl.current);objectUrl.current='';setPrepared(null);setInbox(false);};
   useEffect(()=>{alive.current=true;return()=>{alive.current=false;if(objectUrl.current)URL.revokeObjectURL(objectUrl.current);};},[]);
   useEffect(()=>{clear();setNote('');},[selection]);
-  const prepare=async(format:'json'|'md')=>{
+  const prepare=async(format:'json'|'md'|'toon')=>{
     if(!row||disabled||inFlight.current)return;
     const target=selection;
     inFlight.current=true;setBusy(true);clear();setNote(l('Подготовка файла…','Preparing file…'));
@@ -40,7 +40,7 @@ export function CollectionExportPanel({fast,full,ru,disabled}:{fast:FastCollecti
     try{
       const result=row.mode==='full'?await prepareFullRecording(row.market,row.id,format,ru):await prepareFastRecording(row.market,row.id,format,ru);
       const {data,name}=result;
-      const countFeedback=format==='json'&&'countManifest' in result&&result.countManifest
+      const countFeedback=(format==='json'||format==='toon')&&'countManifest' in result&&result.countManifest
         ?verifiedExportCountLabel(result.countManifest as JsonExportCountManifest,ru):null;
       const mobile=await androidRuntime();
       if(!current())return;
@@ -48,7 +48,7 @@ export function CollectionExportPanel({fast,full,ru,disabled}:{fast:FastCollecti
         const result=await deliverExport(data,name,format,true);
         if(current()){setNote([deliveryLabel(result,ru),countFeedback].filter(Boolean).join(' '));setInbox(!!result.inboxId);}
       }else{
-        const blob=data instanceof Blob?data:new Blob([data],{type:format==='json'?'application/json':'text/markdown;charset=utf-8'});
+        const blob=data instanceof Blob?data:new Blob([data],{type:format==='toon'?'text/toon;charset=utf-8':format==='json'?'application/json':'text/markdown;charset=utf-8'});
         const url=URL.createObjectURL(blob);objectUrl.current=url;
         setPrepared({url,name,selection:target,format});setNote([l('Снимок готов','Snapshot ready'),countFeedback].filter(Boolean).join(' '));
       }
@@ -64,6 +64,7 @@ export function CollectionExportPanel({fast,full,ru,disabled}:{fast:FastCollecti
         {rows.map(r=><option key={key(r)} value={key(r)}>{marketplaces[r.market].label} · {r.mode==='full'?l('полная','full'):l('быстрая','fast')} · {r.count} {l('тов.','products')}{r.sellers?' + '+r.sellers+' '+l('прод.','sellers'):''} · {r.active?(r.paused?l('пауза','paused'):l('сбор','collecting')):l('сохранена','saved')}</option>)}
       </select>
       <button type="button" class="btn sm" disabled={busy||disabled} onClick={()=>void prepare('json')}>{l('Подготовить JSON','Prepare JSON')}</button>
+      <button type="button" class="btn sm" disabled={busy||disabled} onClick={()=>void prepare('toon')}>{l('Подготовить TOON','Prepare TOON')}</button>
       <button type="button" class="btn sm" disabled={busy||disabled} onClick={()=>void prepare('md')}>{l('Подготовить MD','Prepare MD')}</button>
     </div>
     {(row.pending>0||row.failed>0||row.active)&&<p class="muted small">{l('Снимок текущих данных; ожидают: ','Current snapshot; pending: ')}{row.pending} · {l('ошибок: ','failed: ')}{row.failed}</p>}

@@ -47,3 +47,18 @@ The adapter recognizes HTTPS `/a/chat/s/<id>` and `/share/<id>` on `chat.deepsee
 ChatGPT and Claude share an incremental UTF-8 response reader. The limits apply to decoded network bytes, including chunked/incorrectly advertised responses, before joining or parsing JSON. ChatGPT: 16 MiB per response, 64 MiB total paginated response bytes, 256 KiB for the current-session response; Claude: 32 MiB for the selected tree. Abort cancels the reader, and HTTP failures/replaced retry responses are discarded. Over-budget or interrupted ChatGPT continuation fails without producing a partial success; Claude falls back to the visible conversation and reports unknown completeness. These bounds are input limits, not a claim of constant memory or live performance.
 
 The lightweight `conversation-catalog.ts` module is shared by the five conversation adapters and the integrations list. It contains only public provider names, IDs and canonical HTTPS origins, with no parser imports or account state. A registry parity test detects drift. Conversation URL recognition and the ChatGPT API entry point reject noncanonical ports, lookalike domains and credential-bearing URLs. Unknown DOM totals remain unknown in progress as well as export metadata.
+
+### Optional TOON export
+
+Select TOON for structured input to an AI when many records repeat the same
+fields. JSON remains the compatibility format; TOON is not a replacement for
+backup or machine interoperability. Token savings depend on data shape and
+tokenizer, particularly for nested or heterogeneous records. The extension
+uses the pinned reference encoder locally, without an external service.
+
+Collection files use a versioned `dowloaders-toon-paged-v1` envelope:
+`header` retains collection metadata; `batches` contains ordered records grouped
+by `key` (for example `products` and `sellers`). Concatenate `rows` for each
+key in order. `countManifest` reports expected and emitted record counts;
+`qualityCoverage` is separate and is not an assertion of live field accuracy.
+Single document and synchronous exports use ordinary TOON objects.

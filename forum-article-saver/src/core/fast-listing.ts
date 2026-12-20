@@ -137,12 +137,12 @@ export function fastMarkdownHeader(s:FastSessionHeader,count:number,ru:boolean,s
 export function fastMarkdownRow(p:ReturnType<ReturnType<typeof fastProject>>){
   return ['## '+(('title' in p?p.title:p.name)??p.url),'',p.url,'','~~~json',JSON.stringify(p,null,2),'~~~',''].join('\n')+'\n';
 }
-export function formatFastSessionFile(s:FastSession,format:'json'|'md'|'txt',ru:boolean,shop:string):string|Promise<Blob>{
-  return format==='json'?buildJsonCollectionBlob(fastJsonSpec(s,shop)):formatFastSession(s,format,ru,shop);
+export function formatFastSessionFile(s:FastSession,format:'json'|'md'|'txt'|'toon',ru:boolean,shop:string):string|Promise<Blob>{
+  return (format==='json'||format==='toon')?buildJsonCollectionBlob(fastJsonSpec(s,shop),undefined,format):formatFastSession(s,format,ru,shop);
 }
-export function formatFastSession(s:FastSession,format:'json'|'md'|'txt',ru:boolean,shop:string){
+export function formatFastSession(s:FastSession,format:'json'|'md'|'txt'|'toon',ru:boolean,shop:string){
   const spec=fastJsonSpec(s,shop);
-  if(format==='json')return formatJsonCollection(spec)+'\n';
+  if((format==='json'||format==='toon'))return formatJsonCollection(spec,format)+'\n';
   const header=fastMarkdownHeader(s,s.rows.length,ru,shop);
   if(format==='txt')return plainTextFromMarkdown(header)+s.rows.map(r=>plainTextFromMarkdown(fastMarkdownRow(spec.project(r)))+'\n').join('');
   return header+s.rows.map(r=>fastMarkdownRow(spec.project(r))).join('');

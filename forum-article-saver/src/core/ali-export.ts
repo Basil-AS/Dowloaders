@@ -8,14 +8,14 @@ export async function prepareAliExport(p:AliCapture|AliSession,format:AliFormat,
   if(!p.products.length&&!p.sellers.length)throw Error('EMPTY_RECORDING');
   return prepareMarketExport('AliExpress',p,format,ru,describeAli,async rate=>{
     const collection='active' in p?summarizeAli(p):undefined;
-    if(format!=='json')return formatAliFile(p.products,p.sellers,format,collection,rate);
+    if(format!=='json'&&format!=='toon')return formatAliFile(p.products,p.sellers,format,collection,rate);
     const result=await buildJsonCollectionPagesWithManifest({
       header:aliJsonHeader(collection),
       headerArrays:[
         {key:'sellers',count:p.sellers.length,pages:[p.sellers]},
         {key:'sellerMissingFields',count:p.sellers.length,pages:[p.sellers.map(aliSellerMissingFields)]},
       ],pages:[p.products],count:p.products.length,project:aliJsonProject(rate),
-    },{scope:'market:aliexpress'});
+    },{scope:'market:aliexpress'},undefined,format);
     return {data:result.blob,countManifest:result.manifest};
   });
 }

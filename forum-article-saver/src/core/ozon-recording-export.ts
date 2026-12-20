@@ -31,14 +31,14 @@ export async function exportOzonRecordingPages(view:RecordingReadView<OzonRecord
   await scanRecording(products,p=>{
     naming.addItem(describeOzon(p));
     if(p.seller)registry.observe(p.seller);
-    if(format==='json')targets.set(p.sku,ozonAuditTarget(p));
+    if((format==='json'||format==='toon'))targets.set(p.sku,ozonAuditTarget(p));
     if(!needsRate)needsRate=needsExportRate(p,date);
   },budget);
   await scanRecording(profiles,s=>{registry.observe(s);naming.addSeller(s);},budget);
   await scanRecording(queue,t=>pending.add(t.sku),budget);
   await scanRecording(mobile,t=>pending.add(t.sku),budget);
   const collection=ozonRecordingCollection(view.meta,[...pending]),rate=needsRate?await readExportRate(date):null;
-  const summary=format==='json'?createOzonJsonSummary(rate,targets):undefined;
+  const summary=(format==='json'||format==='toon')?createOzonJsonSummary(rate,targets):undefined;
   let index=0;
   await scanRecording(products,p=>{
     if(p.seller)registry.add(p.seller,ozonProductObservation(p,index));
@@ -52,7 +52,7 @@ export async function exportOzonRecordingPages(view:RecordingReadView<OzonRecord
     const result=await buildJsonCollectionPagesWithManifest({header:summary.finish(collection),
       headerArrays:[{key:'sellers',count:registry.sellers.size,pages:sellerPages(registry.sellers)}],
       pages:products.pages(),count:products.count,project:ozonJsonProject(rate,collection,idFor)},
-    {status:view.meta.paused?'paused':view.meta.active?'running':'stopped',scope:view.meta.recordingScope?'market:ozon:'+view.meta.recordingScope:'market:ozon',revision:view.revision},budget);
+    {status:view.meta.paused?'paused':view.meta.active?'running':'stopped',scope:view.meta.recordingScope?'market:ozon:'+view.meta.recordingScope:'market:ozon',revision:view.revision},budget,format==='toon'?'toon':'json');
     data=result.blob;countManifest=result.manifest;
   }else{
     const writer=new BlobWriter('text/markdown;charset=utf-8');

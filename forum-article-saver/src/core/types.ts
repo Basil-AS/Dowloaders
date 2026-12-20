@@ -1,5 +1,5 @@
 import type { PageCache } from './page-cache';
-export type Format = 'txt' | 'md' | 'json' | 'html';
+export type Format = 'txt' | 'md' | 'json' | 'html' | 'toon';
 export type Lang = 'ru' | 'en';
 export type Theme = 'system' | 'light' | 'dark';
 /** Картинки в тексте: ничего / только подпись / адрес. */

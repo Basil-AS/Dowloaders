@@ -41,6 +41,7 @@
     }
   },
   "dependencies": {
+    "@toon-format/toon": "4.4.0",
     "@mozilla/readability": "^0.6.0",
     "linkedom": "0.18.15",
     "lucide-preact": "^1.94.0",

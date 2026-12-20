@@ -22,7 +22,7 @@ export async function exportAliRecordingPages(view:RecordingReadView<AliRecordin
   await scanRecording(tasks,t=>summary.addTask(t),budget);
   const rate=needsRate?await readExportRate(date):null,collection=summary.finish();
   let data:Blob,countManifest:JsonExportCountManifest|undefined;
-  if(format==='json'){
+  if((format==='json'||format==='toon')){
     const result=await buildJsonCollectionPagesWithManifest({
     header:aliJsonHeader(collection),
     headerArrays:[
@@ -30,7 +30,7 @@ export async function exportAliRecordingPages(view:RecordingReadView<AliRecordin
       {key:'sellerMissingFields',count:sellers.count,pages:mapRecordingPages(sellers,aliSellerMissingFields)},
     ],
     pages:products.pages(),count:products.count,project:aliJsonProject(rate),
-    },{status:view.meta.paused?'paused':view.meta.active?'running':'stopped',scope:'market:aliexpress',revision:view.revision},budget);
+    },{status:view.meta.paused?'paused':view.meta.active?'running':'stopped',scope:'market:aliexpress',revision:view.revision},budget,format);
     data=result.blob;countManifest=result.manifest;
   }
   else{
