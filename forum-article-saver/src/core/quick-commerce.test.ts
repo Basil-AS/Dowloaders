@@ -20,5 +20,10 @@ describe('quick commerce copy',()=>{
     expect(quickCommerceText([{name:'Sample',url:'https://example.test/item',listingPrice:100,listingPriceBasis:'minimum',currency:'RUB'}],'listing',true)).toBe('Sample — от 100 ₽');
     expect(quickCommerceText([{name:'Sample',url:'https://example.test/item',cardPrice:100,currency:'RUB'}],'product',true)).toContain('100 ₽ (с картой)');
     expect(quickCommerceText([{name:'Sample',url:'https://example.test/item'}],'listing',true)).toBe('Sample — цена не указана');
+    expect(quickCommerceText([{name:'Sample',url:'https://example.test/item',displayedPrice:3000,displayedPriceLabel:'3 000 ₽',displayedPriceBasis:'ya_pay',currency:'RUB'}],'listing',true)).toBe('Sample — 3 000 ₽ (с Яндекс Пэй)');
+    expect(quickCommerceText([{name:'Sample',url:'https://example.test/item',walletPrice:100,currency:'RUB'}],'product',true)).toContain('100 ₽ (WB Кошелёк)');
+    expect(quickCommerceText([{name:'Sample',url:'https://example.test/item',couponPrice:100,currency:'RUB'}],'product',true)).toContain('100 ₽ (с купоном)');
+    expect(quickCommerceText([{name:'Sample',url:'https://example.test/item',cardPrice:100,cardPriceLabel:'100 ₽',currency:'RUB'}],'product',true)).toContain('100 ₽ (с картой)');
+
   });
 });

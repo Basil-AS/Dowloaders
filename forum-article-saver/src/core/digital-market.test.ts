@@ -1,3 +1,4 @@
+import {quickCommerceSnapshot} from './quick-commerce';
 import {describe,it,expect} from 'vitest';
 import {readUaePage,uaeListingMarket,scanUaeListing} from './uae-marketplaces';
 import {scanFastListing} from './fast-listing';
@@ -12,6 +13,7 @@ describe('digital markets',()=>{
     const p=readUaePage(d,gg+'/catalog/example')!.products;
     expect(p).toHaveLength(1);expect(p[0]).toMatchObject({sku:'1234567',name:'Example license',price:null,displayedPrice:100,displayedPriceBasis:'minimum',purchasesCount:null,purchasesLabel:'1 000+ продаж'});
     expect(scanFastListing(d,gg+'/catalog/example',pass)).toHaveLength(1);
+    expect(quickCommerceSnapshot(d,gg+'/catalog/example','listing',true)).toMatchObject({count:1,text:'Example license — от 100 ₽'});
     expect(JSON.stringify(p)).not.toContain('DO_NOT_EXPORT');
   });
   it('scopes Plati to the main item list, not sliders, and deduplicates IDs',()=>{
@@ -20,6 +22,7 @@ describe('digital markets',()=>{
     const p=scanUaeListing(d,pl+'/games/example/123/');
     expect(p).toHaveLength(1);expect(p[0]).toMatchObject({sku:'1234567',sellerName:'Example shop',displayedPrice:200,price:null,purchasesCount:null,purchasesLabel:'Продано 100+'});
     expect(scanFastListing(d,pl+'/games/example/123/',pass)).toHaveLength(1);
+    expect(quickCommerceSnapshot(d,pl+'/games/example/123/','listing',true)).toMatchObject({count:1,text:'Example license — 200 ₽'});
   });
   it('reads only public GGsel product/option fields and never user form values',()=>{
     const url=gg+'/catalog/product/example-1234567';
@@ -38,3 +41,4 @@ describe('digital markets',()=>{
     expect(readUaePage(doc(html),pl+'/itm/example/1234568')?.products).toEqual([]);
   });
 });
+

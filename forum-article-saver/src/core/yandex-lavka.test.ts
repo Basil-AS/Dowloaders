@@ -1,3 +1,4 @@
+import {quickCommerceSnapshot} from './quick-commerce';
 import {describe,it,expect} from 'vitest';
 import {readUaePage,scanUaeListing,uaeProductKey,uaeListingMarket,type UaeProduct} from './uae-marketplaces';
 import {detectMarketplace} from './marketplaces';
@@ -32,6 +33,7 @@ describe('Yandex Lavka',()=>{
     expect(JSON.stringify(result)).not.toContain('private-');
     expect(scanUaeListing(page,listing,new Set([product]))).toEqual([]);
     expect(scanFastListing(page,listing,'pass')).toHaveLength(1);
+    expect(quickCommerceSnapshot(page,listing,'listing',true)).toMatchObject({count:1,text:'Молоко пример — 105 ₽'});
   });
   it('reads only the requested detail and preserves observed amount, full ingredients and both nutrition bases',()=>{
     const result=readUaePage(detail(),product)!;
@@ -67,3 +69,4 @@ describe('Yandex Lavka',()=>{
     expect(complete.tasks[0]?.state).toBe('done');expect(complete.products[0]).toMatchObject({price:null,availability:'OutOfStock'});
   });
 });
+

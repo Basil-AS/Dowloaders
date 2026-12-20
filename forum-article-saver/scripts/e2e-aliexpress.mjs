@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import {assertWorkspaceCollection} from './workspace-export-assert.mjs';
 import fs from 'node:fs';
-import { launchLocal, openPopup, cleanup } from './harness.mjs';
+import { launchLocal, openPopup, cleanup, waitForValue } from './harness.mjs';
 const origin='https://aliexpress.ru';
 const ids=['5550000000001','5550000000004','1_5550000000005'];
 const sku='5550000000002',storeId='5550000003',shop=origin+'/store/'+storeId;
@@ -98,17 +98,17 @@ try{
   assert.equal(quick.split('\n').length,3);assert.match(quick,/Sample phone — 51\s*517 ₽/);
   await pop.getByRole('combobox',{name:'Режим сбора'}).selectOption('fast');
   await pop.getByRole('button',{name:'Начать быстрый сбор'}).click();
-  await pop.waitForFunction(async key=>(await globalThis.__fasReadRecording(key))?.rows?.length===3,key);
+  await waitForValue(pop,async key=>(await globalThis.__fasReadRecording(key))?.rows?.length===3,key,{timeout:15000});
   const initial=await pop.evaluate(async key=>await globalThis.__fasReadRecording(key),key);
   assert.deepEqual(initial.rows.map(r=>r.product.id),ids);
   // A URL-only SPA change to a product must pause even though the old DOM
   // is still mounted and the sender is no longer a listing page.
   await page.evaluate(url=>history.pushState({},'',url),item(ids[0]));
-  await pop.waitForFunction(async key=>{const s=await globalThis.__fasReadRecording(key);return s?.active&&s.paused&&s.lastError==='SOURCE_CHANGED';},key);
+  await waitForValue(pop,async key=>{const s=await globalThis.__fasReadRecording(key);return s?.active&&s.paused&&s.lastError==='SOURCE_CHANGED';},key,{timeout:15000});
   await page.evaluate(url=>history.pushState({},'',url),search);
   await pop.reload();
   await pop.getByRole('button',{name:'Продолжить',exact:true}).click();
-  await pop.waitForFunction(async key=>{const s=await globalThis.__fasReadRecording(key);return s?.active&&!s.paused;},key);
+  await waitForValue(pop,async key=>{const s=await globalThis.__fasReadRecording(key);return s?.active&&!s.paused;},key,{timeout:15000});
   const fastDownload=pop.waitForEvent('download',{timeout:15000});fastDownload.catch(()=>{});
   await pop.getByRole('button',{name:'Стоп и скачать'}).click();
   const fast=JSON.parse(fs.readFileSync(await (await fastDownload).path(),'utf8'));

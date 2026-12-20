@@ -12,24 +12,31 @@ interface ProductSummary{
   title?:string|null;name?:string|null;url:string;price?:number|null;currency?:string|null;
   listingPrice?:number|null;listingPriceLabel?:string|null;listingPriceBasis?:'minimum'|'displayed'|null;
   displayedPrice?:number|null;displayedPriceLabel?:string|null;displayedPriceBasis?:string|null;
-  priceBasis?:string;cardPrice?:number|null;cardPriceLabel?:string|null;
+  priceBasis?:string;cardPrice?:number|null;cardPriceLabel?:string|null;walletPrice?:number|null;couponPrice?:number|null;
 }
 const clean=(value:string|null|undefined)=>value?.replace(/\s+/g,' ').trim().slice(0,500)||'';
 const finite=(value:number|null|undefined):value is number=>typeof value==='number'&&Number.isFinite(value)&&value>=0;
 function priceText(p:ProductSummary,ru:boolean):string{
   const price=p.listingPrice??p.displayedPrice??p.price;
   const label=clean(p.listingPriceLabel??p.displayedPriceLabel);
-  // Preserve the actual observed price label and avoid presenting a conditional
-  // card/payment price as an unconditional price.
-  if(label&&finite(price))return label;
+  // The amount label alone may omit the condition shown elsewhere on the card.
   const number=(n:number)=>new Intl.NumberFormat(ru?'ru-RU':'en-US',{maximumFractionDigits:2}).format(n);
   const currency=p.currency==='RUB'?'₽':p.currency;
+  const amount=(n:number)=>number(n)+(currency?' '+currency:'');
   if(finite(price)){
     const minimum=p.listingPriceBasis==='minimum'||p.displayedPriceBasis==='minimum'||p.priceBasis==='range_minimum';
-    const conditional=p.displayedPriceBasis==='ya_pay'?(ru?' (с Яндекс Пэй)':' (with Yandex Pay)'):'';
-    return (minimum?(ru?'от ':'from '):'')+number(price)+(currency?' '+currency:'')+conditional;
+    let value=label||amount(price);
+    if(minimum&&!/^(?:от|from)\s/i.test(value))value=(ru?'от ':'from ')+value;
+    if(p.displayedPriceBasis==='ya_pay'&&!/Яндекс\s*Пэй|Yandex Pay/i.test(value))value+=ru?' (с Яндекс Пэй)':' (with Yandex Pay)';
+    if(p.displayedPriceBasis==='selected_option'&&!/выбранн|selected option/i.test(value))value+=ru?' (выбранный вариант)':' (selected option)';
+    return value;
   }
-  if(finite(p.cardPrice))return clean(p.cardPriceLabel)||number(p.cardPrice)+(currency?' '+currency:'')+(ru?' (с картой)':' (with card)');
+  if(finite(p.cardPrice)){
+    const value=clean(p.cardPriceLabel)||amount(p.cardPrice);
+    return /с картой|with card/i.test(value)?value:value+(ru?' (с картой)':' (with card)');
+  }
+  if(finite(p.walletPrice))return amount(p.walletPrice)+(ru?' (WB Кошелёк)':' (WB Wallet)');
+  if(finite(p.couponPrice))return amount(p.couponPrice)+(ru?' (с купоном)':' (with coupon)');
   return ru?'цена не указана':'price unavailable';
 }
 export function quickCommerceText(products:readonly ProductSummary[],kind:QuickCommerceKind,ru:boolean){
