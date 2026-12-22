@@ -60,6 +60,7 @@ export const IconSparkles = () => (
   </svg>
 );
 export const IconDownload = P('M8 2v8M4.8 7.2 8 10.4l3.2-3.2M2.5 13.5h11');
+export const IconUpload = P('M8 10.5v-8M4.8 5.7 8 2.5l3.2 3.2M2.5 13.5h11');
 export const IconCopy = () => (
   <svg class="i" viewBox="0 0 16 16" aria-hidden="true">
     <rect x="5.5" y="5.5" width="8" height="8" rx="1.5" />
