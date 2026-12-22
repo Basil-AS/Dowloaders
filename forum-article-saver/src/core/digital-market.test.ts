@@ -40,5 +40,17 @@ describe('digital markets',()=>{
     expect(JSON.stringify(p)).not.toContain('DO_NOT_EXPORT');
     expect(readUaePage(doc(html),pl+'/itm/example/1234568')?.products).toEqual([]);
   });
+  it('extracts explicit GGsel and Plati public specifications and original discount price without guessing conflicting prices',()=>{
+    const ggUrl=gg+'/catalog/product/example-9876543';
+    const ggHtml='<link rel="canonical" href="'+ggUrl+'"><div data-testid="product-page"><span data-testid="product-header-category">Подписки</span><h1 data-testid="product-header-title">Pro Pass</h1><div data-testid="product-price">500 ₽</div><div data-testid="product-old-price">750 ₽</div><div data-testid="product-characteristics"><div data-testid="characteristic-item"><span>Регион активации:</span><span>Global</span></div><div data-testid="characteristic-item"><span>Доставка</span><span>Мгновенно</span></div></div></div>';
+    const ggItem=readUaePage(doc(ggHtml),ggUrl)?.products[0];
+    expect(ggItem).toMatchObject({displayedPrice:500,originalPrice:750,specifications:{'Регион активации':'Global','Доставка':'Мгновенно','Категория':'Подписки'}});
+
+    const plUrl=pl+'/itm/example/9876544';
+    const plHtml='<link rel="canonical" href="'+plUrl+'"><main><div id="item9876544"><section class="product-details"><h1>Game Key</h1><dl><dt>Платформа:</dt><dd>Steam</dd><dt>Регион:</dt><dd>CIS</dd></dl></section><span id="product_price1">300 ₽</span><span id="product_price2">350 ₽</span></div></main>';
+    const plItem=readUaePage(doc(plHtml),plUrl)?.products[0];
+    expect(plItem).toMatchObject({sku:'9876544',price:null,specifications:{'Платформа':'Steam','Регион':'CIS'}});
+    expect(plItem?.displayedPrice).toBeUndefined();
+  });
 });
 

@@ -93,6 +93,30 @@ export function digitalListingProducts(doc:Document,base:URL,market:DigitalMarke
   }
   return [...out.values()];
 }
+function readSpecs(root:Element,selectors:string[]):Record<string,string>{
+  const specs:Record<string,string>={};
+  for(const sel of selectors){
+    for(const block of root.querySelectorAll(sel)){
+      if(block.closest('form,[class*="recommend" i],.swiper,.suggestion,aside'))continue;
+      const dts=block.querySelectorAll('dt');
+      if(dts.length){
+        for(const dt of dts){
+          const k=clean(dt.textContent,120)?.replace(/:$/,''),v=clean(dt.nextElementSibling?.textContent,300);
+          if(k&&v&&Object.keys(specs).length<60)specs[k]=v;
+        }
+        continue;
+      }
+      for(const row of block.querySelectorAll('tr,li,[data-testid="characteristic-item"],[class*="spec" i],[class*="param" i]')){
+        if(row.querySelector('input,textarea,select,button'))continue;
+        const cells=row.children.length>=2?[row.children[0],row.children[1]]:null;
+        const k=clean(cells?.[0]?.textContent,120)?.replace(/:$/,'');
+        const v=clean(cells?.[1]?.textContent,300);
+        if(k&&v&&k!==v&&Object.keys(specs).length<60)specs[k]=v;
+      }
+    }
+  }
+  return specs;
+}
 export function digitalProductPage(doc:Document,base:URL,market:DigitalMarket,now=new Date().toISOString()):UaeProduct|null{
   const sku=digitalProductId(base,market);if(!sku)return null;
   const canonical=safeUrl(doc.querySelector('link[rel="canonical"]')?.getAttribute('href'),base,market);
@@ -113,10 +137,16 @@ export function digitalProductPage(doc:Document,base:URL,market:DigitalMarket,no
       }).slice(0,100)
     })).filter(group=>group.options.length>0).slice(0,20);
     setPrice(p,text(root,'[data-testid="product-price"]',80),'product',now,p.optionGroups.some(g=>g.options.some(o=>o.selected)));
+    const oldVal=money(text(root,'[data-testid="product-old-price"]',80));
+    if(oldVal&&p.currency===oldVal.currency&&p.displayedPrice!=null&&oldVal.amount>p.displayedPrice)p.originalPrice=oldVal.amount;
     p.rating=score(text(root,'[data-testid="product-stats-rating"]',30));
     p.purchasesLabel=text(root,'[data-testid="product-stats-sell-count"]',100);
     p.reviewCountLabel=text(root,'[data-testid="product-stats-button"]',100);
     p.description=description(root.querySelector('[data-testid="product-info-section"] [data-testid="seo-text"]'));
+    const specs=readSpecs(root,['[data-testid="product-characteristics"]','[data-testid="product-info-section"] dl']);
+    const category=text(root,'[data-testid="product-header-category"]',150);
+    if(category&&!specs['Категория'])specs['Категория']=category;
+    p.specifications=specs;
     seller(p,root.querySelector('[data-testid="seller-stats"] [data-testid="seller-name"]'),base,market);
     if(p.sellerId){
       p.sellerRating=score(text(root,'[data-testid="seller-stats"] [data-testid="rating"]',30));
@@ -138,7 +168,10 @@ export function digitalProductPage(doc:Document,base:URL,market:DigitalMarket,no
     p.optionGroups=[...groups.values()].slice(0,20);
     const prices=[...new Set(Array.from(root.querySelectorAll('#product_price1,#product_price2')).map(el=>clean(el.textContent,80)).filter((v):v is string=>!!v))];
     if(prices.length===1)setPrice(p,prices[0]!, 'product',now,p.optionGroups.some(g=>g.options.some(o=>o.selected)));
+    const oldVal=money(text(root,'.old-price,.product-price__old',80));
+    if(oldVal&&p.currency===oldVal.currency&&p.displayedPrice!=null&&oldVal.amount>p.displayedPrice)p.originalPrice=oldVal.amount;
     p.description=description(root.querySelector('#description-tab-content .product-details'));
+    p.specifications=readSpecs(root,['#characteristics-tab-content','section.product-details dl','.product-specs']);
     seller(p,root.querySelector('#seller_info_btn1,#seller_info_btn2'),base,market);
     const primary=root.querySelector('section.product-details');
     p.purchasesLabel=Array.from(primary?.querySelectorAll('span.footnote-regular')??[]).map(el=>clean(el.textContent,100)).find(v=>v&&/^Продано\s/i.test(v))??null;

@@ -563,5 +563,8 @@ html[data-mobile="true"] .options-workspace .settings-subnav .settings-category,
   min-width:0; min-height:34px; padding:5px 8px; border:1px solid transparent; border-radius:var(--radius-sm);
   text-align:center; white-space:normal; overflow-wrap:anywhere; line-height:1.4;
 }
-.options-workspace .settings-form .setting.stack .ctl > .seg label:has(input:checked) { background:var(--surface); border-color:var(--control-border); box-shadow:none; }
+.options-workspace .settings-form .setting.stack .ctl > .seg label:has(input:checked) { background:var(--selected); border-color:var(--control-border); font-weight:600; box-shadow:none; }
 html[data-mobile="true"] .options-workspace .settings-form .setting.stack .ctl > .seg label { min-height:44px; }
+.options-workspace .backup-panel .btn { display:inline-flex; align-items:center; gap:7px; min-height:38px; border-radius:var(--radius-control); }
+.options-workspace .backup-panel .btn svg { width:16px; height:16px; flex:none; }
+html[data-mobile="true"] .options-workspace .backup-panel .btn { min-height:44px; }
