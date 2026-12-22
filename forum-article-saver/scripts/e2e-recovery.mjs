@@ -130,5 +130,22 @@ try{
   });
   assert.deepEqual(empty,[0,0]);assert.equal(website.isClosed(),false);
   assert.deepEqual(JSON.parse(backupBytes.toString('utf8')).databases.map(db=>[db.name,db.stores.map(store=>[store.name,store.count])]),beforeResetCounts,'the downloaded snapshot remains valid after source data is cleared');
-  console.log('PASS recovery confirmation, cold reload, preserved queues and cooldowns, scoped malformed state deletion, local data and database reset');
+  // Real browser IndexedDB restore round-trip via Settings -> Data Import UI.
+  await page.goto(optionsUrl+'#data');await page.locator('#data').waitFor();
+  await page.getByLabel('Выбрать файл резервной копии').setInputFiles({name:backupFile.suggestedFilename(),mimeType:'application/json',buffer:backupBytes});
+  await page.getByRole('status').filter({hasText:'Архив проверен:'}).waitFor();
+  await page.locator('#data').getByRole('button',{name:'Восстановить данные',exact:true}).click();
+  await page.locator('dialog[open]').getByRole('button',{name:'Восстановить',exact:true}).click();
+  await page.getByRole('status').filter({hasText:'Восстановлено баз:'}).waitFor();
+  const restored=await page.evaluate(async()=>{
+    const count=(name,store)=>new Promise((resolve,reject)=>{
+      const r=indexedDB.open(name,1);
+      r.onupgradeneeded=()=>{r.transaction.abort();resolve(0);};
+      r.onerror=()=>reject(r.error);
+      r.onsuccess=()=>{const db=r.result,tx=db.transaction(store,'readonly'),q=tx.objectStore(store).count();q.onsuccess=()=>{resolve(q.result);db.close();};q.onerror=()=>reject(q.error);};
+    });
+    return [await count('fas-export-inbox','meta'),await count('fas-page-cache','pages')];
+  });
+  assert.deepEqual(restored,[1,1],'both IndexedDB databases must be restored with their original records');
+  console.log('PASS recovery confirmation, cold reload, preserved queues and cooldowns, scoped malformed state deletion, local data reset and verified IndexedDB restore round-trip');
 }finally{await ctx.close();cleanup();}

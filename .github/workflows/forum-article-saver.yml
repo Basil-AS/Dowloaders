@@ -22,6 +22,8 @@ jobs:
         run: python3 -m unittest -v scripts/test_amo_preflight.py
       - name: Test Chrome Web Store release safety
         run: python3 -m unittest -v scripts/test_chrome_webstore_v2.py
+      - name: Test SPDX SBOM and SHA256SUMS generator
+        run: python3 -m unittest -v scripts/test_release_sbom.py
       - run: npm audit --omit=dev --audit-level=high
       - run: npm run typecheck
       - run: npm test
@@ -60,13 +62,18 @@ jobs:
         run: npm run zip
       - name: Verify Chrome, Firefox, and source ZIP archives
         run: python3 scripts/verify-release.py
+      - name: Generate SPDX 2.3 SBOM and SHA256SUMS.txt
+        run: python3 scripts/generate-release-sbom.py
 
       - name: Upload verified archives as CI artifacts
         if: success()
         uses: actions/upload-artifact@v6
         with:
           name: forum-article-saver-browser-builds
-          path: forum-article-saver/dist/forum-article-saver-*.zip
+          path: |
+            forum-article-saver/dist/forum-article-saver-*.zip
+            forum-article-saver/dist/forum-article-saver-*-sbom.spdx.json
+            forum-article-saver/dist/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 14
 
@@ -103,10 +110,14 @@ jobs:
           for PART in chrome firefox sources; do
             test -s "dist/forum-article-saver-${VERSION}-${PART}.zip"
           done
+          test -s "dist/forum-article-saver-${VERSION}-sbom.spdx.json"
+          test -s "dist/SHA256SUMS.txt"
           gh release create "$TAG" \
             "dist/forum-article-saver-${VERSION}-chrome.zip" \
             "dist/forum-article-saver-${VERSION}-firefox.zip" \
             "dist/forum-article-saver-${VERSION}-sources.zip" \
+            "dist/forum-article-saver-${VERSION}-sbom.spdx.json" \
+            "dist/SHA256SUMS.txt" \
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
             --title "Forum & Article Saver ${VERSION}" \

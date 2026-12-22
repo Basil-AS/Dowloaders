@@ -9,11 +9,19 @@ const store=(name:string,keyPath:string|string[]|null=null,indexes:StoreSchema['
 export const APP_INDEXEDDB_SCHEMAS:Readonly<Record<string,readonly DatabaseSchema[]>>={
   'fas-recordings-v4':[
     {version:1,stores:[store('headers'),store('rows',['namespace','collection','key'],[index('namespace','namespace')])]},
-    {version:2,stores:[store('headers'),store('rows',['namespace','collection','key'],[index('namespace','namespace'),index('recordingOrder',['namespace','collection','order'])])]},
+    {version:2,stores:[store('headers'),store('rows',['namespace','collection','key'],[index('namespace','namespace'),index('collectionOrder',['namespace','collection','order'])])]},
   ],
   'fas-ozon-v4':[
     {version:1,stores:[store('head'),store('products'),store('sellers'),store('listingQueue'),store('mobileCandidates')]},
     {version:2,stores:[store('head'),store('products',null,[index('recordingOrder','order',true)]),store('sellers',null,[index('recordingOrder','order',true)]),store('listingQueue',null,[index('recordingOrder','order',true)]),store('mobileCandidates',null,[index('recordingOrder','order',true)])]},
+    {version:3,stores:[
+      store('head'),
+      store('products',null,[index('recordingOrder','order',true)]),
+      store('sellers',null,[index('recordingOrder','order',true)]),
+      store('listingQueue',null,[index('recordingOrder','order',true)]),
+      store('listingQueueControl','sku',[index('queueLeaseExpiry',['state','expiresAt','order']),index('queueStateOrder',['state','order'],true)]),
+      store('mobileCandidates',null,[index('recordingOrder','order',true)]),
+    ]},
   ],
   'fas-price-history-v4':[{version:1,stores:[store('config'),store('heads','id',[index('next','meta.next')]),store('orders','id'),store('points',['id','seq'])]}],
   'fas-page-cache':[{version:1,stores:[store('pages','key'),store('meta','key',[index('scope','scope')]),store('usage')]}],
