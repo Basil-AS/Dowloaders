@@ -631,3 +631,14 @@ html[data-mobile="true"] .popup .market-panel .quick-commerce-copy { min-height:
 .popup .market-panel .market-capture-mode select { width:100%; min-width:0; height:34px; }
 .popup .market-panel .fast-probe-retry { display:grid; gap:6px; }
 html[data-mobile="true"] .popup .market-panel .market-capture-mode select { min-height:44px; }
+.popup .page-state-bar { display:flex; align-items:center; gap:7px; padding:6px 10px; border-radius:6px; background:var(--muted-surface); font-size:12px; font-weight:500; color:var(--fg); }
+.popup .page-state-bar .state-dot { width:7px; height:7px; border-radius:999px; flex:none; background:var(--fg-3); }
+.popup .page-state-bar[data-state="ready"] .state-dot { background:#10998b; }
+.popup .page-state-bar[data-state="checking"] .state-dot { background:#c47c15; }
+.popup .ozon-settings-links { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-top:2px; }
+.popup .ozon-session-card { display:grid; gap:6px; padding:8px 10px; border:1px solid var(--line); border-radius:8px; background:var(--surface); }
+.popup .ozon-session-head { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.popup .market-prompt-row { display:flex; align-items:center; justify-content:space-between; padding-top:6px; border-top:1px solid var(--line); }
+.popup .market-prompt-row .analysis-prompt-control { display:flex; align-items:center; gap:6px; width:100%; }
+.popup .market-prompt-row .analysis-prompt-notice { flex:1; font-size:11px; color:var(--fg-2); }
+

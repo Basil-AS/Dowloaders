@@ -99,12 +99,12 @@ try {
   assert.equal(await pop.evaluate(() => chrome.action.getBadgeText({})), '2');
 
   // An empty queue stays idle across periodic scans and manual rescans.
-  await pop.getByRole('button',{name:'Повторно проверить страницу'}).click();
+  await pop.getByRole('button',{name:/Сканировать снова|Повторно проверить страницу/}).click();
   await pop.waitForTimeout(3600);
   assert.equal((await readSession()).listingStats.phase,'waiting');
   assert.equal(fetched.length,2);
   assert.deepEqual((await readSession()).listingQueue,[],'completed work must be removed from durable queue');
-  await pop.getByText('Очередь пуста',{exact:false}).waitFor({timeout:5000});
+  await pop.getByText(/Готово · прокрутите выдачу|Очередь пуста/).waitFor({timeout:5000});
   // An unrelated open listing must not join an existing recording implicitly.
   const unrelated=await ctx.newPage();await unrelated.goto(origin+'/search/?text=unrelated');
   await unrelated.evaluate(url=>{document.querySelector('[data-widget="searchResultsV2"]').innerHTML='<article class="tile-root"><a href="'+url+'">Unrelated product</a></article>';},product('9191'));

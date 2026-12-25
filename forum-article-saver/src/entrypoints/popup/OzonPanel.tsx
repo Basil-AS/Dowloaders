@@ -49,6 +49,7 @@ export function OzonPanel({ tabId, lang, format, onFormat }: Props) {
   const [mobile,setMobile]=useState(isFirefoxAndroid(navigator.userAgent)),[mobileMode,setMobileMode]=useState<QueueMode>('guided');
   useEffect(()=>{void androidRuntime().then(m=>{setMobile(m);if(m)setWantListing(true);});},[]);
   const [listingPage, setListingPage] = useState<OzonListingType | null>(null);
+  const [listingCount, setListingCount] = useState<number | null>(null);
   const [wantListing, setWantListing] = useState(false);
   const [queueLimit, setQueueLimit] = useState(10000);
   const [pacing,setPacing]=useState({workers:4,interval:1800});
@@ -84,12 +85,15 @@ export function OzonPanel({ tabId, lang, format, onFormat }: Props) {
   useEffect(() => {
     setProduct(undefined);
     setSellerProfile(null);
+    setListingCount(null);
     if (typeof tabId !== 'number') return;
     let alive = true;
     void browser.tabs.get(tabId).then(async t => {
       if(!alive)return;
-      const type=t.url?ozonListingType(t.url):(await readPageContext(tabId)).ozonListing??null;
+      const ctx = await readPageContext(tabId).catch(() => null);
       if(!alive)return;
+      const type = ctx?.ozonListing ?? (t.url ? ozonListingType(t.url) : null);
+      setListingCount(typeof ctx?.ozonListingCount === 'number' ? ctx.ozonListingCount : null);
       if(type){const current=await getOzonSession().catch(()=>null);if(!alive)return;if(!current?.active)setWantListing(true);}
       setListingPage(type);
       if (type) {
@@ -180,10 +184,11 @@ export function OzonPanel({ tabId, lang, format, onFormat }: Props) {
     } catch (e) { setStatus((e as Error).message); }
     finally { setBusy(false); }
   };
+  const listingKindLabel = listingPage === 'search' ? l('поиск', 'search') : listingPage === 'seller' ? l('продавец', 'seller') : l('каталог', 'catalog');
   const collectionSettings = (
     <div class="ozon-collection-settings">
       <div class="row">
-        <label for="ozon-collect-listings">{l('Собирать из выдачи', 'Collect listing results')}</label>
+        <label for="ozon-collect-listings">{l('Собирать из выдачи', 'Collect listing')}</label>
         <span class="switch"><input id="ozon-collect-listings" type="checkbox" role="switch" checked={wantListing}
           disabled={busy} onChange={e => {
             const enabled = e.currentTarget.checked;
@@ -191,26 +196,30 @@ export function OzonPanel({ tabId, lang, format, onFormat }: Props) {
             if (session?.active) void run('fas/ozon-listing-mode', false, enabled);
           }}/><i /></span>
       </div>
-      <p class="muted small">{wantListing
-        ? l('Сканирует товары со страниц поиска, категорий и продавцов и ставит их в очередь.', 'Scans products from open search, category, and seller pages into the queue.')
-        : l('Записываются только карточки товаров, которые вы открываете вручную.', 'Records only product pages that you open manually.')}</p>
-      {session?.active&&session.recordingScope==='cards'&&session.listingEnabled&&<p class="muted small">{l('Записываются открытые карточки и подключённые выдачи.','Open cards and attached listings are being recorded.')}</p>}
-      {!!(session?.listingQueue?.length || session?.mobileCandidates?.length) &&
-        <button class="link small" type="button" disabled={busy} onClick={() => ask(
-          l('Отключить сбор из выдачи и удалить незавершённые задания? Сохранённые товары и магазины останутся.',
-            'Turn off listing capture and remove unfinished tasks? Saved products and stores will be kept.'),
-          () => void run('fas/ozon-queue-clear'), l('Очистить', 'Clear'))}>
-          {l('Очистить очередь', 'Clear queue')}
-        </button>}
-      {session?.active&&session.recordingScope==='listing'&&<p class="muted small">{l('Только подключённые выдачи; выключение сканера не добавляет открытые карточки.','Attached listings only; disabling scanning does not add open cards.')}</p>}
-      <p class="muted small"><button class="link" type="button" onClick={() => void browser.runtime.openOptionsPage()}>{l('Настроить очередь и скорость', 'Configure queue and pacing')}</button></p>
+      <div class="ozon-settings-links">
+        {!!(session?.listingQueue?.length || session?.mobileCandidates?.length) &&
+          <button class="link small" type="button" disabled={busy} onClick={() => ask(
+            l('Очистить очередь? Сохранённые товары останутся.', 'Clear unfinished queue? Saved products will stay.'),
+            () => void run('fas/ozon-queue-clear'), l('Очистить', 'Clear'))}>
+            {l('Очистить очередь', 'Clear queue')}
+          </button>}
+        <button class="link small" type="button" onClick={() => void browser.runtime.openOptionsPage()}>{l('Настройки очереди', 'Queue settings')}</button>
+      </div>
       {mobile&&<MobileQueue market="Ozon" mode={collectionMode(true,session?.active?session.mobileMode:mobileMode)} changeMode={mode=>{setMobileMode(mode);if(session?.active)void run('fas/ozon-mode',false,wantListing,mode);}} tasks={session?.active&&session.listingEnabled?(session.mobileCandidates??[]).map(t=>({...t,kind:'product' as const})):[]} tabId={tabId} current={product?.url} ru={ru} busy={busy}/>}
     </div>
   );
   return <>
-    {product === undefined ? <p class="muted small">{l('Проверка карточки…', 'Detecting product…')}</p> : product === null ? (
-      listingPage ? <p class="muted small">{l('Выдача Ozon', 'Ozon listing')} · {listingPage === 'search' ? l('поиск', 'search') : listingPage === 'category' ? l('категория', 'category') : l('продавец', 'seller')}</p> :
-      <p class="muted small">{l('Откройте карточку товара', 'Open a product page')}</p>
+    {product === undefined ? (
+      <div class="page-state-bar" data-state="checking"><i class="state-dot" aria-hidden="true"/><span>{l('Проверка страницы…', 'Checking page…')}</span></div>
+    ) : product === null ? (
+      listingPage ? (
+        <div class="page-state-bar" data-state="ready">
+          <i class="state-dot" aria-hidden="true"/>
+          <span>{l('Выдача Ozon', 'Ozon listing')} · {listingKindLabel}{listingCount != null && listingCount > 0 ? ` · ${listingCount} ${l('тов.', 'items')}` : ''}</span>
+        </div>
+      ) : (
+        <div class="page-state-bar" data-state="empty"><i class="state-dot" aria-hidden="true"/><span>{l('Откройте карточку или выдачу', 'Open a product or listing')}</span></div>
+      )
     ) : <>
       <div class="ozon-summary">
         <CustomsPreview product={product} ru={ru} compact/>
@@ -246,11 +255,11 @@ export function OzonPanel({ tabId, lang, format, onFormat }: Props) {
     </>}
     {(product === undefined || product === null) && collectionSettings}
     {sellerProfile && <details class="ozon-meta">
-      <summary>{l('Данные магазина', 'Store details')}: {sellerProfile.name}</summary>
+      <summary>{l('Магазин', 'Store')}: {sellerProfile.name}</summary>
       <p class="muted small">Premium: {sellerProfile.premium ? l('да', 'yes') : '—'} · ★ {sellerProfile.rating ?? '—'}</p>
-      <p class="muted small">{l('Заказов', 'Orders')}: {sellerProfile.orders ?? '—'} · {l('Отзывы магазина', 'Store reviews')}: {sellerProfile.reviewCountText ?? '—'}</p>
-      <p class="muted small">{l('Работает с Ozon', 'On Ozon')}: {sellerProfile.tenure ?? '—'} · {l('Средний рейтинг товаров', 'Product average rating')}: {sellerProfile.productAverageRating ?? '—'}</p>
-      {sellerProfile.verifiedBrands && <p class="muted small">{l('Проверенные бренды магазина', 'Store verified brands')}: {sellerProfile.verifiedBrands.length ? sellerProfile.verifiedBrands.join(', ') : '—'}</p>}
+      <p class="muted small">{l('Заказов', 'Orders')}: {sellerProfile.orders ?? '—'} · {l('Отзывы', 'Reviews')}: {sellerProfile.reviewCountText ?? '—'}</p>
+      <p class="muted small">{l('На Ozon', 'On Ozon')}: {sellerProfile.tenure ?? '—'} · {l('Ср. рейтинг', 'Avg rating')}: {sellerProfile.productAverageRating ?? '—'}</p>
+      {sellerProfile.verifiedBrands && <p class="muted small">{l('Бренды', 'Brands')}: {sellerProfile.verifiedBrands.length ? sellerProfile.verifiedBrands.join(', ') : '—'}</p>}
     </details>}
     {listingPage === 'seller' && session?.active && <button class="btn" type="button" disabled={busy}
       onClick={() => {
@@ -263,44 +272,34 @@ export function OzonPanel({ tabId, lang, format, onFormat }: Props) {
 
     {!!session?.active && <CollectionRecordingStrip lang={lang} items={session.products.length} queued={activeQueueCount} paused={!!session.paused} busy={busy}
       onToggle={()=>void run(session.paused?'fas/ozon-resume':'fas/ozon-pause')} onStop={()=>void run('fas/ozon-stop')}/>}
-    {!!session?.active && (!product || !!listingPage) && <details class="ozon-session-details" open={!!listingPage}>
-      <summary>{l('Подробнее о записи','Recording details')}</summary>
-      {!!product&&!session.paused&&<button class="btn" disabled={busy} onClick={() => void run('fas/ozon-add')}>{l('Обновить товар', 'Refresh product')}</button>}
-      <div class="ozon-summary" role="status" aria-live="polite">
-      {(!!session.products.length || !!session.sellers?.length) && <button class="btn" disabled={busy} onClick={() => void exportSession(session)}>{l('Скачать собранное', 'Export collected')}</button>}
-      <p class="small"><strong>{session.paused?l('Сбор приостановлен','Collection paused'):!session.listingEnabled
-        ? l('Запись активна · сбор выдачи выключен', 'Recording · listing collection off')
-        : session.listingStats?.phase === 'collecting' ? l('● Собираем товары', '● Collecting products')
-        : session.listingStats?.phase === 'waiting' && session.listingStats?.foundResults === false ? l('Выдача не найдена в разметке страницы', 'Listing widget not found on page')
-        : session.listingStats?.phase === 'scanning' ? l('◌ Ищем товары на странице', '◌ Scanning current listing')
-        : (session.listingStats?.queued ?? 0) > 0 ? l('Очередь · ожидание вкладки', 'Queued · waiting for source tab')
-        : l('Очередь пуста. Прокрутите выдачу.', 'Queue empty. Scroll for more.')}</strong></p>
+    {!!session?.active && (!product || !!listingPage) && <div class="ozon-session-card" role="status" aria-live="polite">
+      <div class="ozon-session-head small">
+        <strong>{session.paused ? l('Пауза', 'Paused')
+          : !session.listingEnabled ? l('Только открытые карточки', 'Open cards only')
+          : session.listingStats?.phase === 'collecting' ? l('● Идёт сбор', '● Collecting')
+          : session.listingStats?.phase === 'waiting' && session.listingStats?.foundResults === false ? l('Выдача не найдена', 'Listing not found')
+          : session.listingStats?.phase === 'scanning' ? l('◌ Сканирование…', '◌ Scanning…')
+          : (session.listingStats?.queued ?? 0) > 0 ? l('В очереди', 'Queued')
+          : l('Готово · прокрутите выдачу', 'Ready · scroll listing')}</strong>
+        {(!!session.products.length || !!session.sellers?.length) && <button class="link small" type="button" disabled={busy} onClick={() => void exportSession(session)}>{l('Скачать', 'Export')}</button>}
+      </div>
       <div class="market-stats small num">
         <span>{l('Сохранено','Saved')} <b>{session.products.length}</b></span>
         <span>{l('В очереди','Queued')} <b>{session.listingStats?.queued ?? 0}</b></span>
         <span class={session.listingStats?.failed?'warn':''}>{l('Ошибки','Errors')} <b>{session.listingStats?.failed ?? 0}</b></span>
       </div>
-      <details class="ozon-meta small"><summary>{l('Статистика','Statistics')}</summary>
-        <p>{l('Магазинов','Stores')}: {session.sellers?.length ?? 0} · {l('Обнаружено','Discovered')}: {session.listingStats?.discovered ?? 0} · {l('Запросы','Requests')}: {session.listingStats?.attempted ?? 0} · {l('Лимит','Limit')}: {queueLimit}</p>
-      </details>
-      {!!sourceGroups.length&&<details class="ozon-meta small"><summary>{l('Очередь по выдачам','Queue by listing')} ({sourceGroups.length})</summary>
-        {sourceGroups.slice(0,20).map(g=><p key={g.url}>{sourceLabel(g.url)} · {l('сохранено','saved')} {g.saved} · {l('в очереди','pending')} {g.pending}</p>)}
-        {sourceGroups.length>20&&<p class="muted">{l('Ещё','More')}: {sourceGroups.length-20}</p>}
-        <p class="muted">{l('До','Up to')} {mobile?1:pacing.workers} {l('одновременных чтений, интервал запуска','concurrent reads, start interval')} {pacing.interval} {l('мс','ms')}</p>
-      </details>}
-      {session.listingStats?.admissionLimited&&<p class="warn small">{l('Лимит очереди достигнут. Оставьте выдачу открытой до приёма остальных товаров или увеличьте лимит.','Queue capacity reached. Keep the listing open until the remaining products are accepted, or increase the limit.')}</p>}
-      {session.listingEnabled&&<p class="muted small">{l('Новые страницы в подключённой вкладке дополняют очередь.','New catalogs in the attached tab append to the existing queue.')}</p>}
-      {session.products.some(p=>p.detailsStatus==='deferred')&&<p class="muted small">{l('Неполные карточки','Deferred cards')}: <b>{session.products.filter(p=>p.detailsStatus==='deferred').length}</b> · {l('основной сбор без вкладок','primary capture without helper tabs')}</p>}
+      {session.listingStats?.admissionLimited&&<p class="warn small">{l('Достигнут лимит очереди','Queue limit reached')}</p>}
       {!!listingPage && !!session.listingEnabled && !session.paused && <div class="actions">
         <button class="link small" type="button" disabled={busy} onClick={() => void run('fas/ozon-listing-rescan')}>
-          {session.listingSourceTabIds!==undefined&&typeof tabId==='number'&&!session.listingSourceTabIds.includes(tabId)?l('Добавить эту выдачу в очередь','Append this listing'):l('Повторно проверить страницу', 'Scan page again')}
+          {session.listingSourceTabIds!==undefined&&typeof tabId==='number'&&!session.listingSourceTabIds.includes(tabId)?l('Подключить выдачу','Attach listing'):l('Сканировать снова', 'Scan again')}
         </button>
-        {!mobile&&!(session.listingQueue?.length)&&session.products.some(p=>p.detailsStatus==='deferred')&&<button class="link small" disabled={busy} onClick={()=>ask(l('Дочитать неполные карточки во вспомогательных вкладках?','Complete deferred cards using helper tabs?'),()=>void run('fas/ozon-listing-enrich'))}>{l('Дочитать неполные карточки','Complete deferred cards')}</button>}
+        {!mobile&&!(session.listingQueue?.length)&&session.products.some(p=>p.detailsStatus==='deferred')&&<button class="link small" disabled={busy} onClick={()=>ask(l('Дочитать неполные карточки?','Complete deferred cards?'),()=>void run('fas/ozon-listing-enrich'))}>{l('Дочитать неполные','Complete deferred')}</button>}
       </div>}
-      {!!listingPage && !!session.listingEnabled && (session.listingStats?.discovered ?? 0) === 0 &&
-        <p class="muted small">{l('Если счётчик равен нулю, прокрутите страницу с товарами. Проверьте разрешение доступа к Ozon.', 'If zero, scroll the product listing and check Ozon access permission.')}</p>}
-      </div>
-    </details>}
+      {!!sourceGroups.length&&<details class="ozon-meta small"><summary>{l('Источники','Sources')} ({sourceGroups.length})</summary>
+        {sourceGroups.slice(0,20).map(g=><p key={g.url}>{sourceLabel(g.url)} · {g.saved}/{g.pending}</p>)}
+        <p class="muted">{l('Лимит','Limit')}: {queueLimit} · {mobile?1:pacing.workers}× / {pacing.interval}ms</p>
+      </details>}
+    </div>}
     {!session?.active && <div class="market-downloads">
     {!session?.active&&<button class="btn primary" disabled={busy} onClick={() => void start()}>{l('Начать запись', 'Start recording')}</button>}
     {!session?.active&&!!(session?.mobileCandidates?.length||session?.listingQueue?.length)&&<button class="btn" disabled={busy} onClick={()=>void run('fas/ozon-resume')}>{l('Продолжить очередь','Resume queue')}</button>}

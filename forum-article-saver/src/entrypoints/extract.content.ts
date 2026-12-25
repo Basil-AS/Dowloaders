@@ -14,7 +14,8 @@ import { copyAliPage, createAliWatcher, fetchAliDocument, readAliPage, readRende
 import { pageCache } from '../core/page-cache-client';
 import { authorizeRuntimeMessage, parseRuntimeMessage } from '../core/runtime-rpc';
 import { createOzonListingWatcher, fetchOzonListingProduct } from '../core/ozon-listing-content';
-import { ozonListingType } from '../core/ozon-listing';
+import { ozonSku } from '../core/ozon';
+import { ozonListingType, scanOzonListing } from '../core/ozon-listing';
 import { parseOzonSellerPage } from '../core/ozon-details';
 import { copyOzonProduct, createOzonWatcher, readRenderedOzonDetails, revealOzonDetails, waitForOzonProduct } from '../core/ozon-content';
 import { browser } from 'wxt/browser';
@@ -140,7 +141,21 @@ export default defineContentScript({
         running.controller.abort();sendResponse(true);return;
       }
       if(msg.type==='fas/page-context'){
-        sendResponse({origin:location.origin,marketplace:detectMarketplace(location.href),ozonListing:ozonListingType(location.href)});
+        const market = detectMarketplace(location.href);
+        let ozonListing = ozonListingType(location.href);
+        let ozonListingCount: number | undefined;
+        if (market === 'ozon' && !ozonSku(location.href)) {
+          try {
+            const scan = scanOzonListing(document, new URL(location.href), 200);
+            if (scan.foundResults && scan.candidates.length) {
+              ozonListing = scan.type ?? 'category';
+              ozonListingCount = scan.candidates.length;
+            } else if (ozonListing) {
+              ozonListingCount = 0;
+            }
+          } catch { /* fallback to URL detection */ }
+        }
+        sendResponse({origin:location.origin,marketplace:market,ozonListing,ozonListingCount});
         return;
       }
       if(msg.type==='fas/price-read'){
@@ -203,7 +218,7 @@ export default defineContentScript({
       }
       if (msg.type === 'fas/ozon-details') { sendResponse(revealOzonDetails()); return; }
       if (msg.type === 'fas/ozon-listing-watch') {
-        if (!ozonListingType(location.href)) { sendResponse(false); return; }
+        if (!ozonListingType(location.href) && !scanOzonListing(document, new URL(location.href), 5).foundResults) { sendResponse(false); return; }
         listingWatcher.watch(msg.sessionId);
         sendResponse(true);
         return;

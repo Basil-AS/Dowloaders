@@ -1,7 +1,7 @@
 import { browser } from 'wxt/browser';
 import {RateLimitError,parseRetryAfter} from './http';
 import { ozonSku, parseOzonProduct, type OzonProduct } from './ozon';
-import { safeOzonListingUrl, ozonListingType, scanOzonListing, OzonListingBuffer, admitOzonListingBuffer } from './ozon-listing';
+import { safeOzonListingUrl, isEligibleOzonListingPath, scanOzonListing, OzonListingBuffer, admitOzonListingBuffer } from './ozon-listing';
 import { DEFAULT_SETTINGS, loadSettings, watchSettings } from './settings';
 
 /**
@@ -14,7 +14,7 @@ export async function fetchOzonListingProduct(value: string): Promise<OzonProduc
   const page = new URL(location.href);
   const target = new URL(value);
   const sku = ozonSku(target);
-  if (!ozonListingType(page) || !sku || page.origin !== target.origin) throw new Error('Invalid Ozon listing product URL');
+  if (!isEligibleOzonListingPath(page) || !sku || page.origin !== target.origin) throw new Error('Invalid Ozon listing product URL');
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 12000);
   try {
@@ -53,7 +53,7 @@ export function createOzonListingWatcher() {
       stop();currentSession=sessionId;
       let stopped=false,sending=false,foundResults=false,lastScanAt=0;
       let timer:ReturnType<typeof setTimeout>|undefined;
-      let previousSource=safeOzonListingUrl(location.href),buffer=new OzonListingBuffer();
+      let previousSource=safeOzonListingUrl(location.href,true),buffer=new OzonListingBuffer();
       let batchSize=DEFAULT_SETTINGS.ozon.batchSize,settingsChanged=false;
       const unwatch=watchSettings(s=>{settingsChanged=true;batchSize=s.ozon.batchSize;});
       void loadSettings().then(s=>{if(!settingsChanged)batchSize=s.ozon.batchSize;},()=>{});
@@ -65,7 +65,7 @@ export function createOzonListingWatcher() {
       // virtualized list, rows can disappear while a previous batch is sent.
       const collect=()=>{
         if(stopped)return;
-        const source=safeOzonListingUrl(location.href);
+        const source=safeOzonListingUrl(location.href,true);
         if(!source){stop();return;}
         if(previousSource!==source){buffer=new OzonListingBuffer();previousSource=source;foundResults=false;}
         lastScanAt=Date.now();
@@ -81,7 +81,7 @@ export function createOzonListingWatcher() {
       const flush=async()=>{
         if(stopped||sending||!previousSource)return;
         const source=previousSource,observed=buffer,initialSize=observed.size;
-        const current=()=>!stopped&&buffer===observed&&safeOzonListingUrl(location.href)===source;
+        const current=()=>!stopped&&buffer===observed&&safeOzonListingUrl(location.href,true)===source;
         if(!current())return;
         sending=true;
         try{
