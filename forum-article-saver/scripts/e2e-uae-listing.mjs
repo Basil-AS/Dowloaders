@@ -40,9 +40,8 @@ try{
   assert.match((await pop.locator('.fx-equivalent').first().innerText()).replace(/\s/g,''),/62475₽/);
   assert.match(await pop.locator('.fx-note').innerText(),/ЦБ РФ/);
   assert.equal(await pop.locator('.compact-nav button').count(),3,'workspace tabs retain three equal navigation slots');
-  assert.equal(await pop.locator('.market-prompt-details').getAttribute('open'),null,'secondary analysis prompt is collapsed by default');
+  assert.equal(await pop.locator('.market-prompt-row').count(),1,'analysis prompt button is exposed directly without a hidden details wrapper');
   await pop.evaluate(()=>{Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async text=>{window.__analysisPrompt=text;}}});});
-  await pop.locator('.market-prompt-details > summary').click();
   await pop.getByRole('button',{name:'Копировать промпт для ИИ'}).click();
   assert.match(await pop.evaluate(()=>window.__analysisPrompt),/SKU\/URL/);
   assert.match(await pop.evaluate(()=>window.__analysisPrompt),/состав/);

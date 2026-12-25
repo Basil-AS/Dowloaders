@@ -92,7 +92,7 @@ export interface BgFetchResult {
   body: string;
 }
 
-export interface PageContext {origin:string;marketplace:import('./marketplaces').MarketId|null;ozonListing?:import('./ozon-listing').OzonListingType|null}
+export interface PageContext {origin:string;marketplace:import('./marketplaces').MarketId|null;ozonListing?:import('./ozon-listing').OzonListingType|null;ozonListingCount?:number}
 
 export interface DetectResult {
   id: string;

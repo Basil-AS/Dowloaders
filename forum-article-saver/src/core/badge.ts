@@ -112,7 +112,23 @@ const clearTab = async (tabId: number) => {
 };
 const countFor=(market:Market|undefined)=>market&&sessions[market]?.active?sessions[market]!.count:-1;
 const activeMarkets=()=> (Object.keys(sessions) as Market[]).filter(m=>sessions[m]?.active);
-const badgeSignature=()=>JSON.stringify(activeMarkets().map(m=>[m,countFor(m),colorFor(m)]));
+const badgeTextFor=(market:Market):string=>{
+  const state = sessions[market];
+  if (!state?.active) return '';
+  if (state.count > 0) return badgeCount(state.count);
+  if (state.error) return '!';
+  if ((state.pending ?? 0) > 0) return '…';
+  return '';
+};
+const globalBadgeText=(active:Market[]):string=>{
+  if (!active.length) return '';
+  const total = active.reduce((sum, m) => sum + Math.max(0, countFor(m)), 0);
+  if (total > 0) return badgeCount(total);
+  if (active.some(m => sessions[m]?.error)) return '!';
+  if (active.some(m => (sessions[m]?.pending ?? 0) > 0)) return '…';
+  return '';
+};
+const badgeSignature=()=>JSON.stringify(activeMarkets().map(m=>[m,countFor(m),sessions[m]?.pending??0,colorFor(m),badgeTextFor(m)]));
 export const recordingCounts=()=>({ozon:ozonCount,ali:aliCount,wb:wbCount});
 export const recordingPauses=()=>({ozon:ozonPaused,ali:aliPaused,wb:wbPaused});
 
@@ -129,7 +145,7 @@ async function paint(tabId:number,market:Market) {
   await applyIcon(iconStateForMarket(market), tabId);
   await applyBadgeTextColor(tabId);
   await browser.action.setBadgeBackgroundColor({tabId,color:colorFor(market)}).catch(()=>{});
-  await browser.action.setBadgeText({tabId,text:badgeCount(count)}).catch(()=>{});
+  await browser.action.setBadgeText({tabId,text:badgeTextFor(market)}).catch(()=>{});
   await browser.action.setTitle({tabId,title:`Forum & Article Saver · ${labels[market]}: ${count}${statusSuffix}`}).catch(()=>{});
 }
 async function forget(tabId:number, url?: string) {
@@ -189,7 +205,7 @@ export function syncRecordingBadge(sourceTabId?:number,sourceMarket?:Market):Pro
     await applyIcon(globalIcon());
     await applyBadgeTextColor();
     await browser.action.setBadgeBackgroundColor({color:globalColor()}).catch(()=>{});
-    await browser.action.setBadgeText({text:active.length?badgeCount(active.reduce((sum,m)=>sum+countFor(m),0)):''});
+    await browser.action.setBadgeText({text:globalBadgeText(active)});
     await browser.action.setTitle({title:['Forum & Article Saver',...active.map(m=>labels[m]+': '+countFor(m))].join(' · ')});
     const tabs=await browser.tabs.query({});
     const present=new Set<number>();

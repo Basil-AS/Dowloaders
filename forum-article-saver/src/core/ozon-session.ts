@@ -14,7 +14,7 @@ import { controlDiagnostic, logDiagnostic } from './diagnostics';
 import { withWork } from './active-work';
 import { browser } from 'wxt/browser';
 import { isOzonUrl, ozonSku, type OzonProduct, type OzonSeller } from './ozon';
-import { ozonListingType, safeOzonListingUrl, type OzonListingCandidate } from './ozon-listing';
+import { isEligibleOzonListingPath, ozonListingType, safeOzonListingUrl, type OzonListingCandidate } from './ozon-listing';
 import {changeOzonListing,upsertOzonProduct,recordingScope,authorizedListingTab,admittedProduct,type RecordingScope} from './ozon-session-model';
 import { DEFAULT_SETTINGS, loadSettings, watchSettings } from './settings';
 import type { OzonOptions } from './types';
@@ -371,7 +371,7 @@ export function installOzonRecording(refreshBadge: (tabId?: number) => Promise<v
   const scanOpenListings = async () => {
     const s=await getOzonSession();if(!s?.active||s.paused||!s.listingEnabled)return;
     const tabs = await browser.tabs.query({});
-    for (const tab of tabs) if (tab.id != null && !isPriceHelperTab(tab.id)&&!tab.discarded&&tab.status!=='loading'&&authorizedListingTab(s,tab.id) && ozonListingType(tab.url)) {
+    for (const tab of tabs) if (tab.id != null && !isPriceHelperTab(tab.id)&&!tab.discarded&&tab.status!=='loading'&&authorizedListingTab(s,tab.id) && (ozonListingType(tab.url) || isEligibleOzonListingPath(tab.url))) {
       void capture(tab.id, true).catch(() => {});
     }
   };
@@ -462,19 +462,19 @@ export function installOzonRecording(refreshBadge: (tabId?: number) => Promise<v
       return true;
     }
     if (m.type === 'fas/ozon-listing-candidates') {
-      const source = safeOzonListingUrl(sender.url ?? '');
-      if (!source || source !== safeOzonListingUrl(m.sourceUrl ?? '') || sender.frameId !== 0 || sender.tab?.id == null || isPriceHelperTab(sender.tab.id) || !Array.isArray(m.candidates)||m.candidates.length>512) {
+      const source = safeOzonListingUrl(sender.url ?? '', true);
+      if (!source || source !== safeOzonListingUrl(m.sourceUrl ?? '', true) || sender.frameId !== 0 || sender.tab?.id == null || isPriceHelperTab(sender.tab.id) || !Array.isArray(m.candidates)||m.candidates.length>512) {
         reply({ ok: false }); return;
       }
       const tabId = sender.tab.id;
-      const kind = ozonListingType(source)!;
+      const kind = ozonListingType(source) ?? 'category';
       void (async () => {
         const s = await getOzonSession();
         if (!s?.active || s.paused || !s.listingEnabled || s.id !== m.sessionId || !authorizedListingTab(s,sender.tab!.id!)) return { ok: false };
         const tab = await browser.tabs.get(tabId).catch(() => undefined);
         // The sender document was already validated above. Navigation after
         // send must not discard observations from the preceding catalog.
-        const transport=tab?.url&&!tab.discarded&&tab.status!=='loading'&&safeOzonListingUrl(tab.url)&&new URL(tab.url).origin===new URL(source).origin?tabId:-1;
+        const transport=tab?.url&&!tab.discarded&&tab.status!=='loading'&&safeOzonListingUrl(tab.url, true)&&new URL(tab.url).origin===new URL(source).origin?tabId:-1;
         if(await androidRuntime()){
           // Persist candidates in both mobile modes before acknowledging the
           // content observer. Switching modes or process death cannot lose them.

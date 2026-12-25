@@ -184,6 +184,12 @@ it('switches toolbar icon between supported sites, unsupported pages, and live r
   expect(mocks.setTitle).toHaveBeenCalledWith({ tabId: 42, title: 'Forum & Article Saver · Habr' });
 
   mocks.aliSession.active = true;
+  mocks.aliSession.paused = false;
+  mocks.aliSession.lastError = null;
+  await syncRecordingBadge(7, 'ali');
+  expect(mocks.setBadgeText).toHaveBeenCalledWith({ text: '' });
+  expect(mocks.setBadgeText).toHaveBeenCalledWith({ tabId: 7, text: '' });
+
   mocks.aliSession.paused = true;
   await syncRecordingBadge(7, 'ali');
   expect(mocks.setIcon).toHaveBeenCalledWith({
@@ -193,6 +199,7 @@ it('switches toolbar icon between supported sites, unsupported pages, and live r
   mocks.aliSession.paused = false;
   mocks.aliSession.lastError = 'rate_limit';
   await syncRecordingBadge(7, 'ali');
+  expect(mocks.setBadgeText).toHaveBeenCalledWith({ tabId: 7, text: '!' });
   expect(mocks.setIcon).toHaveBeenCalledWith({
     tabId: 7,
     path: { 16: 'icons/error-16.png', 32: 'icons/error-32.png', 48: 'icons/error-48.png' },

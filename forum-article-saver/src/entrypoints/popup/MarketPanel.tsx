@@ -15,6 +15,7 @@ import {marketplacePageKind} from '../../core/marketplace-page-kind';
 import {fastListingMarket} from '../../core/fast-listing';
 import {QuickCommerceCopy} from './QuickCommerceCopy';
 import {RetailFormatControl} from '../../ui/RetailFormatControl';
+import {readPageContext} from '../../core/pipeline';
 
 type Format = OzonProductFormat;
 const panels = {ali:AliPanel, wb:WbPanel};
@@ -29,7 +30,17 @@ export function MarketPanel({id,lang,format,onFormat,tabId}: {
   useEffect(()=>{
     let alive=true;
     if(typeof tabId!=='number'){setPage(null);return;}
-    void browser.tabs.get(tabId).then(tab=>{if(alive)setPage({kind:marketplacePageKind(id,tab.url),listing:fastListingMarket(tab.url)===id});},()=>{if(alive)setPage(null);});
+    void browser.tabs.get(tabId).then(async tab=>{
+      if(!alive)return;
+      const kind=marketplacePageKind(id,tab.url);
+      let listing=fastListingMarket(tab.url)===id;
+      if(id==='ozon'&&kind!=='product'){
+        const ctx=await readPageContext(tabId).catch(()=>null);
+        if(!alive)return;
+        if(ctx?.ozonListing)listing=true;
+      }
+      setPage({kind:kind??(listing?'listing':null),listing});
+    },()=>{if(alive)setPage(null);});
     return()=>{alive=false;};
   },[id,tabId]);
   // Reopening a saved listing should expose its export controls immediately.
@@ -58,10 +69,9 @@ export function MarketPanel({id,lang,format,onFormat,tabId}: {
       id in UAE_MARKETS?<UaePanel market={id as UaeMarketId} tabId={tabId} lang={lang} format={retailFormat} onFormat={onFormat}/>:
       id==='ozon'?<OzonPanel tabId={tabId} lang={lang} format={format} onFormat={onFormat}/>:
       Panel&&<Panel tabId={tabId} lang={lang} format={sharedFormat} onFormat={onFormat}/>}
-    <details class="market-prompt-details">
-      <summary>{ru?'Промпт для ИИ':'AI analysis prompt'}</summary>
-      <AnalysisPromptButton kind={analysisKind({marketplace:true})} lang={lang} format={analysisFormat(format,true)}/>
-    </details>
+    {!productPage&&<div class="market-prompt-row">
+      <AnalysisPromptButton kind={analysisKind({marketplace:true})} lang={lang} format={analysisFormat(format,true)} shortLabel={ru?'Промпт для ИИ':'AI prompt'}/>
+    </div>}
   </section>;
 }
 

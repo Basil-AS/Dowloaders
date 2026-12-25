@@ -15,8 +15,8 @@ export interface OzonListingScan {
 }
 
 /** Never store login/session/location query parameters in exported listing provenance. */
-export function safeOzonListingUrl(value: string | URL): string | null {
-  const type = ozonListingType(value);
+export function safeOzonListingUrl(value: string | URL, allowEligible = false): string | null {
+  const type = ozonListingType(value) ?? (allowEligible && isEligibleOzonListingPath(value) ? 'category' : null);
   if (!type) return null;
   const u = new URL(String(value));
   const params = new URLSearchParams();
@@ -25,11 +25,11 @@ export function safeOzonListingUrl(value: string | URL): string | null {
     if (term) params.set('text', term.slice(0, 200));
   }
   // Retain only non-identifying catalog filters so separate filtered result sets
-  // are not conflated. Ozon uses currency_price and keys<facet> numeric IDs.
+  // are not conflated. Ozon uses currency_price, keys<facet> and areause_<facet> numeric IDs.
   for (const [key, value] of u.searchParams) {
     if (key === 'currency_price' && /^\d+(?:\.\d+)?;\d+(?:\.\d+)?$/.test(value)) {
       params.set(key, value);
-    } else if (/^keys[a-z0-9_]{1,48}$/i.test(key) && /^\d{1,12}(?:[;,]\d{1,12})*$/.test(value)) {
+    } else if (/^(?:keys|areause_)[a-z0-9_]{1,48}$/i.test(key) && /^\d{1,12}(?:[;,]\d{1,12})*$/.test(value)) {
       params.set(key, value);
     }
   }
@@ -40,29 +40,40 @@ export function safeOzonListingUrl(value: string | URL): string | null {
   return u.href;
 }
 
+const NON_LISTING_PATHS = /^\/(?:$|product\/|search\/.+|category\/?$|brand\/?$|highlight\/?$|collection\/?$|landing\/?$|promo\/?$|action\/?$|special\/?$|cart(?:\/|$)|gocheckout(?:\/|$)|checkout(?:\/|$)|my\/(?:main|orderlist|settings|messages|reviews)(?:\/|$)|info(?:\/|$)|help(?:\/|$)|reviews(?:\/|$)|about(?:\/|$))/i;
+
+export function isEligibleOzonListingPath(value: string | URL | undefined): boolean {
+  if (!isOzonUrl(value)) return false;
+  const pathname = new URL(String(value)).pathname;
+  if (NON_LISTING_PATHS.test(pathname)) return false;
+  if (/^\/seller\/[a-z0-9][a-z0-9-]*\/(?:info|reviews|about)(?:\/|$)/i.test(pathname)) return false;
+  return true;
+}
+
 export function ozonListingType(value: string | URL | undefined): OzonListingType | null {
   if (!isOzonUrl(value)) return null;
   const pathname = new URL(String(value)).pathname;
   if (/^\/search\/?$/.test(pathname)) return 'search';
-  if (/^\/category\/[a-z0-9][a-z0-9-]+(?:\/[a-z0-9][a-z0-9-]+)*\/?$/i.test(pathname)) return 'category';
-  if (/^\/brand\/[a-z0-9][a-z0-9-]+(?:\/[a-z0-9][a-z0-9-]+)*\/?$/i.test(pathname)) return 'category';
+  if (/^\/(?:category|brand|highlight|collection|landing|promo|action|special|top)\/[a-z0-9][a-z0-9-]+(?:\/[a-z0-9][a-z0-9-]+)*\/?$/i.test(pathname)) return 'category';
+  if (/^\/(?:bestsellers|new|my\/favorites)(?:\/[a-z0-9][a-z0-9-]+)*\/?$/i.test(pathname)) return 'category';
   if (/^\/seller\/[a-z0-9][a-z0-9-]*(?:\/(?!(?:info|reviews|about)(?:\/|$))[a-z0-9][a-z0-9-]*)*\/?$/i.test(pathname)) return 'seller';
   return null;
 }
 
 /**
- * Fail closed: query ONLY explicit primary-result widgets, never all links on a
- * search page. Ozon changes widget names occasionally; add a fixture when a new
- * name is observed instead of falling back to global product links.
+ * Query explicit primary-result widgets first, excluding recommendations,
+ * carousels and browsing history. Supports search, categories, brands,
+ * sellers, highlights/promos and universal Ozon catalog pages.
  */
 const RESULT_ROOTS = [
   '[data-widget="searchResultsV2"]',
-  // Ozon category pages (December 2026 HAR) render the primary catalog as tileGridDesktop.
+  // Ozon category and highlight pages render primary catalogs as tileGridDesktop / infiniteVirtualPaginator.
   '[data-widget="tileGridDesktop"]',
   '[data-widget="catalogResults"]',
   '[data-widget="catalogResultsV2"]',
   '[data-widget="sellerProducts"]',
   '[data-widget="sellerProductsV2"]',
+  '[data-widget="infiniteVirtualPaginator"]',
   '.widget-search-result-container',
 ].join(', ');
 const PRODUCT_LINK = 'a[href*="/product/"]';
@@ -127,9 +138,11 @@ function productLink(link:Element,pageUrl:URL):{sku:string;url:string}|null{
  * the main result list are results too; independent banners/carousels are not.
  * No title/keyword filtering: the marketplace itself defines the result set. */
 export function scanOzonListing(doc: Document, pageUrl: URL, max = 160, accepted?: ReadonlySet<string>, onCandidate?:(candidate:OzonListingCandidate,tile:Element|null)=>void): OzonListingScan {
-  const type = ozonListingType(pageUrl);
+  const knownType = ozonListingType(pageUrl);
+  const eligible = knownType != null || isEligibleOzonListingPath(pageUrl);
   const limit = Math.max(0, Math.min(10000, Number.isFinite(max) ? Math.floor(max) : 0));
-  if (!type) return { type: null, foundResults: false, candidates: [] };
+  if (!eligible) return { type: null, foundResults: false, candidates: [] };
+  const type: OzonListingType = knownType ?? 'category';
   const secondaryCache=new WeakMap<Element,boolean>();
   const isSecondary=(el:Element):boolean=>{
     const cached=secondaryCache.get(el);if(cached!==undefined)return cached;
@@ -142,8 +155,17 @@ export function scanOzonListing(doc: Document, pageUrl: URL, max = 160, accepted
     }
     return false;
   };
-  const roots = [...doc.querySelectorAll(RESULT_ROOTS)].filter(root=>!excluded(root));
-  if (!roots.length) return { type, foundResults: false, candidates: [] };
+  let roots = [...doc.querySelectorAll(RESULT_ROOTS)].filter(root=>!excluded(root));
+  // Universal fallback: if Ozon renames the catalog widget on a new promo/landing page,
+  // detect repeated product tiles (.tile-root) inside the page content outside excluded sections.
+  if (!roots.length) {
+    const tiles = [...doc.querySelectorAll('.tile-root')].filter(t => !excluded(t) && !!t.querySelector(PRODUCT_LINK));
+    if (tiles.length >= 2) {
+      const parent = tiles[0]!.parentElement;
+      roots = parent ? [parent] : tiles;
+    }
+  }
+  if (!roots.length) return { type: knownType, foundResults: false, candidates: [] };
   if (!limit) return { type, foundResults: true, candidates: [] };
   const allowedRoots=new Set(roots);
   const candidates: OzonListingCandidate[] = [];
@@ -151,9 +173,10 @@ export function scanOzonListing(doc: Document, pageUrl: URL, max = 160, accepted
   const seenTiles=new Set<Element>();
   for (const root of roots) {
     for (const link of root.querySelectorAll(PRODUCT_LINK)) {
-      // The nearest result widget owns the link. An outer search container
-      // must not accidentally re-admit a nested excluded tileGridDesktop.
-      if(link.closest(RESULT_ROOTS)!==root||!allowedRoots.has(root)||excluded(link))continue;
+      const nearestWidget = link.closest(RESULT_ROOTS);
+      if (nearestWidget && nearestWidget !== root && allowedRoots.has(nearestWidget)) continue;
+      if (nearestWidget && !allowedRoots.has(nearestWidget)) continue;
+      if (excluded(link)) continue;
       const tile=link.closest('.tile-root');
       if(tile&&seenTiles.has(tile))continue;
       const candidate=productLink(link,pageUrl);
@@ -168,6 +191,7 @@ export function scanOzonListing(doc: Document, pageUrl: URL, max = 160, accepted
       if(candidates.length>=limit)return {type,foundResults:true,candidates};
     }
   }
+  if (!knownType && !candidates.length) return { type: null, foundResults: false, candidates: [] };
   return { type, foundResults: true, candidates };
 }
 

@@ -53,12 +53,26 @@ describe('Ozon targeted listing detection', () => {
   for (const [pathname,kind] of [
     ['/search/?text=iron','search'], ['/category/utyugi-10680/','category'],
     ['/category/utyugi-10680/redmond-26303355/','category'], ['/brand/example-brand/skincare-6561/','category'],
+    ['/highlight/dopolnitelnaya-skidka-25-5257915/?areause_healthandbeauty=37463&short=N0zAhGp','category'],
+    ['/collection/summer-sale-123/','category'], ['/promo/beauty-week/','category'],
     ['/seller/brand-store/','seller'], ['/seller/example-seller/skincare-6561/','seller'], ['/seller/example-seller/products/','seller'],
   ] as const) {
     it('recognizes ' + kind + ' at ' + pathname, () => {
       expect(ozonListingType('https://www.ozon.ru' + pathname)).toBe(kind);
     });
   }
+  it('universally scans product tiles on any eligible Ozon catalog page even with unknown path or renamed widget', () => {
+    const customPage = doc(`<main><section class="custom-grid">
+      <div class="tile-root"><a href="/product/item-one-305561742/">Item 1</a></div>
+      <div class="tile-root"><a href="/product/item-two-1211007234/">Item 2</a></div>
+    </section></main>`);
+    const scan = scanOzonListing(customPage, new URL('https://www.ozon.ru/custom-event-2026/beauty/'));
+    expect(scan.foundResults).toBe(true);
+    expect(scan.type).toBe('category');
+    expect(scan.candidates.map(c => c.sku)).toEqual(['305561742', '1211007234']);
+    expect(safeOzonListingUrl('https://www.ozon.ru/highlight/dopolnitelnaya-skidka-25-5257915/?areause_healthandbeauty=37463&short=N0zAhGp'))
+      .toBe('https://www.ozon.ru/highlight/dopolnitelnaya-skidka-25-5257915/?areause_healthandbeauty=37463');
+  });
   it('never classifies homepage, suggested links, reviews or lookalike domains as listings', () => {
     for (const value of ['https://www.ozon.ru/','https://www.ozon.ru/product/iron-2607837688/','https://www.ozon.ru/search/suggest/','https://www.ozon.ru/category/','https://www.ozon.ru/seller/example-seller/info/','https://www.ozon.ru/seller/example-seller/reviews/','https://ozon.ru.evil.test/search/']) expect(ozonListingType(value)).toBeNull();
   });

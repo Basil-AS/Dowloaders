@@ -1,6 +1,6 @@
 import {claimableLease,issueJobLease,ownsJobLease,type JobLease} from './job-engine';
 import {ozonSku,type OzonProduct} from './ozon';
-import {safeOzonListingUrl,ozonListingType,validListingPass,type OzonListingCandidate,type OzonListingType} from './ozon-listing';
+import {safeOzonListingUrl,ozonListingType,isEligibleOzonListingPath,validListingPass,type OzonListingCandidate,type OzonListingType} from './ozon-listing';
 export type OzonListingJob={sessionId:string;tabId:number;sku:string;url:string;listingType:OzonListingType;listingUrl:string;position:number;passId?:string;renderDetails?:boolean;lease?:JobLease};
 export const listingJobKey=(job:OzonListingJob)=>job.sessionId+':'+job.sku;
 /** The transport tab may change after a request has completed. Its result
@@ -11,7 +11,7 @@ export function admitOzonCandidates(input:{
   candidates:readonly OzonListingCandidate[];sessionId:string;tabId:number;source:string;limit:number;batch:number;
 }):{queue:OzonListingJob[];acceptedSkus:string[];changed:boolean}{
   const {recorded,failed,sessionId,tabId,source}=input;
-  const kind=ozonListingType(source),safe=safeOzonListingUrl(source);
+  const kind=ozonListingType(source)??(isEligibleOzonListingPath(source)?'category':null),safe=safeOzonListingUrl(source,true);
   if(!kind||!safe)return {queue:[...input.queue],acceptedSkus:[],changed:false};
   const jobs=new Map<string,OzonListingJob>(),accepted=new Set<string>();
   for(const job of input.queue){
