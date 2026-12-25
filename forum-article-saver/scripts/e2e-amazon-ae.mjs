@@ -31,7 +31,7 @@ try{
   const {pop:productPopup}=await openPopup(ctx,product);
   await productPopup.locator('.product-price').waitFor();
   assert.equal(await productPopup.locator('.market-panel').evaluate(el=>el.classList.contains('has-product-page')),true);
-  assert.equal(await productPopup.locator('.market-prompt-details').count(),1);
+  assert.equal(await productPopup.locator('.market-prompt-details').count(),0);
   assert.equal(await productPopup.getByRole('button',{name:'Для ИИ'}).count(),1);
   await productPopup.getByRole('button',{name:'Быстро копировать карточку'}).waitFor();
   const productPopupHeight=await productPopup.locator('.popup').evaluate(el=>el.getBoundingClientRect().height);

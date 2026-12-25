@@ -44,8 +44,7 @@ try{
       await productPopup.goto(`chrome-extension://${(await pop.evaluate(()=>chrome.runtime.id))}/popup.html?tabId=${tabId}`);
       await productPopup.waitForSelector('.popup[data-site-state]:not([data-site-state="loading"])');return {page,productPopup};
     })();
-    await productPopup.locator('.market-prompt-details > summary').click();
-    await productPopup.getByRole('button',{name:'Копировать промпт для ИИ',exact:true}).waitFor();
+    await productPopup.getByRole('button',{name:'Для ИИ',exact:true}).waitFor();
     await productPopup.getByRole('button',{name:'Копировать',exact:true}).click();
     await productPopup.getByRole('status').filter({hasText:'Скопировано'}).waitFor();
     await page.close();await productPopup.close();await pop.close();

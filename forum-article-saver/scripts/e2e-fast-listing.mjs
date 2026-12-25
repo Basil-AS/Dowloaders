@@ -20,7 +20,6 @@ try{
   await format.waitFor();
   assert.equal(await format.inputValue(),'md');
   await pop.evaluate(()=>{Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async text=>{window.__analysisPrompt=text;}}});});
-  await pop.locator('.market-prompt-details > summary').click();
   const promptButton=pop.getByRole('button',{name:'Копировать промпт для ИИ'});
   await promptButton.click();
   await waitForValue(pop,()=>typeof window.__analysisPrompt==='string');
