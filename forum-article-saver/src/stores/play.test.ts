@@ -67,3 +67,14 @@ it('stops before Google if the anonymous login response exceeds its budget', asy
   await expect(downloadPlay(id, ctx)).rejects.toThrow(/анонимного профиля/);
   expect(ctx.fetch).toHaveBeenCalledTimes(1);
 });
+
+it('falls back to the Google Play downloader worker auth when Aurora returns HTTP 403', async () => {
+  const ctx = await setup('single');
+  ctx.fetch.mockResolvedValueOnce(new Response('Forbidden', { status: 403 }));
+  ctx.fetch.mockResolvedValueOnce(Response.json({ authToken: 'test', gsfId: '1' }));
+  const file = await downloadPlay(id, ctx);
+  expect(file.filename).toBe(id + '-123-arm64.apk');
+  expect(ctx.fetch).toHaveBeenCalledTimes(5);
+  expect(String(ctx.fetch.mock.calls[0]?.[0])).toBe('https://auroraoss.com/api/auth');
+  expect(String(ctx.fetch.mock.calls[1]?.[0])).toBe('https://google-play-downloader.basil-as.workers.dev/api/auth');
+});

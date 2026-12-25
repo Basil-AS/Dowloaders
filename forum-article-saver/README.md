@@ -1,59 +1,134 @@
-# Dowloaders
+<div align="center">
 
-**Сохраняйте страницы, диалоги и данные магазинов прямо из браузера.** Расширение «Forum & Article Saver» работает локально. Откройте страницу и нажмите на значок, чтобы увидеть доступные действия.
+<img src="public/icons/icon.svg" alt="Dowloaders" width="76" height="76" />
 
-[Скачать проверенный релиз](https://github.com/Basil-AS/Dowloaders/releases/latest) · [Интерфейс 4.0](DESIGN.md) · [План 4.0](ROADMAP.md) · [Сборка](BUILD.md)
+# Dowloaders — Forum & Article Saver
 
-## Интерфейс 4.0
+**Сохраняйте статьи, форумы, ИИ-диалоги, каталоги маркетплейсов, APK/APKS и CRX/XPI локально прямо из браузера.**
 
-| Essential · статья | Compact Pro · магазин |
-| --- | --- |
-| ![Светлый popup экспорта статьи](../docs/images/essential.webp) | ![Графитовый popup Amazon.ae с ценой в рублях](../docs/images/compact-pro.webp) |
+<p>
+  <a href="https://addons.mozilla.org/firefox/addon/forum-article-saver/">
+    <img src="https://img.shields.io/badge/Установить_в-Firefox_Add--ons-FF7139?style=for-the-badge&logo=firefox-browser&logoColor=white" alt="Firefox Add-ons" />
+  </a>
+  <a href="https://chromewebstore.google.com/detail/meeidfhagnjhdnbpikinacccpdmdogop">
+    <img src="https://img.shields.io/badge/Установить_в-Chrome_Web_Store-4285F4?style=for-the-badge&logo=google-chrome&logoColor=white" alt="Chrome Web Store" />
+  </a>
+  <a href="https://github.com/Basil-AS/Dowloaders/releases/latest">
+    <img src="https://img.shields.io/badge/Скачать_сборку-GitHub_Releases-181717?style=for-the-badge&logo=github&logoColor=white" alt="GitHub Releases" />
+  </a>
+</p>
 
-![Страница интеграций с боковой навигацией](../docs/images/sidebar.webp)
+<p>
+  <a href="https://github.com/Basil-AS/Dowloaders/actions/workflows/forum-article-saver.yml">
+    <img src="https://github.com/Basil-AS/Dowloaders/actions/workflows/forum-article-saver.yml/badge.svg?branch=main" alt="CI/CD" />
+  </a>
+  <a href="https://github.com/Basil-AS/Dowloaders/actions/workflows/amo-release.yml">
+    <img src="https://github.com/Basil-AS/Dowloaders/actions/workflows/amo-release.yml/badge.svg?branch=main" alt="Firefox AMO Deploy" />
+  </a>
+  <a href="https://github.com/Basil-AS/Dowloaders/actions/workflows/chrome-web-store-release.yml">
+    <img src="https://github.com/Basil-AS/Dowloaders/actions/workflows/chrome-web-store-release.yml/badge.svg?branch=main" alt="Chrome Web Store Deploy" />
+  </a>
+  <a href="https://addons.mozilla.org/firefox/addon/forum-article-saver/">
+    <img src="https://img.shields.io/amo/v/forum-article-saver?label=AMO&color=FF7139" alt="AMO Version" />
+  </a>
+  <a href="https://chromewebstore.google.com/detail/meeidfhagnjhdnbpikinacccpdmdogop">
+    <img src="https://img.shields.io/chrome-web-store/v/meeidfhagnjhdnbpikinacccpdmdogop?label=CWS&color=4285F4" alt="CWS Version" />
+  </a>
+</p>
 
-Снимки сделаны с предыдущей проверенной сборки интерфейса в Chromium на обезличенных тестовых данных. Они не подтверждают визуальную приёмку каждой новой ревизии. Рабочая ветка 4.0 доступна в [PR №100](https://github.com/Basil-AS/Dowloaders/pull/100). Ссылка на релизы ведёт к последней опубликованной версии.
+[Дизайн](DESIGN.md) · [Архитектура](ARCHITECTURE.md) · [Хранение IndexedDB](STORAGE.md) · [Замеры](PERFORMANCE.md) · [Сборка](BUILD.md) · [Приватность](PRIVACY.md) · [История изменений](CHANGELOG.md)
 
-## Возможности
+</div>
+
+---
+
+## Интерфейс (Soft Precision Adaptive)
+
+| Essential · статья и диалог | Compact Pro · карточка и запись |
+| :---: | :---: |
+| ![Popup экспорта статьи на Хабре](../docs/images/essential.png) | ![Popup карточки Ozon с активной записью коллекции](../docs/images/compact-pro.png) |
+
+| Рабочая область · каталог 37 интеграций | Настройки → Данные · IndexedDB |
+| :---: | :---: |
+| ![Страница интеграций в рабочей области](../docs/images/sidebar.png) | ![Резервная копия и восстановление IndexedDB](../docs/images/settings-data.png) |
+
+Снимки выполнены со сборки **4.2.0** на обезличенных тестовых данных.
+
+---
+
+## Поддерживаемые площадки (37 провайдеров)
 
 | Площадка | Действия | Форматы |
-| --- | --- | --- |
-| Хабр, Reddit | Статьи, посты и доступные комментарии | TXT, Markdown, JSON, HTML |
-| 4PDA, Discourse, XenForo | Темы, цитаты, код, обход страниц. Для 4PDA доступен локальный кэш | TXT, Markdown, JSON, HTML |
-| GitHub | Дайджест репозитория, issue, PR, обсуждение и списки. Закрытые репозитории и некоторые API требуют токен чтения | TXT, Markdown, JSON, HTML |
-| ChatGPT, Claude, Gemini, Google AI Studio | Открытый диалог. При чтении из страницы часть истории может отсутствовать | TXT, Markdown, JSON, HTML. ZIP с доступными ресурсами там, где поддерживается |
-| Ozon, Wildberries, AliExpress | Карточки, видимая выдача и запись. Мониторинг цен в Ozon, Wildberries и AliExpress | Markdown, JSON |
-| Яндекс Маркет, GGsel, Plati.market | Карточки и основная выдача. Дополнение сведений при совпадении идентификаторов предложения | TXT, Markdown, JSON |
-| Amazon.ae, noon, Jumbo, Carrefour, Virgin, Sharaf DG, Emax, Перекрёсток, ВкусВилл, Улыбка Радуги | Карточки, каталог и запись выдачи. Пересчёт иностранных цен в интерфейсе | TXT, Markdown, JSON |
-| RuStore, AppGallery, Google Play | Загрузка с карточки приложения | APK, APKS в RuStore и Google Play |
-| Другие страницы | Универсальный режим чтения. Его можно отключить | TXT, Markdown, JSON, HTML |
+| :--- | :--- | :--- |
+| **Хабр, Reddit** | Статьи, посты и доступные комментарии | `MD`, `TXT`, `JSON`, `HTML`, `TOON` |
+| **4PDA, Discourse, NTC.party, XDA Forums** | Темы, цитаты, код, многостраничный обход. Для 4PDA доступен локальный кэш | `MD`, `TXT`, `JSON`, `HTML`, `TOON` |
+| **GitHub** | Дайджест репозитория, Issues, PR, Discussions и списки (для закрытых репо нужен read-only токен) | `MD`, `TXT`, `JSON`, `HTML`, `TOON` |
+| **ChatGPT, Claude, Gemini, DeepSeek, Google AI Studio** | Экспорт открытого диалога, веток и кода; ZIP с доступными вложениями | `MD`, `TXT`, `JSON`, `HTML`, `TOON`, `ZIP` |
+| **Ozon, Wildberries, AliExpress** | Быстрое копирование карточки/выдачи, фоновая запись коллекций, пауза/стоп, мониторинг цен | `MD`, `TXT`, `JSON`, `TOON`, `CSV` |
+| **Яндекс Маркет, Яндекс Лавка, DNS, Ситилинк** | Карточки, выдача, категории, характеристики и цены | `MD`, `TXT`, `JSON`, `TOON`, `CSV` |
+| **ВкусВилл, Перекрёсток, Улыбка Радуги** | Карточки товаров, каталоги и запись выдачи | `MD`, `TXT`, `JSON`, `TOON`, `CSV` |
+| **GGsel, Plati.market** | Карточки цифровых товаров, явные публичные характеристики и скидки | `MD`, `TXT`, `JSON`, `TOON` |
+| **Amazon.ae, noon, Carrefour UAE, Sharaf DG, Emax, Jumbo, Virgin Megastore** | Карточки, каталоги и справочный пересчёт цен в рубли (по официальным курсам ЦБ РФ / резервным источникам) | `MD`, `TXT`, `JSON`, `TOON`, `CSV` |
+| **Google Play, RuStore, AppGallery** | Прямая загрузка пакетов с карточки приложения (встроенные клиенты v2.2.0) | `APK`, `APKS` |
+| **Chrome Web Store, Firefox Add-ons, Edge Add-ons** | Скачивание дистрибутива расширения с проверкой структуры и SHA-256 | `CRX`, `XPI` |
+| **Любые другие сайты** | Универсальный режим чтения (можно отключить в настройках) | `MD`, `TXT`, `JSON`, `HTML`, `TOON` |
 
-## Быстрый старт
+---
 
-1. Распакуйте архив расширения из Releases. В Chrome или Edge откройте страницу расширений, включите режим разработчика и выберите папку с `manifest.json`.
-2. В Firefox и Zen для временной установки откройте `about:debugging#/runtime/this-firefox` и загрузите архив или манифест. Для постоянной установки нужна подписанная сборка.
-3. Откройте страницу, нажмите значок расширения, выберите формат и сохраните файл. Готовые выгрузки доступны в разделе **Файлы** рабочей области. История и диагностика открываются из окна расширения.
+## Живая иконка и умный бейдж
 
-Для настроек темы используйте солнце и луну. В разделе **Оформление** доступны режим системы, браузерный акцент и пять палитр. **Sparkles** копирует инструкцию для анализа. Предпросмотр показывает точный текст. Экспортируемый файл прикладывает пользователь.
+Иконка на панели браузера мгновенно реагирует на открытую страницу и состояние фоновых задач:
 
-## Запись товаров и цены
+- **Поддерживаемый сайт (37 провайдеров)** — яркая бирюзовая иконка, во всплывающей подсказке указано название площадки; счётчик в покое скрыт.
+- **Обычная / служебная страница** — спокойная серо-графитовая иконка без бейджа.
+- **Активный сбор / экспорт** — изумрудная иконка с индикатором активности; бейдж показывает счётчик или `%` (`#0b7a6f` в ожидании новых страниц, `#0f8a5f` при движении очереди).
+- **Пауза** — янтарная иконка со значком `||` и янтарный бейдж (`#c47c15`).
+- **Ошибка / ограничение** — красная иконка со значком `!` и красный бейдж (`#b3261e`).
+- **Остановка / завершение** — счётчик полностью очищается (не «залипает» в Firefox и Zen).
 
-Включите сбор выдачи и прокручивайте результаты. Снимок охватывает показанные карточки. Полный сбор дополняет запись, если площадка отдаёт подробности и идентификаторы совпадают. В Ozon и общей панели магазинов сбор выдачи можно выключить во время записи. **Очистить очередь** выключает приём и удаляет незавершённые задания. Собранные карточки остаются.
+---
 
-Если в Яндекс Маркете продавец или предложение изменились, запись сохраняет снимок выдачи и код ошибки. У Amazon.ae рублёвый эквивалент показывает дату и источник. Официальная таблица и её зеркало проверяются первыми. Независимые источники и допустимый кэш используются для справочного пересчёта. Таможенный расчёт использует курс по своей методике.
+## Быстрый старт и установка
 
-## APK и APKS
+1. **Магазины (автообновление)**:
+   - **Firefox / Zen / Firefox Android**: [Firefox Add-ons (AMO)](https://addons.mozilla.org/firefox/addon/forum-article-saver/)
+   - **Chrome / Edge / Brave / Vivaldi**: [Chrome Web Store](https://chromewebstore.google.com/detail/meeidfhagnjhdnbpikinacccpdmdogop)
+2. **Вручную из GitHub Releases**: скачайте архив из [Releases](https://github.com/Basil-AS/Dowloaders/releases/latest) и подключите через `chrome://extensions` (Режим разработчика) или `about:debugging#/runtime/this-firefox`.
+3. **Использование**: откройте поддерживаемую страницу → нажмите иконку расширения → выберите формат (`MD`, `TXT`, `JSON`, `TOON` и др.) → сохраните файл или скопируйте в буфер. Кнопка **Для ИИ** копирует готовый промпт для анализа.
 
-Откройте карточку приложения и нажмите **Скачать APK / APKS**. Разрешите доступ к нужным серверам во вкладке загрузки. Оставьте вкладку открытой до завершения.
+---
 
-- **RuStore** использует запрос v2 с резервным v1.
-- **AppGallery** скачивает одиночный APK. Доступность зависит от региона.
-- **Google Play** скачивает APK или APKS для ARM64 через анонимную сессию Aurora. Кнопка открытия официальной карточки позволяет выполнить установку на привязанное Android-устройство через браузерную сессию Google.
-- При отказе прямого метода доступен ручной переход к веб-загрузчику. Проверка AndroidManifest.xml сверяет пакет и доступную версию. Подпись издателя нужно проверять отдельно.
+## Запись товаров, выдача и резервные копии IndexedDB
 
-Код клиентов закреплён по ревизии и обновляется через отдельные PR. [Порядок обновления](BUILD.md#обновление-клиентов-android)
+- **Быстрое копирование**: кнопка «Быстро копировать карточку / выдачу» работает мгновенно без запуска фоновой записи.
+- **Сбор из выдачи**: переключатель **«Собирать из выдачи»** расположен прямо в панели магазина (включая подкатегории продавцов и брендов Ozon). Во время записи кнопки **Пауза / Продолжить** и **Стоп и скачать** всегда на виду в контрастной полосе статуса.
+- **Резервная копия и восстановление**: в разделе **Настройки → Данные** можно выгрузить локальные базы IndexedDB в JSON с контрольной суммой SHA-256 и безопасно восстановить их после проверки схемы, отсутствия активной записи и конфликтов.
 
-## Разработка
+---
+
+## Загрузка APK / APKS и CRX / XPI
+
+Откройте карточку приложения и нажмите **Скачать APK / APKS**. При первом запуске подтвердите временный доступ к серверам магазина и не закрывайте вкладку загрузки до завершения.
+
+- **Google Play** (v2.2.0): загрузка APK/APKS для профиля ARM64 через анонимную сессию Aurora с автоматическим резервным переключением авторизации на воркер при недоступности `auroraoss.com`, прямой транспорт к Google FDFE/CDN, проверка `AndroidManifest.xml` и ссылка на веб-загрузчик.
+- **RuStore** (v2.2.0): API v2 с автоматическим fallback на v1, сборка многотомных `APKS`.
+- **AppGallery** (v2.2.0): прямое скачивание APK с учётом региональных профилей.
+- **Chrome Web Store / Firefox Add-ons / Edge Add-ons**: скачивание оригинальных байтов `CRX` / `XPI` с проверкой размера, структуры и вычислением SHA-256 (подпись издателя нужно проверять отдельно).
+
+---
+
+## Устранение типовых проблем
+
+| Ситуация | Решение |
+| :--- | :--- |
+| **Google Play не отдаёт APK** | Убедитесь, что выдано разрешение на хост во вкладке загрузки (включая резервный endpoint авторизации). Если пакет привязан к региону или требует cookies — воспользуйтесь кнопкой «Открыть веб-загрузчик». |
+| **Не собирается выдача Ozon / WB / AliExpress** | Проверьте, что включён переключатель **«Собирать из выдачи»**, и плавно прокрутите страницу каталога, чтобы карточки подгрузились в DOM. |
+| **Иконка не меняет цвет при переходе по сайтам** | Без дополнительного разрешения `tabs` браузер передаёт URL только для активной вкладки по клику (`activeTab`). После выдачи доступа к вкладкам иконка реагирует мгновенно на любой навигации. |
+| **Ошибка при восстановлении резервной копии IndexedDB** | Остановите активную запись коллекций и убедитесь, что файл бэкапа не был изменён вручную (сверяется SHA-256). |
+
+---
+
+## Разработка и проверка
 
 ```bash
 cd forum-article-saver
@@ -62,10 +137,7 @@ npm run typecheck
 npm test
 npm run build
 npm run build:firefox
+npm run zip
 ```
 
-[Архитектура](ARCHITECTURE.md) · [Хранение Ozon](STORAGE.md) · [Замеры](PERFORMANCE.md) · [Проверка на сайтах](LIVE-QA.md) · [Конфиденциальность](PRIVACY.md) · [История](CHANGELOG.md)
-
-### Файлы браузерных расширений
-
-На страницах Chrome Web Store, Firefox Add-ons и Microsoft Edge Add-ons открывается действие загрузки CRX/XPI. Вкладка загрузки обращается к сервису соответствующего магазина после подтверждения разрешения, проверяет размер, структуру пакета и опубликованный SHA-256 (если предоставлен; AMO требует хеш), показывает вычисленный SHA-256 и сохраняет оригинальные байты с нейтральным MIME. Установка расширения не запускается. Приватные/снятые с публикации пакеты и ограничения доступа не обходятся. Подпись издателя отдельно не верифицируется. Обновляющие endpoints: [Microsoft FAQ](https://learn.microsoft.com/en-us/deployedge/microsoft-edge-manage-extensions-faq), [AMO API](https://mozilla.github.io/addons-server/topics/api/addons.html), [Chromium update manifest](https://chromium.googlesource.com/chromium/chromium/+/HEAD/chrome/common/extensions/docs/templates/articles/autoupdate.html). Реальная доступность магазина, особенно Edge CDN и совместимость версии, требуют live QA.
+Подробности воспроизводимой сборки, обновления клиентов Android и релизных проверок описаны в [`BUILD.md`](BUILD.md) и [`LIVE-QA.md`](LIVE-QA.md).

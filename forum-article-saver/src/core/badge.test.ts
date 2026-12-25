@@ -7,21 +7,26 @@ const mocks = vi.hoisted(() => ({
   extra:{} as Record<string,unknown>,
   setBadgeText: vi.fn(async (_args: { tabId?: number; text: string | null }) => {}),
   setBadgeBackgroundColor: vi.fn(async () => {}),
+  setBadgeTextColor: vi.fn(async () => {}),
+  setIcon: vi.fn(async () => {}),
   setTitle: vi.fn(async () => {}),
   query: vi.fn(async () => [{ id: 3, url: 'https://www.ozon.ru/product/item-123/' }, { id: 5, url: 'https://chatgpt.com/c/12345678' },{id:7,url:'https://aliexpress.ru/item/123456789.html'},{id:9,url:'https://www.wildberries.ru/catalog/123456789/detail.aspx'},{id:11,url:'https://vkusvill.ru/goods/tort-123/'}]),
   get: vi.fn(async (id: number) => ({ id, url: id===11?'https://vkusvill.ru/goods/tort-123/':id===9?'https://www.wildberries.ru/catalog/123456789/detail.aspx':id===7?'https://aliexpress.ru/item/123456789.html':id===5?'https://chatgpt.com/c/12345678':'https://www.ozon.ru/product/item-123/' })),
   onChanged: { addListener: vi.fn() },
   onRemoved: { addListener: vi.fn() },
   onUpdated: { addListener: vi.fn() },
+  onActivated: { addListener: vi.fn() },
 }));
 vi.mock('wxt/browser', () => ({
   browser: {
     action: {
       setBadgeText: mocks.setBadgeText,
       setBadgeBackgroundColor: mocks.setBadgeBackgroundColor,
+      setBadgeTextColor: mocks.setBadgeTextColor,
+      setIcon: mocks.setIcon,
       setTitle: mocks.setTitle,
     },
-    tabs: { query: mocks.query, get: mocks.get, onRemoved: mocks.onRemoved, onUpdated: mocks.onUpdated },
+    tabs: { query: mocks.query, get: mocks.get, onRemoved: mocks.onRemoved, onUpdated: mocks.onUpdated, onActivated: mocks.onActivated },
     storage: { onChanged: mocks.onChanged,local:{get:async()=>mocks.extra} },
   },
 }));
@@ -159,3 +164,41 @@ it('keeps full collection metadata available while a fast recording owns the too
   expect(recordingFastCollections().ozon).toMatchObject({id:'fast-example',count:1});
   mocks.extra={};mocks.session.products=[];await syncRecordingBadge();
 });
+
+it('switches toolbar icon between supported sites, unsupported pages, and live recording states', async () => {
+  const { syncTabToolbar } = await import('./badge');
+  mocks.setIcon.mockClear();
+  mocks.setTitle.mockClear();
+  await syncTabToolbar(42, 'https://example.com/blog');
+  expect(mocks.setIcon).toHaveBeenCalledWith({
+    tabId: 42,
+    path: { 16: 'icons/idle-16.png', 32: 'icons/idle-32.png', 48: 'icons/idle-48.png' },
+  });
+  expect(mocks.setTitle).toHaveBeenCalledWith({ tabId: 42, title: 'Forum & Article Saver' });
+
+  await syncTabToolbar(42, 'https://habr.com/ru/articles/123456/');
+  expect(mocks.setIcon).toHaveBeenCalledWith({
+    tabId: 42,
+    path: { 16: 'icons/16.png', 32: 'icons/32.png', 48: 'icons/48.png' },
+  });
+  expect(mocks.setTitle).toHaveBeenCalledWith({ tabId: 42, title: 'Forum & Article Saver · Habr' });
+
+  mocks.aliSession.active = true;
+  mocks.aliSession.paused = true;
+  await syncRecordingBadge(7, 'ali');
+  expect(mocks.setIcon).toHaveBeenCalledWith({
+    tabId: 7,
+    path: { 16: 'icons/paused-16.png', 32: 'icons/paused-32.png', 48: 'icons/paused-48.png' },
+  });
+  mocks.aliSession.paused = false;
+  mocks.aliSession.lastError = 'rate_limit';
+  await syncRecordingBadge(7, 'ali');
+  expect(mocks.setIcon).toHaveBeenCalledWith({
+    tabId: 7,
+    path: { 16: 'icons/error-16.png', 32: 'icons/error-32.png', 48: 'icons/error-48.png' },
+  });
+  mocks.aliSession.active = false;
+  mocks.aliSession.lastError = null;
+  await syncRecordingBadge();
+});
+
