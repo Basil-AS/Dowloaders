@@ -1,7 +1,7 @@
 {
   "name": "forum-article-saver",
   "private": true,
-  "version": "4.1.0",
+  "version": "4.1.1",
   "type": "module",
   "description": "Сохраняет статьи, темы и комментарии (Хабр, Reddit, 4PDA, Discourse) в TXT / Markdown / JSON",
   "scripts": {

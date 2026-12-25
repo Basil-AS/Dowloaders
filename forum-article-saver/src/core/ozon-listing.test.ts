@@ -52,14 +52,15 @@ describe('Ozon structured breadcrumbs', () => {
 describe('Ozon targeted listing detection', () => {
   for (const [pathname,kind] of [
     ['/search/?text=iron','search'], ['/category/utyugi-10680/','category'],
-    ['/category/utyugi-10680/redmond-26303355/','category'], ['/seller/brand-store/','seller'],
+    ['/category/utyugi-10680/redmond-26303355/','category'], ['/brand/example-brand/skincare-6561/','category'],
+    ['/seller/brand-store/','seller'], ['/seller/example-seller/skincare-6561/','seller'], ['/seller/example-seller/products/','seller'],
   ] as const) {
     it('recognizes ' + kind + ' at ' + pathname, () => {
       expect(ozonListingType('https://www.ozon.ru' + pathname)).toBe(kind);
     });
   }
   it('never classifies homepage, suggested links, reviews or lookalike domains as listings', () => {
-    for (const value of ['https://www.ozon.ru/','https://www.ozon.ru/product/iron-2607837688/','https://www.ozon.ru/search/suggest/','https://www.ozon.ru/category/','https://ozon.ru.evil.test/search/']) expect(ozonListingType(value)).toBeNull();
+    for (const value of ['https://www.ozon.ru/','https://www.ozon.ru/product/iron-2607837688/','https://www.ozon.ru/search/suggest/','https://www.ozon.ru/category/','https://www.ozon.ru/seller/example-seller/info/','https://www.ozon.ru/seller/example-seller/reviews/','https://ozon.ru.evil.test/search/']) expect(ozonListingType(value)).toBeNull();
   });
   it('reads ONLY the main result widget, excluding sidebar, recommendations, sponsored carousels and duplicated links', () => {
     const d = doc(`<nav><a href="/product/nav-1000/">suggestion</a></nav>
