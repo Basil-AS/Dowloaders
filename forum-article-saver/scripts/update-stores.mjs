@@ -16,5 +16,8 @@ for (const name of ['appgallery-downloader', 'google-play-downloader', 'rustore-
 if (changed) {
   writeFileSync('package.json', JSON.stringify(metadata, null, 2) + '\n');
   execFileSync(process.execPath, [process.env.npm_execpath, 'install', '--package-lock-only',
-    '--ignore-scripts', '--no-fund', '--no-audit'], { stdio: 'inherit' });
+    '--ignore-scripts', '--no-fund', '--no-audit'], {
+    stdio: 'inherit',
+    env: { ...process.env, npm_config_allow_remote: 'root' },
+  });
 }

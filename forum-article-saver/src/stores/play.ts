@@ -4,10 +4,12 @@ import { buildApks, inspectApk, MAX_APKS_BYTES, readApkResponse } from '../../ve
 import type { StoreContext, StoreFile } from './types';
 
 const auth = 'https://auroraoss.com/api/auth';
+const workerAuth = 'https://google-play-downloader.basil-as.workers.dev/api/auth';
 const google = 'https://android.clients.google.com';
 const packageRe = /^[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+$/;
 export const playOrigins = [
-  'https://auroraoss.com/*', google + '/*', 'https://play.googleapis.com/*', 'https://*.googleusercontent.com/*',
+  'https://auroraoss.com/*', 'https://google-play-downloader.basil-as.workers.dev/*',
+  google + '/*', 'https://play.googleapis.com/*', 'https://*.googleusercontent.com/*',
 ];
 
 interface Part {
@@ -55,17 +57,37 @@ function directTransport(ctx: StoreContext) {
   };
 }
 
+async function fetchAuthSession(endpoint: string, body: string, ctx: StoreContext): Promise<{ authToken: string; gsfId: string } | 'retry'> {
+  let response: Response;
+  try {
+    response = await ctx.fetch(endpoint, {
+      ...isolated, method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body, signal: AbortSignal.any([ctx.signal, AbortSignal.timeout(30000)]),
+    });
+  } catch {
+    ctx.signal.throwIfAborted();
+    return 'retry';
+  }
+  if (!response.ok) {
+    void response.body?.cancel();
+    return 'retry';
+  }
+  const session = await boundedResponse(response, 256 * 1024).json();
+  if (!session?.authToken || !session.gsfId) throw Error();
+  return session;
+}
+
 async function resolvePlay(id: string, ctx: StoreContext): Promise<Delivery> {
   const client = createPlayClient(directTransport(ctx));
-  ctx.progress('Анонимная сессия Aurora · ARM64');
+  ctx.progress('Анонимная сессия Google Play · ARM64');
   try {
-    const response = await ctx.fetch(auth, {
-      ...isolated, method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(client.profileFor('arm64')), signal: AbortSignal.any([ctx.signal, AbortSignal.timeout(30000)]),
-    });
-    if (!response.ok) { void response.body?.cancel(); throw Error(); }
-    const session = await boundedResponse(response, 256 * 1024).json();
-    if (!session?.authToken || !session.gsfId) throw Error();
+    const body = JSON.stringify(client.profileFor('arm64'));
+    let session = await fetchAuthSession(auth, body, ctx);
+    if (session === 'retry') {
+      ctx.progress('Резервная авторизация Google Play · ARM64');
+      session = await fetchAuthSession(workerAuth, body, ctx);
+    }
+    if (session === 'retry') throw Error();
     ctx.progress('Получение файлов Google Play');
     const { app, delivery } = await client.resolve(id, 'arm64', { signal: ctx.signal }, session);
     if (app.package !== id || delivery.versionCode !== app.versionCode) throw Error();

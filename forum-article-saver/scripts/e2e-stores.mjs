@@ -46,6 +46,12 @@ try {
     if(playMode==='denied')return route.fulfill({status:403});
     return route.fulfill({json:{authToken:'synthetic-fixture-token',gsfId:'1'}});
   });
+  await ctx.route('https://google-play-downloader.basil-as.workers.dev/**',route=>{
+    playCalls.push('worker-auth');
+    assert.equal(new URL(route.request().url()).pathname,'/api/auth');
+    if(playMode==='denied')return route.fulfill({status:403});
+    return route.fulfill({json:{authToken:'synthetic-fixture-token',gsfId:'1'}});
+  });
   await ctx.route('https://android.clients.google.com/**',async route=>{
     const path=new URL(route.request().url()).pathname;
     playCalls.push(path);
@@ -136,7 +142,7 @@ try {
       await tab.locator('button.primary').click();
       const link = tab.locator('.actions a[target="_blank"]');
       assert.equal(await link.getAttribute('href'), 'https://basil-as.github.io/google-play-downloader/?package=' + id);
-      assert.deepEqual(playCalls,['auth']);
+      assert.deepEqual(playCalls,['auth','worker-auth']);
       playMode='single';playCalls=[];
       const single=await save(tab);
       assert.equal(single.suggestedFilename(),id+'-123-arm64.apk');
