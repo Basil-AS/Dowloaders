@@ -22,11 +22,11 @@
   <a href="https://github.com/Basil-AS/Dowloaders/actions/workflows/forum-article-saver.yml">
     <img src="https://github.com/Basil-AS/Dowloaders/actions/workflows/forum-article-saver.yml/badge.svg?branch=main" alt="CI/CD" />
   </a>
-  <a href="https://github.com/Basil-AS/Dowloaders/actions/workflows/amo-release.yml">
-    <img src="https://github.com/Basil-AS/Dowloaders/actions/workflows/amo-release.yml/badge.svg?branch=main" alt="Firefox AMO Deploy" />
+  <a href="https://github.com/Basil-AS/Dowloaders/actions/workflows/forum-article-saver-release.yml">
+    <img src="https://github.com/Basil-AS/Dowloaders/actions/workflows/forum-article-saver-release.yml/badge.svg?branch=main" alt="Firefox AMO Deploy" />
   </a>
-  <a href="https://github.com/Basil-AS/Dowloaders/actions/workflows/chrome-web-store-release.yml">
-    <img src="https://github.com/Basil-AS/Dowloaders/actions/workflows/chrome-web-store-release.yml/badge.svg?branch=main" alt="Chrome Web Store Deploy" />
+  <a href="https://github.com/Basil-AS/Dowloaders/actions/workflows/forum-article-saver-chrome-store.yml">
+    <img src="https://github.com/Basil-AS/Dowloaders/actions/workflows/forum-article-saver-chrome-store.yml/badge.svg?branch=main" alt="Chrome Web Store Deploy" />
   </a>
   <a href="https://addons.mozilla.org/firefox/addon/forum-article-saver/">
     <img src="https://img.shields.io/amo/v/forum-article-saver?label=AMO&color=FF7139" alt="AMO Version" />

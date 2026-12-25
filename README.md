@@ -22,11 +22,11 @@
   <a href="https://github.com/Basil-AS/Dowloaders/actions/workflows/forum-article-saver.yml">
     <img src="https://github.com/Basil-AS/Dowloaders/actions/workflows/forum-article-saver.yml/badge.svg?branch=main" alt="CI/CD" />
   </a>
-  <a href="https://github.com/Basil-AS/Dowloaders/actions/workflows/amo-release.yml">
-    <img src="https://github.com/Basil-AS/Dowloaders/actions/workflows/amo-release.yml/badge.svg?branch=main" alt="Firefox AMO Deploy" />
+  <a href="https://github.com/Basil-AS/Dowloaders/actions/workflows/forum-article-saver-release.yml">
+    <img src="https://github.com/Basil-AS/Dowloaders/actions/workflows/forum-article-saver-release.yml/badge.svg?branch=main" alt="Firefox AMO Deploy" />
   </a>
-  <a href="https://github.com/Basil-AS/Dowloaders/actions/workflows/chrome-web-store-release.yml">
-    <img src="https://github.com/Basil-AS/Dowloaders/actions/workflows/chrome-web-store-release.yml/badge.svg?branch=main" alt="Chrome Web Store Deploy" />
+  <a href="https://github.com/Basil-AS/Dowloaders/actions/workflows/forum-article-saver-chrome-store.yml">
+    <img src="https://github.com/Basil-AS/Dowloaders/actions/workflows/forum-article-saver-chrome-store.yml/badge.svg?branch=main" alt="Chrome Web Store Deploy" />
   </a>
 </p>
 
@@ -69,8 +69,8 @@
 
 | Платформа / Магазин | Ссылка | Статус деплоя |
 | :--- | :--- | :--- |
-| **Firefox / Zen / Firefox Android** | [Firefox Add-ons (AMO)](https://addons.mozilla.org/firefox/addon/forum-article-saver/) | Автопубликация из `main` ([`amo-release.yml`](.github/workflows/amo-release.yml)) |
-| **Google Chrome / Brave / Vivaldi / Opera** | [Chrome Web Store](https://chromewebstore.google.com/detail/meeidfhagnjhdnbpikinacccpdmdogop) | Автопубликация из `main` ([`chrome-web-store-release.yml`](.github/workflows/chrome-web-store-release.yml)) |
+| **Firefox / Zen / Firefox Android** | [Firefox Add-ons (AMO)](https://addons.mozilla.org/firefox/addon/forum-article-saver/) | Автопубликация из `main` ([`forum-article-saver-release.yml`](.github/workflows/forum-article-saver-release.yml)) |
+| **Google Chrome / Brave / Vivaldi / Opera** | [Chrome Web Store](https://chromewebstore.google.com/detail/meeidfhagnjhdnbpikinacccpdmdogop) | Автопубликация из `main` ([`forum-article-saver-chrome-store.yml`](.github/workflows/forum-article-saver-chrome-store.yml)) |
 | **Microsoft Edge** | Установка из [Chrome Web Store](https://chromewebstore.google.com/detail/meeidfhagnjhdnbpikinacccpdmdogop) или ZIP из [Releases](https://github.com/Basil-AS/Dowloaders/releases/latest) | Edge поддерживает расширения Chrome Web Store напрямую |
 | **GitHub Releases (ZIP + SBOM + SHA256SUMS)** | [Последний релиз](https://github.com/Basil-AS/Dowloaders/releases/latest) | Автосборка + `SHA256SUMS.txt` + SPDX 2.3 SBOM ([`forum-article-saver.yml`](.github/workflows/forum-article-saver.yml)) |
 
