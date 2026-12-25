@@ -44,8 +44,9 @@ export function ozonListingType(value: string | URL | undefined): OzonListingTyp
   if (!isOzonUrl(value)) return null;
   const pathname = new URL(String(value)).pathname;
   if (/^\/search\/?$/.test(pathname)) return 'search';
-  if (/^\/category\/[a-z0-9][a-z0-9-]+(?:\/[a-z0-9][a-z0-9-]+)?\/?$/i.test(pathname)) return 'category';
-  if (/^\/seller\/[a-z0-9][a-z0-9-]*\/?$/i.test(pathname)) return 'seller';
+  if (/^\/category\/[a-z0-9][a-z0-9-]+(?:\/[a-z0-9][a-z0-9-]+)*\/?$/i.test(pathname)) return 'category';
+  if (/^\/brand\/[a-z0-9][a-z0-9-]+(?:\/[a-z0-9][a-z0-9-]+)*\/?$/i.test(pathname)) return 'category';
+  if (/^\/seller\/[a-z0-9][a-z0-9-]*(?:\/(?!(?:info|reviews|about)(?:\/|$))[a-z0-9][a-z0-9-]*)*\/?$/i.test(pathname)) return 'seller';
   return null;
 }
 

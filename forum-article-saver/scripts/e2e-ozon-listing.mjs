@@ -68,7 +68,7 @@ try {
   await pop.getByText('Выдача Ozon', {exact:false}).waitFor();
   assert.equal(await pop.locator('.source-kind').innerText(),'Выдача товаров');
   await pop.getByRole('combobox',{name:'Режим сбора'}).waitFor();
-  await pop.locator('.ozon-collection-settings > summary').click();
+  await pop.locator('#ozon-collect-listings').waitFor({state:'visible'});
   await pop.locator('#ozon-collect-listings').check();
   await pop.locator('#ozon-format').selectOption('json');
   await pop.getByRole('button', {name:'Начать запись'}).click();

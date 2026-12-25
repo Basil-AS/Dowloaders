@@ -181,29 +181,31 @@ export function OzonPanel({ tabId, lang, format, onFormat }: Props) {
     finally { setBusy(false); }
   };
   const collectionSettings = (
-    <details class="ozon-collection-settings">
-    <summary>{l('Настройки сбора', 'Collection settings')}</summary>
-    <div class="row">
-      <label for="ozon-collect-listings">{l('Собирать из выдачи', 'Collect listing results')}</label>
-      <span class="switch"><input id="ozon-collect-listings" type="checkbox" role="switch" checked={wantListing}
-        disabled={busy} onChange={e => {
-          const enabled = e.currentTarget.checked;
-          setWantListing(enabled);
-          if (session?.active) void run('fas/ozon-listing-mode', false, enabled);
-        }}/><i /></span>
+    <div class="ozon-collection-settings">
+      <div class="row">
+        <label for="ozon-collect-listings">{l('Собирать из выдачи', 'Collect listing results')}</label>
+        <span class="switch"><input id="ozon-collect-listings" type="checkbox" role="switch" checked={wantListing}
+          disabled={busy} onChange={e => {
+            const enabled = e.currentTarget.checked;
+            setWantListing(enabled);
+            if (session?.active) void run('fas/ozon-listing-mode', false, enabled);
+          }}/><i /></span>
+      </div>
+      <p class="muted small">{wantListing
+        ? l('Сканирует товары со страниц поиска, категорий и продавцов и ставит их в очередь.', 'Scans products from open search, category, and seller pages into the queue.')
+        : l('Записываются только карточки товаров, которые вы открываете вручную.', 'Records only product pages that you open manually.')}</p>
+      {session?.active&&session.recordingScope==='cards'&&session.listingEnabled&&<p class="muted small">{l('Записываются открытые карточки и подключённые выдачи.','Open cards and attached listings are being recorded.')}</p>}
+      {!!(session?.listingQueue?.length || session?.mobileCandidates?.length) &&
+        <button class="link small" type="button" disabled={busy} onClick={() => ask(
+          l('Отключить сбор из выдачи и удалить незавершённые задания? Сохранённые товары и магазины останутся.',
+            'Turn off listing capture and remove unfinished tasks? Saved products and stores will be kept.'),
+          () => void run('fas/ozon-queue-clear'), l('Очистить', 'Clear'))}>
+          {l('Очистить очередь', 'Clear queue')}
+        </button>}
+      {session?.active&&session.recordingScope==='listing'&&<p class="muted small">{l('Только подключённые выдачи; выключение сканера не добавляет открытые карточки.','Attached listings only; disabling scanning does not add open cards.')}</p>}
+      <p class="muted small"><button class="link" type="button" onClick={() => void browser.runtime.openOptionsPage()}>{l('Настроить очередь и скорость', 'Configure queue and pacing')}</button></p>
+      {mobile&&<MobileQueue market="Ozon" mode={collectionMode(true,session?.active?session.mobileMode:mobileMode)} changeMode={mode=>{setMobileMode(mode);if(session?.active)void run('fas/ozon-mode',false,wantListing,mode);}} tasks={session?.active&&session.listingEnabled?(session.mobileCandidates??[]).map(t=>({...t,kind:'product' as const})):[]} tabId={tabId} current={product?.url} ru={ru} busy={busy}/>}
     </div>
-    {session?.active&&session.recordingScope==='cards'&&session.listingEnabled&&<p class="muted small">{l('Записываются открытые карточки и подключённые выдачи.','Open cards and attached listings are being recorded.')}</p>}
-    {!!(session?.listingQueue?.length || session?.mobileCandidates?.length) &&
-      <button class="link small" type="button" disabled={busy} onClick={() => ask(
-        l('Отключить сбор из выдачи и удалить незавершённые задания? Сохранённые товары и магазины останутся.',
-          'Turn off listing capture and remove unfinished tasks? Saved products and stores will be kept.'),
-        () => void run('fas/ozon-queue-clear'), l('Очистить', 'Clear'))}>
-        {l('Очистить очередь', 'Clear queue')}
-      </button>}
-    {session?.active&&session.recordingScope==='listing'&&<p class="muted small">{l('Только подключённые выдачи; выключение сканера не добавляет открытые карточки.','Attached listings only; disabling scanning does not add open cards.')}</p>}
-    <p class="muted small"><button class="link" type="button" onClick={() => void browser.runtime.openOptionsPage()}>{l('Настроить очередь и скорость', 'Configure queue and pacing')}</button></p>
-    {mobile&&<MobileQueue market="Ozon" mode={collectionMode(true,session?.active?session.mobileMode:mobileMode)} changeMode={mode=>{setMobileMode(mode);if(session?.active)void run('fas/ozon-mode',false,wantListing,mode);}} tasks={session?.active&&session.listingEnabled?(session.mobileCandidates??[]).map(t=>({...t,kind:'product' as const})):[]} tabId={tabId} current={product?.url} ru={ru} busy={busy}/>}
-    </details>
   );
   return <>
     {product === undefined ? <p class="muted small">{l('Проверка карточки…', 'Detecting product…')}</p> : product === null ? (
