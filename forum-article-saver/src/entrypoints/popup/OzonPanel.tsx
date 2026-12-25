@@ -184,7 +184,7 @@ export function OzonPanel({ tabId, lang, format, onFormat }: Props) {
     } catch (e) { setStatus((e as Error).message); }
     finally { setBusy(false); }
   };
-  const listingKindLabel = listingPage === 'search' ? l('поиск', 'search') : listingPage === 'seller' ? l('продавец', 'seller') : l('каталог', 'catalog');
+  const listingKindLabel = listingPage === 'search' ? l('поиск', 'search') : listingPage === 'seller' ? l('продавец', 'seller') : l('категория', 'category');
   const collectionSettings = (
     <div class="ozon-collection-settings">
       <div class="row">
