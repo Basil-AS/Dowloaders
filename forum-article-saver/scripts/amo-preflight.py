@@ -27,17 +27,34 @@ def token() -> str:
     now = int(time.time())
     header = b64(b'{"alg":"HS256","typ":"JWT"}')
     payload = b64(json.dumps({
-        "iss": os.environ["AMO_JWT_ISSUER"],
+        "iss": os.environ["AMO_JWT_ISSUER"].strip(),
         "iat": now,
         "exp": now + 60,
         "jti": secrets.token_hex(16),
     }, separators=(",", ":")).encode())
     signing_input = f"{header}.{payload}"
     signature = hmac.new(
-        os.environ["AMO_JWT_SECRET"].encode(),
+        os.environ["AMO_JWT_SECRET"].strip().encode(),
         signing_input.encode(), hashlib.sha256,
     ).digest()
     return f"{signing_input}.{b64(signature)}"
+
+
+def _safe_error_detail(exc: HTTPError) -> str:
+    try:
+        raw = exc.read(512).decode("utf-8", errors="replace").strip()
+    except Exception:
+        return ""
+    if not raw:
+        return ""
+    try:
+        parsed = json.loads(raw)
+        if isinstance(parsed, dict) and isinstance(parsed.get("detail"), str):
+            return f" — {parsed['detail'][:200]}"
+    except ValueError:
+        pass
+    ctype = (exc.headers.get("Content-Type") if exc.headers else "") or "unknown"
+    return f" (non-JSON {ctype.split(';')[0].strip()})"
 
 
 def get(path: str = "") -> dict:
@@ -46,12 +63,14 @@ def get(path: str = "") -> dict:
         "Accept": "application/json",
         "User-Agent": "Basil-AS-Forum-Article-Saver-CI",
     })
+    endpoint = "versions" if path.startswith("versions") else "addon"
     try:
         with urlopen(request, timeout=30) as response:
             data = json.load(response)
     except HTTPError as exc:
+        detail = _safe_error_detail(exc)
         raise RuntimeError(
-            f"AMO API rejected request: HTTP {exc.code} (verify API credentials and add-on ownership)"
+            f"AMO API rejected {endpoint} request: HTTP {exc.code}{detail} (verify API credentials and add-on ownership)"
         ) from None
     except (URLError, TimeoutError) as exc:
         raise RuntimeError("AMO API unavailable: network/timeout error") from exc
