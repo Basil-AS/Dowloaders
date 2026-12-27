@@ -28,3 +28,4 @@
 .store-page .btn{min-height:32px}
 html[data-mobile="true"] .store-page .btn{min-height:44px}
 @media(max-width:420px){.store-page .utility-head .utility-nav{margin-inline-start:0}}
+.store-page .store-sha-row{display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap}
