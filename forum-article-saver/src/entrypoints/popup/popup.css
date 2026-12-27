@@ -467,6 +467,10 @@ html:not([data-mobile="true"]) .popup > .head { width:calc(100% + 24px); max-wid
   background:var(--muted-surface);
 }
 .popup .compact-nav > button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
   flex:1 1 0;
   min-width:0;
   min-height: 26px;
@@ -502,7 +506,7 @@ html:not([data-mobile="true"]) .popup > .head { width:calc(100% + 24px); max-wid
 .popup :is(.field, select, .switch, .btn, .icon-btn) { border-radius: var(--radius-control); }
 .popup .active-work { gap: 8px; }
 .popup .active-work .work-row { padding: 8px 0; border-top: 1px solid var(--line); }
-.popup .active-work .work-summary { border-radius: 5px; }
+.popup .active-work .work-summary { border-radius: var(--radius-control); }
 .popup .status { padding: 7px 0 0; }
 .popup .offline-retry { width:100%; min-height:38px; margin-block:8px; border-radius:6px; }
 .popup .recent { margin-top: 7px; }
@@ -644,8 +648,173 @@ html[data-mobile="true"] .popup .market-panel .market-capture-mode select { min-
 .popup .ozon-session-head { display:flex; align-items:center; justify-content:space-between; gap:8px; }
 .popup .market-prompt-row { display:flex; align-items:center; justify-content:space-between; padding-top:6px; border-top:1px solid var(--line); }
 .popup .market-prompt-row .analysis-prompt-control { display:flex; align-items:center; gap:6px; width:100%; }
-.popup .market-prompt-row .analysis-prompt-notice { flex:1; font-size:11px; color:var(--fg-2); }
+.popup .market-prompt-row .analysis-prompt-notice:not(:empty) { position:static; width:auto; height:auto; clip-path:none; flex:1; overflow:hidden; text-overflow:ellipsis; font-size:11px; color:var(--fg-2); pointer-events:auto; }
 .popup .commerce-card-actions-copy-only { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
 .popup .commerce-card-actions-copy-only > button { grid-column:auto !important; min-height:36px; border-radius:6px; }
+
+/* Live badges in compact marketplace navigation */
+.popup .compact-nav .nav-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--line);
+  color: var(--fg-2);
+  font-size: 10px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+.popup .compact-nav .nav-badge.is-live {
+  background: color-mix(in srgb, var(--accent) 18%, var(--surface));
+  color: var(--accent);
+}
+
+/* Direct in-popup StorePanel (APK/APKS/CRX/XPI) */
+.popup .store-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  padding: 10px 0 12px;
+  border-bottom: 1px solid var(--line);
+}
+.popup .store-identity {
+  display: grid;
+  gap: 3px;
+  padding: 8px 10px;
+  border-radius: var(--radius-md);
+  background: var(--muted-surface);
+  overflow-wrap: anywhere;
+}
+.popup .store-identity .mono {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--fg);
+}
+.popup .store-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+}
+.popup .store-actions:has(> :nth-child(2)) {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.popup .store-panel .btn.primary {
+  min-height: 38px;
+  border-radius: var(--radius-control);
+  font-weight: 620;
+  text-decoration: none;
+}
+.popup .store-status {
+  margin: 0;
+  font-size: 12px;
+  color: var(--fg-2);
+  overflow-wrap: anywhere;
+}
+.popup .store-status.ok {
+  color: var(--ok);
+  font-weight: 550;
+}
+.popup .store-status.error {
+  color: var(--danger);
+}
+.popup .store-fallback-row,
+.popup .store-links {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+.popup .store-file-details {
+  display: grid;
+  grid-template-columns: 88px minmax(0, 1fr);
+  gap: 5px 10px;
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  font-size: 11.5px;
+}
+.popup .store-file-details dt { color: var(--fg-2); }
+.popup .store-file-details dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.popup .store-sha-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.popup .store-page-text-details {
+  border-bottom: 1px solid var(--line);
+  padding: 6px 0;
+}
+.popup .store-page-text-details > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  cursor: pointer;
+  list-style: none;
+  font-size: 12px;
+  color: var(--fg-2);
+  padding: 4px 0;
+}
+.popup .store-page-text-details > summary::-webkit-details-marker { display: none; }
+.popup .store-page-text-details > summary::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-inline-end: 1.6px solid currentColor;
+  border-block-start: 1.6px solid currentColor;
+  transform: rotate(45deg);
+  margin-inline-end: 4px;
+}
+.popup .store-page-text-details[open] > summary::after { transform: rotate(135deg); }
+.popup .store-page-text-details .article-export { padding-bottom: 6px; border-bottom: 0; }
+
+/* Unsupported page launchpad */
+.popup .unsupported-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 8px;
+}
+.popup .unsupported-actions .btn {
+  text-decoration: none;
+  font-size: 12px;
+  justify-content: center;
+}
+
+/* Subtle workspace pane entrance */
+@keyframes fas-pane-in {
+  from { opacity: 0; transform: translateY(2px); }
+  to { opacity: 1; transform: none; }
+}
+.popup-workspace-pane:not([hidden]) > :is(.store-panel, .market-panel, .active-work, .article-export) {
+  animation: fas-pane-in 120ms ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .popup-workspace-pane:not([hidden]) > :is(.store-panel, .market-panel, .active-work, .article-export) {
+    animation: none !important;
+  }
+}
+
+/* Single divider above footer and consistent footer link/button appearance */
+.popup-workspace-pane > :is(.article-export, .store-panel):last-child { border-bottom: 0; }
+.popup .foot button.link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 30px;
+  color: var(--fg-3);
+  text-decoration: none;
+}
+.popup .foot :is(a, button.link):hover:not(:disabled) { color: var(--fg); }
+
+
 
 

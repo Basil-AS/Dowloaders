@@ -111,7 +111,7 @@ export function ActiveWorkPanel({ru,currentMarket,view='export'}:{ru:boolean;vie
     </div>}
     {loadError&&unavailable}
     {hasCollections&&<Suspense fallback={<AsyncState kind="loading">{l('Загрузка коллекций…','Loading collections…')}</AsyncState>}><CollectionExportPanel fast={fastCollections??{}} full={fullCollections??{}} ru={ru} disabled={disabled}/></Suspense>}
-    {active.length>1&&<button class="btn" disabled={disabled} onClick={()=>void command(async()=>{
+    {active.length>1&&<button class="btn stop-export-btn" disabled={disabled} onClick={()=>void command(async()=>{
       const results=await Promise.allSettled(active.map(({market})=>marketCommand(market,'stop')));
       const failures=results.flatMap((r,i)=>r.status==='rejected'?[active[i]!.market.site+': '+String(r.reason)]:[]);
       if(failures.length)throw Error(failures.join('; '));
@@ -124,7 +124,7 @@ export function ActiveWorkPanel({ru,currentMarket,view='export'}:{ru:boolean;vie
         items.length||session.pending?l('сбор','collecting'):l('ожидание карточек','waiting for cards')}</span>}</span>
       {session&&<div class="work-controls">{session.active?<>
         <button class="btn sm" aria-label={(session.paused?l('Продолжить ','Resume '):l('Пауза ','Pause '))+market.site} disabled={disabled} onClick={()=>void command(()=>marketCommand(market,session.paused?'resume':'pause'))}>{session.paused?l('Продолжить','Resume'):l('Пауза','Pause')}</button>
-        <button class="btn sm" aria-label={l('Остановить ','Stop ')+market.site} disabled={disabled} onClick={()=>void command(()=>marketCommand(market,'stop'))}>{l('Стоп','Stop')}</button>
+        <button class="btn sm stop-export-btn" aria-label={l('Остановить ','Stop ')+market.site} disabled={disabled} onClick={()=>void command(()=>marketCommand(market,'stop'))}>{l('Стоп','Stop')}</button>
       </>:<button class="link" aria-label={l('Очистить ','Clear ')+market.site} disabled={disabled} onClick={()=>ask(l('Удалить запись '+market.site+'?','Delete '+market.site+' recording?'),()=>void command(()=>marketCommand(market,'clear')))}>{l('Очистить','Clear')}</button>}</div>}</div>
       {session&&(session.pending>0||session.failed>0)&&<div class="muted work-item">{l('В очереди: ','Pending: ')}{session.pending} · {l('Ошибки: ','Errors: ')}{session.failed}</div>}
       {items.length>0&&<details class="work-details"><summary>{l('В работе','In progress')}: {items.length}</summary>{items.slice(0,3).map(w=><div class="muted work-item" key={w.id}>

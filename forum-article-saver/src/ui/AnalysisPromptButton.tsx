@@ -24,9 +24,8 @@ export function PromptPreview({ kind, lang, promptLang = lang, format }: Props) 
       ? 'Копируется только инструкция. Файл приложите самостоятельно.'
       : 'Only the prompt is copied. Attach the file yourself.'}</p>
     <p class="small muted">{lang==='ru'?`Шаблон v${ANALYSIS_PROMPT_VERSION} · инструкция: около ${estimatePromptTokens(prompt)} токенов`:`Template v${ANALYSIS_PROMPT_VERSION} · prompt only: about ${estimatePromptTokens(prompt)} tokens`}</p>
-    <textarea readOnly aria-label={lang === 'ru' ? 'Промпт' : 'Prompt'}
-      value={prompt} onFocus={event => event.currentTarget.select()}
-      style={{width: '100%', height: 'min(42vh, 20rem)', resize: 'none', font: 'inherit', whiteSpace: 'pre-wrap'}} />
+    <textarea readOnly class="field analysis-prompt-textarea" aria-label={lang === 'ru' ? 'Промпт' : 'Prompt'}
+      value={prompt} onFocus={event => event.currentTarget.select()} />
   </>;
 }
 
@@ -61,7 +60,7 @@ export function AnalysisPromptButton(props: Props) {
     <button type="button" class={props.labelled||props.shortLabel?"btn sm analysis-prompt labelled":"icon-btn analysis-prompt"} data-state={status}
       aria-label={label} title={notice || label} onClick={copy}>
       {status === 'copied' ? '✓' : status === 'error' ? '!' : props.shortLabel?<IconSparkles />:props.labelled?(ru?'Промпт для ИИ':'AI prompt'):<IconSparkles />}
-      {props.shortLabel&&<span>{props.shortLabel}</span>}
+      {props.shortLabel&&<span>{status === 'copied' ? (ru ? 'Скопировано' : 'Copied') : props.shortLabel}</span>}
     </button>
     <span class="analysis-prompt-notice" role="status">{notice}</span>
     {props.previewButton!==false&&<button type="button" class="icon-btn" aria-haspopup="dialog" aria-label={preview}
@@ -70,14 +69,14 @@ export function AnalysisPromptButton(props: Props) {
         <path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3"/>
       </svg>
     </button>}
-    <dialog ref={dialog} aria-label={preview}
-      style={{width:'90%', background:'var(--surface)', color:'var(--fg)', border:'1px solid var(--line)', borderRadius:'10px', textAlign:'left'}}>
+    <dialog ref={dialog} class="analysis-prompt-dialog" aria-label={preview}
+      onClick={e => { if (e.target === dialog.current) dialog.current?.close(); }}>
       <strong>{preview} · {format.toUpperCase()}</strong>
       <PromptPreview {...props} />
       <div role="status" class="small">{notice}</div>
-      <div style={{display:'flex', gap:'8px', marginTop:'8px'}}>
-        <button type="button" class="btn primary" onClick={copy}>{ru ? 'Копировать' : 'Copy'}</button>
+      <div class="analysis-prompt-dialog-actions">
         <button type="button" class="btn" onClick={() => dialog.current?.close()}>{ru ? 'Закрыть' : 'Close'}</button>
+        <button type="button" class="btn primary" onClick={copy}>{ru ? 'Копировать' : 'Copy'}</button>
       </div>
     </dialog>
   </div>;

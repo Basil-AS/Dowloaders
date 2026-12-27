@@ -15,6 +15,6 @@ const extensionRoot=browser.runtime.getURL('/store.html').replace(/\/store\.html
 export function ProviderFavicon({provider,label}:{provider:string;label:string}){
   const file=faviconFiles[provider];
   return file
-    ? <img class="provider-favicon" src={`${extensionRoot}/favicons/${file}`} alt="" aria-hidden="true" loading="lazy" decoding="async" />
+    ? <img class="provider-favicon" src={`${extensionRoot}/favicons/${file}`} alt="" aria-hidden="true" decoding="async" />
     : <span class="provider-favicon provider-favicon-fallback" aria-hidden="true">{label.slice(0,1).toUpperCase()}</span>;
 }

@@ -19,8 +19,9 @@ import {readPageContext} from '../../core/pipeline';
 
 type Format = OzonProductFormat;
 const panels = {ali:AliPanel, wb:WbPanel};
-export function MarketPanel({id,lang,format,onFormat,tabId}: {
+export function MarketPanel({id,lang,format,onFormat,tabId,onPageKind}: {
   id:MarketId; lang:Lang; format:Format; onFormat:(format:Format)=>void; tabId:number|null|undefined;
+  onPageKind?:(kind:ReturnType<typeof marketplacePageKind>)=>void;
 }) {
   const ru=lang==='ru',fast=useFastSession(id);
   const [mode,setMode]=useState<'full'|'fast'|null>(null);
@@ -29,7 +30,7 @@ export function MarketPanel({id,lang,format,onFormat,tabId}: {
   useEffect(()=>{setMode(null);setPage(null);},[id]);
   useEffect(()=>{
     let alive=true;
-    if(typeof tabId!=='number'){setPage(null);return;}
+    if(typeof tabId!=='number'){setPage(null);onPageKind?.(null);return;}
     void browser.tabs.get(tabId).then(async tab=>{
       if(!alive)return;
       const kind=marketplacePageKind(id,tab.url);
@@ -39,10 +40,12 @@ export function MarketPanel({id,lang,format,onFormat,tabId}: {
         if(!alive)return;
         if(ctx?.ozonListing)listing=true;
       }
-      setPage({kind:kind??(listing?'listing':null),listing});
-    },()=>{if(alive)setPage(null);});
+      const resolvedKind=kind??(listing?'listing':null);
+      setPage({kind:resolvedKind,listing});
+      onPageKind?.(resolvedKind);
+    },()=>{if(alive){setPage(null);onPageKind?.(null);}});
     return()=>{alive=false;};
-  },[id,tabId]);
+  },[id,tabId,onPageKind]);
   // Reopening a saved listing should expose its export controls immediately.
   // The explicit full/fast selection is retained when a live recording stops.
   const selected=productPage?'full':fast?.active?'fast':mode??(fast?'fast':'full');

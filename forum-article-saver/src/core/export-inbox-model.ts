@@ -17,16 +17,16 @@ export function authorizeExportInboxSender(sender: ExportInboxSender, extensionR
   if (sender.url?.startsWith(extensionRoot)) return true;
   return sender.frameId === 0 && Number.isSafeInteger(sender.tab?.id) && /^https?:\/\//i.test(sender.url ?? '');
 }
-const allowed=/\.(?:txt|md|json|html|csv|zip|toon)$/i;
+const allowed=/\.(?:txt|md|json|html|csv|zip|toon|apk|apks|crx|xpi)$/i;
 export function exportName(raw:unknown):string|null{
   if(typeof raw!=='string')return null;
   const name=raw.replace(/[\x00-\x1f\x7f/\\]/g,'_').trim();
   return name.length>0&&name.length<=240&&allowed.test(name)?name:null;
 }
 export function exportMime(name:string):string{
-  // Never render exported HTML in a privileged extension document if a
-  // browser ignores download=; it must be handled as a file.
-  return /\.zip$/i.test(name)?'application/zip':/\.json$/i.test(name)?'application/json':/\.toon$/i.test(name)?'text/toon;charset=utf-8':/\.csv$/i.test(name)?'text/csv;charset=utf-8':/\.html$/i.test(name)?'application/octet-stream':'text/plain;charset=utf-8';
+  // Never render exported HTML or install extension/app packages in a privileged
+  // extension document if a browser ignores download=; treat as opaque binary.
+  return /\.zip$/i.test(name)?'application/zip':/\.json$/i.test(name)?'application/json':/\.toon$/i.test(name)?'text/toon;charset=utf-8':/\.csv$/i.test(name)?'text/csv;charset=utf-8':/\.(?:html|apk|apks|crx|xpi)$/i.test(name)?'application/octet-stream':'text/plain;charset=utf-8';
 }
 export function inboxHasRoom(rows:readonly Pick<ExportMeta,'size'>[],bytes:number){
   return Number.isSafeInteger(bytes)&&bytes>0&&bytes<=INBOX_MAX_FILE&&rows.length<INBOX_MAX_ITEMS&&rows.reduce((n,r)=>n+r.size,0)+bytes<=INBOX_MAX_BYTES;

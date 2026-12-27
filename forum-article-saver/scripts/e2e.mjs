@@ -207,7 +207,7 @@ for (const [name, s] of Object.entries(SITES)) {
     await check('unsupported: пояснение и список сайтов', async () => {
       assert.match(await pop.textContent('.popup'), /нельзя/);
       const supported = pop.locator('.sites li');
-      assert.equal(await supported.count(), 8);
+      assert.equal(await supported.count(), 10);
       assert.equal(await supported.filter({ hasText: /Chrome Web Store, Firefox Add-ons, Edge Add-ons.*CRX \/ XPI/ }).count(), 1);
       assert.equal(await supported.filter({ hasText: /Google Play, RuStore, AppGallery.*APK \/ APKS/ }).count(), 1);
     });

@@ -1,4 +1,5 @@
-import { detectStore } from '../../sites/stores';
+import { detectStore, storeFormat } from '../../sites/stores';
+import { isBrowserStore } from '../../sites/browser-stores';
 import { getManifestVersionName } from '../../core/build-metadata';
 import { StorePanel } from '../../ui/StorePanel';
 import { detectMarketplace, marketplaces, type MarketId } from '../../core/marketplaces';
@@ -8,6 +9,7 @@ import { androidRuntime } from '../../core/platform-runtime';
 import { openPreparedFiles } from '../../core/export-delivery';
 import { useConfirmDialog } from '../../ui/ConfirmDialog';
 import { ActiveWorkPanel } from './ActiveWorkPanel';
+import { selectWorkOverview } from '../../ui/work-overview';
 import { cacheStatsLabel, summarizePages, type PageMeta } from '../../core/page-cache';
 import { cacheRequest } from '../../core/page-cache-client';
 import { useEffect, useRef, useState } from 'preact/hooks';
@@ -17,7 +19,7 @@ import { ghToken } from '../../core/settings';
 import { buildFilename } from '../../core/filename';
 import { EXT, FORMAT_LABEL } from '../../core/format';
 import { count, type Key } from '../../core/i18n';
-import type { Action, DetectResult, Msg, RunResult, TabPhase } from '../../core/messages';
+import type { Action, DetectResult, Msg, RunResult, TabPhase, WorkOverview } from '../../core/messages';
 import { authorizeRuntimeMessage, parseRuntimeMessage } from '../../core/runtime-rpc';
 import type { DocKind, ExtractOptions, Format, Progress } from '../../core/types';
 import { IconCheckCircle, IconCopy, IconDownload, IconHistory, IconTasks } from '../../ui/icons';
@@ -70,6 +72,7 @@ export function App() {
   const [store, setStore] = useState<ReturnType<typeof detectStore>>(null);
   const [market,setMarket]=useState<MarketId|null>(null);
   const [marketKind,setMarketKind]=useState<MarketplacePageKind|null>(null);
+  const [navCounts,setNavCounts]=useState<{collections:number;tasks:number}>({collections:0,tasks:0});
   const [revision,setRevision]=useState(0);
   const [pane,setPane]=useState('export');
   const [promptPreview,setPromptPreview]=useState<(()=>void)|null>(null);
@@ -83,6 +86,27 @@ export function App() {
     import('./MarketPanel').then(mod=>{ if(active)setPanel(mod); },()=>{ if(active)setPanelError(true); });
     return ()=>{ active=false; };
   },[market,revision]);
+  useEffect(()=>{
+    if(!market){setNavCounts({collections:0,tasks:0});return;}
+    let alive=true;
+    const refresh=()=>{
+      void browser.runtime.sendMessage({type:'fas/work'} satisfies Msg).then(raw=>{
+        if(!alive)return;
+        const work=raw as WorkOverview|undefined;
+        if(!work||!Array.isArray(work.marketplace)||!Array.isArray(work.tabs)||!work.sessions)return;
+        const collections=Object.values(work.fastCollections??{}).filter(c=>c&&c.count>0).length+
+          Object.values(work.fullCollections??{}).filter(c=>c&&c.products+c.sellers>0).length;
+        const model=selectWorkOverview(work,'tasks',market);
+        setNavCounts({collections,tasks:model.running+model.paused});
+      }).catch(()=>{});
+    };
+    const changed=(changes:Record<string,unknown>)=>{
+      if(Object.keys(changes).some(key=>/session|phase|record|work|listing|ozonStateV4/i.test(key)))refresh();
+    };
+    browser.storage.onChanged.addListener(changed);
+    refresh();
+    return()=>{alive=false;browser.storage.onChanged.removeListener(changed);};
+  },[market,pane]);
   const MarketPanel=panel?.MarketPanel;
   const [targetOrigin, setTargetOrigin] = useState<string | null>(null);
   const [tabsList, setTabsList] = useState<{ id:number; title:string; url:string }[]>([]);
@@ -205,7 +229,7 @@ export function App() {
       const detected=info?.marketplace ?? detectMarketplace(url);
       setMarket(detected);
       setMarketKind(detected?marketplacePageKind(detected,url):null);
-      if (detected || (target && !generic)) { setSite(null); return; }
+      if (detected || (target && (!generic || isBrowserStore(target.store)))) { setSite(null); return; }
       return detect(tabId, generic).then(
       d => {
         if (!alive) return;
@@ -215,8 +239,10 @@ export function App() {
       error => {
         if (!alive) return;
         setSite(null);
-        const detail = (error as Error).message ?? String(error);
-        setStatus({ kind: 'err', text: `${tr('p_cantInject')} (${detail})` });
+        if (!target) {
+          const detail = (error as Error).message ?? String(error);
+          setStatus({ kind: 'err', text: `${tr('p_cantInject')} (${detail})` });
+        }
       },
       );
     }).catch(error=>{if(alive){setMarket(null);setSite(null);setStatus({kind:'err',text:tr('p_cantInject')+' · '+String((error as Error).message??error)});}});
@@ -361,9 +387,109 @@ export function App() {
     : site ? ({'4pda':'fourpda'} as Record<string,string>)[site.id] ?? site.id
     : '';
   const sourceName = store?.name ?? (market ? marketplaces[market].label : site?.label);
-  const sourceKind = store ? (lang==='ru'?'Приложение или расширение':'App or extension')
+  const sourceKind = store
+    ? isBrowserStore(store.store)
+      ? `${lang === 'ru' ? 'Расширение' : 'Extension'} · ${storeFormat(store.store)}`
+      : `${lang === 'ru' ? 'Приложение' : 'Application'} · ${storeFormat(store.store)}`
     : market ? (marketKind==='product'?(lang==='ru'?'Карточка товара':'Product page'):marketKind==='store'?(lang==='ru'?'Профиль продавца':'Seller profile'):marketKind==='listing'?(lang==='ru'?'Выдача товаров':'Product listing'):(lang==='ru'?'Товарный каталог':'Product catalog'))
     : site ? tr(mode && site.modes ? modeKey(mode) : KIND[site.kind]) : '';
+  const richIdentity = Boolean((site || store) && !market);
+
+  const articleExportNode = !market && site ? (
+    <div class="article-export">
+      <section class="controls" aria-label={tr('p_format')}>
+        {site.modes && site.modes.length > 1 && mode && (
+          <div class="row mode-row">
+            <label for="mode">{tr('p_mode')}</label>
+            <select id="mode" class="field" value={mode} onChange={e => setMode(e.currentTarget.value)}>
+              {site.modes.map(m => (
+                <option value={m}>{tr(modeKey(m))}</option>
+              ))}
+            </select>
+          </div>
+        )}
+        {mode && LIST_MODES.has(mode) && (
+          <div class="row mode-row">
+            <label for="ghstate">{tr('p_state')}</label>
+            <select id="ghstate" class="field" value={s.github.state} onChange={e => setGh({ state: e.currentTarget.value as typeof s.github.state })}>
+              {(['all', 'open', 'closed'] as const).map(v => (
+                <option value={v}>{tr(`state_${v}` as Key)}</option>
+              ))}
+            </select>
+          </div>
+        )}
+        {site.hasComments && !isDigest && (
+          <div class="row mode-row">
+            <label for="cm">{tr('p_mode')}</label>
+            <select id="cm" class="field" value={s.comments ? 'include' : 'exclude'} onChange={e => patch({ comments: e.currentTarget.value === 'include' })}>
+              <option value="include">{tr(KIND[site.kind])}{lang==='ru'?' с комментариями':' with comments'}</option>
+              <option value="exclude">{tr(KIND[site.kind])}{lang==='ru'?' без комментариев':' without comments'}</option>
+            </select>
+          </div>
+        )}
+        <div class="row format-row">
+          <span class="lbl" id="fmt-l">{tr('p_format')}</span>
+          <Radios class="grow" name="format" labelledBy="fmt-l" value={s.format} options={POPUP_FORMATS} onChange={v => patch({ format: v })} />
+          {s.format==='html'&&<span class="html-format-status" role="status">{lang==='ru'?'HTML · дополнительно':'HTML · advanced'}</span>}
+        </div>
+        {site.kind === 'conversation' && <>
+          <div class="row"><label for="chat-images">{tr('o_images')}</label><select class="field" id="chat-images" value={s.images} onChange={e=>patch({images:e.currentTarget.value as typeof s.images})}>{(['none','alt','url','download'] as const).map(v=><option value={v}>{tr(('o_img_'+v) as Key)}</option>)}</select></div>
+          <label class="row">{tr('o_attachments')}<input type="checkbox" checked={!!s.attachments} onChange={e=>patch({attachments:e.currentTarget.checked})}/></label>
+          <label class="row">{tr('o_links')}<input type="checkbox" checked={s.links} onChange={e=>patch({links:e.currentTarget.checked})}/></label>
+        </>}
+        {site.paged && (
+          <div class="amount">
+            <label for="amt" class="muted">{tr('p_amount')}</label>
+            <output for="amt" class="num">{amountText}</output>
+            <input id="amt" type="range" min="1" max="100" value={s.percent} onInput={e => patch({ percent: Number(e.currentTarget.value) })} />
+          </div>
+        )}
+        {site.id==='4pda' && <>
+          <div class="row"><label for="pda-cache">{tr('o_cache')}</label><input id="pda-cache" type="checkbox" checked={!!s.forumCache} disabled={running||!!paused} onChange={e=>patch({forumCache:e.currentTarget.checked})}/></div>
+          {topicCache&&topicCache.pages>0&&<div class="row"><span class="muted small">{lang==='ru'?'В кэше':'Cached'}: {topicCache.pages} {lang==='ru'?'стр.':'pages'}</span><button class="link small" disabled={running||!!paused} onClick={()=>ask(lang==='ru'?'Удалить кэш этой темы?':'Clear this topic cache?',()=>{void Promise.all(topicCache.scopes.map(scope=>cacheRequest<void>({type:'fas/page-cache-clear',scope}))).then(()=>{setTopicCache({pages:0,scopes:[]});setCacheNote(lang==='ru'?'Кэш темы очищен':'Topic cache cleared');},e=>setCacheNote(String(e)));})}>{lang==='ru'?'Очистить':'Clear'}</button></div>}
+          {cacheNote&&<p class="muted small">{cacheNote}</p>}
+        </>}
+        {needsToken && <p class="warn small">{tr('p_tokenNeeded')}</p>}
+      </section>
+
+      <details class="export-details">
+        <summary>{lang==='ru'?'Дополнительно':'More options'}</summary>
+        {isDigest && <p class="faint small format-hint">{tr(`p_repoHint_${s.format}` as Key)}</p>}
+        <label class="row">{lang==='ru'?'Формат HTML':'HTML format'}<input type="checkbox" checked={s.format==='html'} onChange={event=>patch({format:event.currentTarget.checked?'html':'md'})}/></label>
+        {site.kind!=='conversation'&&<label class="row">{tr('o_links')}<input type="checkbox" checked={s.links} onChange={event=>patch({links:event.currentTarget.checked})}/></label>}
+        <label class="row">{tr('o_meta')}<input type="checkbox" checked={s.metaHeader} onChange={event=>patch({metaHeader:event.currentTarget.checked})}/></label>
+        <div class="essential-extra-actions">
+          <button type="button" class="link small" disabled={running} onClick={allTabs} title={tr('p_allTabsHint')} aria-label={tr('p_allTabs')}>{tr('p_allTabs')}</button>
+          <a class="link small" href={browser.runtime.getURL('/store.html')} target="_blank" rel="noopener">{lang==='ru'?'Загрузки':'Downloads'}</a>
+          <button type="button" class="link small" onClick={()=>promptPreview?.()}>{lang==='ru'?'Просмотреть промпт':'Preview prompt'}</button>
+        </div>
+        <p class="fname mono" title={fileHint}>{fileHint}</p>
+      </details>
+      <section class="save">
+        <div class="actions">
+          {running ? (
+            <button key="stop" type="button" class="btn stop-export-btn" disabled={stopping} onClick={() => void stopExport()}
+              aria-label={lang==='ru'?'Остановить сбор':'Stop export'} title={lang==='ru'?'Остановить сбор':'Stop export'}>
+              <svg class="i" viewBox="0 0 16 16" aria-hidden="true"><rect x="3.5" y="3.5" width="9" height="9" rx="1.6" fill="currentColor"/></svg>
+              {stopping ? (lang==='ru'?'Остановка…':'Stopping…') : (lang==='ru'?'Стоп':'Stop')}
+            </button>
+          ) : (
+            <button key="save" class={store ? 'btn' : 'btn primary'} disabled={needsToken} onClick={() => go('download')}
+              aria-label={tr(isDigest ? 'p_saveDigest' : 'p_save', { fmt: FORMAT_LABEL[s.format] })}
+              title={tr(isDigest ? 'p_saveDigest' : 'p_save', { fmt: FORMAT_LABEL[s.format] })}>
+              <IconDownload />
+              {lang==='ru'?'Сохранить':'Save'}
+            </button>
+          )}
+          <button class="btn copy-action" disabled={running || needsToken} onClick={() => go('copy')} title={tr('p_copy')} aria-label={tr('p_copy')}>
+            <IconCopy />
+            {tr('p_copy')}
+          </button>
+          <AnalysisPromptButton kind={analysisKind({marketplace:false,siteId:site.id,kind:site.kind,mode})} lang={lang} format={analysisFormat(s.format,false)} labelled shortLabel={lang==='ru'?'Для ИИ':'For AI'} previewButton={false} onPreviewAvailable={setPromptPreview}/>
+        </div>
+      </section>
+    </div>
+  ) : null;
 
   return (
     <main class="popup" data-pane={pane} data-site-state={store ? 'store' : market?(!MarketPanel&&!panelError?'loading':marketplaces[market].state):site===undefined?'loading':site?'ready':'unsupported'}>
@@ -390,7 +516,7 @@ export function App() {
           {tabsList.map(t=><option value={t.id} title={t.url}>{t.title}</option>)}
         </select>
       </div>}
-      {status.kind==='err' && targetOrigin && (
+      {status.kind==='err' && targetOrigin && !store && (
         <button type="button" class="btn" onClick={()=>{
           void browser.permissions.request({origins:[targetOrigin+'/*']}).then(granted=>{
             if(!granted)return;
@@ -399,17 +525,20 @@ export function App() {
         }}>{lang==='ru'?'Разрешить доступ к сайту':'Allow access to this site'}</button>
       )}
 
-      {store && <StorePanel key={store.store + ':' + store.id} target={store} ru={lang === 'ru'}
-        onOpen={query => browser.tabs.create({ url: browser.runtime.getURL('/store.html') + '?' + query })} />}
       {market && <nav class="compact-nav" aria-label={lang==='ru'?'Разделы расширения':'Extension sections'}>
-        { [['export','Экспорт','Export'],['collections','Коллекции','Collections'],['tasks','Задачи','Tasks']].map(([key,ru,en])=>
-          <button key={key} type="button" aria-pressed={pane===key} aria-controls={`popup-${key}`} onClick={()=>setPane(key!)}>{lang==='ru'?ru:en}</button>) }
+        { [['export','Экспорт','Export'],['collections','Коллекции','Collections'],['tasks','Задачи','Tasks']].map(([key,ru,en])=>{
+          const badge = key==='collections' ? navCounts.collections : key==='tasks' ? navCounts.tasks : 0;
+          return <button key={key} type="button" aria-pressed={pane===key} aria-controls={`popup-${key}`} onClick={()=>setPane(key!)}>
+            <span>{lang==='ru'?ru:en}</span>
+            {badge>0&&<span class={`nav-badge${key==='tasks'?' is-live':''}`}>{badge}</span>}
+          </button>;
+        }) }
       </nav>}
       <section class="source-context" aria-label={lang==='ru'?'Текущая страница':'Current page'}>
-        {sourceName ? <div class={`source-identity${site&&!market?' source-identity-article':''}`}>
+        {sourceName ? <div class={`source-identity${richIdentity?' source-identity-article':''}`}>
           <div class="source-favicon"><ProviderFavicon provider={provider} label={sourceName}/></div>
-          <div class="source-name"><b>{sourceName}</b>{site&&!market&&<span class="source-kind">{sourceKind}</span>}</div>
-          {site&&!market?<IconCheckCircle/>:<span class="source-kind">{sourceKind}</span>}
+          <div class="source-name"><b>{sourceName}</b>{richIdentity&&<span class="source-kind">{sourceKind}</span>}</div>
+          {richIdentity?<IconCheckCircle/>:<span class="source-kind">{sourceKind}</span>}
         </div> : <div class="where"><span>{site === null ? tr('p_unsupported') : lang==='ru'?'Определяю страницу…':'Detecting page…'}</span></div>}
         {site && <h1 class="sr-only" title={site.title || site.label}>{site.title || site.label}</h1>}
       </section>
@@ -420,15 +549,26 @@ export function App() {
         {pane==='tasks'&&<ActiveWorkPanel key={pane} ru={lang==='ru'} view="tasks"/>}
       </div>
       <div id="popup-export" class="popup-workspace-pane" hidden={pane!=='export'}>
+      {store && <StorePanel key={store.store + ':' + store.id} target={store} ru={lang === 'ru'} mobile={mobile}
+        onOpen={query => browser.tabs.create({ url: browser.runtime.getURL('/store.html') + '?' + query })} />}
       {market && panelError && <button class="btn" onClick={()=>setRevision(v=>v+1)}>{lang==='ru'?'Повторить загрузку панели':'Retry loading panel'}</button>}
       {market && MarketPanel && <MarketPanel key={String(tabId)+':'+revision} id={market} tabId={tabId} lang={lang}
-        format={s.format==='json'||s.format==='toon'||s.format==='txt'?s.format:'md'} onFormat={format=>patch({format})}/>}
+        format={s.format==='json'||s.format==='toon'||s.format==='txt'?s.format:'md'} onFormat={format=>patch({format})} onPageKind={setMarketKind}/>}
       {!market && !store && site === null && (
-        <section>
+        <section class="unsupported-launchpad">
           <p class="muted">{tabId === null
             ? lang === 'ru' ? 'Не удалось определить открытую страницу. Вернитесь на сайт и откройте расширение снова.'
               : 'No source tab found. Open a website and reopen the extension.'
             : tr('p_unsupportedBody')}</p>
+          <div class="unsupported-actions">
+            <a class="btn sm" href={browser.runtime.getURL('/store.html')} target="_blank" rel="noopener">
+              <IconDownload />
+              {lang === 'ru' ? 'Пакет по ссылке' : 'Package by URL'}
+            </a>
+            <a class="btn sm" href={browser.runtime.getURL('/options.html') + '#integrations'} target="_blank" rel="noopener">
+              {lang === 'ru' ? 'Все 37 площадок' : 'All 37 sites'}
+            </a>
+          </div>
           <ul class="sites">
             {SITES.map(([n, d]) => (
               <li>
@@ -436,6 +576,8 @@ export function App() {
                 <span>{tr(d)}</span>
               </li>
             ))}
+            <li><span>ChatGPT, Claude, Gemini, DeepSeek</span><span>{lang === 'ru' ? 'ИИ-диалоги' : 'AI chats'}</span></li>
+            <li><span>Ozon, WB, AliExpress, Маркет + 20</span><span>{lang === 'ru' ? 'Товары и цены' : 'Products & prices'}</span></li>
             <li><span>Google Play, RuStore, AppGallery</span><span>APK / APKS</span></li>
             <li><span>Chrome Web Store, Firefox Add-ons, Edge Add-ons</span><span>CRX / XPI</span></li>
             {s.generic && (
@@ -448,102 +590,12 @@ export function App() {
         </section>
       )}
 
-      {!market && site && (
-        <div class="article-export">
-          {store && <h2>{lang === 'ru' ? 'Текст страницы' : 'Page text'}</h2>}
-          <section class="controls" aria-label={tr('p_format')}>
-            {site.modes && site.modes.length > 1 && mode && (
-              <div class="row mode-row">
-                <label for="mode">{tr('p_mode')}</label>
-                <select id="mode" class="field" value={mode} onChange={e => setMode(e.currentTarget.value)}>
-                  {site.modes.map(m => (
-                    <option value={m}>{tr(modeKey(m))}</option>
-                  ))}
-                </select>
-              </div>
-            )}
-            {mode && LIST_MODES.has(mode) && (
-              <div class="row mode-row">
-                <label for="ghstate">{tr('p_state')}</label>
-                <select id="ghstate" class="field" value={s.github.state} onChange={e => setGh({ state: e.currentTarget.value as typeof s.github.state })}>
-                  {(['all', 'open', 'closed'] as const).map(v => (
-                    <option value={v}>{tr(`state_${v}` as Key)}</option>
-                  ))}
-                </select>
-              </div>
-            )}
-            {site.hasComments && !isDigest && (
-              <div class="row mode-row">
-                <label for="cm">{tr('p_mode')}</label>
-                <select id="cm" class="field" value={s.comments ? 'include' : 'exclude'} onChange={e => patch({ comments: e.currentTarget.value === 'include' })}>
-                  <option value="include">{tr(KIND[site.kind])}{lang==='ru'?' с комментариями':' with comments'}</option>
-                  <option value="exclude">{tr(KIND[site.kind])}{lang==='ru'?' без комментариев':' without comments'}</option>
-                </select>
-              </div>
-            )}
-            <div class="row format-row">
-              <span class="lbl" id="fmt-l">{tr('p_format')}</span>
-              <Radios class="grow" name="format" labelledBy="fmt-l" value={s.format} options={POPUP_FORMATS} onChange={v => patch({ format: v })} />
-              {s.format==='html'&&<span class="html-format-status" role="status">{lang==='ru'?'HTML · дополнительно':'HTML · advanced'}</span>}
-            </div>
-            {site.kind === 'conversation' && <>
-              <div class="row"><label for="chat-images">{tr('o_images')}</label><select class="field" id="chat-images" value={s.images} onChange={e=>patch({images:e.currentTarget.value as typeof s.images})}>{(['none','alt','url','download'] as const).map(v=><option value={v}>{tr(('o_img_'+v) as Key)}</option>)}</select></div>
-              <label class="row">{tr('o_attachments')}<input type="checkbox" checked={!!s.attachments} onChange={e=>patch({attachments:e.currentTarget.checked})}/></label>
-              <label class="row">{tr('o_links')}<input type="checkbox" checked={s.links} onChange={e=>patch({links:e.currentTarget.checked})}/></label>
-            </>}
-            {site.paged && (
-              <div class="amount">
-                <label for="amt" class="muted">{tr('p_amount')}</label>
-                <output for="amt" class="num">{amountText}</output>
-                <input id="amt" type="range" min="1" max="100" value={s.percent} onInput={e => patch({ percent: Number(e.currentTarget.value) })} />
-              </div>
-            )}
-            {site.id==='4pda' && <>
-              <div class="row"><label for="pda-cache">{tr('o_cache')}</label><input id="pda-cache" type="checkbox" checked={!!s.forumCache} disabled={running||!!paused} onChange={e=>patch({forumCache:e.currentTarget.checked})}/></div>
-              {topicCache&&topicCache.pages>0&&<div class="row"><span class="muted small">{lang==='ru'?'В кэше':'Cached'}: {topicCache.pages} {lang==='ru'?'стр.':'pages'}</span><button class="link small" disabled={running||!!paused} onClick={()=>ask(lang==='ru'?'Удалить кэш этой темы?':'Clear this topic cache?',()=>{void Promise.all(topicCache.scopes.map(scope=>cacheRequest<void>({type:'fas/page-cache-clear',scope}))).then(()=>{setTopicCache({pages:0,scopes:[]});setCacheNote(lang==='ru'?'Кэш темы очищен':'Topic cache cleared');},e=>setCacheNote(String(e)));})}>{lang==='ru'?'Очистить':'Clear'}</button></div>}
-              {cacheNote&&<p class="muted small">{cacheNote}</p>}
-            </>}
-            {needsToken && <p class="warn small">{tr('p_tokenNeeded')}</p>}
-          </section>
-
-          <details class="export-details">
-            <summary>{lang==='ru'?'Дополнительно':'More options'}</summary>
-            {isDigest && <p class="faint small format-hint">{tr(`p_repoHint_${s.format}` as Key)}</p>}
-            <label class="row">{lang==='ru'?'Формат HTML':'HTML format'}<input type="checkbox" checked={s.format==='html'} onChange={event=>patch({format:event.currentTarget.checked?'html':'md'})}/></label>
-            {site.kind!=='conversation'&&<label class="row">{tr('o_links')}<input type="checkbox" checked={s.links} onChange={event=>patch({links:event.currentTarget.checked})}/></label>}
-            <label class="row">{tr('o_meta')}<input type="checkbox" checked={s.metaHeader} onChange={event=>patch({metaHeader:event.currentTarget.checked})}/></label>
-            <div class="essential-extra-actions">
-              <button type="button" class="link small" disabled={running} onClick={allTabs} title={tr('p_allTabsHint')} aria-label={tr('p_allTabs')}>{tr('p_allTabs')}</button>
-              <a class="link small" href={browser.runtime.getURL('/store.html')} target="_blank" rel="noopener">{lang==='ru'?'Загрузки':'Downloads'}</a>
-              <button type="button" class="link small" onClick={()=>promptPreview?.()}>{lang==='ru'?'Просмотреть промпт':'Preview prompt'}</button>
-            </div>
-            <p class="fname mono" title={fileHint}>{fileHint}</p>
-          </details>
-          <section class="save">
-            <div class="actions">
-              {running ? (
-                <button type="button" class="btn stop-export-btn" disabled={stopping} onClick={() => void stopExport()}
-                  aria-label={lang==='ru'?'Остановить сбор':'Stop export'} title={lang==='ru'?'Остановить сбор':'Stop export'}>
-                  <svg class="i" viewBox="0 0 16 16" aria-hidden="true"><rect x="3.5" y="3.5" width="9" height="9" rx="1.6" fill="currentColor"/></svg>
-                  {stopping ? (lang==='ru'?'Остановка…':'Stopping…') : (lang==='ru'?'Стоп':'Stop')}
-                </button>
-              ) : (
-                <button class={store ? 'btn' : 'btn primary'} disabled={needsToken} onClick={() => go('download')}
-                  aria-label={tr(isDigest ? 'p_saveDigest' : 'p_save', { fmt: FORMAT_LABEL[s.format] })}
-                  title={tr(isDigest ? 'p_saveDigest' : 'p_save', { fmt: FORMAT_LABEL[s.format] })}>
-                  <IconDownload />
-                  {lang==='ru'?'Сохранить':'Save'}
-                </button>
-              )}
-              <button class="btn copy-action" disabled={running || needsToken} onClick={() => go('copy')} title={tr('p_copy')} aria-label={tr('p_copy')}>
-                <IconCopy />
-                {tr('p_copy')}
-              </button>
-              <AnalysisPromptButton kind={analysisKind({marketplace:false,siteId:site.id,kind:site.kind,mode})} lang={lang} format={analysisFormat(s.format,false)} labelled shortLabel={lang==='ru'?'Для ИИ':'For AI'} previewButton={false} onPreviewAvailable={setPromptPreview}/>
-            </div>
-          </section>
-        </div>
-      )}
+      {store && articleExportNode ? (
+        <details class="store-page-text-details">
+          <summary>{lang === 'ru' ? 'Текст описания со страницы' : 'Page description text'}</summary>
+          {articleExportNode}
+        </details>
+      ) : articleExportNode}
       </div>
 
       {mobileReady && typeof tabId === 'number' && (
@@ -592,7 +644,7 @@ export function App() {
       </div>
 
       {!market && <footer class="foot">
-        {site ? <>
+        {site && !store ? <>
           <a class="link" href={browser.runtime.getURL('/options.html')+'#tasks'} target="_blank" rel="noopener"><IconTasks/>{lang==='ru'?'Задачи':'Tasks'}</a>
           <a class="link" href={browser.runtime.getURL('/options.html')+'#history'} target="_blank" rel="noopener"><IconHistory/>{lang==='ru'?'История':'History'}</a>
         </> : <>

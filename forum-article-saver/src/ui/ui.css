@@ -101,8 +101,13 @@ input.field[type=number] { width: 84px; font-variant-numeric: tabular-nums; }
 /* Прогресс */
 .progress { height: 3px; border-radius: 2px; background: var(--track); overflow: hidden; }
 .progress > i { display: block; height: 100%; background: var(--accent); transition: width var(--motion); }
+@keyframes fas-indeterminate {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(250%); }
+}
+.progress.is-indeterminate > i { width: 42%; animation: fas-indeterminate 1.15s ease-in-out infinite; }
 
-@media (prefers-reduced-motion: reduce) { :root { --motion: 0ms; } *, *::before, *::after { transition: none !important; } }
+@media (prefers-reduced-motion: reduce) { :root { --motion: 0ms; } *, *::before, *::after { transition: none !important; animation: none !important; } }
 @media (prefers-contrast: more) {
   :root { --line-strong: var(--text); --line: var(--muted); --fg-3: var(--text); }
   .btn.primary { border-color: var(--text); }
@@ -571,4 +576,48 @@ html[data-mobile="true"] .collection-exports .btn{min-height:44px}
 .stop-export-btn:hover:not(:disabled){background:color-mix(in srgb,#b3261e 20%,var(--surface));border-color:#b3261e}
 html[data-theme="dark"] .stop-export-btn{color:#f87171;border-color:color-mix(in srgb,#f87171 55%,var(--line));background:color-mix(in srgb,#f87171 14%,var(--surface))}
 html[data-theme="dark"] .stop-export-btn:hover:not(:disabled){background:color-mix(in srgb,#f87171 24%,var(--surface));border-color:#f87171}
+@media (prefers-color-scheme: dark) {
+  html:not([data-theme="light"]) .stop-export-btn{color:#f87171;border-color:color-mix(in srgb,#f87171 55%,var(--line));background:color-mix(in srgb,#f87171 14%,var(--surface))}
+  html:not([data-theme="light"]) .stop-export-btn:hover:not(:disabled){background:color-mix(in srgb,#f87171 24%,var(--surface));border-color:#f87171}
+}
+
+/* Smooth tactile micro-interactions across buttons, tabs, segmented controls and fields. */
+.btn, .icon-btn, .seg label, .field, .compact-nav > button, .workspace-tabs a {
+  transition: background-color var(--motion) ease-out, border-color var(--motion) ease-out, color var(--motion) ease-out, box-shadow var(--motion) ease-out, transform 80ms ease-out;
+}
+.btn:active:not(:disabled), .icon-btn:active:not(:disabled) { transform: scale(0.985); }
+
+/* Polished AI analysis prompt preview modal. */
+.analysis-prompt-dialog {
+  box-sizing: border-box;
+  width: min(420px, calc(100vw - 24px));
+  max-width: calc(100vw - 24px);
+  max-height: calc(100vh - 24px);
+  margin: auto;
+  padding: 14px;
+  background: var(--surface);
+  color: var(--fg);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-shell);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, .22);
+  text-align: left;
+}
+.analysis-prompt-dialog::backdrop { background: rgba(0, 0, 0, .38); }
+.analysis-prompt-dialog > strong { display: block; font-size: 14px; font-weight: 650; margin-bottom: 6px; }
+.analysis-prompt-textarea {
+  width: 100%;
+  height: min(42vh, 18rem);
+  margin-top: 8px;
+  padding: 8px 10px;
+  resize: none;
+  font: 12px/1.45 var(--mono);
+  white-space: pre-wrap;
+}
+.analysis-prompt-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 10px;
+}
+
 
