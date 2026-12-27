@@ -641,4 +641,11 @@ html[data-mobile="true"] .popup .market-panel .market-capture-mode select { min-
 .popup .market-prompt-row { display:flex; align-items:center; justify-content:space-between; padding-top:6px; border-top:1px solid var(--line); }
 .popup .market-prompt-row .analysis-prompt-control { display:flex; align-items:center; gap:6px; width:100%; }
 .popup .market-prompt-row .analysis-prompt-notice { flex:1; font-size:11px; color:var(--fg-2); }
+.popup .stop-export-btn { display:inline-flex; align-items:center; justify-content:center; gap:6px; border:1px solid color-mix(in srgb, #b3261e 55%, var(--line)); background:color-mix(in srgb, #b3261e 12%, var(--surface)); color:#b3261e; font-weight:600; }
+.popup .stop-export-btn:hover:not(:disabled) { background:color-mix(in srgb, #b3261e 20%, var(--surface)); border-color:#b3261e; }
+html[data-theme="dark"] .popup .stop-export-btn { color:#f87171; border-color:color-mix(in srgb, #f87171 55%, var(--line)); background:color-mix(in srgb, #f87171 14%, var(--surface)); }
+html[data-theme="dark"] .popup .stop-export-btn:hover:not(:disabled) { background:color-mix(in srgb, #f87171 24%, var(--surface)); border-color:#f87171; }
+.popup .commerce-card-actions-copy-only { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+.popup .commerce-card-actions-copy-only > button { grid-column:auto !important; min-height:36px; border-radius:6px; }
+
 

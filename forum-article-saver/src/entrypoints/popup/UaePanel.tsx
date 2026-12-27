@@ -72,25 +72,27 @@ export function UaePanel({market,tabId,lang,format,onFormat}:{market:UaeMarketId
       {page.pageType==='listing'&&<p class="muted small">{l('Снимок охватывает только карточки, уже показанные в DOM этой страницы.','This snapshot includes only product cards currently rendered in this page DOM.')}</p>}
     </>}
     {page===null&&<p class="muted small">{l('Страница пока не содержит распознанных товаров.','No recognizable products on this page yet.')}</p>}
-    <CommerceCardActions ru={ru} busy={busy} disabled={!page?.products.length} page={page?.pageType!=='product'} layout={single?'compact':'default'} primaryLabel={single?l('Сохранить товар','Save product'):undefined} download={download} copy={()=>copy()} ai={single?()=>copy(true):undefined} refresh={typeof tabId==='number'?()=>{setBusy(true);void read().then(setPage,e=>setStatus(String(e))).finally(()=>setBusy(false));}:undefined}/>
+    <CommerceCardActions ru={ru} busy={busy} disabled={!page?.products.length} page={page?.pageType!=='product'} layout={single?'compact':'default'} download={single?undefined:download} copy={()=>copy()} ai={single?()=>copy(true):undefined} refresh={typeof tabId==='number'?()=>{setBusy(true);void read().then(setPage,e=>setStatus(String(e))).finally(()=>setBusy(false));}:undefined}/>
     {!canRecord&&session?.active&&<CollectionRecordingStrip lang={lang} items={session.products.length} queued={stats?.pending??0} paused={!!session.paused} busy={busy}
       onToggle={()=>void command(session.paused?'fas/uae-resume':'fas/uae-pause')} onStop={()=>void command('fas/uae-stop')}/>}
     {manualCard&&!session?.active&&<div class="actions"><button class="btn primary" disabled={busy} onClick={startManual}>{l('Запись по карточкам','Record visited cards')}</button></div>}
-    {market==='lavka'&&session?.active&&session.mode==='manual'&&<p class="muted small" role="status">{l('Ручная запись: открывайте карточки в этой вкладке. Автоматические запросы отключены.','Manual capture: visit product cards in this tab. Automatic requests are disabled.')}</p>}
-    {session?.active&&<div class="row">
-      <label for="retail-collect-listings">{l('Собирать из выдачи','Collect listing results')}</label>
-      <span class="switch"><input id="retail-collect-listings" type="checkbox" role="switch" checked={listingIntent??session.listingEnabled!==false}
-        disabled={busy} onChange={event=>void command('fas/uae-listing-mode',false,event.currentTarget.checked)}/><i /></span>
-    </div>}
-    {session?.active&&session.listingEnabled===false&&<p class="muted small" role="status">{stats?.pending?l('Сбор выключен. Очередь сохранена.','Listing capture off. Queue retained.'):l('Сбор выключен. Очередь пуста.','Listing capture off. Queue empty.')}</p>}
-    {!!stats?.pending&&<button class="link small" type="button" disabled={busy} onClick={()=>ask(
-      l('Отключить сбор и удалить незавершённые задания? Снимки выдачи и прочитанные карточки останутся.',
-        'Turn off capture and remove pending tasks? Listing snapshots and completed details will be kept.'),
-      ()=>void command('fas/uae-queue-clear'),l('Очистить','Clear'))}>{l('Очистить очередь','Clear queue')}</button>}
-    {canRecord&&<><p class="muted small">{l('Режим «Собирать из выдачи»: прокручивайте каталог; найденные карточки добавляются в очередь и читаются по одной с паузой.','Collect from listing: scroll the catalog; found cards enter a queue and are read one at a time with a delay.')}</p>
+    {canRecord&&<>
       {session?.active?<div class="actions"><button class="btn primary" disabled={busy} onClick={()=>void command('fas/uae-stop')}>{l('Стоп и скачать','Stop and download')}</button><button class="btn" disabled={busy} onClick={()=>void command(session.paused?'fas/uae-resume':'fas/uae-pause')}>{session.paused?l('Продолжить / повторить','Resume / retry'):l('Пауза','Pause')}</button>{session.mode!=='manual'&&<button class="btn" disabled={busy||session.listingEnabled===false||session.paused} onClick={()=>void command('fas/uae-add')}>{l('Считать текущую выдачу','Add this listing')}</button>}</div>
         :<button class="btn primary" disabled={busy||!canRecord} onClick={start}>{l('Начать запись выдачи','Start listing capture')}</button>}
       {session&&!session.active&&(stats?.pending||stats?.failed)&&<button class="btn" disabled={busy} onClick={resume}>{l('Продолжить сохранённую запись','Resume saved capture')}</button>}
+    </>}
+    {market==='lavka'&&session?.active&&session.mode==='manual'&&<p class="muted small" role="status">{l('Ручная запись: открывайте карточки в этой вкладке.','Manual capture: open product cards in this tab.')}</p>}
+    {session?.active&&<div class="row">
+      <label for="retail-collect-listings">{l('Собирать из выдачи','Collect listing')}</label>
+      <span class="switch"><input id="retail-collect-listings" type="checkbox" role="switch" checked={listingIntent??session.listingEnabled!==false}
+        disabled={busy} onChange={event=>void command('fas/uae-listing-mode',false,event.currentTarget.checked)}/><i /></span>
+    </div>}
+    {session?.active&&session.listingEnabled===false&&<p class="muted small" role="status">{stats?.pending?l('Сбор выключен · очередь сохранена','Capture off · queue retained'):l('Сбор выключен','Capture off')}</p>}
+    {!!stats?.pending&&<button class="link small" type="button" disabled={busy} onClick={()=>ask(
+      l('Очистить очередь? Сохранённые карточки останутся.',
+        'Remove pending tasks? Saved details will stay.'),
+      ()=>void command('fas/uae-queue-clear'),l('Очистить','Clear'))}>{l('Очистить очередь','Clear queue')}</button>}
+    {canRecord&&<>
       {stats&&<div class="ozon-meta"><p class="muted small">{l('Обнаружено','Discovered')}: {stats.discovered} · {l('Карточки прочитаны','Details read')}: {stats.details} · {l('В очереди','Queued')}: {stats.pending} · {l('Ошибки','Errors')}: {stats.failed}</p>
         {session?.paused&&<p class="muted small" role="status">{l('Сбор приостановлен. Проверьте сайт/проверку безопасности и нажмите «Продолжить».','Collection paused. Check the site/security challenge, then choose Resume.')}{session.lastError?` · ${session.lastError}`:''}</p>}
         {session?.active&&stats.pending>0&&<progress style={{width:'100%'}} value={stats.details} max={Math.max(1,stats.discovered)}/>}

@@ -1,8 +1,19 @@
 import type {TabPhase} from './messages';
 import {conversationProviders} from '../sites/conversation-catalog';
 
+const CANCELLABLE_ADAPTERS = new Set<string>([
+  '4pda',
+  'habr',
+  'reddit',
+  'discourse',
+  'xenforo',
+  'github',
+  'generic',
+  ...Object.keys(conversationProviders),
+]);
+
 export const supportsExportCancellation=(adapter?:string):boolean=>
-  adapter==='4pda'||!!adapter&&Object.hasOwn(conversationProviders,adapter);
+  !!adapter && CANCELLABLE_ADAPTERS.has(adapter);
 export const canCancelExportPhase=(phase:TabPhase):boolean=>
   phase.kind==='run'&&!!phase.runId&&supportsExportCancellation(phase.adapter);
 

@@ -33,8 +33,8 @@ try {
   await pop.waitForFunction(()=>document.querySelector('.market-panel > .actions[aria-label="Режим сбора"]')===null);
   assert.equal(await pop.locator('input[name="ozon-output-format"]').count(),4);
   assert.equal(await pop.locator('.market-heading').count(),0,'product route should use the in-panel segmented format control');
-  assert.equal(await pop.getByRole('button',{name:'Сохранить товар'}).count(),1);
-  assert.equal(await pop.locator('.commerce-card-actions-compact > button').count(),3);
+  assert.equal(await pop.getByRole('button',{name:'Сохранить товар'}).count(),0);
+  assert.equal(await pop.locator('.commerce-card-actions-compact > button').count(),2);
   assert.equal(await pop.locator('.ozon-advanced-details').evaluate(e=>e.open),false,'product metadata and collection controls start collapsed');
   assert.equal(await pop.locator('.ozon-format-row .seg label').nth(2).evaluate(e=>getComputedStyle(e).whiteSpace),'nowrap','JSON format remains on one line');
   await pop.setViewportSize({width:360,height:560});

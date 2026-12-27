@@ -144,7 +144,7 @@ export function ActiveWorkPanel({ru,currentMarket,view='export'}:{ru:boolean;vie
         phase.kind==='run'?[phase.total?String(phase.done??0)+'/'+phase.total:l('Выполняется','Running'),phase.current,phase.failed?l('Ошибки: ','Errors: ')+phase.failed:null].filter(Boolean).join(' · ')
         :phase.kind==='paused'?[l('Пауза','Paused'),phase.total?phase.done+'/'+phase.total:null,phase.text].filter(Boolean).join(' · '):phase.kind==='ready'?l('Файл готов','File ready'):phase.kind==='done'?
           phase.warning?l('Готово с предупреждениями','Done with warnings'):l('Готово','Done'):phase.kind==='cancelled'?l('Остановлено','Stopped'):phase.text}</div>
-      {canCancelExportPhase(phase)&&<button class="link" disabled={disabled} onClick={()=>void command(async()=>{
+      {canCancelExportPhase(phase)&&<button class="btn sm stop-export-btn" disabled={disabled} onClick={()=>void command(async()=>{
         const r=await browser.runtime.sendMessage({type:'fas/work-cancel',tabId,runId:phase.runId!} satisfies Msg) as {ok?:boolean}|undefined;
         if(!r?.ok)throw Error(l('Не удалось остановить задачу. Проверьте исходную вкладку.','Unable to stop task. Check source tab.'));
       })}>{l('Остановить экспорт','Stop export')}</button>}
