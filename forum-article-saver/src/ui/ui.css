@@ -567,3 +567,8 @@ html[data-mobile="true"] .utility-nav .link,html[data-mobile="true"] .prepared-i
 .collection-exports select{flex:1 1 190px;min-width:0;max-width:100%}
 .collection-exports a[download]{justify-self:start;max-width:100%;overflow-wrap:anywhere;white-space:normal}
 html[data-mobile="true"] .collection-exports .btn{min-height:44px}
+.stop-export-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:1px solid color-mix(in srgb,#b3261e 55%,var(--line));background:color-mix(in srgb,#b3261e 12%,var(--surface));color:#b3261e;font-weight:600}
+.stop-export-btn:hover:not(:disabled){background:color-mix(in srgb,#b3261e 20%,var(--surface));border-color:#b3261e}
+html[data-theme="dark"] .stop-export-btn{color:#f87171;border-color:color-mix(in srgb,#f87171 55%,var(--line));background:color-mix(in srgb,#f87171 14%,var(--surface))}
+html[data-theme="dark"] .stop-export-btn:hover:not(:disabled){background:color-mix(in srgb,#f87171 24%,var(--surface));border-color:#f87171}
+

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { badgeCount, badgeProgress, isOzonPage } from './badge-format';
+import { badgeCount, badgeProgress, iconForBadgeColor, isOzonPage } from './badge-format';
 
 describe('browser action badge', () => {
   it('counts unique captured products without overflow or invalid numbers', () => {
@@ -23,5 +23,12 @@ describe('browser action badge', () => {
     expect(isOzonPage('https://4pda.to/forum/index.php')).toBe(false);
     expect(isOzonPage('https://ozon.ru.evil.test/')).toBe(false);
     expect(isOzonPage('about:blank')).toBe(false);
+  });
+  it('maps badge colors and symbols to live toolbar icon states', () => {
+    expect(iconForBadgeColor('#0b7a6f', '50%')).toBe('active');
+    expect(iconForBadgeColor('#c47c15', '||')).toBe('paused');
+    expect(iconForBadgeColor('#b3261e', '!')).toBe('error');
+    expect(iconForBadgeColor('#737373', '■')).toBe('default');
+    expect(iconForBadgeColor('#0f8a5f', '✓')).toBe('default');
   });
 });

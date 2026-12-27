@@ -98,6 +98,7 @@ export function App() {
   const [prog, setProg] = useState<Progress | null>(null);
   const [topicCache,setTopicCache]=useState<{pages:number;scopes:string[]}|null>(null);
   const [cacheNote,setCacheNote]=useState('');
+  const [stopping,setStopping]=useState(false);
   const exportId=useRef<string|undefined>(undefined);
   const own = useRef(false); // этот popup сам ждёт ответа runOnTab
 
@@ -286,6 +287,7 @@ export function App() {
     if (typeof tabId !== 'number' || own.current || status.kind === 'run') return;
     own.current = true;
     setStatus({ kind: 'run', text: tr('p_saving') });
+    setStopping(false);
     setMobileReady(false);setInboxReady(false);
     setOfflineRetry(null);
     setCopyRetry(null);
@@ -303,21 +305,27 @@ export function App() {
       setStatus({ kind: 'err', text: tr('p_failed', { msg: (e as Error).message ?? String(e) }) });
     } finally {
       own.current = false;
+      setStopping(false);
     }
   };
 
   const stopExport = async () => {
-    if (typeof tabId !== 'number' || !running) return;
-    let runId = exportId.current;
-    if (!runId) {
-      const live = await browser.tabs.sendMessage(tabId, { type: 'fas/run-status' }, { frameId: 0 }).catch(() => null) as { runId?: string } | null;
-      runId = live?.runId;
-    }
-    if (!runId) return;
-    setStatus({ kind: 'run', text: lang === 'ru' ? 'Останавливаю…' : 'Stopping…' });
-    const r = await browser.runtime.sendMessage({ type: 'fas/work-cancel', tabId, runId } satisfies Msg).catch(() => null) as { ok?: boolean } | null;
-    if (!r?.ok) {
-      await browser.tabs.sendMessage(tabId, { type: 'fas/cancel-run', runId } satisfies Msg, { frameId: 0 }).catch(() => false);
+    if (typeof tabId !== 'number' || !running || stopping) return;
+    setStopping(true);
+    try {
+      let runId = exportId.current;
+      if (!runId) {
+        const live = await browser.tabs.sendMessage(tabId, { type: 'fas/run-status' }, { frameId: 0 }).catch(() => null) as { runId?: string } | null;
+        runId = live?.runId;
+      }
+      if (!runId) return;
+      setStatus({ kind: 'run', text: lang === 'ru' ? 'Останавливаю…' : 'Stopping…' });
+      const r = await browser.runtime.sendMessage({ type: 'fas/work-cancel', tabId, runId } satisfies Msg).catch(() => null) as { ok?: boolean } | null;
+      if (!r?.ok) {
+        await browser.tabs.sendMessage(tabId, { type: 'fas/cancel-run', runId } satisfies Msg, { frameId: 0 }).catch(() => false);
+      }
+    } finally {
+      setStopping(false);
     }
   };
 
@@ -514,10 +522,10 @@ export function App() {
           <section class="save">
             <div class="actions">
               {running ? (
-                <button type="button" class="btn stop-export-btn" onClick={() => void stopExport()}
+                <button type="button" class="btn stop-export-btn" disabled={stopping} onClick={() => void stopExport()}
                   aria-label={lang==='ru'?'Остановить сбор':'Stop export'} title={lang==='ru'?'Остановить сбор':'Stop export'}>
                   <svg class="i" viewBox="0 0 16 16" aria-hidden="true"><rect x="3.5" y="3.5" width="9" height="9" rx="1.6" fill="currentColor"/></svg>
-                  {lang==='ru'?'Стоп':'Stop'}
+                  {stopping ? (lang==='ru'?'Остановка…':'Stopping…') : (lang==='ru'?'Стоп':'Stop')}
                 </button>
               ) : (
                 <button class={store ? 'btn' : 'btn primary'} disabled={needsToken} onClick={() => go('download')}

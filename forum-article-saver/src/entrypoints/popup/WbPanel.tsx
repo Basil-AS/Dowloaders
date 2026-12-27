@@ -16,6 +16,7 @@ import { CustomsPreview } from '../../ui/CustomsPreview';
 import { useConfirmDialog } from '../../ui/ConfirmDialog';
 import { copyTextToClipboard } from '../../core/clipboard';
 import { formatCompactProduct, formatCompactProductForAi } from '../../core/compact-product';
+import { CollectionRecordingStrip } from '../../ui/CollectionRecordingStrip';
 import type { Lang } from '../../core/types';
 interface Props{tabId:number|null|undefined;lang:Lang;format:'md'|'json'|'toon';onFormat:(f:'md'|'json'|'toon')=>void}
 export function WbPanel({tabId,lang,format,onFormat}:Props){
@@ -76,8 +77,8 @@ export function WbPanel({tabId,lang,format,onFormat}:Props){
     else action();
   };
   return <>
-    {page===undefined&&<p class="muted small">{l('Чтение страницы…','Reading page…')}</p>}
-    {page===null&&<p class="muted small">{l('Карточка ещё не загрузилась.','The page has not loaded yet.')}</p>}
+    {page===undefined&&<div class="page-state-bar" data-state="checking"><i class="state-dot" aria-hidden="true"/><span>{l('Проверка страницы…','Checking page…')}</span></div>}
+    {page===null&&<div class="page-state-bar" data-state="empty"><i class="state-dot" aria-hidden="true"/><span>{l('Карточка ещё не загрузилась','Page not loaded yet')}</span></div>}
     {p&&<><h3>{p.title}</h3><CustomsPreview product={p} ru={ru}/>
       <p class="muted small">{[p.discountPercent!=null?'−'+p.discountPercent+'%':'',p.rating!=null?'★ '+p.rating:'',p.ratingsCount!=null?p.ratingsCount+' '+l('оценок','ratings'):'',p.delivery??'',p.warehouse??''].filter(Boolean).join(' · ')}</p>
       <WatchButton product={p} ru={ru} tabId={tabId} onRead={value=>{if("walletPrice" in value)setPage(prev=>prev?{...prev,products:prev.products.map(p=>p.id===value.id?value:p)}:prev);}}/>
@@ -89,13 +90,13 @@ export function WbPanel({tabId,lang,format,onFormat}:Props){
     {seller&&<details class="ozon-meta"><summary>{seller.name} {seller.rating!=null?' · ★ '+seller.rating:''}</summary>
       <p class="muted small">{[seller.ratingsCount!=null?seller.ratingsCount.toLocaleString()+' '+l('оценок','ratings'):'',seller.soldCount!=null?seller.soldCount.toLocaleString()+' '+l('продано','sold'):'',seller.buyoutPercent!=null?seller.buyoutPercent+'% '+l('выкуп','buyout'):'',seller.tenure??'',seller.premium?l('Премиум','Premium'):''].filter(Boolean).join(' · ')}</p>
       <button class="link" onClick={()=>void browser.tabs.create({url:seller.url})}>{l('Открыть продавца','Open seller')}</button></details>}
-    {page&&page.kind!=='product'&&<p class="muted small">{page.catalog==='store'?l('Каталог продавца','Seller catalog'):page.catalog==='brand'?l('Бренд','Brand'):page.catalog==='category'?l('Категория','Category'):l('Поиск','Search')} · {l('товаров: ','items: ')}{page.products.length}</p>}
+    {page&&page.kind!=='product'&&<div class="page-state-bar" data-state="ready"><i class="state-dot" aria-hidden="true"/><span>{page.catalog==='store'?l('Каталог продавца','Seller catalog'):page.catalog==='brand'?l('Бренд','Brand'):page.catalog==='category'?l('Категория','Category'):l('Поиск','Search')} · {l('товаров: ','items: ')}{page.products.length}</span></div>}
     <CommerceCardActions ru={ru} busy={busy} disabled={!page} download={p?undefined:()=>{if(page)void download(page);}} copy={()=>void copyCurrent()} ai={p?()=>void copyCurrent(true):undefined}/>
-    {session?.active?<div class="actions">
-      <button class="btn primary" disabled={busy} onClick={stop}>{l('Стоп и скачать','Stop and download')}</button>
-      <button class="btn" disabled={busy} onClick={()=>void command(session.paused?'fas/wb-resume':'fas/wb-pause')}>{session.paused?l('Продолжить / повторить','Resume / retry'):l('Пауза','Pause')}</button>
-      <button class="btn" disabled={busy} onClick={()=>void command('fas/wb-add')}>{l('Добавить страницу','Add page')}</button>
-    </div>:<div class="actions">
+    {session?.active?<>
+      <CollectionRecordingStrip lang={lang} items={session.products.length} queued={progress?.pending??0} paused={!!session.paused} busy={busy}
+        onToggle={()=>void command(session.paused?'fas/wb-resume':'fas/wb-pause')} onStop={stop}/>
+      <div class="actions"><button class="btn" disabled={busy} onClick={()=>void command('fas/wb-add')}>{l('Добавить страницу','Add page')}</button></div>
+    </>:<div class="actions">
       <button class="btn primary" disabled={busy||!page} onClick={begin}>{l('Начать запись','Start recording')}</button>
       {progress&&(progress.pending||progress.failed)>0&&<button class="btn" disabled={busy} onClick={()=>void command('fas/wb-resume')}>{l('Продолжить / повторить','Resume / retry')}</button>}
       {session&&<button class="btn" disabled={busy} onClick={()=>void download(session)}>{l('Скачать запись','Download recording')}</button>}

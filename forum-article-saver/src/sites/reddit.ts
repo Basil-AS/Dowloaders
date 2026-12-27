@@ -6,13 +6,14 @@ import { hostLabel } from '../core/run';
 
 const iso = (utc: number) => new Date(utc * 1000).toISOString();
 
-async function viaJSON({ url, fetch: f }: Ctx, o: ExtractOptions, progress: ProgressFn): Promise<ParsedDoc> {
+async function viaJSON({ url, fetch: f, signal }: Ctx, o: ExtractOptions, progress: ProgressFn): Promise<ParsedDoc> {
   const L = tFor(o.lang);
   const id = url.pathname.match(/\/comments\/([a-z0-9]+)/i)![1]!;
   progress({ done: 0, total: 1 });
-  const data = await getJSON(f, `${url.origin}/comments/${id}.json?limit=500&depth=100&raw_json=1&sort=top`).catch(() =>
-    getJSON(f, `${url.origin}${url.pathname.replace(/\/$/, '')}.json?limit=500&raw_json=1`),
-  );
+  const data = await getJSON(f, `${url.origin}/comments/${id}.json?limit=500&depth=100&raw_json=1&sort=top`, { signal }).catch(e => {
+    if (signal?.aborted) throw e;
+    return getJSON(f, `${url.origin}${url.pathname.replace(/\/$/, '')}.json?limit=500&raw_json=1`, { signal });
+  });
   const p = data[0].data.children[0].data;
   const meta: Meta[] = [
     [L('m_subreddit'), `r/${p.subreddit}`],
@@ -41,18 +42,20 @@ async function viaJSON({ url, fetch: f }: Ctx, o: ExtractOptions, progress: Prog
     collect(data[1].data.children);
 
     for (let round = 0; more.length && round < 30; round++) {
+      signal?.throwIfAborted();
       const ids = [...new Set(more.splice(0).flatMap(x => x.children ?? []))].filter((i: string) => !nodes.has('t1_' + i));
       if (!ids.length) break;
       progress({ done: round, total: round + 2 });
       for (let i = 0; i < ids.length; i += 100) {
+        signal?.throwIfAborted();
         try {
-          const j = await getJSON(f, `${url.origin}/api/morechildren.json?api_type=json&raw_json=1&link_id=t3_${id}&children=${ids.slice(i, i + 100).join(',')}`);
+          const j = await getJSON(f, `${url.origin}/api/morechildren.json?api_type=json&raw_json=1&link_id=t3_${id}&children=${ids.slice(i, i + 100).join(',')}`, { signal });
           collect((j.json?.data?.things ?? []).map((t: any) => ({ kind: t.kind, data: t.data })));
         } catch (e) {
-          if (e instanceof RateLimitError) throw e;
+          if (signal?.aborted || e instanceof RateLimitError) throw e;
           warnings.push(`morechildren: ${(e as Error).message}`);
         }
-        await sleep(o.delayMs + 250);
+        await sleep(o.delayMs + 250, signal);
       }
     }
     const kids = new Map<string, any[]>();
@@ -80,7 +83,7 @@ async function viaJSON({ url, fetch: f }: Ctx, o: ExtractOptions, progress: Prog
 }
 
 /** Reddit может отдавать 403 на .json — тогда читаем уже отрисованную страницу (shreddit). */
-async function viaDOM({ url, doc }: Ctx, o: ExtractOptions, progress: ProgressFn): Promise<ParsedDoc> {
+async function viaDOM({ url, doc, signal }: Ctx, o: ExtractOptions, progress: ProgressFn): Promise<ParsedDoc> {
   const L = tFor(o.lang);
   const post = doc.querySelector('shreddit-post');
   if (!post) throw new Error(L('e_no_post'));
@@ -90,6 +93,7 @@ async function viaDOM({ url, doc }: Ctx, o: ExtractOptions, progress: ProgressFn
   if (o.comments) {
     const MORE = /more repl|more comment|view more|ещ[её] \d*\s*(ответ|коммент)|больше (коммент|ответ)|посмотреть (ещ|больш)|показать ещ/i;
     for (let round = 0; round < 40; round++) {
+      signal?.throwIfAborted();
       const btns = Array.from(doc.querySelectorAll<HTMLButtonElement>('shreddit-comment-tree button, shreddit-comment button, faceplate-partial button')).filter(
         b => MORE.test(b.textContent ?? '') && !b.dataset.fasClicked,
       );
@@ -99,7 +103,7 @@ async function viaDOM({ url, doc }: Ctx, o: ExtractOptions, progress: ProgressFn
         b.dataset.fasClicked = '1';
         b.click();
       });
-      await sleep(1500);
+      await sleep(1500, signal);
     }
   }
   const body = post.querySelector('[slot="text-body"]');
@@ -149,7 +153,8 @@ export const reddit: SiteAdapter = {
   async extract(ctx, o, progress) {
     try {
       return await viaJSON(ctx, o, progress);
-    } catch {
+    } catch (e) {
+      if (ctx.signal?.aborted) throw e;
       return await viaDOM(ctx, o, progress);
     }
   },

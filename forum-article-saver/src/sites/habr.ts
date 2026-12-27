@@ -27,7 +27,7 @@ export const habr: SiteAdapter = {
   owns: ({url}) => isHabr(url),
   detect: ({url}) => habrArticleId(url)!==null,
 
-  async extract({ url, fetch: f }, o, progress): Promise<ParsedDoc> {
+  async extract({ url, fetch: f, signal }, o, progress): Promise<ParsedDoc> {
     const id = habrArticleId(url);
     const L = tFor(o.lang);
     if (!id) throw new Error(L('e_no_id'));
@@ -38,7 +38,7 @@ export const habr: SiteAdapter = {
     const text = (html: string) => htmlToText(html, { mode, links: o.links, images: o.images, collectResource: o.collectResource, attachments: o.attachments });
 
     progress({ done: 0, total: 2 });
-    const art = await getJSON(f, base + q);
+    const art = await getJSON(f, base + q, { signal });
     const title = text(art.titleHtml ?? art.title ?? '');
     const s = art.statistics ?? {};
     const meta: Meta[] = [
@@ -60,7 +60,7 @@ export const habr: SiteAdapter = {
     if (o.comments) {
       progress({ done: 1, total: 2 });
       try {
-        const c = await getJSON<{ comments?: Record<string, HabrComment>; threads?: (number | string)[] }>(f, base + 'comments/' + q);
+        const c = await getJSON<{ comments?: Record<string, HabrComment>; threads?: (number | string)[] }>(f, base + 'comments/' + q, { signal });
         const map = c.comments ?? {};
         const list = Object.values(map);
         total = list.length;
@@ -90,7 +90,7 @@ export const habr: SiteAdapter = {
         roots.forEach(r => emit(r, 0));
         list.filter(x => x.parentId && !map[String(x.parentId)]).forEach(x => emit(x, 1)); // «осиротевшие»
       } catch (e) {
-        if (e instanceof RateLimitError) throw e;
+        if (signal?.aborted || e instanceof RateLimitError) throw e;
         warnings.push(L('w_comments_failed', { msg: (e as Error).message }));
       }
     }

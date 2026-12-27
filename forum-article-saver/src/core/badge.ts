@@ -6,13 +6,12 @@ import { aliKind } from './aliexpress';
 import { browser } from 'wxt/browser';
 import {UAE_MARKETS,uaeMarketFromUrl,type UaeMarketId} from './uae-marketplaces';
 import { getOzonSummary } from './ozon-session';
-import { badgeCount, isOzonPage } from './badge-format';
+import { badgeCount, iconForBadgeColor, isOzonPage, type ToolbarIconState } from './badge-format';
 import { matchSupportedSite } from './site-status';
 import type { RecordingSummary, WorkOverview, FastCollections, FullCollections } from './messages';
-export { badgeCount, badgeProgress, isOzonPage } from './badge-format';
+export { badgeCount, badgeProgress, iconForBadgeColor, isOzonPage, type ToolbarIconState } from './badge-format';
 
 type Market = 'ozon' | 'ali' | 'wb' | UaeMarketId;
-export type ToolbarIconState = 'default' | 'idle' | 'active' | 'paused' | 'error';
 
 const ICON_PATHS: Record<ToolbarIconState, Record<number, string>> = {
   default: { 16: 'icons/16.png', 32: 'icons/32.png', 48: 'icons/48.png' },
@@ -256,12 +255,6 @@ export function installBadge() {
   });
   void syncRecordingBadge().catch(()=>{});
 }
-const iconForBadgeColor = (color: string, text: string): ToolbarIconState => {
-  const c = color.toLowerCase();
-  if (text === '!' || c === '#b3261e' || c === '#c0392b' || c === '#dc2626') return 'error';
-  if (c === '#c47c15' || c === '#d97706') return 'paused';
-  return 'active';
-};
 export function setBadge(tabId:number,text:string,color:string,clearAfter=0):Promise<void>{
   return enqueue(async()=>{
     if(exportTabs.has(tabId))return;

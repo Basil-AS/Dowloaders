@@ -13,6 +13,7 @@ import {androidRuntime} from '../../core/platform-runtime';
 import {copyTextToClipboard} from '../../core/clipboard';
 import {useConfirmDialog} from '../../ui/ConfirmDialog';
 import {verifiedExportCountLabel} from '../../ui/collection-export-status';
+import {CollectionRecordingStrip} from '../../ui/CollectionRecordingStrip';
 
 export function useFastSession(market:MarketId){
   const [session,setSession]=useState<RecordingState|null|undefined>(undefined);
@@ -94,12 +95,14 @@ export function FastListingPanel({market,tabId,session,ru,format}:{market:Market
     clearPrepared();setNote(l('Подготовка файла…','Preparing file…'));void exportRows(session.id,copy,true).catch(e=>{const code=String((e as Error).message??e);if(alive.current)setNote(errors[code]??code);}).finally(()=>{inFlight.current=false;if(alive.current)setBusy(false);});
   };
   return <section class="fast-listing-panel">
-    <p class="muted small">{l('Только основные товары при прокрутке. Без запросов отдельных карточек.','Primary results while scrolling. No product-detail requests.')}</p>
-    {!valid&&probe!==undefined&&<div class="fast-probe-retry"><p class="muted small">{l('Выдача не распознана. Откройте поиск или каталог и повторите проверку.','Listing not detected. Open a search or catalog and retry.')}</p><button class="btn" disabled={busy} onClick={()=>setProbeRevision(v=>v+1)}>{l('Повторить проверку','Retry detection')}</button></div>}
-    {session?.active?<><p class="small">{l('Собрано','Collected')}: <b>{session.rowCount}</b> · {session.paused?l('Пауза','Paused'):l('Только выдача','Listing only')}</p>
-      <div class="actions"><button class="btn primary" disabled={busy} onClick={()=>void command('stop',false,true)}>{l('Стоп и скачать','Stop and download')}</button>
-      <button class="btn" disabled={busy||session.paused&&!same} onClick={()=>void command(session.paused?'resume':'pause')}>{session.paused?l('Продолжить','Resume'):l('Пауза','Pause')}</button></div>
-    </>:<div class="actions"><button class="btn primary" disabled={busy||!valid||session===undefined} onClick={()=>void command('start')}>{l('Начать быстрый сбор','Start fast capture')}</button>
+    {probe===undefined?<div class="page-state-bar" data-state="checking"><i class="state-dot" aria-hidden="true"/><span>{l('Проверка выдачи…','Checking listing…')}</span></div>
+      :valid?<div class="page-state-bar" data-state="ready"><i class="state-dot" aria-hidden="true"/><span>{l('Выдача готова · прокручивайте страницу','Listing ready · scroll to collect')}</span></div>
+      :<div class="fast-probe-retry"><div class="page-state-bar" data-state="empty"><i class="state-dot" aria-hidden="true"/><span>{l('Выдача не распознана','Listing not detected')}</span></div><button class="btn" disabled={busy} onClick={()=>setProbeRevision(v=>v+1)}>{l('Повторить проверку','Retry detection')}</button></div>}
+    {session?.active?<CollectionRecordingStrip lang={ru?'ru':'en'} items={session.rowCount} paused={!!session.paused} busy={busy}
+      toggleDisabled={session.paused&&!same}
+      subtitle={`${l('Собрано','Collected')}: ${session.rowCount} · ${session.paused?l('Пауза','Paused'):l('Только выдача','Listing only')}`}
+      onToggle={()=>void command(session.paused?'resume':'pause')} onStop={()=>void command('stop',false,true)}/>
+    :<div class="actions"><button class="btn primary" disabled={busy||!valid||session===undefined} onClick={()=>void command('start')}>{l('Начать быстрый сбор','Start fast capture')}</button>
       {session&&same&&<button class="btn" disabled={busy} onClick={()=>void command('resume')}>{l('Продолжить запись','Resume capture')}</button>}</div>}
     {session&&valid&&(!same||tabId!==session.sourceTabId)&&<button class="btn" disabled={busy} onClick={()=>void command('append')}>{l('Добавить эту выдачу к записи','Append this listing')}</button>}
     {session&&!session.active&&<p class="muted small">{l('Сохранено товаров','Saved products')}: {session.rowCount}</p>}

@@ -39,12 +39,12 @@ export const discourse: SiteAdapter = {
   hasComments: false,
   detect: ({ url, doc }: Ctx) => isDiscourse(doc) && !!topicId(url.pathname),
 
-  async extract({ url, doc, fetch: f, cache }, o, progress): Promise<ParsedDoc> {
+  async extract({ url, doc, fetch: f, cache, signal }, o, progress): Promise<ParsedDoc> {
     const L = tFor(o.lang);
     const id = topicId(url.pathname)!;
     const base = `${url.origin}/t/${id}`;
     progress({ done: 0, total: 1 });
-    const topic = await getJSON(f, `${base}.json`);
+    const topic = await getJSON(f, `${base}.json`, { signal });
     const stream: number[] = topic.post_stream?.stream ?? [];
     const take = o.percent >= 100 ? stream.length : Math.max(1, Math.ceil((stream.length * o.percent) / 100));
     const wanted = stream.slice(stream.length - take);
@@ -73,13 +73,15 @@ export const discourse: SiteAdapter = {
           chunks,
           Math.min(o.concurrency, 4),
           async ch => {
+            signal?.throwIfAborted();
             try {
-              const j = await getJSON(f, `${base}/posts.json?${ch.map(i => `post_ids[]=${i}`).join('&')}&include_suggested=false`);
+              const j = await getJSON(f, `${base}/posts.json?${ch.map(i => `post_ids[]=${i}`).join('&')}&include_suggested=false`, { signal });
               for (const p of j.post_stream?.posts ?? []) {
                 byId.set(p.id, p);
                 cache.set(ck(p.id), p);
               }
             } catch (e) {
+              if (signal?.aborted) throw e;
               if (e instanceof RateLimitError) {
                 for (const i of ch) hit.add(i);
                 cache.set(hitKey, [...hit]);
@@ -90,10 +92,10 @@ export const discourse: SiteAdapter = {
             progress({ done: ++done, total: chunks.length });
           },
           o.delayMs,
-          e => e instanceof RateLimitError,
+          e => e instanceof RateLimitError || !!signal?.aborted,
         );
       } catch (e) {
-        if (!(e instanceof RateLimitError)) throw e;
+        if (signal?.aborted || !(e instanceof RateLimitError)) throw e;
         const have = wanted.filter(i => byId.has(i)).length;
         const total = wanted.length - skipped.size;
         throw new PausedError(L('w_paused', { site: url.hostname, status: e.status, done: have, total }), have, total, e.retryAfterMs==null?null:Date.now()+e.retryAfterMs, true);

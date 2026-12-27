@@ -15,6 +15,7 @@ import { getAliSession, summarizeAli, type AliSession } from '../../core/aliexpr
 import { readAliTab, revealAliDetails } from '../../core/pipeline';
 import { copyTextToClipboard } from '../../core/clipboard';
 import { formatCompactProduct, formatCompactProductForAi } from '../../core/compact-product';
+import { CollectionRecordingStrip } from '../../ui/CollectionRecordingStrip';
 import type { Lang } from '../../core/types';
 interface Props {tabId:number|null|undefined;lang:Lang;format:AliFormat;onFormat:(f:AliFormat)=>void}
 export function AliPanel({tabId,lang,format,onFormat}:Props){
@@ -91,7 +92,8 @@ export function AliPanel({tabId,lang,format,onFormat}:Props){
   const listingSource=aliListingSource(page?.pageKey);
   const progress=useMemo(()=>session?summarizeAli(session):null,[session]);
   return <>
-    {page===undefined?<p class="muted small">{l('Проверка страницы…','Detecting page…')}</p>:page===null?<p class="muted small">{l('Откройте товар, магазин, категорию или поиск AliExpress.ru','Open an AliExpress.ru product, store, category or search')}</p>:null}
+    {page===undefined?<div class="page-state-bar" data-state="checking"><i class="state-dot" aria-hidden="true"/><span>{l('Проверка страницы…','Checking page…')}</span></div>
+      :page===null?<div class="page-state-bar" data-state="empty"><i class="state-dot" aria-hidden="true"/><span>{l('Откройте товар, магазин или поиск','Open a product, store or search')}</span></div>:null}
     {p&&<div class="ozon-summary">
       <h3 class="ozon-title">{p.title}</h3>
       <WatchButton product={p} ru={lang==="ru"} tabId={tabId} onRead={value=>{if("skuId" in value)setPage(prev=>prev?{...prev,products:prev.products.map(p=>p.id===value.id&&p.skuId===value.skuId?value:p)}:prev);}}/>
@@ -114,10 +116,13 @@ export function AliPanel({tabId,lang,format,onFormat}:Props){
       <p class="muted small">{l('Подписчики','Followers')}: {num(store.subscribers)} · {l('Товаров','Products')}: {num(store.productCount)} · {l('Отправка, дней','Dispatch, days')}: {num(store.averageShippingDays)}</p>
       <button class="link" type="button" onClick={()=>void browser.tabs.create({url:store.url})}>{l('Открыть магазин','Open store')}</button>
     </details>}
-    {page&&page.kind!=='product'&&<p class="muted small">{listingSource==='store'?l('Каталог магазина','Store catalog'):listingSource==='category'?l('Категория','Category'):l('Поиск','Search')}{!session?.active?' · '+l('товаров: ','items: ')+page.products.length:''}</p>}
+    {page&&page.kind!=='product'&&<div class="page-state-bar" data-state="ready"><i class="state-dot" aria-hidden="true"/><span>{listingSource==='store'?l('Каталог магазина','Store catalog'):listingSource==='category'?l('Категория','Category'):l('Поиск','Search')}{!session?.active?' · '+l('товаров: ','items: ')+page.products.length:''}</span></div>}
     {p&&<CommerceCardActions ru={ru} busy={busy} copy={()=>void current('copy')} ai={()=>void current('ai')}/>}
-    {session?.active?<><p class="muted small num">{l('Запись активна','Recording')} · {l('Товары','Products')}: <strong>{session.products.length}</strong> · {l('Магазины','Stores')}: {session.sellers.length}</p>
-      <div class="actions"><button class="btn primary" disabled={busy} onClick={async()=>{const snapshot=await getAliSession(),latest=snapshot?summarizeAli(snapshot):progress,stop=()=>void command('fas/ali-stop');if(latest&&(latest.pending||latest.failed||latest.productsPartial))ask(l('Не все карточки обработаны. Скачать неполный результат?','Some cards are unfinished. Export partial results?'),stop,l('Остановить','Stop'),false);else stop();}}>{l('Стоп и скачать','Stop & download')}</button><button class="btn" disabled={busy} onClick={()=>void current('refresh')}>{l('Обновить','Refresh')}</button></div>
+    {session?.active?<>
+      <CollectionRecordingStrip lang={lang} items={session.products.length} queued={progress?.pending??0} paused={!!session.paused} busy={busy}
+        onToggle={()=>void command(session.paused?'fas/ali-resume':'fas/ali-pause')}
+        onStop={async()=>{const snapshot=await getAliSession(),latest=snapshot?summarizeAli(snapshot):progress,stop=()=>void command('fas/ali-stop');if(latest&&(latest.pending||latest.failed||latest.productsPartial))ask(l('Не все карточки обработаны. Скачать неполный результат?','Some cards are unfinished. Export partial results?'),stop,l('Остановить','Stop'),false);else stop();}}/>
+      <div class="actions"><button class="btn" disabled={busy} onClick={()=>void current('refresh')}>{l('Обновить','Refresh')}</button></div>
     </>:<button class="btn primary" disabled={busy} onClick={()=>void start()}>{l('Начать запись','Start recording')}</button>}
     {session&&!session.active&&session.tasks?.some(t=>t.state!=='done')&&<button class="btn" disabled={busy} onClick={()=>void browser.permissions.request({origins:ALI_ORIGINS}).then(granted=>{if(granted)void command('fas/ali-resume');},()=>setStatus(l('Нет доступа к AliExpress','AliExpress access denied')))}>{l('Продолжить сохранённую запись','Continue saved recording')}</button>}
     {session&&!session.paused&&!!progress?.productsPartial&&!progress.pending&&<button class="btn" disabled={busy} onClick={()=>void browser.permissions.request({origins:ALI_ORIGINS}).then(granted=>{if(granted)void command('fas/ali-retry-partial');},()=>setStatus(l('Нет доступа к AliExpress','AliExpress access denied')))}>{l('Дочитать неполные карточки','Complete partial cards')} ({progress.productsPartial})</button>}
