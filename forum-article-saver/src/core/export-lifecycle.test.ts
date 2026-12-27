@@ -23,12 +23,12 @@ describe('shared export lifecycle',()=>{
     expect(acceptsExportPhase(run,{...done,adapter:'claude'})).toBe(false);
     expect(acceptsExportPhase(run,{...run,kind:'cancelled',text:'Stopped'})).toBe(true);
   });
-  it('shares cancellation capabilities with all registered AI adapters and 4PDA',()=>{
-    for(const adapter of ['4pda',...Object.keys(conversationProviders)]){
+  it('shares cancellation capabilities with all registered AI, forum, article and GitHub adapters',()=>{
+    for(const adapter of ['4pda','habr','reddit','discourse','xenforo','github','generic',...Object.keys(conversationProviders)]){
       expect(supportsExportCancellation(adapter)).toBe(true);
       expect(canCancelExportPhase({...run,adapter})).toBe(true);
     }
-    for(const adapter of ['github','generic','unknown','constructor',undefined]){
+    for(const adapter of ['unknown','constructor','',undefined]){
       expect(supportsExportCancellation(adapter)).toBe(false);
       expect(canCancelExportPhase({...run,adapter})).toBe(false);
     }

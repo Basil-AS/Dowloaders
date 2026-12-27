@@ -306,6 +306,21 @@ export function App() {
     }
   };
 
+  const stopExport = async () => {
+    if (typeof tabId !== 'number' || !running) return;
+    let runId = exportId.current;
+    if (!runId) {
+      const live = await browser.tabs.sendMessage(tabId, { type: 'fas/run-status' }, { frameId: 0 }).catch(() => null) as { runId?: string } | null;
+      runId = live?.runId;
+    }
+    if (!runId) return;
+    setStatus({ kind: 'run', text: lang === 'ru' ? 'Останавливаю…' : 'Stopping…' });
+    const r = await browser.runtime.sendMessage({ type: 'fas/work-cancel', tabId, runId } satisfies Msg).catch(() => null) as { ok?: boolean } | null;
+    if (!r?.ok) {
+      await browser.tabs.sendMessage(tabId, { type: 'fas/cancel-run', runId } satisfies Msg, { frameId: 0 }).catch(() => false);
+    }
+  };
+
   const allTabs = async () => {
     if (own.current || status.kind === 'run') return;
     own.current = true;
@@ -498,12 +513,20 @@ export function App() {
           </details>
           <section class="save">
             <div class="actions">
-              <button class={store ? 'btn' : 'btn primary'} disabled={running || needsToken} onClick={() => go('download')}
-                aria-label={running ? (lang==='ru'?'Сохраняю…':'Saving…') : tr(isDigest ? 'p_saveDigest' : 'p_save', { fmt: FORMAT_LABEL[s.format] })}
-                title={tr(isDigest ? 'p_saveDigest' : 'p_save', { fmt: FORMAT_LABEL[s.format] })}>
-                <IconDownload />
-                {running ? (lang==='ru'?'Сохраняю…':'Saving…') : (lang==='ru'?'Сохранить':'Save')}
-              </button>
+              {running ? (
+                <button type="button" class="btn stop-export-btn" onClick={() => void stopExport()}
+                  aria-label={lang==='ru'?'Остановить сбор':'Stop export'} title={lang==='ru'?'Остановить сбор':'Stop export'}>
+                  <svg class="i" viewBox="0 0 16 16" aria-hidden="true"><rect x="3.5" y="3.5" width="9" height="9" rx="1.6" fill="currentColor"/></svg>
+                  {lang==='ru'?'Стоп':'Stop'}
+                </button>
+              ) : (
+                <button class={store ? 'btn' : 'btn primary'} disabled={needsToken} onClick={() => go('download')}
+                  aria-label={tr(isDigest ? 'p_saveDigest' : 'p_save', { fmt: FORMAT_LABEL[s.format] })}
+                  title={tr(isDigest ? 'p_saveDigest' : 'p_save', { fmt: FORMAT_LABEL[s.format] })}>
+                  <IconDownload />
+                  {lang==='ru'?'Сохранить':'Save'}
+                </button>
+              )}
               <button class="btn copy-action" disabled={running || needsToken} onClick={() => go('copy')} title={tr('p_copy')} aria-label={tr('p_copy')}>
                 <IconCopy />
                 {tr('p_copy')}
