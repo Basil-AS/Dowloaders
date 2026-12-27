@@ -16,3 +16,14 @@ export function isOzonPage(url?: string): boolean {
     return (u.protocol === 'https:' || u.protocol === 'http:') && (host === 'ozon.ru' || host.endsWith('.ozon.ru'));
   } catch { return false; }
 }
+
+export type ToolbarIconState = 'default' | 'idle' | 'active' | 'paused' | 'error';
+
+export function iconForBadgeColor(color: string, text: string): ToolbarIconState {
+  const c = color.toLowerCase();
+  if (text === '!' || c === '#b3261e' || c === '#c0392b' || c === '#dc2626') return 'error';
+  if (c === '#c47c15' || c === '#d97706') return 'paused';
+  if (text === '■' || text === '✓' || c === '#737373') return 'default';
+  return 'active';
+}
+

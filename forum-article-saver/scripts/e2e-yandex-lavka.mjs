@@ -47,7 +47,7 @@ try{
   await waitForValue(pop,async key=>{const s=await globalThis.__fasReadRecording(key);return s?.paused&&s.lastError==='SITE_BLOCKED'&&s.tasks?.filter(t=>t.state==='done').length===1;},key,{timeout:30000});
   assert.deepEqual(requests,['example-1','example-2']);
   blocked=false;
-  await pop.getByRole('button',{name:'Продолжить / повторить'}).click();
+  await pop.getByRole('button',{name:'Продолжить запись'}).click();
   await completed(2);
   assert.equal((await saved()).mode,'auto');assert.equal((await saved()).tasks.length,2);
   await pop.locator('input[name="lavka-format"][value="json"]').check();

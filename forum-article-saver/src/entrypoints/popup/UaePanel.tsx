@@ -56,8 +56,11 @@ export function UaePanel({market,tabId,lang,format,onFormat}:{market:UaeMarketId
   const clear=()=>ask(l('Удалить сохранённую запись и очередь?','Delete the saved recording and queue?'),()=>void command('fas/uae-clear'),l('Удалить','Delete'));
   const stats=useMemo(()=>session?{discovered:session.products.length,details:session.products.filter(p=>p.source==='product').length,pending:session.tasks.filter(t=>t.state==='pending').length,failed:session.tasks.filter(t=>t.state==='failed').length}:null,[session]);
   return <>
-    {page===undefined&&<p class="muted small">{l('Чтение открытой страницы…','Reading the open page…')}</p>}
-    {page&&<>{page.pageType!=='product'&&<><h3>{page.title||visibleProducts[0]?.name}</h3><p class="muted small">{page.pageType==='listing'?l('Каталог / поиск','Catalog / search'):l('Другой раздел сайта','Other page')} · {l('товаров на странице: ','products on page: ')}{page.products.length}</p></>}
+    {page===undefined&&<div class="page-state-bar" data-state="checking"><i class="state-dot" aria-hidden="true"/><span>{l('Проверка страницы…','Checking page…')}</span></div>}
+    {page&&<>{page.pageType!=='product'&&<>
+      <div class="page-state-bar" data-state="ready"><i class="state-dot" aria-hidden="true"/><span>{page.pageType==='listing'?l('Каталог / поиск','Catalog / search'):l('Раздел сайта','Site page')} · {page.products.length} {l('тов.','items')}</span></div>
+      {page.title&&<h3>{page.title}</h3>}
+    </>}
       {page.pageType==='product'&&visibleProducts.length===1 ? visibleProducts.map(p=>
         <div class="product-price" role="group" aria-label={p.name} title={p.name}><strong>{priceLabel(p,ru,p.currency??'')}</strong>
           <RubleEquivalent price={p.price} currency={p.currency} table={exchangeRates} ru={ru}/></div>
@@ -69,15 +72,14 @@ export function UaePanel({market,tabId,lang,format,onFormat}:{market:UaeMarketId
       <RetailFormatControl market={market} lang={lang} value={format} onChange={onFormat}/>
       {page.products.length>8&&<p class="muted small">+{page.products.length-8}</p>}
       {page.warnings.map(x=><p class="muted small">{x}</p>)}
-      {page.pageType==='listing'&&<p class="muted small">{l('Снимок охватывает только карточки, уже показанные в DOM этой страницы.','This snapshot includes only product cards currently rendered in this page DOM.')}</p>}
     </>}
-    {page===null&&<p class="muted small">{l('Страница пока не содержит распознанных товаров.','No recognizable products on this page yet.')}</p>}
+    {page===null&&<div class="page-state-bar" data-state="empty"><i class="state-dot" aria-hidden="true"/><span>{l('Товары не найдены','No products detected')}</span></div>}
     <CommerceCardActions ru={ru} busy={busy} disabled={!page?.products.length} page={page?.pageType!=='product'} layout={single?'compact':'default'} download={single?undefined:download} copy={()=>copy()} ai={single?()=>copy(true):undefined} refresh={typeof tabId==='number'?()=>{setBusy(true);void read().then(setPage,e=>setStatus(String(e))).finally(()=>setBusy(false));}:undefined}/>
-    {!canRecord&&session?.active&&<CollectionRecordingStrip lang={lang} items={session.products.length} queued={stats?.pending??0} paused={!!session.paused} busy={busy}
+    {session?.active&&<CollectionRecordingStrip lang={lang} items={session.products.length} queued={stats?.pending??0} paused={!!session.paused} busy={busy}
       onToggle={()=>void command(session.paused?'fas/uae-resume':'fas/uae-pause')} onStop={()=>void command('fas/uae-stop')}/>}
     {manualCard&&!session?.active&&<div class="actions"><button class="btn primary" disabled={busy} onClick={startManual}>{l('Запись по карточкам','Record visited cards')}</button></div>}
     {canRecord&&<>
-      {session?.active?<div class="actions"><button class="btn primary" disabled={busy} onClick={()=>void command('fas/uae-stop')}>{l('Стоп и скачать','Stop and download')}</button><button class="btn" disabled={busy} onClick={()=>void command(session.paused?'fas/uae-resume':'fas/uae-pause')}>{session.paused?l('Продолжить / повторить','Resume / retry'):l('Пауза','Pause')}</button>{session.mode!=='manual'&&<button class="btn" disabled={busy||session.listingEnabled===false||session.paused} onClick={()=>void command('fas/uae-add')}>{l('Считать текущую выдачу','Add this listing')}</button>}</div>
+      {session?.active?(session.mode!=='manual'&&<div class="actions"><button class="btn" disabled={busy||session.listingEnabled===false||session.paused} onClick={()=>void command('fas/uae-add')}>{l('Считать текущую выдачу','Add this listing')}</button></div>)
         :<button class="btn primary" disabled={busy||!canRecord} onClick={start}>{l('Начать запись выдачи','Start listing capture')}</button>}
       {session&&!session.active&&(stats?.pending||stats?.failed)&&<button class="btn" disabled={busy} onClick={resume}>{l('Продолжить сохранённую запись','Resume saved capture')}</button>}
     </>}

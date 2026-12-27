@@ -58,7 +58,7 @@ const discMeta = (d: any, L: ReturnType<typeof tFor>): Meta[] => {
 /** Одно обсуждение. С токеном — через GraphQL (полно и быстро); без токена — разбор уже открытой страницы. */
 export async function extractDiscussion(ctx: Ctx, g: GhRef, o: ExtractOptions, progress: ProgressFn): Promise<ParsedDoc> {
   const L = tFor(o.lang);
-  const api = new GitHubApi(ctx.bgFetch ?? ctx.fetch, ctx.cache);
+  const api = new GitHubApi(ctx.bgFetch ?? ctx.fetch, ctx.cache, { signal: ctx.signal });
   const n = g.number!;
   progress({ done: 0, total: 1 });
   try {
@@ -76,7 +76,7 @@ export async function extractDiscussion(ctx: Ctx, g: GhRef, o: ExtractOptions, p
 /** Все обсуждения репозитория с комментариями и ответами. GraphQL GitHub доступен только с токеном. */
 export async function extractDiscussionList(ctx: Ctx, g: GhRef, o: ExtractOptions, progress: ProgressFn): Promise<ParsedDoc> {
   const L = tFor(o.lang);
-  const api = new GitHubApi(ctx.bgFetch ?? ctx.fetch, ctx.cache, { cachedOnly: o.partial });
+  const api = new GitHubApi(ctx.bgFetch ?? ctx.fetch, ctx.cache, { cachedOnly: o.partial, signal: ctx.signal });
   const { maxItems, state } = o.github;
   const warnings: string[] = [];
   const items: Item[] = [];
@@ -140,6 +140,7 @@ export async function scrapeDiscussion(ctx: Ctx, g: GhRef, o: ExtractOptions, pr
   const warnings = [L('w_dom_discussion')];
   if (o.comments) {
     for (let round = 0; round < 25; round++) {
+      ctx.signal?.throwIfAborted();
       const btns = [...doc.querySelectorAll<HTMLButtonElement>('button')].filter(b => MORE.test(b.textContent ?? '') && !b.dataset.fasClicked && !b.disabled);
       if (!btns.length) break;
       progress({ done: round, total: round + 2 });
@@ -147,7 +148,7 @@ export async function scrapeDiscussion(ctx: Ctx, g: GhRef, o: ExtractOptions, pr
         b.dataset.fasClicked = '1';
         b.click();
       });
-      await sleep(1400);
+      await sleep(1400, ctx.signal);
     }
   }
   const textOpts = { mode: o.format === 'md' ? ('md' as const) : ('text' as const), links: o.links, images: o.images, collectResource: o.collectResource, attachments: o.attachments };

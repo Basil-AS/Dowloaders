@@ -51,12 +51,13 @@ export class GitHubApi {
   /** true, если список оборван по maxPages и конец остался нескачанным. */
   truncated = false;
 
-  constructor(private f: typeof fetch, private cache?: ResumeCache, private opts: { cachedOnly?: boolean } = {}) {}
+  constructor(private f: typeof fetch, private cache?: ResumeCache, private opts: { cachedOnly?: boolean; signal?: AbortSignal } = {}) {}
 
   /** Один запрос с повтором 5xx. Лимиты (429, 403 с исчерпанным лимитом) → RateLimitError, а не повтор. */
   private async raw(url: string, init: RequestInit = {}): Promise<Response> {
     for (let i = 1; ; i++) {
-      const res = await this.f(url, { credentials: 'omit', ...init });
+      this.opts.signal?.throwIfAborted();
+      const res = await this.f(url, { credentials: 'omit', ...init, ...(this.opts.signal ? { signal: this.opts.signal } : {}) });
       if (res.ok) return res;
       if (res.status === 401) throw new AuthRequiredError(401);
       if (res.status === 404) throw new NotFoundError(url);
@@ -68,7 +69,7 @@ export class GitHubApi {
       }
       if (res.status === 599) throw new Error(`network: ${await res.text().catch(() => '')}`); // фон не достучался до сети
       if (res.status < 500 || i >= 3) throw new HttpError(res.status, url);
-      await sleep(700 * i);
+      await sleep(700 * i, this.opts.signal);
     }
   }
 

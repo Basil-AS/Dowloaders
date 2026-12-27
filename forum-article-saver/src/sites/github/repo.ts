@@ -30,7 +30,7 @@ export const looksBinary = (text: string): boolean => {
 export async function extractRepo(ctx: Ctx, g: GhRef, o: ExtractOptions, progress: ProgressFn): Promise<ParsedDoc> {
   const L = tFor(o.lang);
   const f = ctx.bgFetch ?? ctx.fetch;
-  const api = new GitHubApi(f, ctx.cache, { cachedOnly: !!o.partial });
+  const api = new GitHubApi(f, ctx.cache, { cachedOnly: !!o.partial, signal: ctx.signal });
   const { owner, repo } = g;
   progress({ done: 0, total: 1 });
 
@@ -133,10 +133,12 @@ export async function extractRepo(ctx: Ctx, g: GhRef, o: ExtractOptions, progres
         candidates.filter(e => !ctx.cache.has(key(e))),
         Math.min(o.concurrency, 6),
         async e => {
+          ctx.signal?.throwIfAborted();
           try {
-            const content = await getText(f, url(e.path));
+            const content = await getText(f, url(e.path), 'utf-8', { signal: ctx.signal });
             ctx.cache.set(key(e), looksBinary(content) ? { skip: 'binary' } : { text: content });
           } catch (err) {
+            if (ctx.signal?.aborted) throw err;
             // Never silently export a repository with missing source files.
             throw new Error(`Cannot fetch ${e.path}: ${(err as Error).message ?? String(err)}`, { cause: err });
           }
@@ -144,9 +146,10 @@ export async function extractRepo(ctx: Ctx, g: GhRef, o: ExtractOptions, progres
           progress({ done, total });
         },
         Math.min(o.delayMs, 100),
-        e => e instanceof RateLimitError || (e instanceof Error && e.cause instanceof RateLimitError),
+        e => !!ctx.signal?.aborted || e instanceof RateLimitError || (e instanceof Error && e.cause instanceof RateLimitError),
       );
     } catch (e) {
+      if (ctx.signal?.aborted) throw e;
       const rate = e instanceof RateLimitError ? e : (e instanceof Error && e.cause instanceof RateLimitError ? e.cause : null);
       if (!rate) throw e;
       throw new PausedError(L('w_paused', { site: 'GitHub', status: rate.status, done: doneCount(), total }), doneCount(), total, rate.resetAt ?? (rate.retryAfterMs != null ? Date.now() + rate.retryAfterMs : null));

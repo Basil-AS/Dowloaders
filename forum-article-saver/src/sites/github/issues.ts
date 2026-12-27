@@ -61,7 +61,7 @@ const labelsOf = (i: any) => ((i.labels ?? []) as any[]).map(l => (typeof l === 
 /** Одна страница issue или pull request: описание + все комментарии (у PR ещё ревью и комментарии к коду). */
 export async function extractIssue(ctx: Ctx, g: GhRef, o: ExtractOptions, progress: ProgressFn): Promise<ParsedDoc> {
   const L = tFor(o.lang);
-  const api = new GitHubApi(ctx.bgFetch ?? ctx.fetch, ctx.cache);
+  const api = new GitHubApi(ctx.bgFetch ?? ctx.fetch, ctx.cache, { signal: ctx.signal });
   const base = `/repos/${g.owner}/${g.repo}`;
   const n = g.number!;
   progress({ done: 0, total: 1 });
@@ -115,7 +115,7 @@ export async function extractIssue(ctx: Ctx, g: GhRef, o: ExtractOptions, progre
 /** Все issues (или pull requests) репозитория с комментариями: пара десятков запросов на сотни обсуждений. */
 export async function extractIssueList(ctx: Ctx, g: GhRef, o: ExtractOptions, progress: ProgressFn, kind: 'issues' | 'pulls'): Promise<ParsedDoc> {
   const L = tFor(o.lang);
-  const api = new GitHubApi(ctx.bgFetch ?? ctx.fetch, ctx.cache, { cachedOnly: o.partial });
+  const api = new GitHubApi(ctx.bgFetch ?? ctx.fetch, ctx.cache, { cachedOnly: o.partial, signal: ctx.signal });
   const base = `/repos/${g.owner}/${g.repo}`;
   const { state, maxItems } = o.github;
   const warnings: string[] = [];

@@ -48,11 +48,11 @@ try{
   await waitForValue(pop,async key=>(await globalThis.__fasReadRecording(key))?.rows?.length===1,key,{timeout:15000});
   await page.evaluate(()=>document.querySelector('#results').insertAdjacentHTML('beforeend','<div class="tile-root"><a href="/product/example-123456791/"><span class="tsBody500Medium">Second example</span></a><span class="tsHeadline500Medium">999 ₽</span></div>'));
   await waitForValue(pop,async key=>(await globalThis.__fasReadRecording(key))?.rows?.length===2,key,{timeout:15000});
-  await pop.getByRole('button',{name:'Пауза',exact:true}).click();
+  await pop.getByRole('button',{name:'Пауза записи',exact:true}).click();
   await waitForValue(pop,async key=>(await globalThis.__fasReadRecording(key))?.paused,key);
   const full=await pop.evaluate(()=>chrome.runtime.sendMessage({type:'fas/ozon-start',enabled:true}));
   assert.match(full.error,/STOP_LISTING_ONLY/);
-  await pop.getByRole('button',{name:'Продолжить',exact:true}).click();
+  await pop.getByRole('button',{name:'Продолжить запись',exact:true}).click();
   await waitForValue(pop,async key=>!(await globalThis.__fasReadRecording(key))?.paused,key);
   const previous=await pop.evaluate(async key=>(await globalThis.__fasReadRecording(key)).id,key);
   await page.goto(origin+'/search/?text=another');

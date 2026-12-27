@@ -110,14 +110,13 @@ export const xenforo: SiteAdapter = {
   hasComments: false,
   detect: ({ url, doc }) => !!parseThreadUrl(url) && isXenForo(doc),
 
-  async extract({ url, doc, fetch: f, cache }, o, progress): Promise<ParsedDoc> {
+  async extract({ url, doc, fetch: f, cache, signal }, o, progress): Promise<ParsedDoc> {
     const L = tFor(o.lang);
     const { base, id: threadId } = parseThreadUrl(url)!;
     const title = (doc.querySelector('h1.p-title-value')?.cloneNode(true) as Element | null);
     title?.querySelectorAll('.label, .labelLink').forEach(e => e.remove());
     const name = (title?.textContent || doc.title || '').replace(/\s+/g, ' ').trim();
     const totalPages = lastPage(doc);
-
     const count = o.percent >= 100 ? totalPages : Math.max(1, Math.ceil((totalPages * o.percent) / 100));
     if (count > MAX_XENFORO_EXPORT_PAGES) {
       throw new Error(`XenForo export exceeds ${MAX_XENFORO_EXPORT_PAGES} pages per operation; select a smaller percentage`);
@@ -144,12 +143,14 @@ export const xenforo: SiteAdapter = {
     const here = /\/post-\d+|\/posts\//.test(url.pathname) ? 0 : Number(url.pathname.match(/\/page-(\d+)/)?.[1] ?? 1); // 0: ссылка на сообщение, страница неизвестна
 
     const fetchPage = async (p: number) => {
+      signal?.throwIfAborted();
       try {
-        const html = await getText(f, p === 1 ? base : `${base}page-${p}`, 'utf-8', { blockStatuses: [403] });
+        const html = await getText(f, p === 1 ? base : `${base}page-${p}`, 'utf-8', { blockStatuses: [403], signal });
         if (!/message--post|bbWrapper/.test(html)) throw new Error('no posts'); // защитная страница вместо темы
         cache.set(key(p), html);
         errors.delete(p);
       } catch (e) {
+        if (signal?.aborted) throw e;
         if (e instanceof RateLimitError && e.status === 403 && done() === 0) throw new Error(L('e_denied', { site: url.hostname, status: 403 }));
         if (e instanceof RateLimitError) {
           hit.add(p);
@@ -167,11 +168,12 @@ export const xenforo: SiteAdapter = {
     if (!o.partial) {
       progress({ done: done(), total: total() });
       for (;;) {
+        signal?.throwIfAborted();
         try {
-          await runPool(missing(), workers, fetchPage, delay, e => e instanceof RateLimitError);
+          await runPool(missing(), workers, fetchPage, delay, e => e instanceof RateLimitError || !!signal?.aborted);
           break;
         } catch (e) {
-          if (!(e instanceof RateLimitError)) throw e;
+          if (signal?.aborted || !(e instanceof RateLimitError)) throw e;
           throw new PausedError(L('w_paused', { site: url.hostname, status: e.status, done: done(), total: total() }), done(), total(), null, true);
         }
       }

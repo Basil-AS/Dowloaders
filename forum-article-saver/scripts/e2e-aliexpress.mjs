@@ -107,7 +107,7 @@ try{
   await waitForValue(pop,async key=>{const s=await globalThis.__fasReadRecording(key);return s?.active&&s.paused&&s.lastError==='SOURCE_CHANGED';},key,{timeout:15000});
   await page.evaluate(url=>history.pushState({},'',url),search);
   await pop.reload();
-  await pop.getByRole('button',{name:'Продолжить',exact:true}).click();
+  await pop.getByRole('button',{name:'Продолжить запись',exact:true}).click();
   await waitForValue(pop,async key=>{const s=await globalThis.__fasReadRecording(key);return s?.active&&!s.paused;},key,{timeout:15000});
   const fastDownload=pop.waitForEvent('download',{timeout:15000});fastDownload.catch(()=>{});
   await pop.getByRole('button',{name:'Стоп и скачать'}).click();
