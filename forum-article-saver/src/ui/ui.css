@@ -95,7 +95,8 @@ input[type=range] { width: 100%; height: 20px; margin: 0; background: none; acce
 /* Поля ввода */
 .field { height: 32px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: var(--r); background: var(--surface); }
 .field:hover { border-color: var(--fg-3); }
-select.field { padding-right: 6px; }
+select.field { padding-right: 6px; background-color: var(--surface); color: var(--fg); }
+select.field option { background-color: var(--surface); color: var(--fg); }
 input.field[type=number] { width: 84px; font-variant-numeric: tabular-nums; }
 
 /* Прогресс */
@@ -351,19 +352,19 @@ html[data-mobile="true"] .mobile-tab-picker .field {width:100%;min-width:0;max-w
 
 .opt { max-width: 1080px; }
 .opt-head { border-bottom: 1px solid var(--line); padding-bottom: 18px; }
-.opt section { background:var(--surface); padding:clamp(14px,3vw,26px); margin-bottom:16px; border:1px solid var(--line); border-radius:14px; }
+.opt section { background:var(--surface); padding:clamp(14px,3vw,26px); margin-bottom:16px; border:1px solid var(--line); border-radius:var(--radius-shell); }
 .watch-item { margin-top:16px; padding-top:16px; border-top:1px solid var(--line); display:grid; gap:8px; overflow-wrap:anywhere; }
 .watch-top,.watch-actions { display:flex; align-items:baseline; justify-content:space-between; gap:10px; flex-wrap:wrap; }
 .watch-top a { color:var(--fg); text-decoration:none; }
 .watch-top a:hover { text-decoration:underline; }
 .watch-price { font-size:22px; font-variant-numeric:tabular-nums; }
-.watch-trend { width:100%; max-width:500px; height:82px; color:var(--accent); background:var(--accent-soft); border-radius:6px; }
+.watch-trend { width:100%; max-width:500px; height:82px; color:var(--accent); background:var(--accent-soft); border-radius:var(--radius-control); }
 .watch-actions { padding:8px 0; }
 .watch-item summary { cursor:pointer; color:var(--accent); }
 
 .opt-head { flex-wrap:wrap; }
-.workspace-tabs { display:flex; flex-wrap:wrap; gap:4px; background:var(--surface); padding:3px; border:1px solid var(--line); border-radius:10px; margin-inline-start:auto; }
-.workspace-tabs a { border-radius:7px; color:var(--fg-2); padding:7px 12px; text-decoration:none; }
+.workspace-tabs { display:flex; flex-wrap:wrap; gap:4px; background:var(--surface); padding:3px; border:1px solid var(--line); border-radius:var(--radius-shell); margin-inline-start:auto; }
+.workspace-tabs a { border-radius:var(--radius-control); color:var(--fg-2); padding:7px 12px; text-decoration:none; }
 .workspace-tabs a[aria-current] { background:var(--accent-soft); color:var(--accent); font-weight:650; }
 .opt.monitoring > nav, .opt.monitoring section:not(#monitor), .opt.diagnostics-mode > nav, .opt.diagnostics-mode section:not(#diagnostics):not(.active-work) { display:none; }
 .opt.diagnostics-mode .debug-events {max-height:60vh;}
@@ -397,7 +398,7 @@ html[data-mobile="true"] .mobile-tab-picker .field {width:100%;min-width:0;max-w
 .debug-event.error { border-inline-start-color:#b3261e; }
 
 /* Compact in-extension confirmation; uses existing theme tokens. */
-.fas-confirm { box-sizing:border-box; width:min(300px, calc(100vw - 24px)); max-width:calc(100vw - 24px); max-height:calc(100vh - 24px); overflow:auto; margin:auto; padding:14px; color:var(--fg); background:var(--surface); border:1px solid var(--line-strong); border-radius:12px; box-shadow:0 6px 24px #0003; font:inherit; }
+.fas-confirm { box-sizing:border-box; width:min(300px, calc(100vw - 24px)); max-width:calc(100vw - 24px); max-height:calc(100vh - 24px); overflow:auto; overscroll-behavior:contain; margin:auto; padding:14px; color:var(--fg); background:var(--surface); border:1px solid var(--line-strong); border-radius:var(--radius-shell); box-shadow:0 6px 24px #0003; font:inherit; }
 .fas-confirm::backdrop { background:#0005; }
 .fas-confirm h2 { font-size:14px; margin:0 0 7px; font-weight:650; }
 .fas-confirm p { color:var(--fg-2); font-size:12px; line-height:1.45; margin:0; overflow-wrap:anywhere; }
@@ -585,6 +586,7 @@ html[data-theme="dark"] .stop-export-btn:hover:not(:disabled){background:color-m
 .btn, .icon-btn, .seg label, .field, .compact-nav > button, .workspace-tabs a {
   transition: background-color var(--motion) ease-out, border-color var(--motion) ease-out, color var(--motion) ease-out, box-shadow var(--motion) ease-out, transform 80ms ease-out;
 }
+.btn, .icon-btn, .seg label, .compact-nav > button, .workspace-tabs a { touch-action: manipulation; }
 .btn:active:not(:disabled), .icon-btn:active:not(:disabled) { transform: scale(0.985); }
 
 /* Polished AI analysis prompt preview modal. */
@@ -593,6 +595,8 @@ html[data-theme="dark"] .stop-export-btn:hover:not(:disabled){background:color-m
   width: min(420px, calc(100vw - 24px));
   max-width: calc(100vw - 24px);
   max-height: calc(100vh - 24px);
+  overflow: auto;
+  overscroll-behavior: contain;
   margin: auto;
   padding: 14px;
   background: var(--surface);

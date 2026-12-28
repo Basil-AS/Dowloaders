@@ -36,7 +36,6 @@ import {useConfirmDialog} from '../../ui/ConfirmDialog';
 
 type BoolKey = 'comments' | 'attachments' | 'links' | 'code' | 'quotes' | 'metaHeader' | 'generic' | 'history';
 const TOKENS = ['{date}', '{time}', '{site}', '{title}', '{id}', '{count}'];
-const SITE_ROWS:[string,string][]=[['Хабр','habr.com'],['Reddit','reddit.com'],['4PDA','4pda.to'],['Discourse','ntc.party, meta.discourse.org …']];
 const COMMUNITY_ROWS:{id:string;name:string;icon:string;group:'article'|'forum'|'github';href:string}[]=[
   {id:'habr',name:'Хабр',icon:'habr',group:'article',href:'#content'},
   {id:'reddit',name:'Reddit',icon:'reddit',group:'article',href:'#content'},
@@ -254,31 +253,45 @@ export function Options() {
           {section==='overview'&&<>
             <WorkspaceOverview ru={ru} history={history}/>
           </>}
-          {section==='integrations'&&<>
-            <input class="field" type="search" aria-label={ru?'Поиск интеграций':'Search integrations'} placeholder={ru?'Сайт или категория':'Site or category'} value={filter} onInput={e=>setFilter(e.currentTarget.value)}/>
-            {integrationGroups.length?integrationGroups.map(group=><section class="integration-group" key={group.key} aria-label={group.label}>
-              <h3>{group.label}</h3>
-              {group.items.map(item=><a class="catalog-row integration" href={item.href} key={item.id}>
-                <ProviderFavicon provider={item.icon??item.id} label={item.name}/>
-                <span class="integration-name"><strong>{item.name}</strong><small>{ru?'Настройки интеграции':'Integration settings'}</small></span>
-                <span class="integration-chevron" aria-hidden="true">›</span>
-              </a>)}
-            </section>):<p>{ru?'Ничего не найдено':'No matches'}</p>}
-          </>}
+          {section==='integrations'&&(()=>{
+            const totalIntegrations=Object.keys(marketplaces).length+COMMUNITY_ROWS.length+Object.keys(conversationProviders).length+6;
+            const matchedIntegrations=integrationGroups.reduce((sum,group)=>sum+group.items.length,0);
+            return <>
+              <div class="integrations-toolbar">
+                <input class="field" type="search" aria-label={ru?'Поиск интеграций':'Search integrations'} placeholder={ru?'Сайт или категория':'Site or category'} value={filter} onInput={e=>setFilter(e.currentTarget.value)}/>
+                <span class="integrations-count num" aria-live="polite">{filter.trim()?`${matchedIntegrations} / ${totalIntegrations}`:String(totalIntegrations)}</span>
+              </div>
+              {integrationGroups.length?integrationGroups.map(group=><section class="integration-group" key={group.key} aria-label={group.label}>
+                <h3>{group.label}</h3>
+                {group.items.map(item=><a class="catalog-row integration" href={item.href} key={item.id}>
+                  <ProviderFavicon provider={item.icon??item.id} label={item.name}/>
+                  <span class="integration-name"><strong>{item.name}</strong><small>{item.group}</small></span>
+                  <span class="integration-chevron" aria-hidden="true">›</span>
+                </a>)}
+              </section>):<p class="muted">{ru?'Ничего не найдено':'No matches'}</p>}
+            </>;
+          })()}
           {section==='prompts'&&<>
-            <div class="btn-row">
-              <select class="field" aria-label={ru?'Материал':'Material'} value={kind} onChange={e=>setKind(e.currentTarget.value as AnalysisKind)}>
-                {['article','conversation','discussion','commerce','repository','auto'].map((k,i)=><option value={k}>{ru?['Статья','Диалог','Обсуждение','Товары','Репозиторий','Авто'][i]:k}</option>)}
-              </select>
-              <span>{FORMAT_LABEL[s.format]}</span>
+            <div class="prompts-toolbar">
+              <label class="prompt-field">
+                <span>{ru?'Материал':'Material'}</span>
+                <select class="field" aria-label={ru?'Материал':'Material'} value={kind} onChange={e=>setKind(e.currentTarget.value as AnalysisKind)}>
+                  {['article','conversation','discussion','commerce','repository','auto'].map((k,i)=><option value={k}>{ru?['Статья','Диалог','Обсуждение','Товары','Репозиторий','Авто'][i]:k}</option>)}
+                </select>
+              </label>
               <PromptLanguageSelect lang={lang} value={promptLang} onChange={setPromptLang}/>
-              <AnalysisPromptButton kind={kind} lang={lang} promptLang={promptLang} format={s.format}/>
+              <div class="prompt-format-pill">
+                <span>{ru?'Формат':'Format'}</span>
+                <strong>{FORMAT_LABEL[s.format]}</strong>
+              </div>
+              <div class="prompts-toolbar-actions">
+                <AnalysisPromptButton kind={kind} lang={lang} promptLang={promptLang} format={s.format} labelled/>
+              </div>
             </div>
             <PromptPreview kind={kind} lang={lang} promptLang={promptLang} format={s.format}/>
           </>}
           {section==='files'&&<>
-            <PreparedFilesSummary lang={lang}/>
-            <div class="btn-row"><a class="btn" href="#downloads">{ru?'Загрузить пакет по ссылке':'Download package by URL'}</a></div>
+            <PreparedFilesSummary lang={lang} downloadsHref="#downloads"/>
           </>}
           {section==='downloads'&&<>
             <p class="muted small">{ru?'Скачивание APK, APKS, CRX и XPI по ссылке магазина без установки пакета.':'Download APK, APKS, CRX and XPI from a store listing without installing the package.'}</p>
@@ -471,9 +484,12 @@ export function Options() {
             </dd>
             <dt>{tr('o_sites')}</dt>
             <dd>
-              {SITE_ROWS.map(([n, h]) => (
-                <div>{n} <span class="faint">· {h}</span></div>
-              ))}
+              <div>{ru ? 'Статьи и форумы (7)' : 'Articles & forums (7)'} <span class="faint">· Хабр, Reddit, 4PDA, Discourse, NTC.party, XDA, GitHub</span></div>
+              <div>{ru ? 'ИИ-диалоги (5)' : 'AI chats (5)'} <span class="faint">· ChatGPT, Claude, Gemini, DeepSeek, AI Studio</span></div>
+              <div>{ru ? 'Маркетплейсы РФ и цифровые товары (12)' : 'RU marketplaces & digital goods (12)'} <span class="faint">· Ozon, WB, AliExpress, Яндекс Маркет/Лавка, DNS, Ситилинк, GGsel, Plati…</span></div>
+              <div>{ru ? 'Маркетплейсы ОАЭ (7)' : 'UAE marketplaces (7)'} <span class="faint">· Amazon.ae, noon, Carrefour UAE, Sharaf DG, Emax, Jumbo, Virgin</span></div>
+              <div>{ru ? 'Магазины приложений и расширений (6)' : 'App & extension stores (6)'} <span class="faint">· Google Play, RuStore, AppGallery, CWS, AMO, Edge</span></div>
+              <div class="mt-s"><a class="link" href="#integrations">{ru ? 'Открыть все 37 интеграций' : 'Browse all 37 integrations'}</a></div>
             </dd>
             <dt>{tr('o_source')}</dt>
             <dd><a class="link" href="https://github.com/Basil-AS/Dowloaders" target="_blank" rel="noreferrer">github.com/Basil-AS/Dowloaders</a></dd>

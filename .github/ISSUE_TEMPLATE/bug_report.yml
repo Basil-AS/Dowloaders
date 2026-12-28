@@ -1,0 +1,56 @@
+name: Сообщение об ошибке
+description: Сообщить о проблеме в работе расширения или конкретного провайдера
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Пожалуйста, не прикладывайте токены, cookie, личные файлы или персональные данные.
+  - type: input
+    id: version
+    attributes:
+      label: Версия расширения
+      placeholder: "Например: 4.4.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: browser
+    attributes:
+      label: Браузер и платформа
+      options:
+        - Firefox (Desktop)
+        - Zen Browser
+        - Firefox Android
+        - Google Chrome / Chromium
+        - Microsoft Edge
+        - Другой браузер
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Область проблемы
+      options:
+        - Маркетплейсы (карточка / выдача / коллекция)
+        - Статьи, форумы и GitHub
+        - ИИ-диалоги
+        - Магазины приложений и расширений (APK/APKS/CRX/XPI)
+        - Интерфейс (popup / рабочая область / настройки)
+        - Хранилище, бэкап и восстановление IndexedDB
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Шаги воспроизведения
+      description: Опишите по шагам, как воспроизвести проблему (можно указать публичный URL страницы без личных параметров).
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Ожидаемое и фактическое поведение
+      description: Что должно было произойти и что произошло на самом деле.
+    validations:
+      required: true

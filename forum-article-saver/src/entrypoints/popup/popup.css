@@ -16,6 +16,7 @@ html:not([data-mobile="true"]) > body.popup-page .popup {
 .popup {
   gap: 8px;
   padding: 10px 11px;
+  scroll-padding-top: 44px;
   border-radius: var(--radius-card);
   background: var(--bg);
 }
@@ -731,7 +732,7 @@ html[data-mobile="true"] .popup .market-panel .market-capture-mode select { min-
 }
 .popup .store-file-details {
   display: grid;
-  grid-template-columns: 88px minmax(0, 1fr);
+  grid-template-columns: minmax(104px, max-content) minmax(0, 1fr);
   gap: 5px 10px;
   margin: 0;
   padding: 8px 10px;

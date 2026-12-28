@@ -203,7 +203,7 @@ export function OzonPanel({ tabId, lang, format, onFormat }: Props) {
             () => void run('fas/ozon-queue-clear'), l('Очистить', 'Clear'))}>
             {l('Очистить очередь', 'Clear queue')}
           </button>}
-        <button class="link small" type="button" onClick={() => void browser.runtime.openOptionsPage()}>{l('Настройки очереди', 'Queue settings')}</button>
+        <button class="link small" type="button" onClick={() => void browser.tabs.create({ url: browser.runtime.getURL('/options.html') + '#ozon' })}>{l('Настройки очереди', 'Queue settings')}</button>
       </div>
       {mobile&&<MobileQueue market="Ozon" mode={collectionMode(true,session?.active?session.mobileMode:mobileMode)} changeMode={mode=>{setMobileMode(mode);if(session?.active)void run('fas/ozon-mode',false,wantListing,mode);}} tasks={session?.active&&session.listingEnabled?(session.mobileCandidates??[]).map(t=>({...t,kind:'product' as const})):[]} tabId={tabId} current={product?.url} ru={ru} busy={busy}/>}
     </div>

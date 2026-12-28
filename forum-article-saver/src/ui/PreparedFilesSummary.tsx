@@ -1,6 +1,6 @@
 import {useEffect,useMemo,useRef,useState} from 'preact/hooks';
 import {browser} from 'wxt/browser';
-import {ChevronRight,Folder} from 'lucide-preact';
+import {ChevronRight,Download,Folder} from 'lucide-preact';
 import {listPrepared,subscribePreparedChanges} from '../core/export-inbox';
 import type {ExportMeta} from '../core/export-inbox-model';
 import type {Lang} from '../core/types';
@@ -8,7 +8,7 @@ import {AsyncState} from './AsyncState';
 import {preparedFormat,preparedSize} from './prepared-view';
 
 /** Small, live view of persisted exports for the workspace Files destination. */
-export function PreparedFilesSummary({lang}:{lang:Lang}){
+export function PreparedFilesSummary({lang,downloadsHref}:{lang:Lang;downloadsHref?:string}){
   const ru=lang==='ru',l=(r:string,e:string)=>ru?r:e;
   const [rows,setRows]=useState<ExportMeta[]>([]),[query,setQuery]=useState(''),[state,setState]=useState<'loading'|'ready'|'error'>('loading');
   const request=useRef(0);
@@ -46,6 +46,9 @@ export function PreparedFilesSummary({lang}:{lang:Lang}){
       </a>)}
     </div>}
     {state==='ready'&&filtered.length>3&&<p class="muted small">{l(`Показаны 3 из ${filtered.length} файлов`,`Showing 3 of ${filtered.length} files`)}</p>}
-    <a class="prepared-summary-open" href={allUrl}><Folder size={16} strokeWidth={1.6} aria-hidden="true"/>{l('Открыть папку','Open folder')}</a>
+    <div class="prepared-summary-actions">
+      <a class="prepared-summary-open" href={allUrl}><Folder size={16} strokeWidth={1.6} aria-hidden="true"/>{l('Открыть папку','Open folder')}</a>
+      {downloadsHref&&<a class="prepared-summary-open" href={downloadsHref}><Download size={16} strokeWidth={1.6} aria-hidden="true"/>{l('Загрузить пакет по ссылке','Download package by URL')}</a>}
+    </div>
   </section>;
 }
