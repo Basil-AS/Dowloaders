@@ -35,7 +35,7 @@ export function retailDetailMatches(session:UaeSession,key:string,product:UaePro
   }
   if(session.market!=='yandexmarket')return true;
   const listing=session.products.find(p=>uaeProductKey(p.url,session.market)===key);
-  return !!listing&&!!listing.sku&&listing.sku===product.sku&&!!listing.marketSku&&listing.marketSku===product.marketSku&&!!listing.sellerId&&listing.sellerId===product.sellerId;
+  return !!listing&&!!listing.sku&&listing.sku===product.sku&&(!listing.marketSku||listing.marketSku===product.marketSku)&&(!listing.sellerId||listing.sellerId===product.sellerId);
 }
 export function mergeUaeProducts(current:readonly UaeProduct[],incoming:readonly UaeProduct[]):UaeProduct[]{
   const map=new Map<string|symbol,UaeProduct>();
@@ -51,7 +51,7 @@ export function mergeUaeProducts(current:readonly UaeProduct[],incoming:readonly
       map.set(key,{...p,sourceUrl:old.sourceUrl??p.sourceUrl,listingPriceObservations:old.source==='listing'?old.priceObservations:old.listingPriceObservations});continue;
     }
     if(old&&p.parserVersion?.startsWith('yandex/')){
-      if(!p.sku||p.sku!==old.sku||!p.marketSku||p.marketSku!==old.marketSku||!p.sellerId||p.sellerId!==old.sellerId)continue;
+      if(!p.sku||p.sku!==old.sku||(old.marketSku&&p.marketSku!==old.marketSku)||(old.sellerId&&p.sellerId!==old.sellerId))continue;
       if(old.source==='product'&&p.source==='listing')continue;
       // Independent price observations; no null-to-stale-price fallback.
       map.set(key,{...p,sourceUrl:old.sourceUrl??p.sourceUrl,listingPriceObservations:old.source==='listing'?old.priceObservations:old.listingPriceObservations});continue;

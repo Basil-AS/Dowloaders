@@ -85,7 +85,7 @@ function selectedPrices(d:Record<string,unknown>,scope:Element|null,source:'list
     const value=amount(raw);if(value!=null)values.push({kind,amount:value,currency:'RUB',source,evidence,observedAt:now});
     return value;
   };
-  const display=scope?read(scope,'[data-auto="snippet-price-current"]',80):null;
+  const display=scope?(read(scope,'[data-auto="snippet-price-current"],[data-auto="price-value"],[data-auto="mainPrice"]',80)??(plain(scope,200)?.match(/\d[\d\s\u00a0\u2000-\u200b\u202f]*(?:[.,]\d{1,2})?\s*(?:₽|RUB|RUR)/i)?.[0]??null)):null;
   const priceText=plain(scope,500)??'';
   const currencyProven=!!display&&/₽|RUB|RUR/i.test(display)||['RUB','RUR'].includes(String(ld.priceCurrency??''));
   if(!currencyProven)return {price:null,currency:null,originalPrice:null,displayedPrice:null,payPrice:null,discountPrice:null,basePrice:null,structuredOfferPrice:null,displayedPriceBasis:'unknown' as const,priceObservations:values};
@@ -97,7 +97,7 @@ function selectedPrices(d:Record<string,unknown>,scope:Element|null,source:'list
   const pay=uniquePrice('yaBank');
   const payPrice=add('pay',pay??(payLabel?displayedPrice:null),pay!=null?'widget:additionalPrices.yaBank':'dom:labelled-pay-price');
   const discountPrice=add('discount',uniquePrice('withDiscount'),'widget:withDiscount');
-  const old=scope?amount(read(scope,'[data-auto="snippet-price-old"]',80)):null;
+  const old=scope?amount(read(scope,'[data-auto="snippet-price-old"],[data-auto="price-old"]',80)):null;
   const originalPrice=old!=null&&displayedPrice!=null&&old>displayedPrice?add('old',old,'dom:snippet-price-old'):null;
   const structuredOfferPrice=add('structured_offer',ld.price,'jsonld:offers.price');
   const displayedPriceBasis=displayedPrice!=null&&payLabel&&payPrice===displayedPrice?'ya_pay' as const:'unknown' as const;
@@ -105,21 +105,38 @@ function selectedPrices(d:Record<string,unknown>,scope:Element|null,source:'list
   // amount must not masquerade as an independently verified ordinary price.
   return {price:null,currency:'RUB',originalPrice,displayedPrice,payPrice,discountPrice,basePrice,structuredOfferPrice,displayedPriceBasis,priceObservations:values};
 }
-function priceRoot(root:Element):Element|null{return root.querySelector('[data-zone-name="price"],[data-auto="snippet-price"]');}
+function priceRoot(root:Element):Element|null{return root.querySelector('[data-zone-name="price"],[data-auto="snippet-price"],[data-auto="price-block"],[data-auto="mainPrice"]');}
+function titleAnchorEl(root:Element,base:URL):Element|null{
+  const title=root.querySelector('[data-auto="snippet-title"],[data-auto="snippet-title-header"]');
+  const direct=title?.closest('a[href]')??title?.querySelector('a[href]')??root.querySelector('a[data-auto="snippet-link"][href]');
+  if(direct){const u=url(direct.getAttribute('href'),base);if(u&&yandexCardId(u))return direct;}
+  for(const a of root.querySelectorAll('h3 a[href],h2 a[href],a[href*="/card/"],a[href*="/product--"],a[href*="/product/"]')){
+    if(a.closest(SECONDARY))continue;
+    const u=url(a.getAttribute('href'),base);
+    if(u&&yandexCardId(u))return a;
+  }
+  return null;
+}
 function titleAnchor(root:Element,base:URL):URL|null{
-  const title=root.querySelector('[data-auto="snippet-title"]');
-  const a=title?.closest('a[href]')??title?.querySelector('a[href]')??root.querySelector('a[data-auto="snippet-link"][href]');
+  const a=titleAnchorEl(root,base);
   const u=url(a?.getAttribute('href'),base);return u&&yandexCardId(u)?u:null;
 }
-function productRecord(root:Element,base:URL,source:'listing'|'product',now:string,ld:Record<string,unknown>={},nameOverride?:string):UaeProduct|null{
-  const d=data(root);
-  const u=source==='listing'?titleAnchor(root,base):url(base.href,base);
+function productRecord(root:Element,base:URL,source:'listing'|'product',now:string,ld:Record<string,unknown>={},nameOverride?:string,fallbackRoot?:Element):UaeProduct|null{
+  const d=fallbackRoot?{...data(fallbackRoot),...data(root)}:data(root);
+  const anchor=source==='listing'?titleAnchorEl(root,base):null;
+  const u=source==='listing'?url(anchor?.getAttribute('href'),base):url(base.href,base);
   const sku=u?yandexCardId(u):null;
-  // The URL refers to an osku/card, NOT the separate marketSku.
-  if(!u||!sku||id(d.oskuId)!==sku)return null;
-  const name=nameOverride??read(root,'[data-auto="snippet-title"]',500);if(!name)return null;
-  const marketSku=id(d.marketSku),rating=obj(d.rating),sourceRating=source==='listing'?score(rating.rating):null;
-  const images=gallery(root.querySelector('[data-zone-name="pictureGallery"]'),base);
+  if(!u||!sku)return null;
+  // When oskuId is present it must match the URL card ID; modern vertical
+  // search cards (e.g. merchants / marketAi) may omit data-zone-data.
+  if(source==='product'?id(d.oskuId)!==sku:d.oskuId!=null&&id(d.oskuId)!==sku)return null;
+  const name=nameOverride
+    ??read(root,'[data-auto="snippet-title"],[data-auto="snippet-title-header"]',500)
+    ??read(root,'h3,h2',500)
+    ??str(anchor?.getAttribute('title')??anchor?.getAttribute('aria-label')??plain(anchor,500),500);
+  if(!name)return null;
+  const marketSku=id(d.marketSku??d.skuId),rating=obj(d.rating),sourceRating=source==='listing'?score(rating.rating):null;
+  const images=gallery(root.querySelector('[data-zone-name="pictureGallery"]')??root,base);
   const coupons=[...root.querySelectorAll('[data-auto="text-badge"]')].map(t=>plain(t,100)).filter((t):t is string=>!!t&&/промокод|купон/i.test(t));
   const price=selectedPrices(d,priceRoot(root),source,now,obj(ld.offers));
   return observedEvidence({sku,name,url:u.href,...price,availability:bool(d.isAvailable)===true?'in_stock':bool(d.isAvailable)===false?'out_of_stock':null,
@@ -128,17 +145,31 @@ function productRecord(root:Element,base:URL,source:'listing'|'product',now:stri
     purchasesCount:counter(rating.purchaseCount),marketSku,sellerId:id(d.businessId),shopId:id(d.shopId),sellerName:null,
     stockCount:counter(d.stockItemCount??obj(d.lastStock).stockItemCount),crossBorder:bool(d.isCrossBorder),sponsored:bool(d.sponsored),
     deliveries:dates(d),couponLabels:[...new Set(coupons)],specifications:{},source,observedAt:now,parserVersion:'yandex/2',
-    fieldEvidence:{sku:'url:card/oskuId',marketSku:'widget:marketSku',sellerId:'widget:businessId',ratingCount:'widget:rating.gradesCount',reviewCount:'widget:rating.numReviews',deliveries:'widget:availableDelivery'}});
+    fieldEvidence:{sku:d.oskuId!=null?'url:card/oskuId':'url:card',marketSku:'widget:marketSku',sellerId:'widget:businessId',ratingCount:'widget:rating.gradesCount',reviewCount:'widget:rating.numReviews',deliveries:'widget:availableDelivery'}});
 }
 export function yandexListingProducts(doc:Document,base:URL,now=new Date().toISOString()):UaeProduct[]{
-  const out:UaeProduct[]=[];
-  // Each organic wrapper is a primary result, including sponsored results
-  // actually placed in that list. Never traverse arbitrary product links.
-  for(const organic of doc.querySelectorAll(ORGANIC)){
-    if(organic.closest(SECONDARY))continue;
-    const cards=[...organic.querySelectorAll(SNIPPET)].filter(c=>c.closest(ORGANIC)===organic&&!c.closest(SECONDARY));
-    if(cards.length!==1)continue;
-    const p=productRecord(cards[0]!,base,'listing',now);if(p)out.push(p);
+  const out:UaeProduct[]=[],seen=new Set<string>();
+  const push=(p:UaeProduct|null)=>{if(p&&p.sku&&!seen.has(p.sku)){seen.add(p.sku);out.push(p);}};
+  // Tier 1: primary organic wrappers (including sponsored placements in main SERP).
+  const organics=[...doc.querySelectorAll(ORGANIC)];
+  if(organics.length){
+    for(const organic of organics){
+      if(organic.closest(SECONDARY))continue;
+      const cards=organic.matches(SNIPPET)?[organic]:[...organic.querySelectorAll(SNIPPET)].filter(c=>c.closest(ORGANIC)===organic&&!c.closest(SECONDARY));
+      if(cards.length===1)push(productRecord(cards[0]!,base,'listing',now,{},undefined,organic));
+      else if(cards.length===0)push(productRecord(organic,base,'listing',now));
+    }
+    return out;
+  }
+  // Tier 2: fallback for newer Yandex Market vertical search layouts (e.g.
+  // verticalIds=marketAi,all,merchants,select) that render snippets without searchOrganic.
+  const scope=doc.querySelector('[data-auto="SerpList"],[data-auto="SerpPage"],[data-zone-name="SearchSerp"],[data-zone-name="SearchResults"],main')??doc.body;
+  if(!scope)return out;
+  const fallbackCards=scope.querySelectorAll(`${SNIPPET},article[data-autotest-id="product-snippet"],article[data-auto="product-snippet"],article`);
+  for(const card of fallbackCards){
+    if(card.closest(SECONDARY))continue;
+    if(card.tagName==='ARTICLE'&&card.querySelector(SNIPPET))continue;
+    push(productRecord(card,base,'listing',now));
   }
   return out;
 }
@@ -148,7 +179,7 @@ function structuredProduct(doc:Document,base:URL):Record<string,unknown>{
     if(depth>4)return null;
     if(Array.isArray(v)){for(const item of v){const found=visit(item,depth+1);if(found)return found;}return null;}
     const p=obj(v),raw=p.url??p['@id'];
-    const u=typeof raw==='string'&&/^(?:https:\/\/market\.yandex\.ru)?\/card\//.test(raw)?url(raw,base):null;
+    const u=typeof raw==='string'&&/^(?:https:\/\/market\.yandex\.ru)?\/(?:card\/|product--|product\/)/.test(raw)?url(raw,base):null;
     if(arr(p['@type']).includes('Product')&&u&&yandexCardId(u)===target)return p;
     return p['@graph']?visit(p['@graph'],depth+1):null;
   };

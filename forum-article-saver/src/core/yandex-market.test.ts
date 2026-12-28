@@ -88,3 +88,31 @@ describe('Yandex server-rendered digital cards',()=>{
   });
 });
 
+describe('Yandex vertical search and /product-- URLs',()=>{
+  const verticalSearch=origin+'/search?is_formalized=0&vertical=all&verticalIds=marketAi%2Call%2Cmerchants%2Cselect&text=Gift+Card&hid=17940630&rt=11&glfilter=7893318%3A153043';
+  it('detects vertical search URL and captures /product-- and /card/ snippets without data-zone-data',()=>{
+    expect(detectMarketplace(verticalSearch)).toBe('yandexmarket');
+    expect(uaeListingMarket(verticalSearch)).toBe('yandexmarket');
+    expect(uaeProductKey(origin+'/product--gift-card-tr/1039485761?sku=123')).toBe(origin+'/product--gift-card-tr/1039485761');
+    const html='<main><div data-auto="SerpList">'
+      +'<article data-autotest-id="product-snippet"><a href="/product--gift-card-tr/1039485761?cpc=1"><h3>Подарочная карта 250 TL</h3></a><div data-auto="price-block"><span data-auto="price-value">1 190 ₽</span></div></article>'
+      +'<article data-autotest-id="product-snippet"><a href="/card/gift-card-tr/1039485762?cpc=2"><span data-auto="snippet-title-header">Подарочная карта 500 TL</span></a><div data-auto="snippet-price"><span>2 290 ₽</span></div></article>'
+      +'<aside><article data-autotest-id="product-snippet"><a href="/card/recommended/1039485799"><h3>Реклама</h3></a></article></aside>'
+      +'</div></main>';
+    const r=readUaePage(doc(html),verticalSearch)!;
+    expect(r.pageType).toBe('listing');
+    expect(r.products).toHaveLength(2);
+    expect(r.products[0]).toMatchObject({sku:'1039485761',name:'Подарочная карта 250 TL',displayedPrice:1190,currency:'RUB'});
+    expect(r.products[1]).toMatchObject({sku:'1039485762',name:'Подарочная карта 500 TL',displayedPrice:2290,currency:'RUB'});
+    expect(scanUaeListing(doc(html),verticalSearch)).toHaveLength(2);
+  });
+  it('reads searchOrganic cards without nested productSnippet or oskuId while still rejecting oskuId conflicts',()=>{
+    const html=organic('<a href="/card/gift-card-tr/1039485763"><span data-auto="snippet-title">Карта 100 TL</span></a><div data-auto="snippet-price"><span data-auto="snippet-price-current">590 ₽</span></div>')
+      +organic('<div data-zone-name="productSnippet" data-zone-data=\'{"oskuId":"999999999"}\'><a href="/card/gift-card-tr/1039485764"><span data-auto="snippet-title">Конфликт ID</span></a></div>');
+    const r=readUaePage(doc(html),verticalSearch)!;
+    expect(r.products).toHaveLength(1);
+    expect(r.products[0]).toMatchObject({sku:'1039485763',name:'Карта 100 TL',displayedPrice:590});
+  });
+});
+
+

@@ -4,13 +4,13 @@ export const GGSEL_PRODUCT_PATH=/^\/catalog\/product\/[^/]+-\d{3,15}\/?$/;
 export const GGSEL_LISTING_PATH=/^\/catalog\/(?!product(?:\/|$))[^/]+(?:\/[^/]+)*\/?$/;
 export const PLATI_PRODUCT_PATH=/^\/itm\/(?:[^/]+\/)?\d{3,15}\/?$/;
 export const PLATI_LISTING_PATH=/^\/games\/[^/]+\/\d{1,15}\/?$/;
-export const YANDEX_CARD_PATH=/^\/card\/[^/]+\/\d{3,24}\/?$/;
+export const YANDEX_CARD_PATH=/^\/(?:card\/[^/]+|product--[^/]+|product)\/\d{3,24}\/?$/;
 export const YANDEX_LISTING_PATH=/^\/(?:search\/?|category\/[^/]+(?:\/[^/]+)*\/?|catalog--[^/]+\/\d+\/?)$/;
 export const UAE_MARKETS={
   lavka:{label:'Яндекс Лавка',hosts:['lavka.yandex.ru'],cards:['main [data-testid="product-card"]'],url:LAVKA_CARD_PATH,productPath:LAVKA_CARD_PATH,listingPath:LAVKA_LISTING_PATH,currency:'RUB'},
   ggsel:{label:'GGsel',hosts:['ggsel.net'],cards:['[data-testid="product-content"] [class*="_productList"] [data-testid="card"]'],url:GGSEL_PRODUCT_PATH,productPath:GGSEL_PRODUCT_PATH,listingPath:GGSEL_LISTING_PATH,currency:'RUB'},
   plati:{label:'Plati.market',hosts:['plati.market'],cards:['main #item_list > li.section-list__item > a.card[href]'],url:PLATI_PRODUCT_PATH,productPath:PLATI_PRODUCT_PATH,listingPath:PLATI_LISTING_PATH,currency:'RUB'},
-  yandexmarket:{label:'Яндекс Маркет',hosts:['market.yandex.ru'],cards:['[data-auto="searchOrganic"] [data-zone-name="productSnippet"]'],url:YANDEX_CARD_PATH,productPath:YANDEX_CARD_PATH,listingPath:YANDEX_LISTING_PATH,currency:'RUB'},
+  yandexmarket:{label:'Яндекс Маркет',hosts:['market.yandex.ru'],cards:['[data-auto="searchOrganic"] [data-zone-name="productSnippet"]','[data-auto="searchOrganic"]','article[data-autotest-id="product-snippet"]','[data-zone-name="productSnippet"]'],url:YANDEX_CARD_PATH,productPath:YANDEX_CARD_PATH,listingPath:YANDEX_LISTING_PATH,currency:'RUB'},
   jumbo:{label:'Jumbo UAE',hosts:['www.jumbo.ae','jumbo.ae'],cards:['[data-product-id]','.product-item','[class*="product-item"]'],url:/\/(?:[^/]*laptop|personal-computers|product)\b/i,productPath:/\/(?:p|product)\//i,listingPath:/personal-computers|laptops?|computers?/i},
   carrefour:{label:'Carrefour UAE',hosts:['www.carrefouruae.com','carrefouruae.com'],cards:['[data-testid*="product"]','[class*="product-card"]'],url:/\/(?:c\/|p\/|product)/i,productPath:/\/(?:p|product)\//i,listingPath:/\/c\/|\/search|laptops?/i},
   virgin:{label:'Virgin Megastore UAE',hosts:['www.virginmegastore.ae','virginmegastore.ae'],cards:['[data-product-id]','.product-item','[class*="product-item"]'],url:/\/(?:c\/|p\/|product)/i,productPath:/\/(?:p|product)\//i,listingPath:/\/c\/|\/category\/|\/search|laptops?/i},
