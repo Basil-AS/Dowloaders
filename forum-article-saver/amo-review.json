@@ -1,9 +1,9 @@
 {
   "version": {
     "release_notes": {
-      "en-US": "Adds Yandex Market /catalog--.../list, /brands--, /business--, /shop--, /special/ and /promo/ listing routes; prevents secondary searchIncut widgets from blocking Tier 2 listing fallback; adds 8s timeout guards in UaePanel and FastListingPanel so popup never hangs on slow pages.",
-      "ru": "Добавлена поддержка маршрутов каталогов Яндекс Маркета (/catalog--.../list, /brands--, /business--, /shop--, /special/, /promo/); рекламные врезки searchIncut больше не блокируют фоллбек выдачи; добавлены таймауты 8 с в UaePanel и FastListingPanel для защиты от зависания popup."
+      "en-US": "Compact zero-scroll marketplace popup layout: moves Start listing capture, Format selector, and single-line Download/Copy/Refresh actions above the product preview; switches Capture mode to a compact horizontal row; moves listing preview to the bottom with 2 compact rows + expandable overflow.",
+      "ru": "Переработан интерфейс popup маркетплейсов без прокрутки: кнопки «Начать запись выдачи», выбор формата и однострочные «Скачать страницу / Копировать / ↻» подняты наверх; строка «Режим сбора» стала горизонтальной; превью выдачи перенесено вниз (2 строки + спойлер)."
     },
-    "approval_notes": "Reproducible build: Node.js 22, npm ci && npm run build:firefox (see BUILD.md). Third-party MIT notices and full licenses are in third_party/*.LICENSE and dist/firefox-mv3/licenses/ inside the source archive. Local-first extension with zero telemetry or analytics (see PRIVACY.md). Version 4.4.2 adds no new permissions or external hosts: it only extends Yandex Market listing path patterns and adds UI read timeouts in popup panels."
+    "approval_notes": "Reproducible build: Node.js 22, npm ci && npm run build:firefox (see BUILD.md). Third-party MIT notices and full licenses are in third_party/*.LICENSE and dist/firefox-mv3/licenses/ inside the source archive. Local-first extension with zero telemetry or analytics (see PRIVACY.md). Version 4.4.3 adds no new permissions or external hosts: it only reorders and compacts existing marketplace popup controls in UaePanel, CommerceCardActions and popup.css."
   }
 }
