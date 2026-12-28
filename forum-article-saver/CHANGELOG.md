@@ -1,5 +1,12 @@
 # История изменений
 
+## 4.4.2
+
+- **Поддержка каталогов `/catalog--.../list` и защита от зависания popup на Яндекс Маркете**:
+  - Расширен `YANDEX_LISTING_PATH`: добавлены `/catalog--<slug>/<id>/list`, `/catalog/<id>/list`, `/brands--<slug>/<id>(/list)?`, `/business--<slug>/<id>(/list)?`, `/shop--<slug>/<id>(/list)?`, `/special/...` и `/promo/...`.
+  - В `yandexListingProducts` рекламные блоки `searchIncut` больше не блокируют переход к фоллбеку Tier 2 (`SerpList` / `article`), а внутри `searchOrganic` обрабатываются все карточки.
+  - Устранено зависание popup на статусах «Проверка страницы…», «Проверка выдачи…» и «Чтение записи…»: добавлен таймаут 8 с в `UaePanel` и `FastListingPanel`, а ошибка чтения записи переводит состояние в `null` вместо вечного `undefined`.
+
 ## 4.4.1
 
 - **Исправлен сбор выдачи на Яндекс Маркете (поиск с вертикалями `marketAi`/`merchants`/`select`, цифровые товары и ссылки `/product--`)**:

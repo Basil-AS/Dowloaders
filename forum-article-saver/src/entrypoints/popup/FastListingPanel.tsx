@@ -17,7 +17,7 @@ import {CollectionRecordingStrip} from '../../ui/CollectionRecordingStrip';
 
 export function useFastSession(market:MarketId){
   const [session,setSession]=useState<RecordingState|null|undefined>(undefined);
-  useEffect(()=>{const key=fastKey(market);setSession(undefined);return subscribeRecording(key,()=>readRecordingSummary(key),setSession,()=>setSession(undefined));},[market]);
+  useEffect(()=>{const key=fastKey(market);setSession(undefined);return subscribeRecording(key,()=>readRecordingSummary(key),setSession,()=>setSession(null));},[market]);
   return session;
 }
 export function FastListingPanel({market,tabId,session,ru,format}:{market:MarketId;tabId:number|null|undefined;session:RecordingState|null|undefined;ru:boolean;format:'json'|'md'|'txt'|'toon'}){
@@ -29,10 +29,11 @@ export function FastListingPanel({market,tabId,session,ru,format}:{market:Market
   useEffect(()=>{alive.current=true;return()=>{alive.current=false;if(preparedUrl.current)URL.revokeObjectURL(preparedUrl.current);};},[]);
   const ask=useConfirmDialog(),l=(r:string,e:string)=>ru?r:e,shop=marketplaces[market].label;
   useEffect(()=>{
-    let alive=true;setProbe(undefined);
+    let live=true;setProbe(undefined);
     if(tabId==null){setProbe(null);return;}
-    void probeFastTab(tabId).then(p=>{if(alive)setProbe(p);},()=>{if(alive)setProbe(null);});
-    return()=>{alive=false;};
+    const timer=setTimeout(()=>{if(live)setProbe(null);},8000);
+    void probeFastTab(tabId).then(p=>{clearTimeout(timer);if(live)setProbe(p);},()=>{clearTimeout(timer);if(live)setProbe(null);});
+    return()=>{live=false;clearTimeout(timer);};
   },[tabId,market,probeRevision]);
   const valid=probe?.market===market,same=valid&&probe?.scopeHash===session?.scopeHash;
   const errors:Record<string,string>={STOP_FULL_RECORDING_FIRST:l('Сначала остановите полный сбор. Его данные сохранятся.','Stop full capture first. Its data is retained.'),

@@ -24,7 +24,18 @@ export function UaePanel({market,tabId,lang,format,onFormat}:{market:UaeMarketId
   const {exporting,downloadRecording,downloadPage}=useMarketDownload(market,format,ru,setStatus);
   const busy=working||exporting;
   const [listingIntent,setListingIntent]=useState<boolean|undefined>(undefined);
-  const read=async()=>{if(typeof tabId!=='number')return null;const p=await readUaeTab(tabId);if(!p)throw Error(l('Не удалось прочитать страницу','Could not read this page'));return p;};
+  const read=async()=>{
+    if(typeof tabId!=='number')return null;
+    let timer:ReturnType<typeof setTimeout>|undefined;
+    try{
+      const p=await Promise.race([
+        readUaeTab(tabId),
+        new Promise<never>((_,reject)=>{timer=setTimeout(()=>reject(Error(l('Страница не ответила за 8 с. Обновите вкладку и повторите.','Page did not respond within 8s. Reload the tab and retry.'))),8000);}),
+      ]);
+      if(!p)throw Error(l('Не удалось прочитать страницу','Could not read this page'));
+      return p;
+    }finally{clearTimeout(timer);}
+  };
   useEffect(()=>{let live=true;setPage(undefined);setStatus('');void read().then(p=>{if(live)setPage(p);},e=>{if(live){setPage(null);setStatus(String(e?.message??e));}});return()=>{live=false;};},[tabId,market]);
   useEffect(()=>{setSession(null);return subscribeRecording('uaeSession:'+market,()=>getUaeSession(market),setSession,()=>setStatus(l('Не удалось прочитать запись','Could not read recording')));},[market]);
   const visibleProducts=page?.products.slice(0,8)??[];

@@ -1,9 +1,9 @@
 {
   "version": {
     "release_notes": {
-      "en-US": "Fixes Yandex Market search listing capture on vertical search pages (marketAi/merchants/select, digital goods) and /product-- URLs: expands card route matching, supports snippets without data-zone-data/oskuId while keeping strict conflict rejection, adds SerpList/article fallback when searchOrganic is absent, and broadens title/price selectors.",
-      "ru": "Исправлен сбор выдачи на поиске Яндекс Маркета (вертикали marketAi/merchants/select, цифровые товары и ссылки /product--): расширен шаблон карточек, добавлена поддержка сниппетов без data-zone-data/oskuId с сохранением строгой проверки конфликтов, добавлен фоллбек SerpList/article и расширены селекторы заголовков и цен."
+      "en-US": "Adds Yandex Market /catalog--.../list, /brands--, /business--, /shop--, /special/ and /promo/ listing routes; prevents secondary searchIncut widgets from blocking Tier 2 listing fallback; adds 8s timeout guards in UaePanel and FastListingPanel so popup never hangs on slow pages.",
+      "ru": "Добавлена поддержка маршрутов каталогов Яндекс Маркета (/catalog--.../list, /brands--, /business--, /shop--, /special/, /promo/); рекламные врезки searchIncut больше не блокируют фоллбек выдачи; добавлены таймауты 8 с в UaePanel и FastListingPanel для защиты от зависания popup."
     },
-    "approval_notes": "Reproducible build: Node.js 22, npm ci && npm run build:firefox (see BUILD.md). Third-party MIT notices and full licenses are in third_party/*.LICENSE and dist/firefox-mv3/licenses/ inside the source archive. Local-first extension with zero telemetry or analytics (see PRIVACY.md). Version 4.4.1 adds no new permissions or external hosts: it only updates DOM selectors and route matching in the existing Yandex Market parser."
+    "approval_notes": "Reproducible build: Node.js 22, npm ci && npm run build:firefox (see BUILD.md). Third-party MIT notices and full licenses are in third_party/*.LICENSE and dist/firefox-mv3/licenses/ inside the source archive. Local-first extension with zero telemetry or analytics (see PRIVACY.md). Version 4.4.2 adds no new permissions or external hosts: it only extends Yandex Market listing path patterns and adds UI read timeouts in popup panels."
   }
 }

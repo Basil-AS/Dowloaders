@@ -150,19 +150,17 @@ function productRecord(root:Element,base:URL,source:'listing'|'product',now:stri
 export function yandexListingProducts(doc:Document,base:URL,now=new Date().toISOString()):UaeProduct[]{
   const out:UaeProduct[]=[],seen=new Set<string>();
   const push=(p:UaeProduct|null)=>{if(p&&p.sku&&!seen.has(p.sku)){seen.add(p.sku);out.push(p);}};
-  // Tier 1: primary organic wrappers (including sponsored placements in main SERP).
-  const organics=[...doc.querySelectorAll(ORGANIC)];
+  // Tier 1: primary organic wrappers (excluding secondary recommendation/incut blocks).
+  const organics=[...doc.querySelectorAll(ORGANIC)].filter(el=>!el.closest(SECONDARY));
   if(organics.length){
     for(const organic of organics){
-      if(organic.closest(SECONDARY))continue;
       const cards=organic.matches(SNIPPET)?[organic]:[...organic.querySelectorAll(SNIPPET)].filter(c=>c.closest(ORGANIC)===organic&&!c.closest(SECONDARY));
-      if(cards.length===1)push(productRecord(cards[0]!,base,'listing',now,{},undefined,organic));
-      else if(cards.length===0)push(productRecord(organic,base,'listing',now));
+      if(cards.length)for(const card of cards)push(productRecord(card,base,'listing',now,{},undefined,organic));
+      else push(productRecord(organic,base,'listing',now));
     }
     return out;
   }
-  // Tier 2: fallback for newer Yandex Market vertical search layouts (e.g.
-  // verticalIds=marketAi,all,merchants,select) that render snippets without searchOrganic.
+  // Tier 2: fallback for newer Yandex Market vertical/catalog layouts that render snippets without searchOrganic.
   const scope=doc.querySelector('[data-auto="SerpList"],[data-auto="SerpPage"],[data-zone-name="SearchSerp"],[data-zone-name="SearchResults"],main')??doc.body;
   if(!scope)return out;
   const fallbackCards=scope.querySelectorAll(`${SNIPPET},article[data-autotest-id="product-snippet"],article[data-auto="product-snippet"],article`);

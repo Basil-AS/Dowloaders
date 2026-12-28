@@ -113,6 +113,18 @@ describe('Yandex vertical search and /product-- URLs',()=>{
     expect(r.products).toHaveLength(1);
     expect(r.products[0]).toMatchObject({sku:'1039485763',name:'Карта 100 TL',displayedPrice:590});
   });
+  it('detects /catalog--.../list and falls back to SerpList when searchOrganic only appears inside searchIncut',()=>{
+    const catalogList=origin+'/catalog--apple/76748497/list?hid=76748492&glfilter=7893318%3A153043';
+    expect(uaeListingMarket(catalogList)).toBe('yandexmarket');
+    expect(uaeListingMarket(origin+'/brands--apple/153043/list')).toBe('yandexmarket');
+    expect(uaeListingMarket(origin+'/showcaptcha')).toBeNull();
+    const html='<section data-auto="searchIncut">'+organic(card('100000099'))+'</section>'
+      +'<main><div data-auto="SerpList"><article data-autotest-id="product-snippet"><a href="/card/apple-gift/1039485770"><h3>Apple Gift Card</h3></a><div data-auto="price-block"><span>1 500 ₽</span></div></article></div></main>';
+    const r=readUaePage(doc(html),catalogList)!;
+    expect(r.pageType).toBe('listing');
+    expect(r.products).toHaveLength(1);
+    expect(r.products[0]).toMatchObject({sku:'1039485770',name:'Apple Gift Card',displayedPrice:1500});
+  });
 });
 
 
