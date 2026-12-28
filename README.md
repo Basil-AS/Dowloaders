@@ -40,12 +40,12 @@
   <a href="https://github.com/Basil-AS/Dowloaders/releases/latest">
     <img src="https://img.shields.io/github/v/release/Basil-AS/Dowloaders?label=GitHub%20Release&color=0b7a6f" alt="Latest Release" />
   </a>
-  <a href="LICENSE">
-    <img src="https://img.shields.io/github/license/Basil-AS/Dowloaders?label=License&color=475569" alt="License" />
+  <a href="forum-article-saver/PRIVACY.md">
+    <img src="https://img.shields.io/badge/Privacy-Local--first-0f766e" alt="Privacy Local-first" />
   </a>
 </p>
 
-[Полная документация расширения](forum-article-saver/README.md) · [История изменений](forum-article-saver/CHANGELOG.md) · [Архитектура](forum-article-saver/ARCHITECTURE.md) · [Приватность](forum-article-saver/PRIVACY.md) · [Сборка](forum-article-saver/BUILD.md)
+[Полная документация расширения](forum-article-saver/README.md) · [История изменений](forum-article-saver/CHANGELOG.md) · [Архитектура](forum-article-saver/ARCHITECTURE.md) · [Приватность](forum-article-saver/PRIVACY.md) · [Безопасность](SECURITY.md) · [Сборка](forum-article-saver/BUILD.md)
 
 </div>
 
@@ -55,9 +55,9 @@
 
 Расширение использует адаптивный дизайн **Soft Precision Adaptive** со светлой и тёмной темами, системным переключением, 5 цветовыми палитрами и поддержкой **Firefox, Zen, Chrome, Edge и Firefox Android**.
 
-| Essential · статья и диалог | Compact Pro · карточка и запись |
-| :---: | :---: |
-| ![Popup экспорта статьи на Хабре](docs/images/essential.png) | ![Popup карточки Ozon с активной записью коллекции](docs/images/compact-pro.png) |
+| Essential · статья и диалог | Compact Pro · карточка и запись | Прямое скачивание APK/CRX/XPI |
+| :---: | :---: | :---: |
+| ![Popup экспорта статьи на Хабре](docs/images/essential.png) | ![Popup карточки Ozon с активной записью коллекции](docs/images/compact-pro.png) | ![Прямое скачивание пакета в один клик из popup](docs/images/store-popup.png) |
 
 | Рабочая область · 37 интеграций | Настройки · резервная копия IndexedDB |
 | :---: | :---: |

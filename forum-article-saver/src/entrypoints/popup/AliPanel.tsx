@@ -144,7 +144,7 @@ export function AliPanel({tabId,lang,format,onFormat}:Props){
       {!!progress.failed&&<details><summary>{l('Карточки с ошибками','Failed items')} ({progress.failed})</summary>{(session.tasks??[]).filter(t=>t.state==='failed').slice(0,12).map(t=><p key={t.url} class="muted small"><a href={t.url} target="_blank" rel="noreferrer">{t.url.split('/').at(-1)?.split('?')[0]}</a> · {t.error}</p>)}</details>}
       <div class="actions">
         {session.paused||progress.failed>0&&!progress.pending?<button class="btn" disabled={busy} onClick={()=>void command('fas/ali-resume')}>{l('Продолжить / повторить','Resume / retry')}</button>:progress.pending>0?<button class="btn" disabled={busy} onClick={()=>void command('fas/ali-pause')}>{l('Пауза','Pause')}</button>:null}
-        <button class="link" onClick={()=>void browser.runtime.openOptionsPage()}>{l('Настройки сбора','Collection settings')}</button>
+        <button class="link" onClick={()=>void browser.tabs.create({ url: browser.runtime.getURL('/options.html') + '#ozon' })}>{l('Настройки сбора','Collection settings')}</button>
       </div>
     </div>}
     {prepared!==null&&<button class="btn" onClick={()=>void copyTextToClipboard(prepared).then(()=>{setPrepared(null);setStatus(l('Скопировано','Copied'));},e=>setStatus(String(e)))}>{l('Копировать готовый текст','Copy prepared text')}</button>}

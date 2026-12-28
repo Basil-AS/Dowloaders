@@ -44,15 +44,15 @@
 
 ## Интерфейс (Soft Precision Adaptive)
 
-| Essential · статья и диалог | Compact Pro · карточка и запись |
-| :---: | :---: |
-| ![Popup экспорта статьи на Хабре](../docs/images/essential.png) | ![Popup карточки Ozon с активной записью коллекции](../docs/images/compact-pro.png) |
+| Essential · статья и диалог | Compact Pro · карточка и запись | Прямое скачивание APK/CRX/XPI |
+| :---: | :---: | :---: |
+| ![Popup экспорта статьи на Хабре](../docs/images/essential.png) | ![Popup карточки Ozon с активной записью коллекции](../docs/images/compact-pro.png) | ![Прямое скачивание пакета в один клик из popup](../docs/images/store-popup.png) |
 
 | Рабочая область · каталог 37 интеграций | Настройки → Данные · IndexedDB |
 | :---: | :---: |
 | ![Страница интеграций в рабочей области](../docs/images/sidebar.png) | ![Резервная копия и восстановление IndexedDB](../docs/images/settings-data.png) |
 
-Снимки выполнены со сборки **4.2.0** на обезличенных тестовых данных.
+Снимки выполнены со сборки **4.4.0** на обезличенных тестовых данных.
 
 ---
 

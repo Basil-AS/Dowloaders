@@ -1,0 +1,31 @@
+name: Предложение функции или площадки
+description: Запросить поддержку нового сайта, формата экспорта или улучшение интерфейса
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Какую задачу нужно решить?
+      description: Опишите сценарий использования и чего сейчас не хватает.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Предлагаемое решение
+      description: Укажите публичный пример сайта/формата или желаемое поведение интерфейса.
+    validations:
+      required: true
+  - type: dropdown
+    id: category
+    attributes:
+      label: Категория
+      options:
+        - Новый провайдер / площадка
+        - Формат экспорта / AI-промпты
+        - Интерфейс и UX
+        - Магазины пакетов (APK/APKS/CRX/XPI)
+        - Мониторинг цен и коллекции
+    validations:
+      required: false
