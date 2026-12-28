@@ -5,7 +5,7 @@ export const GGSEL_LISTING_PATH=/^\/catalog\/(?!product(?:\/|$))[^/]+(?:\/[^/]+)
 export const PLATI_PRODUCT_PATH=/^\/itm\/(?:[^/]+\/)?\d{3,15}\/?$/;
 export const PLATI_LISTING_PATH=/^\/games\/[^/]+\/\d{1,15}\/?$/;
 export const YANDEX_CARD_PATH=/^\/(?:card\/[^/]+|product--[^/]+|product)\/\d{3,24}\/?$/;
-export const YANDEX_LISTING_PATH=/^\/(?:search\/?|category\/[^/]+(?:\/[^/]+)*\/?|catalog--[^/]+\/\d+\/?)$/;
+export const YANDEX_LISTING_PATH=/^\/(?:search\/?|category\/[^/]+(?:\/[^/]+)*\/?|catalog--[^/]+\/\d+(?:\/list)?\/?|catalog\/\d+(?:\/list)?\/?|brands--[^/]+\/\d+(?:\/list)?\/?|business--[^/]+\/\d+(?:\/list)?\/?|shop--[^/]+\/\d+(?:\/list)?\/?|special\/[^/]+(?:\/[^/]+)*\/?|promo\/[^/]+(?:\/[^/]+)*\/?)$/;
 export const UAE_MARKETS={
   lavka:{label:'Яндекс Лавка',hosts:['lavka.yandex.ru'],cards:['main [data-testid="product-card"]'],url:LAVKA_CARD_PATH,productPath:LAVKA_CARD_PATH,listingPath:LAVKA_LISTING_PATH,currency:'RUB'},
   ggsel:{label:'GGsel',hosts:['ggsel.net'],cards:['[data-testid="product-content"] [class*="_productList"] [data-testid="card"]'],url:GGSEL_PRODUCT_PATH,productPath:GGSEL_PRODUCT_PATH,listingPath:GGSEL_LISTING_PATH,currency:'RUB'},
