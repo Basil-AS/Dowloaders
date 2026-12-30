@@ -7,13 +7,24 @@ import {playField as field} from './play-fixture.mjs';
 
 const id = 'com.example.app';
 const play = 'https://play.google.com/store/apps/details?id=' + id;
+const worker = 'https://google-play-downloader.basil-as.workers.dev';
 const cdn = 'https://play.googleapis.com/download/';
-async function setup(mode: 'single' | 'split' | 'cookies' | 'wrong' | 'forbidden' | 'unknown') {
+
+function decodeBase64UrlJson(value: string | null): Record<string, string> {
+  expect(value).toBeTruthy();
+  const base64 = value!.replace(/-/g, '+').replace(/_/g, '/');
+  const padded = base64 + '='.repeat((4 - (base64.length % 4)) % 4);
+  return JSON.parse(Buffer.from(padded, 'base64').toString('utf8'));
+}
+
+async function setup(mode: 'single' | 'split' | 'cookies' | 'cdn-fallback' | 'wrong' | 'forbidden' | 'unknown') {
   const base = await fixtureApk('', mode === 'wrong' ? 'com.example.other' : id);
   const split = await fixtureApk('config.arm64_v8a');
   const doc = [...field(1, id), ...field(13, field(1, field(3, 123)))];
   const files = [...field(1, base.size), ...field(3, cdn + 'base'), ...field(29, 123)];
-  if (mode === 'cookies') files.push(...field(5, field(1, 'delivery')));
+  if (mode === 'cookies') {
+    files.push(...field(5, [...field(1, 'delivery'), ...field(2, 'cookie-value')]));
+  }
   if (mode === 'split' || mode === 'unknown') {
     files.push(...field(15, [...field(1, 'config.arm64_v8a'), ...field(2, split.size),
       ...field(5, mode === 'split' ? cdn + 'split' : 'https://example.org/split')]));
@@ -21,17 +32,31 @@ async function setup(mode: 'single' | 'split' | 'cookies' | 'wrong' | 'forbidden
   const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input));
     expect(init).toMatchObject({ credentials: 'omit', redirect: 'error' });
-    if (url.href === 'https://auroraoss.com/api/auth') return Response.json({ authToken: 'test', gsfId: '1' });
-    if (url.origin === 'https://android.clients.google.com') {
-      expect(new Headers(init?.headers).get('authorization')).toBe('Bearer test');
-      if (url.pathname === '/fdfe/details') return new Response(new Uint8Array(field(1, field(2, field(4, doc)))));
+    if (url.href === worker + '/api/auth' || url.href === worker + '/api/auth?mode=anonymous') {
+      return Response.json({ authToken: 'test', gsfId: '1' });
+    }
+    if (url.origin === worker && url.pathname.startsWith('/api/fdfe/')) {
+      const forwarded = decodeBase64UrlJson(new Headers(init?.headers).get('x-play-headers'));
+      expect(new Headers(forwarded).get('authorization')).toBe('Bearer test');
+      if (url.pathname === '/api/fdfe/details') return new Response(new Uint8Array(field(1, field(2, field(4, doc)))));
       if (mode === 'forbidden') return new Response(null, { status: 403 });
-      if (url.pathname === '/fdfe/delivery') return new Response(new Uint8Array(field(1, field(21, field(2, files)))));
+      if (url.pathname === '/api/fdfe/delivery') return new Response(new Uint8Array(field(1, field(21, field(2, files)))));
+    }
+    if (url.origin === worker && url.pathname === '/api/download') {
+      expect(init?.headers).toBeUndefined();
+      const target = url.searchParams.get('url');
+      const headers = decodeBase64UrlJson(url.searchParams.get('h'));
+      if (mode === 'cookies') expect(headers.Cookie).toBe('delivery=cookie-value');
+      if (target === cdn + 'base') return new Response(base);
+      if (target === cdn + 'split') return new Response(split);
     }
     expect(init?.headers).toBeUndefined();
-    if (url.href === cdn + 'base') return new Response(base);
+    if (url.href === cdn + 'base') {
+      if (mode === 'cdn-fallback') return new Response(null, { status: 403 });
+      return new Response(base);
+    }
     if (url.href === cdn + 'split') return new Response(split);
-    throw Error('Unexpected request');
+    throw Error('Unexpected request: ' + url.href);
   });
   return { fetch, signal: new AbortController().signal, progress: vi.fn() };
 }
@@ -45,7 +70,7 @@ describe('Google Play', () => {
     }
   });
 
-  it.each(['single', 'split'] as const)('builds a verified %s delivery locally', async mode => {
+  it.each(['single', 'split'] as const)('builds a verified %s delivery via Worker API', async mode => {
     const ctx = await setup(mode);
     const file = await downloadPlay(id, ctx);
     expect(file.filename).toBe(id + '-123-arm64.' + (mode === 'single' ? 'apk' : 'apks'));
@@ -54,27 +79,45 @@ describe('Google Play', () => {
     expect(ctx.fetch).toHaveBeenCalledTimes(mode === 'single' ? 4 : 5);
   });
 
-  it.each(['cookies', 'forbidden', 'unknown', 'wrong'] as const)('fails closed on %s', async mode => {
+  it('downloads cookie-authenticated deliveries through Worker /api/download', async () => {
+    const ctx = await setup('cookies');
+    const file = await downloadPlay(id, ctx);
+    expect(file.filename).toBe(id + '-123-arm64.apk');
+    expect(file.apk).toEqual({ packageName: id, versionCode: 123, parts: 1 });
+    expect(ctx.fetch).toHaveBeenCalledTimes(4);
+    expect(String(ctx.fetch.mock.calls[3]?.[0])).toContain(worker + '/api/download?url=');
+  });
+
+  it('falls back to Worker /api/download when direct Google CDN returns HTTP 403', async () => {
+    const ctx = await setup('cdn-fallback');
+    const file = await downloadPlay(id, ctx);
+    expect(file.filename).toBe(id + '-123-arm64.apk');
+    expect(ctx.fetch).toHaveBeenCalledTimes(5);
+    expect(String(ctx.fetch.mock.calls[3]?.[0])).toBe(cdn + 'base');
+    expect(String(ctx.fetch.mock.calls[4]?.[0])).toContain(worker + '/api/download?url=');
+  });
+
+  it.each(['forbidden', 'unknown', 'wrong'] as const)('fails closed on %s', async mode => {
     const ctx = await setup(mode);
     await expect(downloadPlay(id, ctx)).rejects.toThrow();
     expect(ctx.fetch).toHaveBeenCalledTimes(mode === 'wrong' ? 4 : 3);
   });
 });
 
-it('stops before Google if the anonymous login response exceeds its budget', async () => {
+it('stops before FDFE if the Worker auth response exceeds its budget', async () => {
   const ctx = await setup('single');
   ctx.fetch.mockResolvedValueOnce(Response.json({ authToken:'test', gsfId:'1', extra:'x'.repeat(262144) }));
-  await expect(downloadPlay(id, ctx)).rejects.toThrow(/анонимного профиля/);
+  await expect(downloadPlay(id, ctx)).rejects.toThrow(/google-play-downloader/);
   expect(ctx.fetch).toHaveBeenCalledTimes(1);
 });
 
-it('falls back to the Google Play downloader worker auth when Aurora returns HTTP 403', async () => {
+it('falls back to Worker anonymous auth when default /api/auth returns HTTP 503', async () => {
   const ctx = await setup('single');
-  ctx.fetch.mockResolvedValueOnce(new Response('Forbidden', { status: 403 }));
+  ctx.fetch.mockResolvedValueOnce(new Response('Unavailable', { status: 503 }));
   ctx.fetch.mockResolvedValueOnce(Response.json({ authToken: 'test', gsfId: '1' }));
   const file = await downloadPlay(id, ctx);
   expect(file.filename).toBe(id + '-123-arm64.apk');
   expect(ctx.fetch).toHaveBeenCalledTimes(5);
-  expect(String(ctx.fetch.mock.calls[0]?.[0])).toBe('https://auroraoss.com/api/auth');
-  expect(String(ctx.fetch.mock.calls[1]?.[0])).toBe('https://google-play-downloader.basil-as.workers.dev/api/auth');
+  expect(String(ctx.fetch.mock.calls[0]?.[0])).toBe(worker + '/api/auth');
+  expect(String(ctx.fetch.mock.calls[1]?.[0])).toBe(worker + '/api/auth?mode=anonymous');
 });

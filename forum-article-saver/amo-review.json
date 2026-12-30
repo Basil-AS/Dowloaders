@@ -1,9 +1,9 @@
 {
   "version": {
     "release_notes": {
-      "en-US": "Compact zero-scroll marketplace popup layout: moves Start listing capture, Format selector, and single-line Download/Copy/Refresh actions above the product preview; switches Capture mode to a compact horizontal row; moves listing preview to the bottom with 2 compact rows + expandable overflow.",
-      "ru": "Переработан интерфейс popup маркетплейсов без прокрутки: кнопки «Начать запись выдачи», выбор формата и однострочные «Скачать страницу / Копировать / ↻» подняты наверх; строка «Режим сбора» стала горизонтальной; превью выдачи перенесено вниз (2 строки + спойлер)."
+      "en-US": "Google Play APK/APKS downloads now route authentication (/api/auth with anonymous fallback) and FDFE requests (/api/fdfe/*) through the google-play-downloader API server instead of direct browser requests to auroraoss.com and android.clients.google.com. Added support for cookie-authenticated APK deliveries and automatic /api/download fallback when direct Google CDN requests fail.",
+      "ru": "Загрузка APK/APKS из Google Play переведена на серверный API google-play-downloader (/api/auth и /api/fdfe/*) вместо прямых запросов к auroraoss.com и android.clients.google.com. Добавлена поддержка пакетов с временными cookies и автоматический резерв /api/download при сбое прямой загрузки с Google CDN."
     },
-    "approval_notes": "Reproducible build: Node.js 22, npm ci && npm run build:firefox (see BUILD.md). Third-party MIT notices and full licenses are in third_party/*.LICENSE and dist/firefox-mv3/licenses/ inside the source archive. Local-first extension with zero telemetry or analytics (see PRIVACY.md). Version 4.4.3 adds no new permissions or external hosts: it only reorders and compacts existing marketplace popup controls in UaePanel, CommerceCardActions and popup.css."
+    "approval_notes": "Reproducible build: Node.js 22, npm ci && npm run build:firefox (see BUILD.md). Third-party MIT notices and full licenses are in third_party/*.LICENSE and dist/firefox-mv3/licenses/ inside the source archive. Local-first extension with zero telemetry or analytics (see PRIVACY.md). Version 4.5.0 removes auroraoss.com from playOrigins and routes Google Play auth/FDFE/fallback downloads through the already-permitted https://google-play-downloader.basil-as.workers.dev API while preserving local APK/APKS manifest verification."
   }
 }

@@ -219,8 +219,8 @@ function StorePage() {
               : 'Original extension package. No installation.'
             : store === 'play'
               ? ru
-                ? 'Профиль ARM64. Для доступа к Google Play используется анонимная сессия Aurora.'
-                : 'ARM64 profile. Google Play access uses an anonymous Aurora session.'
+                ? 'Профиль ARM64. Загрузка идёт через API сервера google-play-downloader.'
+                : 'ARM64 profile. Downloads use the google-play-downloader API.'
               : ru
                 ? 'Загрузка напрямую с серверов магазина.'
                 : 'Download directly from the store.'}
