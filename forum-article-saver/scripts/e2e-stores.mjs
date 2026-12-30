@@ -37,34 +37,39 @@ try {
     cdnCalls++;
     return route.fulfill({ body: base });
   });
-  // Actual FDFE decoding and package transport against synthetic responses.
-  // Never send a live Aurora request or a genuine account token.
+  // Actual FDFE decoding and package transport against synthetic Worker API responses.
   const playCdn = 'https://play.googleapis.com/download/';
   let playMode = 'denied', playCalls = [];
-  await ctx.route('https://auroraoss.com/**', route => {
-    playCalls.push('auth');
-    assert.equal(new URL(route.request().url()).pathname, '/api/auth');
-    if (playMode === 'denied') return route.fulfill({ status: 403 });
-    return route.fulfill({ json: { authToken: 'synthetic-fixture-token', gsfId: '1' } });
-  });
-  await ctx.route('https://google-play-downloader.basil-as.workers.dev/**', route => {
-    playCalls.push('worker-auth');
-    assert.equal(new URL(route.request().url()).pathname, '/api/auth');
-    if (playMode === 'denied') return route.fulfill({ status: 403 });
-    return route.fulfill({ json: { authToken: 'synthetic-fixture-token', gsfId: '1' } });
-  });
-  await ctx.route('https://android.clients.google.com/**', async route => {
-    const path = new URL(route.request().url()).pathname;
-    playCalls.push(path);
-    assert.equal((await route.request().allHeaders()).authorization, 'Bearer synthetic-fixture-token');
-    if (path === '/fdfe/details') {
-      const doc = [...field(1, id), ...field(13, field(1, field(3, 123)))];
-      return route.fulfill({ body: Buffer.from(field(1, field(2, field(4, doc)))) });
+  await ctx.route('https://google-play-downloader.basil-as.workers.dev/**', async route => {
+    const url = new URL(route.request().url());
+    if (url.pathname === '/api/auth') {
+      const tag = url.searchParams.get('mode') === 'anonymous' ? 'worker-auth-anonymous' : 'worker-auth';
+      playCalls.push(tag);
+      if (playMode === 'denied') return route.fulfill({ status: 403 });
+      return route.fulfill({ json: { authToken: 'synthetic-fixture-token', gsfId: '1' } });
     }
-    if (path === '/fdfe/delivery') {
-      const files = [...field(1, base.length), ...field(3, playCdn + 'base'), ...field(29, 123)];
-      if (playMode === 'split') files.push(...field(15, [...field(1, 'config.arm64_v8a'), ...field(2, split.length), ...field(5, playCdn + 'split')]));
-      return route.fulfill({ body: Buffer.from(field(1, field(21, field(2, files)))) });
+    if (url.pathname.startsWith('/api/fdfe/')) {
+      playCalls.push(url.pathname);
+      const rawHeader = (await route.request().allHeaders())['x-play-headers'];
+      assert.ok(rawHeader, 'X-Play-Headers must be sent to Worker /api/fdfe/*');
+      const b64 = rawHeader.replace(/-/g, '+').replace(/_/g, '/');
+      const forwarded = JSON.parse(Buffer.from(b64 + '='.repeat((4 - (b64.length % 4)) % 4), 'base64').toString('utf8'));
+      assert.equal(new Headers(forwarded).get('authorization'), 'Bearer synthetic-fixture-token');
+      if (url.pathname === '/api/fdfe/details') {
+        const doc = [...field(1, id), ...field(13, field(1, field(3, 123)))];
+        return route.fulfill({ body: Buffer.from(field(1, field(2, field(4, doc)))) });
+      }
+      if (url.pathname === '/api/fdfe/delivery') {
+        const files = [...field(1, base.length), ...field(3, playCdn + 'base'), ...field(29, 123)];
+        if (playMode === 'split') files.push(...field(15, [...field(1, 'config.arm64_v8a'), ...field(2, split.length), ...field(5, playCdn + 'split')]));
+        return route.fulfill({ body: Buffer.from(field(1, field(21, field(2, files)))) });
+      }
+    }
+    if (url.pathname === '/api/download') {
+      playCalls.push('/api/download');
+      const target = url.searchParams.get('url');
+      if (target === playCdn + 'base') return route.fulfill({ body: base });
+      if (target === playCdn + 'split') return route.fulfill({ body: split });
     }
     return route.abort();
   });
@@ -160,14 +165,14 @@ try {
       const link = pop.locator('.store-panel .store-fallback-link');
       await link.waitFor();
       assert.equal(await link.getAttribute('href'), 'https://basil-as.github.io/google-play-downloader/?package=' + id);
-      assert.deepEqual(playCalls, ['auth', 'worker-auth']);
+      assert.deepEqual(playCalls, ['worker-auth', 'worker-auth-anonymous']);
 
       playMode = 'single';
       playCalls = [];
       const single = await saveDirect(pop);
       assert.equal(single.suggestedFilename(), id + '-123-arm64.apk');
       assert.deepEqual(await readFile(await single.path()), base);
-      assert.deepEqual(playCalls, ['auth', '/fdfe/details', '/fdfe/delivery', '/download/base']);
+      assert.deepEqual(playCalls, ['worker-auth', '/api/fdfe/details', '/api/fdfe/delivery', '/download/base']);
       await checkAndroidIdentity(pop, 1);
 
       await pop.reload();
@@ -178,12 +183,12 @@ try {
       assert.equal(multiple.suggestedFilename(), id + '-123-arm64.apks');
       const archive = await readFile(await multiple.path());
       assert.ok(archive.includes(base) && archive.includes(split) && archive.includes('meta.sai_v1.json'));
-      assert.deepEqual(playCalls, ['auth', '/fdfe/details', '/fdfe/delivery', '/download/base', '/download/split']);
+      assert.deepEqual(playCalls, ['worker-auth', '/api/fdfe/details', '/api/fdfe/delivery', '/download/base', '/download/split']);
       await checkAndroidIdentity(pop, 2);
     }
 
     await pop.close();
     await page.close();
   }
-  console.log('Android stores: direct in-popup 1-click downloads, pop-out tab, denied Aurora fallback, Google Play APK/APKS, RuStore APKS and AppGallery APK; manifest identity and original bytes; synthetic fixtures');
+  console.log('Android stores: direct in-popup 1-click downloads, pop-out tab, Worker API Google Play APK/APKS, RuStore APKS and AppGallery APK; manifest identity and original bytes; synthetic fixtures');
 } finally { await ctx.close(); cleanup(); }

@@ -1,5 +1,12 @@
 # История изменений
 
+## 4.5.0
+
+- **Загрузка Google Play переведена на серверный API `google-play-downloader`**:
+  - Авторизация (`/api/auth` с резервом `/api/auth?mode=anonymous`) и все запросы FDFE (`/api/fdfe/details`, `/delivery`, `/acquire`, `/purchase` с заголовком `X-Play-Headers`) теперь выполняются через API-сервер `https://google-play-downloader.basil-as.workers.dev` вместо прямых обращений из браузера к `auroraoss.com` и `android.clients.google.com`.
+  - Поддержана загрузка APK с временными cookies через `/api/download?url=...&h=...` (больше нет отказа на таких пакетах), а для обычных частей добавлен автоматический резерв через `/api/download` при сбое прямой загрузки с Google CDN.
+  - Из списка разрешённых доменов Google Play удалён `auroraoss.com`, обновлены подсказки в интерфейсе (`StorePanel`, `/store.html`), а также unit- и E2E-тесты.
+
 ## 4.4.3
 
 - **Переработан интерфейс popup маркетплейсов — все кнопки наверху и без прокрутки**:

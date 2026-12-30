@@ -158,8 +158,8 @@ export function StorePanel({ target, ru, mobile = false, onOpen }: Props) {
       : 'Original store package, without installation.'
     : target.store === 'play'
       ? ru
-        ? 'Профиль ARM64 · анонимная сессия Aurora.'
-        : 'ARM64 profile · anonymous Aurora session.'
+        ? 'Профиль ARM64 · API google-play-downloader.'
+        : 'ARM64 profile · google-play-downloader API.'
       : ru
         ? 'Прямая загрузка с серверов магазина.'
         : 'Direct download from store servers.';
