@@ -20,7 +20,7 @@ export function diagnosticDetails(e:DiagnosticEvent,ru:boolean):string{
     e.tabId!=null?(ru?'вкладка ':'tab ')+e.tabId:null,
     e.taskId?(ru?'задача ':'task ')+e.taskId.slice(-12):null,
     e.command?(ru?commands[e.command]??e.command:e.command):null,
-    e.item?'#'+e.item:null,e.page!=null?(ru?'стр. ':'page ')+e.page:null,
+    e.item?(/^(?:1_)?\d+$/.test(e.item)?'#'+e.item:e.item):null,e.page!=null?(ru?'стр. ':'page ')+e.page:null,
     e.interruption?(ru?({closed:'Вкладка закрыта',discarded:'Вкладка выгружена',loading:'Началась загрузка страницы',
       replaced:'Запущена другая задача','receiver-idle':'Обработчик свободен','receiver-changed':'Сменилась задача во вкладке'})[e.interruption]:e.interruption):null,
     e.total!=null&&e.total>0?(e.done??0)+'/'+e.total:e.done!=null?String(e.done):null,

@@ -1,5 +1,14 @@
 # История изменений
 
+## 4.5.1
+
+- **Исправлена загрузка приложений Google Play из расширения (CORS Worker + FDFE + Worker-first `/api/download`)**:
+  - На сервере `google-play-downloader` разрешены `Origin` браузерных расширений (`chrome-extension://`, `moz-extension://`, `safari-web-extension://`), которые ранее получали `HTTP 403 Origin not allowed` на `POST /api/auth`.
+  - В [`play.ts`](src/stores/play.ts) исправлен преждевременный обрыв FDFE на `403` во время предварительной проверки `delivery`/`acquire` (теперь корректно проходит цепочка `details → delivery → acquire → purchase → delivery`), добавлен полноценный двухэтапный резерв через `/api/auth?mode=anonymous` при ошибке основной сессии, а скачивание частей переведено на Worker-first (`/api/download` с резервом на прямой Google CDN).
+- **Журнал диагностики для магазинов пакетов и ритейла + копирование лога ошибок в 1 клик**:
+  - В локальный журнал диагностики (`options.html#diagnostics`) добавлены все 6 магазинов (`Google Play`, `RuStore`, `AppGallery`, `Chrome Web Store`, `Firefox Add-ons`, `Edge Add-ons`) с безопасным логированием публичного ID пакета/расширения, HTTP-кодов и длительности, а также маркетплейсы/ритейл (`Yandex Market`, `DNS`, `Citilink`, `GGsel`, `Plati.market` и др.).
+  - При ошибке загрузки в `StorePanel`, `/store.html` и статусе popup добавлены кнопки **«Копировать лог»** и **«Журнал ↗»** для мгновенной выгрузки и просмотра причин сбоя.
+
 ## 4.5.0
 
 - **Загрузка Google Play переведена на серверный API `google-play-downloader`**:

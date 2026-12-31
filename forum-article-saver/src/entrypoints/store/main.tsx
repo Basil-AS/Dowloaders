@@ -9,9 +9,12 @@ import { StoreUrlForm } from '../../ui/StoreUrlForm';
 import { androidRuntime } from '../../core/platform-runtime';
 import { isBrowserStore } from '../../sites/browser-stores';
 import {
+  copyStoreErrorLog,
   downloadStorePackage,
   formatStoreDownloadError,
+  reportStoreDiagnostic,
   STORE_CLIENTS,
+  storeDiagnosticSite,
   type ReadyStoreFile,
 } from '../../stores/store-clients';
 import { useSettings } from '../../ui/hooks';
@@ -31,8 +34,10 @@ function StorePage() {
   const [busy, setBusy] = useState(false);
   const [file, setFile] = useState<ReadyStoreFile | null>(null);
   const [copiedSha, setCopiedSha] = useState(false);
+  const [copiedLog, setCopiedLog] = useState(false);
   const blobUrl = useRef<string | null>(null);
   const shaTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const logTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const active = useRef<AbortController | null>(null);
   const didAutostart = useRef(false);
   const [access, setAccess] = useState<boolean>();
@@ -40,6 +45,7 @@ function StorePage() {
   useEffect(() => () => {
     active.current?.abort();
     if (shaTimer.current) clearTimeout(shaTimer.current);
+    if (logTimer.current) clearTimeout(logTimer.current);
     if (blobUrl.current) URL.revokeObjectURL(blobUrl.current);
   }, []);
 
@@ -84,10 +90,18 @@ function StorePage() {
     const signal = AbortSignal.any([controller.signal, timeout]);
     setPercent(undefined);
     setFailed(false);
+    setCopiedLog(false);
     setBusy(true);
     setMessage(ru ? 'Запрашиваем доступ…' : 'Requesting access…');
     try {
       if (!access && !(await browser.permissions.request({ origins }))) {
+        reportStoreDiagnostic({
+          site: storeDiagnosticSite(store),
+          stage: 'control',
+          code: 'PERMISSION',
+          command: 'download',
+          item: id,
+        });
         setFailed(true);
         setMessage(
           ru
@@ -255,15 +269,40 @@ function StorePage() {
             </button>
           )}
           {failed && (
-            <a target="_blank" rel="noopener noreferrer" href={fallbackLink(target)}>
-              {extension
-                ? ru
-                  ? 'Страница расширения'
-                  : 'Extension listing'
-                : ru
-                  ? 'Открыть веб-загрузчик ↗'
-                  : 'Open web downloader ↗'}
-            </a>
+            <>
+              <a target="_blank" rel="noopener noreferrer" href={fallbackLink(target)}>
+                {extension
+                  ? ru
+                    ? 'Страница расширения'
+                    : 'Extension listing'
+                  : ru
+                    ? 'Открыть веб-загрузчик ↗'
+                    : 'Open web downloader ↗'}
+              </a>
+              <button
+                type="button"
+                class="link small store-copy-log-btn"
+                onClick={() => {
+                  void copyStoreErrorLog(store, id, message, ru).then(ok => {
+                    if (!ok) return;
+                    setCopiedLog(true);
+                    if (logTimer.current) clearTimeout(logTimer.current);
+                    logTimer.current = setTimeout(() => setCopiedLog(false), 2000);
+                  });
+                }}
+              >
+                {copiedLog ? (ru ? '✓ Лог скопирован' : '✓ Log copied') : ru ? 'Копировать лог' : 'Copy log'}
+              </button>
+              <button
+                type="button"
+                class="link small store-open-log-btn"
+                onClick={() => {
+                  void browser.tabs.create({ url: browser.runtime.getURL('/options.html') + '#diagnostics' }).catch(() => {});
+                }}
+              >
+                {ru ? 'Журнал ↗' : 'Logs ↗'}
+              </button>
+            </>
           )}
         </div>
         {busy && <progress aria-label={format} value={percent} max={100} />}

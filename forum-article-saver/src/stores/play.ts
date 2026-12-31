@@ -1,3 +1,4 @@
+import type { DiagnosticCode, DiagnosticInput } from '../core/diagnostics';
 import { boundedResponse, trackTransfer } from './transport';
 import { createPlayClient } from '../../vendor/google-play-downloader/client.js';
 import { buildApks, inspectApk, MAX_APKS_BYTES, readApkResponse } from '../../vendor/rustore-downloader/js/apks.js';
@@ -28,10 +29,33 @@ interface Delivery {
   splits: Part[];
   additional: unknown[];
 }
+interface PlaySession {
+  authToken: string;
+  gsfId: string;
+}
+interface TransportState {
+  lastStatus?: number;
+}
+type AuthResult =
+  | { ok: true; session: PlaySession }
+  | { ok: false; status?: number; fatal?: boolean };
 
 const isolated: RequestInit = {
   redirect: 'error', credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer',
 };
+
+function playFailure(
+  message: string,
+  code: DiagnosticCode,
+  stage: DiagnosticInput['stage'] = 'request',
+  httpStatus?: number,
+): Error {
+  return Object.assign(new Error(message), {
+    diagnosticCode: code,
+    diagnosticStage: stage,
+    ...(httpStatus != null ? { status: httpStatus } : {}),
+  });
+}
 
 function encodeBase64UrlJson(value: Record<string, string>): string {
   const bytes = new TextEncoder().encode(JSON.stringify(value));
@@ -43,7 +67,7 @@ function encodeBase64UrlJson(value: Record<string, string>): string {
 // The web client encodes its FDFE headers in an internal relay URL. Decode
 // locally and forward to the google-play-downloader Worker API (/api/fdfe/*)
 // so User-Agent and Google Play headers are sent server-side reliably.
-function workerTransport(ctx: StoreContext) {
+function workerTransport(ctx: StoreContext, state: TransportState) {
   let stopped = false;
   return async (input: string, init: RequestInit): Promise<Response> => {
     ctx.signal.throwIfAborted();
@@ -66,16 +90,18 @@ function workerTransport(ctx: StoreContext) {
     const response = await ctx.fetch(endpoint, {
       ...init, ...isolated, headers, signal: AbortSignal.any([ctx.signal, AbortSignal.timeout(30000)]),
     });
-    if ([401, 403, 429].includes(response.status)) {
+    if (!response.ok) state.lastStatus = response.status;
+    const respType = (response.headers.get('content-type') ?? '').toLowerCase();
+    if (response.status === 429 || (response.status === 403 && respType.includes('application/json'))) {
       stopped = true;
       void response.body?.cancel();
-      throw Error();
+      throw Object.assign(new Error('HTTP ' + response.status), { playStatus: response.status });
     }
     return boundedResponse(response, 8 * 1024 * 1024);
   };
 }
 
-async function fetchAuthSession(endpoint: string, body: string, ctx: StoreContext): Promise<{ authToken: string; gsfId: string } | 'retry'> {
+async function fetchAuthSession(endpoint: string, body: string, ctx: StoreContext): Promise<AuthResult> {
   let response: Response;
   try {
     response = await ctx.fetch(endpoint, {
@@ -84,36 +110,123 @@ async function fetchAuthSession(endpoint: string, body: string, ctx: StoreContex
     });
   } catch {
     ctx.signal.throwIfAborted();
-    return 'retry';
+    return { ok: false };
   }
   if (!response.ok) {
+    const status = response.status;
     void response.body?.cancel();
-    return 'retry';
+    return { ok: false, status };
   }
-  const session = await boundedResponse(response, 256 * 1024).json();
-  if (!session?.authToken || !session.gsfId) throw Error();
-  return session;
+  try {
+    const session = await boundedResponse(response, 256 * 1024).json();
+    if (!session?.authToken || !session.gsfId) return { ok: false, fatal: true };
+    return { ok: true, session };
+  } catch {
+    ctx.signal.throwIfAborted();
+    return { ok: false, fatal: true };
+  }
+}
+
+async function resolveWithSession(
+  id: string,
+  session: PlaySession,
+  ctx: StoreContext,
+  state: TransportState,
+): Promise<Delivery> {
+  const client = createPlayClient(workerTransport(ctx, state));
+  ctx.progress('Получение файлов Google Play');
+  const { app, delivery } = await client.resolve(id, 'arm64', { signal: ctx.signal }, session);
+  if (app.package !== id || delivery.versionCode !== app.versionCode) throw Error();
+  return delivery;
 }
 
 async function resolvePlay(id: string, ctx: StoreContext): Promise<Delivery> {
-  const client = createPlayClient(workerTransport(ctx));
+  const profileClient = createPlayClient(async () => { throw Error(); });
+  const body = JSON.stringify(profileClient.profileFor('arm64'));
   ctx.progress('Авторизация через API google-play-downloader · ARM64');
-  try {
-    const body = JSON.stringify(client.profileFor('arm64'));
-    let session = await fetchAuthSession(workerAuth, body, ctx);
-    if (session === 'retry') {
-      ctx.progress('Резервная авторизация API google-play-downloader · ARM64');
-      session = await fetchAuthSession(workerAnonymousAuth, body, ctx);
-    }
-    if (session === 'retry') throw Error();
-    ctx.progress('Получение файлов Google Play');
-    const { app, delivery } = await client.resolve(id, 'arm64', { signal: ctx.signal }, session);
-    if (app.package !== id || delivery.versionCode !== app.versionCode) throw Error();
-    return delivery;
-  } catch {
-    ctx.signal.throwIfAborted();
-    throw Error('Сервер google-play-downloader не выдал приложение для профиля ARM64. Попробуйте веб-версию.');
+
+  const primaryState: TransportState = {};
+  const primary = await fetchAuthSession(workerAuth, body, ctx);
+  if (!primary.ok && primary.fatal) {
+    throw playFailure(
+      'Сервер google-play-downloader вернул некорректный ответ авторизации. Попробуйте веб-версию.',
+      'HTTP_ERROR',
+      'parse',
+    );
   }
+
+  let primaryError: unknown = null;
+  if (primary.ok) {
+    try {
+      return await resolveWithSession(id, primary.session, ctx, primaryState);
+    } catch (error) {
+      ctx.signal.throwIfAborted();
+      primaryError = error;
+    }
+  }
+
+  ctx.progress('Резервная авторизация API google-play-downloader · ARM64');
+  const anonState: TransportState = {};
+  const anon = await fetchAuthSession(workerAnonymousAuth, body, ctx);
+  if (!anon.ok && anon.fatal) {
+    throw playFailure(
+      'Сервер google-play-downloader вернул некорректный ответ авторизации. Попробуйте веб-версию.',
+      'HTTP_ERROR',
+      'parse',
+    );
+  }
+
+  let anonError: unknown = null;
+  if (anon.ok) {
+    const sameSession = primary.ok
+      && primary.session.authToken === anon.session.authToken
+      && String(primary.session.gsfId) === String(anon.session.gsfId);
+    if (!sameSession) {
+      try {
+        return await resolveWithSession(id, anon.session, ctx, anonState);
+      } catch (error) {
+        ctx.signal.throwIfAborted();
+        anonError = error;
+      }
+    }
+  }
+
+  const errObj = (anonError ?? primaryError) as { code?: string; playStatus?: number } | null;
+  const authStatus = (!anon.ok ? anon.status : undefined) ?? (!primary.ok ? primary.status : undefined);
+  const status = errObj?.playStatus ?? anonState.lastStatus ?? primaryState.lastStatus ?? authStatus;
+
+  if (errObj?.code === 'GEO_RESTRICTED') {
+    throw playFailure(
+      'Приложение недоступно в регионе профиля Google Play. Попробуйте веб-версию.',
+      'BLOCKED',
+      'request',
+      status,
+    );
+  }
+  if (status === 429) {
+    throw playFailure(
+      'Слишком много запросов к Google Play (HTTP 429). Повторите позже.',
+      'RATE_LIMIT',
+      'gate',
+      429,
+    );
+  }
+  if (!primary.ok && !anon.ok) {
+    throw playFailure(
+      status
+        ? `Ошибка авторизации API google-play-downloader (HTTP ${status}). Попробуйте веб-версию.`
+        : 'Не удалось подключиться к API google-play-downloader. Попробуйте веб-версию.',
+      status === 401 || status === 403 ? 'BLOCKED' : status ? 'HTTP_ERROR' : 'NETWORK_ERROR',
+      'request',
+      status,
+    );
+  }
+  throw playFailure(
+    `Сервер google-play-downloader не выдал приложение для профиля ARM64${status ? ` (HTTP ${status})` : ''}. Попробуйте веб-версию.`,
+    status === 401 || status === 403 ? 'BLOCKED' : status ? 'HTTP_ERROR' : 'UNAVAILABLE',
+    'request',
+    status,
+  );
 }
 
 function trustedPart(part: Part): boolean {
@@ -141,36 +254,44 @@ async function fetchApkPart(
 ): Promise<Blob> {
   const signal = AbortSignal.any([ctx.signal, AbortSignal.timeout(600000)]);
   const needsWorker = part.cookies.some(cookie => Boolean(cookie?.name));
-  if (!needsWorker) {
-    try {
-      const direct = await ctx.fetch(part.url, { ...isolated, signal });
-      if (!direct.ok) {
-        void direct.body?.cancel();
-        throw Error();
-      }
-      return await readApkResponse(monitor(direct, part.size, total), part.size, signal);
-    } catch {
-      ctx.signal.throwIfAborted();
+  let lastStatus: number | undefined;
+  try {
+    const proxied = await ctx.fetch(workerDownloadUrl(part), { ...isolated, signal });
+    if (!proxied.ok) {
+      lastStatus = proxied.status;
+      void proxied.body?.cancel();
+      throw Error('HTTP ' + proxied.status);
+    }
+    return await readApkResponse(monitor(proxied, part.size, total), part.size, signal);
+  } catch (workerError) {
+    ctx.signal.throwIfAborted();
+    if (needsWorker) {
+      throw Object.assign(workerError instanceof Error ? workerError : Error('Download failed'), { status: lastStatus });
     }
   }
-  const proxied = await ctx.fetch(workerDownloadUrl(part), { ...isolated, signal });
-  if (!proxied.ok) {
-    void proxied.body?.cancel();
-    throw Error();
+  const direct = await ctx.fetch(part.url, { ...isolated, signal });
+  if (!direct.ok) {
+    lastStatus = direct.status;
+    void direct.body?.cancel();
+    throw Object.assign(Error('HTTP ' + direct.status), { status: lastStatus });
   }
-  return await readApkResponse(monitor(proxied, part.size, total), part.size, signal);
+  return await readApkResponse(monitor(direct, part.size, total), part.size, signal);
 }
 
 export async function downloadPlay(id: string, ctx: StoreContext): Promise<StoreFile> {
-  if (!packageRe.test(id) || id.length > 255) throw Error('Некорректный пакет Google Play');
+  if (!packageRe.test(id) || id.length > 255) throw playFailure('Некорректный пакет Google Play', 'FAILED', 'parse');
   ctx.signal.throwIfAborted();
   const delivery = await resolvePlay(id, ctx);
   const parts = [delivery.base, ...delivery.splits];
-  if (delivery.additional.length) throw Error('Нужны дополнительные файлы приложения. Используйте веб-версию.');
-  if (!parts.every(trustedPart)) throw Error('Не удалось подтвердить адрес или размер APK.');
+  if (delivery.additional.length) {
+    throw playFailure('Нужны дополнительные файлы приложения. Используйте веб-версию.', 'UNSUPPORTED', 'parse');
+  }
+  if (!parts.every(trustedPart)) {
+    throw playFailure('Не удалось подтвердить адрес или размер APK.', 'IDENTITY_MISMATCH', 'parse');
+  }
   const total = parts.reduce((n, p) => n + p.size, 0);
   if (parts.length > 32 || total > MAX_APKS_BYTES) {
-    throw Error('Превышен лимит в 32 APK или 512 МиБ.');
+    throw playFailure('Превышен лимит в 32 APK или 512 МиБ.', 'TOO_LARGE', 'parse');
   }
   const monitor = trackTransfer(ctx.transfer);
   const blobs: Blob[] = [];
@@ -179,9 +300,15 @@ export async function downloadPlay(id: string, ctx: StoreContext): Promise<Store
     ctx.progress(`Загрузка APK · ${blobs.length + 1} из ${parts.length}`);
     try {
       blobs.push(await fetchApkPart(part, total, monitor, ctx));
-    } catch {
+    } catch (error) {
       ctx.signal.throwIfAborted();
-      throw Error('Не удалось получить полный APK через API google-play-downloader. Попробуйте веб-версию.');
+      const status = (error as { status?: number } | null)?.status;
+      throw playFailure(
+        `Не удалось получить полный APK через API google-play-downloader${status ? ` (HTTP ${status})` : ''}. Попробуйте веб-версию.`,
+        status === 403 || status === 401 ? 'BLOCKED' : status ? 'HTTP_ERROR' : 'NETWORK_ERROR',
+        'download',
+        status,
+      );
     }
   }
   ctx.progress('Проверка APK');
@@ -191,7 +318,7 @@ export async function downloadPlay(id: string, ctx: StoreContext): Promise<Store
     const blob = blobs[0]!;
     const manifest = await inspectApk(blob);
     if (manifest.packageName !== id || manifest.versionCode !== versionCode || manifest.split) {
-      throw Error('APK не соответствует карточке приложения.');
+      throw playFailure('APK не соответствует карточке приложения.', 'IDENTITY_MISMATCH', 'parse');
     }
     ctx.signal.throwIfAborted();
     return { filename: stem + '.apk', blob, apk:{packageName:id,versionCode,parts:1} };

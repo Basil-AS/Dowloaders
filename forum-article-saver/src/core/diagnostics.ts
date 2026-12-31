@@ -4,7 +4,12 @@ import { browser } from 'wxt/browser';
 import { ALI_READ_CODES,type AliReadDiagnostic, type AliListingSource } from './aliexpress';
 const KEY='fasDiagnosticLog';
 export const DIAGNOSTIC_LIMIT=600;
-const SITES=['AliExpress','Ozon','Wildberries','Export','4PDA','ChatGPT','Claude','Gemini','AI Studio','DeepSeek','GitHub','Habr','Reddit','Discourse','XenForo','Generic','Extension'] as const;
+export const STORE_DIAGNOSTIC_SITES=['Google Play','RuStore','AppGallery','Chrome Web Store','Firefox Add-ons','Edge Add-ons'] as const;
+const SITES=['AliExpress','Ozon','Wildberries','Export','4PDA','ChatGPT','Claude','Gemini','AI Studio','DeepSeek','GitHub','Habr','Reddit','Discourse','XenForo','Generic','Extension',
+  ...STORE_DIAGNOSTIC_SITES,
+  'Yandex Market','Yandex Lavka','DNS','Citilink','GGsel','Plati.market','Perekrestok','VkusVill','Ulybka Radugi',
+  'Amazon AE','Noon','Carrefour','Sharaf DG','Virgin Megastore','Jumbo','Emax'] as const;
+export const isStoreDiagnosticSite=(site:string):site is typeof STORE_DIAGNOSTIC_SITES[number]=>(STORE_DIAGNOSTIC_SITES as readonly string[]).includes(site);
 const STAGES=['html','render-start','render-result','queue-result','phase','request','discover','price-check','cache','download','parse','control','messaging','gate','capture','storage','lifecycle','delivery','progress'] as const;
 const EXTRA_CODES=['OK','FAILED','PAUSED','DONE','RUN','READY','BLOCKED','CANCELLED','MESSAGING','WAIT','RATE_LIMIT','INTERRUPTED','STORAGE_ERROR','CONTROL_FAILED','CACHE_UNAVAILABLE','BUFFER_LIMIT','TIMEOUT','WARNING','BUSY','HELPER_ACTIVATED'] as const;
 export type DiagnosticCode=AliReadDiagnostic['code']|typeof EXTRA_CODES[number]|ExportFailureCode|WatchErrorCode;
@@ -18,7 +23,15 @@ export interface DiagnosticInput {
 }
 export interface DiagnosticEvent extends DiagnosticInput{at:number}
 const int=(n:unknown,max:number):n is number=>typeof n==='number'&&Number.isSafeInteger(n)&&n>=0&&n<=max;
-/** Whitelist fields, codes and public numeric marketplace IDs. Never accept arbitrary messages/URLs/HTML. */
+function validStoreItem(site:DiagnosticInput['site'],value:string):boolean{
+  if(!isStoreDiagnosticSite(site)||value.length>128||/[:/?&=\s]/.test(value))return false;
+  if(/^[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+$/.test(value))return true;
+  if(site==='AppGallery'&&/^C\d{3,16}$/.test(value))return true;
+  if((site==='Chrome Web Store'||site==='Edge Add-ons')&&/^[a-p]{32}$/.test(value))return true;
+  if(site==='Firefox Add-ons'&&/^[A-Za-z0-9][A-Za-z0-9._-]{1,79}$/.test(value))return true;
+  return false;
+}
+/** Whitelist fields, codes and public marketplace/store identifiers. Never accept arbitrary messages/URLs/HTML. */
 export function sanitizeDiagnostic(input:DiagnosticInput,at=Date.now()):DiagnosticEvent|null{
   if(!input||typeof input!=='object')return null;
   if(!SITES.includes(input.site)||!STAGES.includes(input.stage)||![...ALI_READ_CODES,...EXTRA_CODES,...EXPORT_FAILURE_CODES,...WATCH_ERRORS].includes(input.code))return null;
@@ -28,7 +41,7 @@ export function sanitizeDiagnostic(input:DiagnosticInput,at=Date.now()):Diagnost
   if(['start','stop','clear','add','resume','pause','mode','listing-mode','listing-rescan','retry-partial','cancel','copy','download'].includes(input.command??''))e.command=input.command;
   if(int(input.httpStatus,599)&&input.httpStatus>=100)e.httpStatus=input.httpStatus;
   if(int(input.waitMs,24*60*60_000))e.waitMs=input.waitMs;
-  if(typeof input.item==='string'&&/^(?:1_)?\d{3,20}$/.test(input.item))e.item=input.item;
+  if(typeof input.item==='string'&&(/^(?:1_)?\d{3,20}$/.test(input.item)||validStoreItem(input.site,input.item)))e.item=input.item;
   if(int(input.tabId,2**31-1))e.tabId=input.tabId;
   for(const key of ['done','total','failed','page'] as const)if(int(input[key],1_000_000))e[key]=input[key];
   if(int(input.durationMs,3600000))e.durationMs=input.durationMs;
