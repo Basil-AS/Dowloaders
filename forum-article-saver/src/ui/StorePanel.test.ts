@@ -129,6 +129,8 @@ describe('store popup', () => {
     expect(alert?.textContent).toBe('Download failed. Check access or try the web downloader.');
     expect(alert?.textContent).not.toContain('secret.example');
     expect(node.querySelector('.store-fallback-link')).not.toBeNull();
+    expect(node.querySelector('.store-copy-log-btn')).not.toBeNull();
+    expect(node.querySelector('.store-open-log-btn')).not.toBeNull();
 
     const retryBtn = node.querySelector('button.primary') as HTMLButtonElement;
     expect(retryBtn.textContent).toBe('Retry');

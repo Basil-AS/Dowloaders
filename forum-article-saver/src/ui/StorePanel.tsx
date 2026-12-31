@@ -6,9 +6,12 @@ import { INBOX_MAX_FILE } from '../core/export-inbox-model';
 import { isBrowserStore } from '../sites/browser-stores';
 import { fallbackLink, storeFormat, type detectStore } from '../sites/stores';
 import {
+  copyStoreErrorLog,
   downloadStorePackage,
   formatStoreDownloadError,
+  reportStoreDiagnostic,
   STORE_CLIENTS,
+  storeDiagnosticSite,
   type ReadyStoreFile,
 } from '../stores/store-clients';
 import { IconDownload } from './icons';
@@ -27,15 +30,18 @@ export function StorePanel({ target, ru, mobile = false, onOpen }: Props) {
   const [percent, setPercent] = useState<number>();
   const [file, setFile] = useState<ReadyStoreFile | null>(null);
   const [copiedSha, setCopiedSha] = useState(false);
+  const [copiedLog, setCopiedLog] = useState(false);
   const [inboxReady, setInboxReady] = useState(false);
 
   const active = useRef<AbortController | null>(null);
   const blobUrl = useRef<string | null>(null);
   const shaTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const logTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => () => {
     active.current?.abort();
     if (shaTimer.current) clearTimeout(shaTimer.current);
+    if (logTimer.current) clearTimeout(logTimer.current);
     if (blobUrl.current) URL.revokeObjectURL(blobUrl.current);
   }, []);
 
@@ -60,6 +66,7 @@ export function StorePanel({ target, ru, mobile = false, onOpen }: Props) {
 
     setPercent(undefined);
     setFailed(false);
+    setCopiedLog(false);
     setBusy(true);
     setInboxReady(false);
     setMessage(ru ? 'Запрашиваем доступ…' : 'Requesting access…');
@@ -69,6 +76,13 @@ export function StorePanel({ target, ru, mobile = false, onOpen }: Props) {
       if (hasPermApi) {
         const already = await browser.permissions.contains({ origins }).catch(() => false);
         if (!already && !(await browser.permissions.request({ origins }))) {
+          reportStoreDiagnostic({
+            site: storeDiagnosticSite(target.store),
+            stage: 'control',
+            code: 'PERMISSION',
+            command: 'download',
+            item: target.id,
+          });
           setFailed(true);
           setMessage(
             ru
@@ -256,6 +270,31 @@ export function StorePanel({ target, ru, mobile = false, onOpen }: Props) {
                 ? 'Открыть веб-загрузчик ↗'
                 : 'Open web downloader ↗'}
           </a>
+          <button
+            type="button"
+            class="link small store-copy-log-btn"
+            onClick={() => {
+              void copyStoreErrorLog(target.store, target.id, message, ru).then(ok => {
+                if (!ok) return;
+                setCopiedLog(true);
+                if (logTimer.current) clearTimeout(logTimer.current);
+                logTimer.current = setTimeout(() => setCopiedLog(false), 2000);
+              });
+            }}
+          >
+            {copiedLog ? (ru ? '✓ Лог скопирован' : '✓ Log copied') : ru ? 'Копировать лог' : 'Copy log'}
+          </button>
+          <button
+            type="button"
+            class="link small store-open-log-btn"
+            onClick={() => {
+              if (typeof browser !== 'undefined' && typeof browser.tabs?.create === 'function') {
+                void browser.tabs.create({ url: browser.runtime.getURL('/options.html') + '#diagnostics' }).catch(() => {});
+              }
+            }}
+          >
+            {ru ? 'Журнал ↗' : 'Logs ↗'}
+          </button>
           {onOpen && (
             <button
               type="button"

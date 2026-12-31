@@ -62,3 +62,12 @@ it('records only known lifecycle causes and omits the unknown total',async()=>{
 it('uses the whitelisted DeepSeek adapter for cancellation diagnostics without recording conversation data',()=>{
   expect(sanitizeDiagnostic({site:'DeepSeek',adapter:'deepseek',stage:'control',command:'cancel',code:'OK'})).toMatchObject({site:'DeepSeek',adapter:'deepseek',command:'cancel'});
 });
+
+it('accepts public store package/extension IDs only for store sites and rejects URLs/tokens',()=>{
+  expect(sanitizeDiagnostic({site:'Google Play',stage:'request',code:'BLOCKED',httpStatus:403,item:'com.thaddeus.jaxxboxremote'})).toMatchObject({site:'Google Play',httpStatus:403,item:'com.thaddeus.jaxxboxremote'});
+  expect(sanitizeDiagnostic({site:'AppGallery',stage:'delivery',code:'OK',item:'C12345'})).toMatchObject({site:'AppGallery',item:'C12345'});
+  expect(sanitizeDiagnostic({site:'Chrome Web Store',stage:'delivery',code:'OK',item:'meeidfhagnjhdnbpikinacccpdmdogop'})).toMatchObject({site:'Chrome Web Store',item:'meeidfhagnjhdnbpikinacccpdmdogop'});
+  expect(sanitizeDiagnostic({site:'Firefox Add-ons',stage:'delivery',code:'OK',item:'ublock-origin'})).toMatchObject({site:'Firefox Add-ons',item:'ublock-origin'});
+  expect(sanitizeDiagnostic({site:'Google Play',stage:'request',code:'FAILED',item:'https://play.google.com/?token=SECRET'})?.item).toBeUndefined();
+  expect(sanitizeDiagnostic({site:'Ozon',stage:'request',code:'FAILED',item:'com.thaddeus.jaxxboxremote'})?.item).toBeUndefined();
+});

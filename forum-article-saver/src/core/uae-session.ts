@@ -8,12 +8,26 @@ import {activateFullMode} from './commerce-mode';
 import {browser} from 'wxt/browser';
 import {createDrainScheduler} from './drain-scheduler';
 import {changeUaeListing,completeUaeTask,mergeUaeCandidates,recordUaeVisit,retailDetailMatches,sameUaeGeneration,uaeSourceCompatible,type UaeSession,type UaeTask,type UaeCaptureMode} from './uae-session-model';
+import {logDiagnostic,type DiagnosticCode,type DiagnosticInput} from './diagnostics';
 import {UAE_MARKETS,uaeListingMarket,uaeProductKey,type UaeMarketId,type UaeProduct} from './uae-marketplaces';
 import {fetchUaeTab,watchUaeListingTab} from './pipeline';
 import type {UaeFetchResult} from './uae-listing-content';
 
 const key=(market:UaeMarketId)=>'uaeSession:'+market;
 const markets=Object.keys(UAE_MARKETS) as UaeMarketId[];
+const UAE_DIAGNOSTIC_SITE:Record<UaeMarketId,DiagnosticInput['site']>={
+  amazon:'Amazon AE',noon:'Noon',carrefour:'Carrefour',sharafdg:'Sharaf DG',
+  virgin:'Virgin Megastore',jumbo:'Jumbo',emax:'Emax',yandexmarket:'Yandex Market',
+  lavka:'Yandex Lavka',ggsel:'GGsel',plati:'Plati.market',dns:'DNS',
+  citilink:'Citilink',perekrestok:'Perekrestok',vkusvill:'VkusVill',ulybka:'Ulybka Radugi',
+};
+const uaeSite=(market:UaeMarketId)=>UAE_DIAGNOSTIC_SITE[market]??'Export';
+const uaeErrorCode=(error:string,blocked:boolean):DiagnosticCode=>{
+  if(blocked)return 'BLOCKED';
+  if(error==='DETAILS_MISSING'||error==='IDENTITY_MISMATCH'||error==='TIMEOUT'||error==='NETWORK_ERROR'||error==='HTTP_ERROR'||error==='RATE_LIMIT')return error;
+  if(error==='SOURCE_TAB_CLOSED'||error==='SOURCE_TAB_UNAVAILABLE')return 'TAB_UNAVAILABLE';
+  return 'FAILED';
+};
 export const getUaeSession=(market:UaeMarketId)=>readRecording<UaeSession>(key(market));
 export function summarizeUae(s:UaeSession){return {products:s.products.length,details:s.products.filter(p=>p.source==='product').length,pending:s.tasks.filter(t=>t.state==='pending').length,failed:s.tasks.filter(t=>t.state==='failed').length};}
 const sourcePath=(url:string)=>{const u=new URL(url);return u.origin+u.pathname;};
@@ -25,7 +39,10 @@ export function installUaeRecording(){
   const get=getUaeSession;
   const pauseSource=(s:UaeSession,error:string)=>serialize(async()=>{
     const current=await get(s.market);
-    if(sameUaeGeneration(current,s))await write({...current,paused:true,lastError:error,generation:nextGeneration(current)});
+    if(sameUaeGeneration(current,s)){
+      await write({...current,paused:true,lastError:error,generation:nextGeneration(current)});
+      void logDiagnostic({site:uaeSite(s.market),stage:'lifecycle',code:uaeErrorCode(error,false),tabId:s.sourceTabId,taskId:s.id});
+    }
   });
   const stopWatcher=(tabId:number)=>browser.tabs.sendMessage(tabId,{type:'fas/uae-listing-stop'},{frameId:0}).catch(()=>{});
   const attach=async(s:UaeSession)=>{
@@ -65,6 +82,7 @@ export function installUaeRecording(){
         if(next!==item)await patchRecordingTaskLease(key(market),current,item,next.lease);
       });
       try{
+      const started=Date.now();
       let result:UaeFetchResult;let timeout:ReturnType<typeof setTimeout>|undefined;
       try{
         result=await Promise.race([fetchUaeTab(permit.run.sourceTabId,market,task.url),new Promise<UaeFetchResult>(resolve=>{timeout=setTimeout(()=>resolve({error:'SOURCE_TAB_UNAVAILABLE'}),20000);})]);
@@ -75,11 +93,16 @@ export function installUaeRecording(){
         const current=await get(market);
         // A stopped, paused, replaced or moved recording must not be changed by an old reply.
         if(!sameUaeGeneration(current,permit.run)||!ownsPending(lookup(current.tasks,task.key),permit.claim,generation,Date.now()))return;
-        if(valid){await write(completeUaeTask(current,task.url,product!));return;}
+        if(valid){
+          await write(completeUaeTask(current,task.url,product!));
+          void logDiagnostic({site:uaeSite(market),stage:'queue-result',code:'OK',tabId:permit.run.sourceTabId,taskId:permit.run.id,durationMs:Date.now()-started});
+          return;
+        }
         const error=result?.error??(product?'IDENTITY_MISMATCH':'DETAILS_MISSING'),failures=current.consecutiveFailures+1,blocked=!!result?.blocked||result?.status===403||result?.status===429||error==='SOURCE_TAB_UNAVAILABLE'||error==='ORIGIN_MISMATCH';
         const paused=blocked||failures>=4;
         await write({...current,consecutiveFailures:failures,lastError:error,paused,generation:paused?nextGeneration(current):current.generation,
           tasks:current.tasks.map(t=>t.key===task.key?{...t,state:'failed' as const,error,lease:undefined}:t)});
+        void logDiagnostic({site:uaeSite(market),stage:'queue-result',code:uaeErrorCode(error,blocked),tabId:permit.run.sourceTabId,taskId:permit.run.id,durationMs:Date.now()-started,...(result?.status?{httpStatus:result.status}:{})});
       });
       if(!sameUaeGeneration(await get(market),permit.run))return;
       }finally{await release();}
@@ -117,7 +140,10 @@ export function installUaeRecording(){
       void serialize(async()=>{
         const s=await get(market);if(!s?.active||s.paused||s.mode==='manual'||s.listingEnabled===false||s.id!==m.sessionId||s.sourceTabId!==sender.tab!.id||!uaeSourceCompatible(s,sender.url!))return {accepted:[] as string[]};
         const merged=mergeUaeCandidates(s,m.candidates!.slice(0,200),sourcePath(sender.url!));
-        if(merged.session.tasks.length!==s.tasks.length)await write(merged.session);
+        if(merged.session.tasks.length!==s.tasks.length){
+          await write(merged.session);
+          if(merged.accepted.length)void logDiagnostic({site:uaeSite(market),stage:'discover',code:'OK',tabId:sender.tab!.id,taskId:s.id,discovered:merged.accepted.length});
+        }
         if(merged.session.tasks.some(t=>t.state==='pending'))kick(market);
         return {accepted:merged.accepted};
       }).then(reply,()=>reply({accepted:[]}));return true;
@@ -127,6 +153,7 @@ export function installUaeRecording(){
     const run=async()=>{
       if(!m.market||!Object.hasOwn(UAE_MARKETS,m.market))throw Error('UNKNOWN_MARKET');
       const market=m.market;
+      const command=(m.type?.replace(/^fas\/uae-/,'')==='queue-clear'?'clear':m.type?.replace(/^fas\/uae-/,'')) as DiagnosticInput['command'];
       // Global controls resume from the retained source, not the current unrelated tab.
       const previous=m.type==='fas/uae-resume'&&m.tabId==null?await get(market):null;
       const tabId=m.tabId??previous?.sourceTabId,tab=tabId==null?undefined:await browser.tabs.get(tabId).catch(()=>undefined);
@@ -180,6 +207,7 @@ export function installUaeRecording(){
       if(change?.stop&&change.old)void stopWatcher(change.old.sourceTabId);
       if(change?.attach&&change.next)await attach(change.next);
       const session=await get(market);if(m.type==='fas/uae-stop')assertRecordingTarget(session,m.sessionId);
+      void logDiagnostic({site:uaeSite(market),stage:'control',code:'OK',command,tabId,taskId:session?.id??change?.old?.id});
       return {session};
     };
     void (m.market&&Object.hasOwn(UAE_MARKETS,m.market)&&["fas/uae-start","fas/uae-resume"].includes(m.type??'')?activateFullMode(m.market,run):run()).then(reply,e=>reply({error:String((e as Error).message??e)}));return true;

@@ -172,7 +172,7 @@ try {
       const single = await saveDirect(pop);
       assert.equal(single.suggestedFilename(), id + '-123-arm64.apk');
       assert.deepEqual(await readFile(await single.path()), base);
-      assert.deepEqual(playCalls, ['worker-auth', '/api/fdfe/details', '/api/fdfe/delivery', '/download/base']);
+      assert.deepEqual(playCalls, ['worker-auth', '/api/fdfe/details', '/api/fdfe/delivery', '/api/download']);
       await checkAndroidIdentity(pop, 1);
 
       await pop.reload();
@@ -183,12 +183,17 @@ try {
       assert.equal(multiple.suggestedFilename(), id + '-123-arm64.apks');
       const archive = await readFile(await multiple.path());
       assert.ok(archive.includes(base) && archive.includes(split) && archive.includes('meta.sai_v1.json'));
-      assert.deepEqual(playCalls, ['worker-auth', '/api/fdfe/details', '/api/fdfe/delivery', '/download/base', '/download/split']);
+      assert.deepEqual(playCalls, ['worker-auth', '/api/fdfe/details', '/api/fdfe/delivery', '/api/download', '/api/download']);
       await checkAndroidIdentity(pop, 2);
+
+      const diag = await pop.evaluate(() => chrome.runtime.sendMessage({ type: 'fas/debug-read' }));
+      const playEvents = (diag?.events ?? []).filter(e => e.site === 'Google Play');
+      assert.ok(playEvents.some(e => e.code === 'BLOCKED' && e.httpStatus === 403 && e.item === id), 'Google Play HTTP 403 failure must be logged');
+      assert.ok(playEvents.some(e => e.stage === 'delivery' && e.code === 'OK' && e.item === id && e.total === 2), 'Google Play APKS delivery must be logged');
     }
 
     await pop.close();
     await page.close();
   }
-  console.log('Android stores: direct in-popup 1-click downloads, pop-out tab, Worker API Google Play APK/APKS, RuStore APKS and AppGallery APK; manifest identity and original bytes; synthetic fixtures');
+  console.log('Android stores: direct in-popup 1-click downloads, pop-out tab, Worker-first Google Play APK/APKS + diagnostics log, RuStore APKS and AppGallery APK; manifest identity and original bytes; synthetic fixtures');
 } finally { await ctx.close(); cleanup(); }

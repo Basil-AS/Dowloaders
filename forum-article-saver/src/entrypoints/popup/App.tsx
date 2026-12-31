@@ -628,6 +628,15 @@ export function App() {
             {running && prog && prog.total > 0 && <span class="num"> · {tr('p_progress', { done: prog.done, total: prog.total })}</span>}
           </p>
         )}
+        {status.kind === 'err' && !running && (
+          <button
+            type="button"
+            class="link small status-log-link"
+            onClick={() => void browser.tabs.create({ url: browser.runtime.getURL('/options.html') + '#diagnostics' }).catch(() => {})}
+          >
+            {lang === 'ru' ? 'Журнал ошибок ↗' : 'Error log ↗'}
+          </button>
+        )}
         {running && prog?.current && <p class="muted small">{prog.current}{prog.failed?' · '+(lang==='ru'?'Ошибки: ':'Errors: ')+prog.failed:''}</p>}
         {paused && (
           <div class="paused" role="group" aria-label={tr('p_pausedTitle')}>

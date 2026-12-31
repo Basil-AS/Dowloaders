@@ -1,9 +1,9 @@
 {
   "version": {
     "release_notes": {
-      "en-US": "Google Play APK/APKS downloads now route authentication (/api/auth with anonymous fallback) and FDFE requests (/api/fdfe/*) through the google-play-downloader API server instead of direct browser requests to auroraoss.com and android.clients.google.com. Added support for cookie-authenticated APK deliveries and automatic /api/download fallback when direct Google CDN requests fail.",
-      "ru": "Загрузка APK/APKS из Google Play переведена на серверный API google-play-downloader (/api/auth и /api/fdfe/*) вместо прямых запросов к auroraoss.com и android.clients.google.com. Добавлена поддержка пакетов с временными cookies и автоматический резерв /api/download при сбое прямой загрузки с Google CDN."
+      "en-US": "Fixed Google Play extension downloads: allows full FDFE acquire/purchase flow, retries with anonymous Worker auth on primary session errors, and switches APK parts to Worker-first /api/download. Added structured local diagnostics logging for all 6 package stores and retail sessions, plus 1-click Copy log and Open logs buttons on errors.",
+      "ru": "Исправлена загрузка приложений Google Play из расширения: корректная цепочка FDFE acquire/purchase, резервная авторизация через Worker при сбое основной сессии и Worker-first скачивание APK/APKS. Добавлено логирование всех 6 магазинов пакетов и ритейла в журнал диагностики, а также кнопки «Копировать лог» и «Журнал ↗» при ошибке."
     },
-    "approval_notes": "Reproducible build: Node.js 22, npm ci && npm run build:firefox (see BUILD.md). Third-party MIT notices and full licenses are in third_party/*.LICENSE and dist/firefox-mv3/licenses/ inside the source archive. Local-first extension with zero telemetry or analytics (see PRIVACY.md). Version 4.5.0 removes auroraoss.com from playOrigins and routes Google Play auth/FDFE/fallback downloads through the already-permitted https://google-play-downloader.basil-as.workers.dev API while preserving local APK/APKS manifest verification."
+    "approval_notes": "Reproducible build: Node.js 22, npm ci && npm run build:firefox (see BUILD.md). Third-party MIT notices and full licenses are in third_party/*.LICENSE and dist/firefox-mv3/licenses/ inside the source archive. Local-first extension with zero telemetry or analytics (see PRIVACY.md). Version 4.5.1 adds no new permissions or external hosts: it fixes Google Play FDFE/fallback handling in src/stores/play.ts and records sanitized local-only diagnostic codes/HTTP statuses for store and retail sessions."
   }
 }
